@@ -14,7 +14,7 @@ import sys
 from fnmatch import fnmatch
 from pathlib import Path
 
-from model_assembly_checker import project
+from model_assembly_checker import project, report
 from model_assembly_checker.answer import BAD_REQUEST, NOT_FOUND, Refusal, emit, run_command
 from model_assembly_checker.forking import WORKERS
 from . import runner, variants
@@ -126,15 +126,14 @@ def _run_all(module, args):
     scene, states, requests = project.read(module)
     requests = _selected(requests, args)
     edits = None if args.variant is None else _edits(module, args.variant)
-    since = _read(args.since) if args.since else None
-    earlier = since or (_read(args.report) if args.report and args.report.exists() else {})
+    since, earlier = report.earlier(args.since, args.report, "results", "geometry")
 
     # A request named by the caller is run, whether it changed or not.
     base = None if args.request or args.pattern else since
     current = runner.run(args.project, scene, states, requests, base=base,
                          workers=args.workers, timeout=args.timeout)
     out = dict(project=args.project, model=scene.model, workers=args.workers,
-               **_outcome(current), changes=runner.diff(earlier, current))
+               **report.outcome(current, "result"), changes=report.diff(earlier, current))
     if edits is not None:
         out["variant"] = dict(name=args.variant, **_what_if(
             args, current, variants.apply(scene, edits), states,
@@ -155,17 +154,9 @@ def _what_if(args, current, scene, states, requests):
     for what is not clear: no --request shows it."""
     other = runner.run(args.project, scene, states, requests, base=current,
                        workers=args.workers, timeout=args.timeout)
-    return dict(**_outcome(other), changes=runner.diff(current, other),
+    return dict(**report.outcome(other, "result"), changes=report.diff(current, other),
                 not_clear={name: record for name, record in other["results"].items()
                            if record["result"] != CLEAR})
-
-
-def _outcome(report):
-    carried = len(report["carried_over"])
-    return dict(checked=len(report["results"]) - carried, carried_over=carried,
-                summary=report["summary"],
-                results={name: record["result"]
-                         for name, record in sorted(report["results"].items())})
 
 
 def _edits(module, name):
@@ -173,15 +164,6 @@ def _edits(module, name):
     if name not in known:
         raise Refusal(NOT_FOUND, "no such variant of this project", variant=name)
     return known[name]
-
-
-def _read(path):
-    try:
-        report = json.loads(path.read_text(encoding="utf-8"))
-        report["results"], report["geometry"]
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        raise Refusal(BAD_REQUEST, f"{path} is not a report of a run: {error}")
-    return report
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Run the requests of a project and say what changed since another run.
+"""Run the requests of a project, all of them or what changed since another run.
 
 Every request is evaluated in a forked child, never in the parent (see
 forking.py).
@@ -9,6 +9,7 @@ from hashlib import sha256
 
 from model_assembly_checker.part_key import tool_hash
 from model_assembly_checker.forking import WORKERS, forked
+from model_assembly_checker.report import same_model, summary
 from .engine import AT_RISK, BLOCKED, CLEAR, EVIDENCE, UNKNOWN, evaluate
 from .incremental import changed, select, versions
 
@@ -56,7 +57,7 @@ def run(project, scene, states, requests, *, base=None, **options):
     prints = {name: _fingerprint(states, request) for name, request in requests.items()}
     names = list(requests)
     if base:
-        _same_model(base, dict(model=scene.model))
+        same_model(base, dict(model=scene.model))
         if base.get("tool") == tool and "fingerprints" in base:
             touched = changed(base["geometry"], versions(scene))
             selected = select(base["results"], touched, scene, states, requests)
@@ -66,10 +67,8 @@ def run(project, scene, states, requests, *, base=None, **options):
     results = run_requests(scene, states, {name: requests[name] for name in names}, **options)
     carried = sorted(set(requests) - set(names))
     results.update((name, base["results"][name]) for name in carried)
-    summary = {}
-    for record in results.values():
-        summary[record["result"]] = summary.get(record["result"], 0) + 1
-    return dict(project=project, model=scene.model, summary=summary, results=results,
+    return dict(project=project, model=scene.model,
+                summary=summary(results, "result"), results=results,
                 geometry=versions(scene), carried_over=carried,
                 tool=tool, fingerprints=prints)
 
@@ -84,31 +83,3 @@ def _fingerprint(states, request):
     asked = (states[request["state"]], tuple(request["group"]), request["limit_mm3"],
              bool(request.get("every_path")), tuple(request["paths"]), sorted(bodies.items()))
     return sha256(repr(asked).encode()).hexdigest()[:16]
-
-
-def diff(old, new):
-    """What changed between two reports of the same model.
-
-    A request the old report did not answer is added; one that only the old
-    report answered is not_checked: a narrower selection is not a change of
-    the model.
-    """
-    if old:
-        _same_model(old, new)
-    before, after = old.get("results", {}), new["results"]
-    rows = [dict(request=name, change="added") for name in sorted(set(after) - set(before))]
-    rows += [dict(request=name, change="not_checked")
-             for name in sorted(set(before) - set(after))]
-    for name in sorted(set(before) & set(after)):
-        first, second = before[name], after[name]
-        fields = sorted(key for key in set(first) | set(second)
-                        if first.get(key) != second.get(key))
-        if fields:
-            rows.append(dict(request=name, change="changed", fields=fields,
-                             before=first["result"], after=second["result"]))
-    return dict(count=len(rows), changed=rows)
-
-
-def _same_model(first, second):
-    if first.get("model") != second.get("model"):
-        raise ValueError("the two reports belong to different models")

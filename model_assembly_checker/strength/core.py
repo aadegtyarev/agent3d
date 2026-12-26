@@ -11,10 +11,11 @@ is loaded comes from the scene.
 """
 # Copyright (C) 2026 the model-assembly-checker authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+from dataclasses import asdict
+
 from model_assembly_checker.answer import NOT_FOUND, Refusal
 from model_assembly_checker import materials
 from model_assembly_checker.boxes import box_gap
-from model_assembly_checker.project import read
 from . import fem
 
 WITHIN = "within_limit"
@@ -29,15 +30,15 @@ LIMITATION = ("One body as a linear-elastic solid; the verdict compares the peak
               "plasticity, creep and fatigue are not modelled.")
 
 
-def check(project, case, body, size_mm=None):
+def check(scene, case, body, size_mm=None):
     """The strength of one body in one case of loading.
 
     The answer repeats the conditions of the calculation. A stop is one-sided:
     the answer says whether it bears in this case, and its declared gap stands
     next to the gap measured on the declared geometry, as a finding of its own
-    that never changes the verdict of the stress.
+    that never changes the verdict of the stress. The scene is one that
+    project.read() has checked.
     """
-    scene, _, _ = read(project)
     instance = _instance(scene, body)
     if instance is None:
         raise Refusal(NOT_FOUND, f"no body {body!r} in the scene")
@@ -64,6 +65,25 @@ def check(project, case, body, size_mm=None):
         size_mm = fem.MESH_MM if size_mm is None else size_mm
         answer = _computed(asked, instance, load, held, limit, size_mm)
     return _attach(answer, bearing, gap)
+
+
+def question(scene, case, body):
+    """Everything of the scene that the answer of check() depends on: what
+    check() reads anew must be added here, or --since keeps a stale answer.
+
+    Raises when it cannot be said: a solid without a version, no such body.
+    """
+    instance = _instance(scene, body)
+    if instance.shape is not None and instance.geometry is None:
+        raise ValueError(f"the solid of {body!r} has no version")
+    joints = _joints(scene, body)
+    stop = next((joint for joint in joints if joint.kind == "stop"), None)
+    return dict(geometry=(instance.geometry, instance.bounds),
+                elasticity=_elasticity(instance), limit=_limit(scene, case, body),
+                loads=[asdict(load) for load in scene.loads
+                       if load.case == case and load.on == body],
+                joints=[asdict(joint) for joint in joints],
+                gap=_gap_finding(scene, stop, instance))
 
 
 def _missing(instance, joints, held, limit, case):
@@ -173,9 +193,10 @@ def _gap_finding(scene, stop, instance):
     if stop.b is None:
         finding["reason"] = "the stop is against the ground: there is no second body to measure the gap to"
         return finding
-    other = _instance(scene, stop.b)
+    second = stop.a if stop.b == instance.id else stop.b
+    other = _instance(scene, second)
     if other is None:
-        finding["reason"] = f"the body {stop.b!r} of the stop is not in the scene"
+        finding["reason"] = f"the body {second!r} of the stop is not in the scene"
         return finding
     measured = _measured_gap(instance, other)
     if measured is None:

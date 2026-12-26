@@ -1,0 +1,208 @@
+"""The whole project at once, and after an edit only the pairs that changed."""
+# Copyright (C) 2026 the model-assembly-checker authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+from unittest import mock
+
+from model_assembly_checker.scene import Body, Instance, Joint, Load, Scene
+
+try:
+    from model_assembly_checker.strength import cli, fem, runner
+except ImportError:
+    runner = None
+
+REPOSITORY = Path(__file__).resolve().parents[1]
+PETG = Body(material="petg")
+SPOT = ((10.0, 5.0, 5.0), 4.0)
+ALL = ["one/a", "one/b", "one/gate", "two/a"]
+
+
+def scene(**edits):
+    """Body a with a stop against the block, in two cases; body b in one; the
+    gate, a solid, in the first."""
+    a = Instance("a", (0, 10, 0, 10, 0, 10), body=PETG)
+    b = Instance("b", (20, 30, 0, 10, 0, 10), body=PETG)
+    block = Instance("block", (12, 14, 0, 10, 0, 10), body=PETG)
+    gate = Instance("gate", (40, 50, 0, 10, 0, 10), shape=object(), geometry="v1",
+                    body=PETG)
+    load = Load(case="one", on="a", at=SPOT, force_n=(1.0, 0.0, 0.0))
+    base = Scene(
+        model="m", instances=(a, b, block, gate),
+        joints=(Joint(a="a", kind="support", at=SPOT),
+                Joint(a="a", b="block", kind="stop", at=SPOT, gap_mm=2.0),
+                Joint(a="b", kind="support", at=SPOT),
+                Joint(a="gate", kind="support", at=SPOT)),
+        loads=(load, replace(load, case="two"), replace(load, on="b"),
+               replace(load, on="gate")),
+        limits={"one": (12.0, ("a", "b", "gate")), "two": (12.0, ("a",))})
+    return replace(base, **edits)
+
+
+def changed_body(key, **edits):
+    return scene(instances=tuple(replace(one, **edits) if one.id == key else one
+                                 for one in scene().instances))
+
+
+def changed_load(**edits):
+    first, *others = scene().loads
+    return scene(loads=(replace(first, **edits), *others))
+
+
+def changed_joint(index, **edits):
+    joints = list(scene().joints)
+    joints[index] = replace(joints[index], **edits)
+    return scene(joints=tuple(joints))
+
+
+@contextlib.contextmanager
+def no_computing():
+    """The mesh and the solver replaced: only what gets computed matters."""
+    result = dict(max_principal_mpa=1.0, at=[0.0, 0.0, 0.0], nominal_mpa=1.0,
+                  nominal_margin_mm=1.0, solver="direct")
+    with mock.patch.object(fem, "mesh", return_value=(None, None)), \
+            mock.patch.object(fem, "stress", return_value=result) as stress:
+        yield stress
+
+
+@unittest.skipUnless(runner, "the strength extra is not installed")
+class ChangedQuestionTest(unittest.TestCase):
+
+    def computed(self, edited, **options):
+        """The pairs computed again for an edited scene."""
+        with no_computing():
+            base = runner.run(scene())
+            report = runner.run(edited, base=base, **options)
+        return sorted(set(report["results"]) - set(report["carried_over"]))
+
+    def test_a_full_run_reports_every_pair(self):
+        unloaded = scene(limits={"one": (12.0, ("a", "b", "gate")),
+                                 "two": (12.0, ("a", "b"))})
+        with no_computing():
+            report = runner.run(unloaded)
+        self.assertEqual(sorted(report["results"]), sorted([*ALL, "two/b"]))
+        self.assertEqual(report["summary"], {"within_limit": 4, "unknown": 1})
+        self.assertIn("no load", report["results"]["two/b"]["reason"])
+
+    def test_the_gap_of_a_stop_is_measured_from_either_of_its_bodies(self):
+        turned = changed_joint(1, a="block", b="a")
+        with no_computing():
+            gaps = [runner.run(one)["results"]["one/a"]["gap"] for one in (scene(), turned)]
+        self.assertEqual(gaps[0]["measured_gap_mm"], 2.0)
+        self.assertEqual(gaps[1], gaps[0])
+
+    def test_a_second_run_computes_nothing(self):
+        with no_computing() as stress:
+            base = json.loads(json.dumps(runner.run(scene())))
+            stress.reset_mock()
+            report = runner.run(scene(), base=base)
+        stress.assert_not_called()
+        self.assertEqual(report["carried_over"], ALL)
+        self.assertEqual(report["results"], base["results"])
+
+    def test_each_part_of_the_question_computes_exactly_its_pairs(self):
+        of_a = ["one/a", "two/a"]
+        table = {
+            "the box of the body": (changed_body("a", bounds=(0, 10, 0, 10, 0, 9)), of_a),
+            "the version of a solid": (changed_body("gate", geometry="v2"), ["one/gate"]),
+            "the bounds of a solid": (changed_body("gate", bounds=(40, 51, 0, 10, 0, 10)),
+                                      ["one/gate"]),
+            "a solid without a version": (changed_body("gate", geometry=None), ["one/gate"]),
+            "the body of the stop": (changed_body("block", bounds=(13, 14, 0, 10, 0, 10)), of_a),
+            "the force": (changed_load(force_n=(2.0, 0.0, 0.0)), ["one/a"]),
+            "the spot": (changed_load(at=((10.0, 5.0, 5.0), 3.0)), ["one/a"]),
+            "the moment": (changed_load(moment_n_mm=(0.0, 1.0, 0.0)), ["one/a"]),
+            "the window": (changed_load(window={"r_mm": (0, 1)}), ["one/a"]),
+            "the source": (changed_load(source="run 2"), ["one/a"]),
+            "a joint": (changed_joint(2, at=((20.0, 5.0, 5.0), 4.0)), ["one/b"]),
+            "the declared gap": (changed_joint(1, gap_mm=1.0), of_a),
+            "the limit": (scene(limits={**scene().limits, "two": (11.0, ("a",))}), ["two/a"]),
+            "the elasticity": (changed_body("b", body=Body(material_data={
+                "force": {"youngs_mpa": 1000, "poisson": 0.3}})), ["one/b"]),
+            "nothing of a pair": (changed_body("block", body=Body(material="pla")), []),
+        }
+        for what, (edited, expected) in table.items():
+            with self.subTest(what):
+                self.assertEqual(self.computed(edited), expected)
+
+    def test_the_mesh_the_tool_and_the_libraries_compute_everything(self):
+        self.assertEqual(self.computed(scene(), size_mm=3.0), ALL)
+        with no_computing():
+            base = runner.run(scene())
+            with mock.patch.object(runner, "tool_hash", return_value="other"):
+                self.assertEqual(runner.run(scene(), base=base)["carried_over"], [])
+            for package in runner.SOLVING:
+                with self.subTest(package), mock.patch.object(
+                        runner.metadata, "version",
+                        lambda name, changed=package: "0" if name == changed else "1"):
+                    self.assertEqual(runner.run(scene(), base=base)["carried_over"], [])
+            del base["fingerprints"]
+            self.assertEqual(runner.run(scene(), base=base)["carried_over"], [])
+
+    def test_a_report_of_another_model_is_refused(self):
+        with no_computing():
+            base = runner.run(scene())
+            with self.assertRaisesRegex(ValueError, "different models"):
+                runner.run(scene(model="other"), base=base)
+
+    def test_a_wrong_pair_does_not_lose_the_others(self):
+        first = scene().loads[0]
+        twice = scene(loads=(first, *scene().loads))
+        nowhere = scene(joints=(*scene().joints[:2],
+                                Joint(a="b", kind="support", at=((99.0, 0.0, 0.0), 1.0)),
+                                scene().joints[3]))
+
+        def stress(points, tets, load, fixed, **options):
+            if fixed[0][0][0] == 99.0:
+                raise ValueError("the support holds no face of the mesh")
+            return mock.DEFAULT
+
+        for edited, name, reason in ((twice, "one/a", "2 loads"),
+                                     (nowhere, "one/b", "holds no face")):
+            with self.subTest(reason), no_computing() as solver, \
+                    contextlib.redirect_stderr(io.StringIO()):
+                solver.side_effect = stress
+                report = runner.run(edited)
+                again = runner.run(edited, base=report)
+            self.assertEqual(report["summary"], {"within_limit": 3, "unknown": 1})
+            self.assertIn(reason, report["results"][name]["reason"])
+            # the failed pair is asked again, the others are carried over
+            self.assertEqual(again["carried_over"], [one for one in ALL if one != name])
+
+
+@unittest.skipUnless(runner, "the strength extra is not installed")
+class WholeProjectCommandTest(unittest.TestCase):
+    """The command on examples/beam, computed for real."""
+
+    def run_all(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(["--project", str(REPOSITORY / "examples/beam"), "--run-all",
+                             "--mesh-mm", "6", *args])
+        return code, json.loads(out.getvalue())
+
+    def test_the_beam_is_checked_whole_and_then_carried_over(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = str(Path(temp) / "strength.json")
+            code, first = self.run_all("--report", path)
+            report = json.loads(Path(path).read_text(encoding="utf-8"))
+            with mock.patch.object(fem, "stress") as stress:
+                again, second = self.run_all("--since", path)
+        stress.assert_not_called()
+        self.assertEqual((code, again), (0, 0))
+        self.assertEqual(first["results"],
+                         {"pull/beam": "within_limit", "steady/beam": "exceeded"})
+        self.assertEqual(list(first["not_within_limit"]), ["steady/beam"])
+        self.assertEqual(sorted(report["results"]), ["pull/beam", "steady/beam"])
+        self.assertEqual((second["checked"], second["carried_over"],
+                          second["changes"]["count"]), (0, 2, 0))
+        self.assertEqual(second["results"], first["results"])
+
+
+if __name__ == "__main__":
+    unittest.main()

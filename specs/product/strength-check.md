@@ -8,6 +8,7 @@ artifact:
   title: "Спецификация: утилита проверки прочности"
 tests:
   - tests/test_strength.py
+  - tests/test_strength_run.py
 ---
 
 # Спецификация: утилита проверки прочности
@@ -32,6 +33,9 @@ tests:
 - [R-STR-010] Пик поля — не единственное число: рядом номинал, прочитанный не ближе маржи (по умолчанию 1 мм) от особенностей: кромки зажима, пятна нагрузки и входящих рёбер и углов. Вердикт — по пику.
 - [R-STR-011] Ошибка запроса (пятно нагрузки или опоры без граней сетки, два случая нагрузки на одно тело с одним именем) — код 2 с причиной, а не трассировка; нет такого тела или случая — код 1; нет дополнения `[strength]` — код 2 с его названием, а `--list` работает и без него.
 - [R-STR-012] Ответ называет решатель, которым считал.
+- [R-STR-013] `--run-all` отвечает на каждую объявленную пару «случай и тело»: каждую нагрузку и каждое тело, названное в пределе случая (без нагрузки — «неизвестно» с причиной). Ответ — один объект: `project`, `model`, `checked`, `carried_over`, `summary`, `results` (`случай/тело` → исход), `changes` против прежнего отчёта и целиком записи всех пар не `within_limit`; все записи целиком — в `--report`. Пары считаются по очереди в одном процессе.
+- [R-STR-014] `--since` считает только пары, у которых изменился вопрос: форма тела (версия, а без CAD-формы габарит), измеренный зазор до второго тела упора, нагрузка, связи, предел, упругие постоянные, шаг сетки, хеш утилиты и версии gmsh, scikit-fem, numpy, scipy и pyamg. Остальные ответы переносятся и названы в отчёте. Отчёт другой модели отклоняется; тело с CAD-формой без версии и пара, упавшая с ошибкой, считаются всегда; отчёт без отпечатков вопросов считается целиком.
+- [R-STR-015] При `--run-all` ошибка одной пары не теряет остальные: пара получает «неизвестно» с причиной.
 
 ## Критерии приёмки
 
@@ -44,6 +48,13 @@ tests:
 - [AC-STR-008] Опора в воздухе и две нагрузки одного случая не дают вердикта. (проверка: tests/test_strength.py::RefusedTest)
 - [AC-STR-007] Ошибка запроса даёт код 2 и JSON. (проверка: tests/test_strength.py::CommandLineTest::test_a_load_that_holds_no_face_is_an_invalid_request)
 - [AC-STR-009] Без дополнения `[strength]` `--list` отвечает, а расчёт называет дополнение. (проверка: tests/test_strength.py::CommandLineTest::test_without_the_extra_the_list_works_and_a_check_names_it)
+- [AC-STR-010] Полный прогон отвечает на каждую пару; тело из предела без нагрузки — «неизвестно». (проверка: tests/test_strength_run.py::ChangedQuestionTest::test_a_full_run_reports_every_pair)
+- [AC-STR-011] Повторный прогон с `--since` не вызывает расчёт. (проверка: tests/test_strength_run.py::ChangedQuestionTest::test_a_second_run_computes_nothing)
+- [AC-STR-012] Правка любой части вопроса пересчитывает ровно затронутые пары. (проверка: tests/test_strength_run.py::ChangedQuestionTest::test_each_part_of_the_question_computes_exactly_its_pairs)
+- [AC-STR-013] Другой шаг сетки, другая утилита, другая версия пакета расчёта и отчёт без отпечатков пересчитывают всё. (проверка: tests/test_strength_run.py::ChangedQuestionTest::test_the_mesh_the_tool_and_the_libraries_compute_everything)
+- [AC-STR-014] Отчёт другой модели отклоняется. (проверка: tests/test_strength_run.py::ChangedQuestionTest::test_a_report_of_another_model_is_refused)
+- [AC-STR-015] Пара с ошибкой получает «неизвестно», остальные посчитаны. (проверка: tests/test_strength_run.py::ChangedQuestionTest::test_a_wrong_pair_does_not_lose_the_others)
+- [AC-STR-016] Команда проверяет `examples/beam` целиком и переносит ответы во втором запуске. (проверка: tests/test_strength_run.py::WholeProjectCommandTest)
 
 ## Решения
 

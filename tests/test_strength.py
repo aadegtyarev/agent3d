@@ -8,12 +8,12 @@ without it.
 import unittest
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
 
-from model_assembly_checker.project import open_project
-from model_assembly_checker.scene import Body, Instance, Joint, Load, Scene, State
+from model_assembly_checker.project import open_project, read
+from model_assembly_checker.scene import Body, Instance, Joint, Load, Scene
 
 beam = open_project(Path(__file__).resolve().parents[1] / "examples/beam")
+beam_scene = read(beam)[0]
 
 try:
     import gmsh  # noqa: F401
@@ -202,7 +202,7 @@ class SyntheticProjectTest(unittest.TestCase):
         self.core = core
 
     def test_the_answer_repeats_the_conditions_of_the_calculation(self):
-        answer = self.core.check(beam, "steady", "beam", size_mm=6.0)
+        answer = self.core.check(beam_scene, "steady", "beam", size_mm=6.0)
         self.assertEqual(answer["model"], "beam")
         self.assertEqual(answer["state"], "loaded")
         self.assertEqual(answer["case"], "steady")
@@ -222,7 +222,7 @@ class SyntheticProjectTest(unittest.TestCase):
         from unittest import mock
         from model_assembly_checker.strength import fem
         with mock.patch.object(fem, "SOLVER_DOF_LIMIT", 0):
-            answer = self.core.check(beam, "pull", "beam", size_mm=6.0)
+            answer = self.core.check(beam_scene, "pull", "beam", size_mm=6.0)
         self.assertEqual(answer["solver"], "cg+amg")
         self.assertEqual(answer["status"], "within_limit")
 
@@ -231,11 +231,11 @@ class SyntheticProjectTest(unittest.TestCase):
         from model_assembly_checker.strength import fem
         with mock.patch.object(fem, "SOLVER_DOF_LIMIT", 0), \
                 mock.patch.object(fem, "cg", lambda a, b, **options: (b, 1)):
-            answer = self.core.check(beam, "pull", "beam", size_mm=6.0)
+            answer = self.core.check(beam_scene, "pull", "beam", size_mm=6.0)
         self.assertEqual((answer["solver"], answer["status"]), ("direct", "within_limit"))
 
     def test_the_answer_of_a_bare_force_names_no_moment_and_no_window(self):
-        answer = self.core.check(beam, "steady", "beam", size_mm=6.0)
+        answer = self.core.check(beam_scene, "steady", "beam", size_mm=6.0)
         self.assertNotIn("moment_n_mm", answer)
         self.assertNotIn("window", answer)
         self.assertEqual(set(answer), {"model", "state", "case", "body",
@@ -257,18 +257,14 @@ class SyntheticProjectTest(unittest.TestCase):
                         window=window),),
             limits={"c": (12.0, ("body",))})
 
-        class Project:
-            def load(self):
-                return scene, {"s": State("s")}, {}
-
-        answer = self.core.check(Project(), "c", "body", size_mm=6.0)
+        answer = self.core.check(scene, "c", "body", size_mm=6.0)
         self.assertIn(answer["status"], ("within_limit", "exceeded"))
         self.assertEqual(answer["moment_n_mm"], [1.0, -2.0, 3.0])
         self.assertEqual(answer["window"],
                          {key: list(value) for key, value in window.items()})
 
     def test_the_verdict_follows_the_limit(self):
-        answer = self.core.check(beam, "pull", "beam", size_mm=6.0)
+        answer = self.core.check(beam_scene, "pull", "beam", size_mm=6.0)
         # 100 N over 100 mm2 is 1 MPa, and the grip concentrates it a little
         self.assertLess(answer["max_principal_mpa"], 12.0)
         self.assertEqual(answer["status"], "within_limit")
@@ -282,11 +278,7 @@ class SyntheticProjectTest(unittest.TestCase):
                         force_n=(0.0, 0.0, -10.0)),),
             limits={"c": (5.0, ("body",))})
 
-        class Project:
-            def load(self):
-                return scene, {"s": State("s")}, {}
-
-        answer = self.core.check(Project(), "c", "body")
+        answer = self.core.check(scene, "c", "body")
         self.assertEqual(answer["status"], "unknown")
         self.assertIn("material", answer["reason"])
         # the nominal belongs to a computed answer only
@@ -300,11 +292,7 @@ class SyntheticProjectTest(unittest.TestCase):
             loads=(Load(case="c", on="body", at=((10.0, 5.0, 5.0), 8.0),
                         force_n=(0.0, 0.0, -10.0)),))
 
-        class Project:
-            def load(self):
-                return scene, {"s": State("s")}, {}
-
-        answer = self.core.check(Project(), "c", "body")
+        answer = self.core.check(scene, "c", "body")
         self.assertEqual(answer["status"], "unknown")
         self.assertIn("limit", answer["reason"])
 
@@ -316,11 +304,7 @@ class SyntheticProjectTest(unittest.TestCase):
                        force_n=(0.0, 0.0, -10.0)),),
             limits={"c": (5.0, ("body",))})
 
-        class Project:
-            def load(self):
-                return scene, {"s": State("s")}, {}
-
-        answer = self.core.check(Project(), "c", "body")
+        answer = self.core.check(scene, "c", "body")
         self.assertEqual(answer["status"], "unknown")
         self.assertIn("joint", answer["reason"])
 
@@ -338,12 +322,6 @@ class StopJointTest(unittest.TestCase):
     def setUp(self):
         from model_assembly_checker.strength import core
         self.core = core
-
-    def project(self, scene):
-        class Project:
-            def load(self):
-                return scene, {"s": State("s")}, {}
-        return Project()
 
     def scene(self, *, gap_mm=5.0, force=(100.0, 0.0, 0.0), b="block",
               material="petg", support=False, second_stop=False):
@@ -364,8 +342,7 @@ class StopJointTest(unittest.TestCase):
             limits={"c": (12.0, ("beam",))})
 
     def gap(self, **scene):
-        answer = self.core.check(
-            self.project(self.scene(material="unobtainium", **scene)), "c", "beam")
+        answer = self.core.check(self.scene(material="unobtainium", **scene), "c", "beam")
         return answer["gap"]
 
     def test_a_declared_gap_is_compared_with_the_measured_one(self):
@@ -387,21 +364,20 @@ class StopJointTest(unittest.TestCase):
         solid = cad.solid("block", cad.box(*self.BLOCK_BOX))
         scene = self.scene(material="unobtainium")
         scene = replace(scene, instances=(scene.instances[0], solid))
-        finding = self.core.check(self.project(scene), "c", "beam")["gap"]
+        finding = self.core.check(scene, "c", "beam")["gap"]
         self.assertEqual(finding["status"], "not_measured")
         self.assertIn("CAD shape", finding["reason"])
 
     def test_a_stop_bears_where_the_load_presses_the_body_into_it(self):
-        answer = self.core.check(self.project(self.scene()), "c", "beam",
-                                 size_mm=6.0)
+        answer = self.core.check(self.scene(), "c", "beam", size_mm=6.0)
         self.assertEqual(answer["joint"], "stop")
         self.assertEqual(answer["stop"], {"direction": "+x", "engaged": True})
         self.assertIn(answer["status"], ("within_limit", "exceeded"))
         self.assertEqual(answer["gap"]["status"], "mismatch")
 
     def test_a_stop_does_not_pull_the_body_back(self):
-        answer = self.core.check(self.project(self.scene(force=(-100.0, 0.0, 0.0))),
-                                 "c", "beam", size_mm=6.0)
+        answer = self.core.check(self.scene(force=(-100.0, 0.0, 0.0)), "c", "beam",
+                                 size_mm=6.0)
         self.assertEqual(answer["status"], "unknown")
         self.assertIn("stop", answer["reason"])
         self.assertFalse(answer["stop"]["engaged"])
@@ -409,27 +385,23 @@ class StopJointTest(unittest.TestCase):
         self.assertEqual(answer["gap"]["status"], "mismatch")
 
     def test_an_engaged_stop_is_an_additional_support_of_the_body(self):
-        pressed = self.core.check(self.project(self.scene(support=True)),
-                                  "c", "beam", size_mm=6.0)
+        pressed = self.core.check(self.scene(support=True), "c", "beam", size_mm=6.0)
         self.assertEqual(pressed["joint"], "support+stop")
         self.assertTrue(pressed["stop"]["engaged"])
         self.assertIn(pressed["status"], ("within_limit", "exceeded"))
         idle = self.core.check(
-            self.project(self.scene(support=True, force=(0.0, 0.0, -100.0))),
-            "c", "beam", size_mm=6.0)
+            self.scene(support=True, force=(0.0, 0.0, -100.0)), "c", "beam", size_mm=6.0)
         self.assertEqual(idle["joint"], "support")
         self.assertFalse(idle["stop"]["engaged"])
         self.assertIn(idle["status"], ("within_limit", "exceeded"))
 
     def test_an_unknown_material_stays_unknown_beside_the_gap_finding(self):
-        answer = self.core.check(
-            self.project(self.scene(material="unobtainium")), "c", "beam")
+        answer = self.core.check(self.scene(material="unobtainium"), "c", "beam")
         self.assertEqual(answer["status"], "unknown")
         self.assertIn("material", answer["reason"])
 
     def test_several_stops_of_one_body_are_not_resolved(self):
-        answer = self.core.check(
-            self.project(self.scene(second_stop=True)), "c", "beam")
+        answer = self.core.check(self.scene(second_stop=True), "c", "beam")
         self.assertEqual(answer["status"], "unknown")
         self.assertIn("several stops", answer["reason"])
 
@@ -446,8 +418,7 @@ class RefusedTest(unittest.TestCase):
             Instance("beam", (0, 100, 0, 10, 0, 10), body=Body(material="petg")),),
             joints=(Joint(a="beam", kind="support", at=at),),
             loads=(load,) * loads, limits={"c": (12.0, ("beam",))})
-        project = SimpleNamespace(load=lambda: (scene, {"s": State("s", ("beam",))}, {}))
-        return core.check(project, "c", "beam", size_mm=4.0)
+        return core.check(scene, "c", "beam", size_mm=4.0)
 
     def test_a_support_in_the_air_holds_nothing(self):
         with self.assertRaisesRegex(ValueError, "support .* holds no face"):

@@ -24,9 +24,11 @@ uv run assembly-check --project examples/cassette --run-all --variant longer_tab
 uv run assembly-check --project examples/rounded --run-all        # тела build123d и кэш деталей
 uv run strength-check --project examples/beam --list
 uv run strength-check --project examples/beam --case steady --body beam
+uv run strength-check --project examples/beam --run-all --report strength.json   # все случаи
+uv run strength-check --project examples/beam --run-all --since strength.json    # только изменившиеся
 ```
 
-Последняя команда отвечает `exceeded`, так и задумано: балка тонкая, а нагрузка велика.
+Случай `steady` отвечает `exceeded`, так и задумано: балка тонкая, а нагрузка велика.
 
 ## Разработка утилиты
 

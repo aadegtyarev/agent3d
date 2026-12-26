@@ -15,7 +15,8 @@ from model_assembly_checker.assembly import engine
 from model_assembly_checker.project import open_project
 
 cassette = open_project(Path(__file__).resolve().parents[1] / "examples/cassette")
-from model_assembly_checker.assembly.runner import diff, run, run_requests
+from model_assembly_checker.assembly.runner import run, run_requests
+from model_assembly_checker.report import diff
 from model_assembly_checker.assembly.variants import apply, apply_to_requests, change
 
 
