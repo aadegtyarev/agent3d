@@ -21,7 +21,7 @@ tests: []
 
 | Место | Что делает |
 |---|---|
-| `model_assembly_checker/` | общее: сцена, операция, бруски, тела build123d для `checks.py` (`cad.py`), справочник, ответ и коды возврата, загрузка и проверка проекта (`project.py`), кэш деталей (`build.py`) и ключ детали (`part_key.py`), отчёт прогона (`report.py`), дочерние процессы (`forking.py`) |
+| `model_assembly_checker/` | общее: сцена, операция, бруски, тела build123d для `checks.py` (`cad.py`), справочник, ответ и коды возврата, загрузка и проверка проекта (`project.py`), винты одной записью (`screws.py`), кэш деталей (`build.py`) и ключ детали (`part_key.py`), отчёт прогона (`report.py`), дочерние процессы (`forking.py`) |
 | `model_assembly_checker/assembly/` | проверка сборки: ядро пары (`engine.py`), запас (`clearance.py`), пара с CAD-телом (`probe.py`, `triangles.py`, `sweep.py`), прогон (`runner.py`), `--since` (`incremental.py`), варианты, порядок разборки (`disassemble.py`), что измерить первым (`measure.py`), CLI |
 | `model_assembly_checker/strength/` | проверка прочности: ответ и вопрос пары (`core.py`), прогон всех пар и `--since` (`runner.py`), сетка и решатель (`fem.py`), номинал (`nominal.py`), CLI |
 | `examples/` | проекты-примеры, подключаемые так же, как любые другие |
