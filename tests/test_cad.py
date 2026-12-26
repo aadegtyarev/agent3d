@@ -20,6 +20,7 @@ try:
     import build123d as bd
     import numpy as np
     from model_assembly_checker import cad
+    from model_assembly_checker.assembly.probe import probe
     from model_assembly_checker.assembly.triangles import mesh
 except ImportError:
     bd = None
@@ -132,6 +133,26 @@ class CloseToTheSurface(unittest.TestCase):
                            ("shaft in a plate", bd.Rot(0, 90, 0) * bd.Cylinder(5, 200), plate)):
             with self.subTest(name):
                 self.assertEqual(assembled(*self.pair(a, b))["result"], "blocked")
+
+    def test_a_turned_assembly_still_only_touches(self):
+        """Issue 2: the rounding of the corners was taken for an overlap."""
+        for angle in (-1.292, 17, 45, 101, -73.1):
+            for depth, expected in ((0, "clear"), (1e-5, "blocked")):
+                turn = bd.Pos(-66.5, 0, -55) * bd.Rot(0, angle, 0) * bd.Pos(66.5, 0, 55)
+                camera = turn * cad.box(27.3 - depth, 32.3, 7, 16, -28.5, -19.5)
+                bracket = turn * cad.box(25.8, 27.3, -20, 20, -30, -18)
+                with self.subTest(angle=angle, depth=depth):
+                    self.assertEqual(assembled(*self.pair(camera, bracket))["result"], expected)
+
+    def test_a_low_fin_on_a_long_sliding_face_is_met(self):
+        """Found by a review: a skin over the whole face hid the fin."""
+        for angle in (0, 3, 31, -41, 73):
+            turn = bd.Rot(angle, 0, 0)
+            mover = turn * cad.box(0, 1, -100, 100, 0, 3)
+            plate = turn * (cad.box(-2, 30, -105, 105, -3, 0) + cad.box(1.4, 1.9, -2, 2, -.5, .02))
+            with self.subTest(angle):
+                found = probe(cad.solid("a", mover), cad.solid("b", plate), "+X", 20.0, 0.0)
+                self.assertNotEqual(found.get("reason"), "no_overlap")
 
     def test_a_large_ball_does_not_hide_a_pin(self):
         scene, state = self.pair(bd.Rot(13, 27, 41) * bd.Sphere(100),
