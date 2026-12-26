@@ -1,7 +1,7 @@
 """Checks of an assembly and of the strength of its parts, from a model.
 
 What the checks.py of a project needs to describe its model is imported from
-here; the CAD module (assembly.cad) and the build cache (build) are imported
+here; the CAD module (cad) and the build cache (build) are imported
 on their own, because they are heavier.
 """
 # Copyright (C) 2026 the model-assembly-checker authors.

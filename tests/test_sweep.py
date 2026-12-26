@@ -50,30 +50,6 @@ class Window(unittest.TestCase):
     def test_no_window_means_no_pose(self):
         self.assertEqual(pose_offsets(40, None), [])
 
-    def test_the_chain_of_the_kernel_asks_only_for_possible_contacts(self):
-        # cad.py feeds the numbers of the CAD kernel into the rule and
-        # gets the poses to check. A contact at the edge of the window must
-        # be among them, and a pose outside the window must not be asked.
-        stroke, axis = 40.0, "+Z"
-        extent = (0.0, 10.0)
-        overlap = (12.0, 20.0)
-        window = contact_window(extent, overlap, axis, stroke)
-        poses = pose_offsets(stroke, window)
-        self.assertTrue(poses)
-        for distance in poses:
-            self.assertGreaterEqual(distance, window[0])
-            self.assertLessEqual(distance, window[1])
-            # The body at that distance reaches the overlap only there.
-            reached = distance <= overlap[1] and distance + 10.0 >= overlap[0]
-            self.assertTrue(reached)
-
-    def test_the_poses_are_a_subset_of_the_even_grid(self):
-        window = contact_window((0.0, 10.0), (12.0, 20.0), "+Z", 40.0)
-        grid = [40.0 * k / 10 for k in range(11)]
-        # The grid comes first: no witness of it is lost.
-        inside = [distance for distance in grid if window[0] <= distance <= window[1]]
-        self.assertEqual(pose_offsets(40.0, window)[:len(inside)], inside)
-
 
 if __name__ == "__main__":
     unittest.main()

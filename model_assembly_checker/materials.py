@@ -7,8 +7,9 @@ numbers that decide a clearance come from here.
 # Copyright (C) 2026 the model-assembly-checker authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
-from math import isfinite
 from pathlib import Path
+
+from .boxes import is_number
 
 REFERENCE = json.loads((Path(__file__).parent / "materials.json").read_text(
     encoding="utf-8"))
@@ -19,40 +20,28 @@ PURCHASED = REFERENCE["purchased"]
 ISO = REFERENCE["iso"]
 ISO["it_grades"] = {int(key): value for key, value in ISO["it_grades"].items()}
 
-def _number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and isfinite(value)
-
 
 def nonnegative(value, name):
     """A number of a project that only makes sense finite and not below zero."""
-    if not _number(value) or value < 0:
+    if not is_number(value) or value < 0:
         raise ValueError(f"expected a finite nonnegative {name}: {value!r}")
     return float(value)
 
 
-def material(key):
-    """The reference entry of a material, or None if it is not known."""
-    return MATERIALS.get(key)
+def entry(body):
+    """The numbers of a body's material: the project's own, else the
+    reference's, else None."""
+    if body.material_data is not None:
+        return body.material_data
+    return MATERIALS.get(body.material)
 
 
-def purchased(key):
-    """The reference entry of a bought part, or None."""
-    return PURCHASED.get(key)
-
-
-def elasticity(material_key):
-    """The elastic constants of a material: (Young's modulus in MPa, Poisson).
-
-    None when the reference does not know them: an unknown material is not a
-    weak one and not a strong one either.
-    """
-    entry = MATERIALS.get(material_key)
-    if not entry:
-        return None
-    force = entry.get("force") or {}
-    youngs = force.get("youngs_mpa")
-    poisson = force.get("poisson")
-    if not _number(youngs) or not _number(poisson):
+def elasticity(body):
+    """(Young's modulus in MPa, Poisson's ratio), or None when not known: an
+    unknown material is neither weak nor strong."""
+    force = (entry(body) or {}).get("force") or {}
+    youngs, poisson = force.get("youngs_mpa"), force.get("poisson")
+    if not is_number(youngs) or not is_number(poisson):
         return None
     return float(youngs), float(poisson)
 
@@ -60,14 +49,14 @@ def elasticity(material_key):
 def it_tolerance_mm(size_mm, grade):
     """The ISO 286 standard tolerance of that size and grade, in millimetres.
 
-    i = 0.45 * D^(1/3) + 0.001 * D in micrometres, D being the geometric
-    mean of the size range; the grade is a multiple of i.
+    i = 0.45 * D^(1/3) + 0.001 * D in micrometres, D being the size itself
+    (the standard takes the geometric mean of its size range); the grade is a
+    multiple of i.
     """
-    if not _number(size_mm) or size_mm <= 0:
+    if not is_number(size_mm) or size_mm <= 0:
         raise ValueError("expected a positive size")
     factor = ISO["it_factor"]
-    geometric_mean = size_mm
-    i = factor["a"] * geometric_mean ** (1 / 3) + factor["b"] * geometric_mean
+    i = factor["a"] * size_mm ** (1 / 3) + factor["b"] * size_mm
     multiplier = ISO["it_grades"].get(int(grade))
     if multiplier is None:
         raise ValueError(f"unknown tolerance grade: {grade!r}")
@@ -94,7 +83,7 @@ def unmeasured_mm(override=None):
 def delta_t_k(override=None):
     """The service temperature minus the temperature of the model."""
     if override is not None:
-        if not _number(override):
+        if not is_number(override):
             raise ValueError("expected a finite temperature difference")
         return float(override)
     return float(DEFAULTS["delta_t_k"])

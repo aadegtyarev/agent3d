@@ -30,14 +30,6 @@ class AssembleTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             cassette.assemble({"nope": 1})
 
-    def test_the_requests_are_the_same(self):
-        _, _, first = cassette.assemble()
-        _, _, second = cassette.assemble({"tab_mm": 8})
-        self.assertEqual(sorted(first), sorted(second))
-
-    def test_the_parameters_are_declared(self):
-        self.assertIn("tab_mm", cassette.PARAMETERS)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,9 +12,18 @@ the scene.
 """
 # Copyright (C) 2026 the model-assembly-checker authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
-import numpy as np
+import tempfile
 
-from .nominal import NOMINAL_MM, NOMINAL_REGION, WINDOW_REGION, nominal, singular_points
+import gmsh
+import numpy as np
+import pyamg
+from scipy.sparse.linalg import cg
+from skfem import (Basis, ElementTetP2, ElementVector, FacetBasis, LinearForm, MeshTet,
+                   asm, condense, solve)
+from skfem.helpers import sym_grad
+from skfem.models.elasticity import lame_parameters, linear_elasticity
+
+from .nominal import NOMINAL_MM, nominal, singular_points
 
 MESH_MM = 2.0
 """the default size of a tetrahedron, mm"""
@@ -32,8 +41,6 @@ def mesh(shape=None, box=None, size_mm=MESH_MM):
     A solid is exported to STEP and read back by gmsh; a box is meshed
     directly. The result is the points and the tetrahedra.
     """
-    import gmsh
-
     gmsh.initialize()
     try:
         gmsh.option.setNumber("General.Terminal", 0)
@@ -42,8 +49,7 @@ def mesh(shape=None, box=None, size_mm=MESH_MM):
         gmsh.option.setNumber("Mesh.MaxNumThreads2D", THREADS)
         gmsh.option.setNumber("Mesh.MaxNumThreads3D", THREADS)
         if shape is not None:
-            from build123d import export_step
-            import tempfile
+            from build123d import export_step  # the strength of a box needs no [cad]
             with tempfile.TemporaryDirectory() as folder:
                 step = f"{folder}/body.step"
                 export_step(shape, step)
@@ -64,30 +70,17 @@ def mesh(shape=None, box=None, size_mm=MESH_MM):
     return np.array(points).reshape(-1, 3), tets
 
 
-def field(points, tets, *, youngs, poisson, load, fixed, margin_mm=NOMINAL_MM,
-          moment_n_mm=None, window=None):
+def field(points, tets, load, fixed, *, youngs, poisson, margin_mm=NOMINAL_MM):
     """The largest principal tensile stress at every point of the body, MPa.
 
-    The load is (the point of the spot, its radius, the vector of the force);
-    the optional moment_n_mm is the vector of the moment about the point of the
-    spot, N·mm; the optional window names the faces that carry the load
-    instead of the faces of the spot (the dict of the scene's Load.window).
-    The support is one region (the point, its radius) or a sequence of them.
-    The faces whose midpoint lies within a radius are held, and the force is
-    spread over the faces of its spot, or of its window, the way a rigid body
-    would spread it: the tractions add up to the force, and their moments
-    about the point of the spot add up to the declared moment.
-
-    The singular points of the linear solution are returned too, as points:
-    the held boundary, the spot of the load and a re-entrant edge or corner
-    of the body, where the stress has no finite limit. The result also names
-    the solver of the linear system: "direct", or "cg+amg", the conjugate
-    gradients with an algebraic multigrid preconditioner.
+    The load is a scene's Load; fixed is a list of held regions (point,
+    radius): the faces whose midpoint lies within the radius are held. The
+    singular points of the linear solution are returned too: the held
+    boundary, the loaded faces and a re-entrant edge or corner of the body,
+    where the stress has no finite limit. So is the name of the solver:
+    "direct", or "cg+amg", conjugate gradients with an algebraic multigrid
+    preconditioner.
     """
-    from skfem import Basis, ElementTetP2, ElementVector, MeshTet, asm, condense
-    from skfem.helpers import sym_grad
-    from skfem.models.elasticity import lame_parameters, linear_elasticity
-
     mesh = MeshTet(points.T, tets.T)
     basis = Basis(mesh, ElementVector(ElementTetP2()))
     lame, shear = lame_parameters(youngs, poisson)
@@ -96,14 +89,14 @@ def field(points, tets, *, youngs, poisson, load, fixed, margin_mm=NOMINAL_MM,
     stiffness = asm(form, basis)
 
     supports = []
-    for centre, radius in _regions(fixed):
+    for centre, radius in fixed:
         supports.append(_faces(mesh, centre, radius))
         if not len(supports[-1]):
             raise ValueError(f"the support at {list(centre)} within {radius} mm "
                              "holds no face of the mesh")
     held = np.unique(np.concatenate(supports))
     dofs = basis.get_dofs(facets=held).all()
-    force = _traction(mesh, basis, load, moment_n_mm=moment_n_mm, window=window)
+    force = _traction(mesh, basis, load)
     solution, solver = _solve(condense(stiffness, force, x=basis.zeros(),
                                        D=dofs), basis)
 
@@ -112,60 +105,44 @@ def field(points, tets, *, youngs, poisson, load, fixed, margin_mm=NOMINAL_MM,
     tensor = lame * trace[None, ...] * np.eye(3)[:, :, None, None] + 2 * shear * strain
     principal = np.linalg.eigvalsh(np.moveaxis(tensor, (0, 1), (-2, -1)))[..., -1]
     at = np.reshape(np.transpose(np.array(basis.global_coordinates()), (1, 2, 0)), (-1, 3))
-    loaded = (_faces(mesh, load[0], load[1]) if window is None
-              else _window_faces(mesh, window))
     return {"stress": principal.reshape(-1), "at": at,
-            "singular": singular_points(mesh, (held, loaded), margin_mm),
+            "singular": singular_points(mesh, (held, _loaded_faces(mesh, load)), margin_mm),
             "solver": solver}
 
 
-def stress(points, tets, *, youngs, poisson, load, fixed, margin_mm=NOMINAL_MM,
-           moment_n_mm=None, window=None):
+def stress(points, tets, load, fixed, *, youngs, poisson, margin_mm=NOMINAL_MM):
     """The largest principal tensile stress in the body, MPa, and where it is.
 
-    The peak of the field: it grows with the mesh, so the step of the mesh
-    belongs with the answer. Next to it the nominal: the same field read only
-    over the region at least the margin away from every singular point; the
-    answer names the margin and the region, and the note of the answer tells
-    where the nominal can be compared with another calculation.
+    The peak of the field grows with the mesh. Next to it the nominal: the
+    same field read at least the margin away from every singular point.
     """
-    result = field(points, tets, youngs=youngs, poisson=poisson, load=load,
-                   fixed=fixed, margin_mm=margin_mm, moment_n_mm=moment_n_mm,
-                   window=window)
+    result = field(points, tets, load, fixed, youngs=youngs, poisson=poisson,
+                   margin_mm=margin_mm)
     index = int(np.argmax(result["stress"]))
     return {"max_principal_mpa": float(result["stress"][index]),
             "at": [round(float(value), 2) for value in result["at"][index]],
             "nominal_mpa": nominal(result, margin_mm),
             "nominal_margin_mm": float(margin_mm),
-            "nominal_region": WINDOW_REGION if window is not None
-                              else NOMINAL_REGION,
             "solver": result["solver"]}
 
 
 def _solve(condensed, basis):
     """The condensed system solved, with the name of the solver that did it.
 
-    The condensed system is already reduced to the free dofs. The direct
-    solve below the limit of the free dofs; above it conjugate gradients
-    with an algebraic multigrid preconditioner, unless pyamg is missing or
-    the iteration does not converge: then the direct solve is the fallback.
+    Directly below the limit of the free dofs; above it by conjugate
+    gradients with a multigrid preconditioner, and directly after all if the
+    iteration does not converge.
     """
     stiffness, force, x, free = condensed
-    from skfem import solve
     if len(free) >= SOLVER_DOF_LIMIT:
-        try:
-            import pyamg
-            from scipy.sparse.linalg import cg
-            preconditioner = pyamg.smoothed_aggregation_solver(
-                stiffness, B=_rigid_modes(basis)[free]).aspreconditioner()
-            solution, info = cg(stiffness, force, M=preconditioner,
-                                rtol=1e-6, atol=0.0, maxiter=3000)
-            if info == 0:
-                x = x.copy()
-                x[free] = solution
-                return x, "cg+amg"
-        except ImportError:
-            pass
+        preconditioner = pyamg.smoothed_aggregation_solver(
+            stiffness, B=_rigid_modes(basis)[free]).aspreconditioner()
+        solution, info = cg(stiffness, force, M=preconditioner,
+                            rtol=1e-6, atol=0.0, maxiter=3000)
+        if info == 0:
+            x = x.copy()
+            x[free] = solution
+            return x, "cg+amg"
     return solve(stiffness, force, x, free), "direct"
 
 
@@ -192,13 +169,6 @@ def _rigid_modes(basis):
         modes[dofs[0], 5] = -y
         modes[dofs[1], 5] = x
     return modes
-
-
-def _regions(fixed):
-    """The held regions: one (point, radius) or a sequence of them."""
-    if len(fixed[0]) == 3:
-        return (fixed,)
-    return tuple(fixed)
 
 
 def _faces(mesh, centre, radius):
@@ -228,29 +198,26 @@ def _window_faces(mesh, window):
     return mesh.facets_satisfying(band, boundaries_only=True)
 
 
-def _traction(mesh, basis, load, moment_n_mm=None, window=None):
-    """The force of a load, spread over the faces of its spot, or over the
-    faces of its window when one is named.
-
-    The spread is the one of a rigid body: the tractions add up to the force,
-    and their moments about the point of the spot add up to the declared
-    moment, zero without one, so the load carries exactly the force and the
-    moment the scene declared and nothing else.
-    """
-    from skfem import FacetBasis, LinearForm, asm
-
-    centre, radius, vector = load
-    point = np.asarray(centre, dtype=float)
-    force = np.asarray(vector, dtype=float)
-    torque = (np.zeros(3) if moment_n_mm is None
-              else np.asarray(moment_n_mm, dtype=float))
-    facets = (_faces(mesh, centre, radius) if window is None
-              else _window_faces(mesh, window))
+def _loaded_faces(mesh, load):
+    """The faces that carry a load: of its window, else of its spot."""
+    facets = (_faces(mesh, *load.at) if load.window is None
+              else _window_faces(mesh, load.window))
     if not len(facets):
-        raise ValueError("the spot of the load holds no face of the mesh"
-                         if window is None else
-                         "the window of the load holds no face of the mesh")
-    fb = FacetBasis(mesh, basis.elem, facets=facets)
+        where = "spot" if load.window is None else "window"
+        raise ValueError(f"the {where} of the load holds no face of the mesh")
+    return facets
+
+
+def _traction(mesh, basis, load):
+    """The force of a load spread over its faces the way a rigid body would
+    spread it: the tractions add up to the force, and their moments about the
+    point of the spot to the declared moment, zero without one.
+    """
+    point = np.asarray(load.at[0], dtype=float)
+    force = np.asarray(load.force_n, dtype=float)
+    torque = (np.zeros(3) if load.moment_n_mm is None
+              else np.asarray(load.moment_n_mm, dtype=float))
+    fb = FacetBasis(mesh, basis.elem, facets=_loaded_faces(mesh, load))
     points = np.array(fb.global_coordinates())
     areas = fb.dx
     total = areas.sum()

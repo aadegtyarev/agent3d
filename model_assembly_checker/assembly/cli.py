@@ -16,6 +16,7 @@ from pathlib import Path
 
 from model_assembly_checker import project
 from model_assembly_checker.answer import BAD_REQUEST, NOT_FOUND, Refusal, emit, run_command
+from model_assembly_checker.forking import WORKERS
 from . import runner, variants
 from .engine import CLEAR
 
@@ -49,8 +50,11 @@ def _parser():
                              "changed since it")
     parser.add_argument("--variant", help="with --run-all: a what-if question of the project")
     parser.add_argument("--params",
-                        help="another build of the model, as JSON: '{\"RI\": 90}'")
-    parser.add_argument("--workers", type=int, default=1, help="parallel processes")
+                        help="another build of the model, as JSON: '{\"RI\": 90}'; "
+                             "with --request or --pattern the answers are of that "
+                             "build, with --run-all it is compared with the default one")
+    parser.add_argument("--workers", type=int, default=WORKERS,
+                        help=f"parallel processes, {WORKERS} by default")
     parser.add_argument("--timeout", type=float, default=runner.TIMEOUT,
                         help="seconds a run may take")
     return parser
@@ -109,13 +113,12 @@ def _selected(requests, args):
 
 
 def _answer(module, args):
-    """Answer the selected requests one by one."""
+    """One answer for all the selected requests."""
     scene, states, requests = project.read(module, args.params)
-    results = runner.run_requests(scene, states, _selected(requests, args),
+    answers = runner.run_requests(scene, states, _selected(requests, args),
                                   workers=args.workers, timeout=args.timeout)
-    for name, record in results.items():
-        emit(dict(project=args.project, request=name, params=args.params, **record,
-                  limitation=LIMITATION))
+    emit(dict(project=args.project, model=scene.model, params=args.params,
+              limitation=LIMITATION, answers=answers))
 
 
 def _run_all(module, args):
@@ -123,30 +126,38 @@ def _run_all(module, args):
     scene, states, requests = project.read(module)
     requests = _selected(requests, args)
     edits = None if args.variant is None else _edits(module, args.variant)
-    options = dict(workers=args.workers, timeout=args.timeout)
     since = _read(args.since) if args.since else None
     earlier = since or (_read(args.report) if args.report and args.report.exists() else {})
 
     # A request named by the caller is run, whether it changed or not.
     base = None if args.request or args.pattern else since
-    current = runner.run(args.project, scene, states, requests, base=base, **options)
+    current = runner.run(args.project, scene, states, requests, base=base,
+                         workers=args.workers, timeout=args.timeout)
     out = dict(project=args.project, model=scene.model, workers=args.workers,
                **_outcome(current), changes=runner.diff(earlier, current))
     if edits is not None:
-        other = runner.run(args.project, variants.apply(scene, edits), states,
-                           variants.apply_to_requests(requests, edits),
-                           base=current, **options)
-        out["variant"] = dict(name=args.variant, **_compared(current, other))
+        out["variant"] = dict(name=args.variant, **_what_if(
+            args, current, variants.apply(scene, edits), states,
+            variants.apply_to_requests(requests, edits)))
     if args.params:
-        scene, states, requests = project.read(module, args.params)
-        other = runner.run(args.project, scene, states, _selected(requests, args),
-                           base=current, **options)
-        out["assembly"] = dict(params=args.params, **_compared(current, other))
+        scene, states, other = project.read(module, args.params)
+        out["assembly"] = dict(params=args.params, **_what_if(
+            args, current, scene, states, _selected(other, args)))
     if args.report:
         args.report.write_text(json.dumps(current, ensure_ascii=False, indent=2),
                                encoding="utf-8")
         out["report"] = str(args.report)
     emit(out)
+
+
+def _what_if(args, current, scene, states, requests):
+    """A run of another scene next to the current one. Its evidence is printed
+    for what is not clear: no --request shows it."""
+    other = runner.run(args.project, scene, states, requests, base=current,
+                       workers=args.workers, timeout=args.timeout)
+    return dict(**_outcome(other), changes=runner.diff(current, other),
+                not_clear={name: record for name, record in other["results"].items()
+                           if record["result"] != CLEAR})
 
 
 def _outcome(report):
@@ -155,14 +166,6 @@ def _outcome(report):
                 summary=report["summary"],
                 results={name: record["result"]
                          for name, record in sorted(report["results"].items())})
-
-
-def _compared(current, other):
-    """A what-if run next to the current one. Its evidence is printed for what
-    is not clear: no --request shows it."""
-    return dict(**_outcome(other), changes=runner.diff(current, other),
-                not_clear={name: record for name, record in other["results"].items()
-                           if record["result"] != CLEAR})
 
 
 def _edits(module, name):

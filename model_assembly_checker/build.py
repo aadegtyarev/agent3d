@@ -19,13 +19,10 @@ import pickle
 import re
 import sys
 import tempfile
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from .forking import single_threaded_cad
+from .forking import WORKERS, forked
 from .part_key import Unfollowable, part_key
-
-_PARTS = {}
 
 
 def build(parts, *, cache=None, workers=None):
@@ -45,7 +42,7 @@ def build(parts, *, cache=None, workers=None):
         except Exception:  # absent or unreadable: built again
             pass
     todo = {name: function for name, function in parts.items() if name not in results}
-    for name, result in _run(todo, workers or min(16, os.cpu_count() or 1)).items():
+    for name, result in _run(todo, workers or WORKERS).items():
         results[name] = result
         if name in files:
             _store(files[name], result)
@@ -60,20 +57,9 @@ def _stem(name):
 
 def _run(parts, workers):
     """Call every part: in forked workers when that can help."""
-    workers = min(workers, len(parts))
-    if workers < 2 or multiprocessing.parent_process() is not None:
+    if min(workers, len(parts)) < 2 or multiprocessing.parent_process() is not None:
         return {name: function() for name, function in parts.items()}
-    _PARTS.update(parts)
-    try:
-        with single_threaded_cad(), ProcessPoolExecutor(
-                workers, mp_context=multiprocessing.get_context("fork")) as pool:
-            return dict(zip(parts, pool.map(_work, parts)))
-    finally:
-        _PARTS.clear()
-
-
-def _work(name):
-    return _PARTS[name]()
+    return forked(lambda name: parts[name](), list(parts), workers=workers)
 
 
 def _store(file, result):

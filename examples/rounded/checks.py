@@ -9,7 +9,7 @@ root of the repository: assembly-check --project examples/rounded --run-all
 import build123d
 
 from model_assembly_checker import Body, Operation, Scene, State, Step
-from model_assembly_checker.assembly import cad
+from model_assembly_checker import cad
 from model_assembly_checker.build import build
 
 MODEL = "rounded"

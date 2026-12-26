@@ -40,7 +40,7 @@ uv add --dev --editable /путь/к/model-assembly-checker --extra cad
 ```python
 """Проверки сборки этого проекта: uv run assembly-check --run-all"""
 from model_assembly_checker import Body, Instance, Operation, Scene, State, Step
-from model_assembly_checker.assembly import cad
+from model_assembly_checker import cad
 from model_assembly_checker.boxes import AXES
 from model_assembly_checker.build import build
 
@@ -96,7 +96,7 @@ def load():
 ```sh
 uv run assembly-check --list              # что объявлено
 uv run assembly-check --run-all           # все проверки
-uv run assembly-check --request plug      # один ответ целиком
+uv run assembly-check --request plug      # ответ целиком
 ```
 
 `checks.py` ищется в текущей папке; иначе `--project папка` или `--project файл.py`. Его папка попадает в `sys.path`, поэтому модель рядом импортируется обычным `import`.
@@ -109,8 +109,10 @@ uv run assembly-check --request plug      # один ответ целиком
 - **Устойчивые ID.** `Instance.id` не меняется между ревизиями: по нему сравниваются отчёты. `MODEL` — имя изделия без номера ревизии, иначе `--since` откажется сравнивать.
 - **Настоящая форма.** CAD-тело заводите через `cad.solid(id, shape, body)`: габарит и версия берутся из самой формы. Брусок (`Instance` только с `bounds`) годится, где деталь и правда брусок: скруглённая батарея, заданная бруском, цепляется за углы, которых у неё нет.
 - **Из чего тело:** `Body(material=..., made=...)`.
-  - `made` — `printed`, `bought`, `machined` или `virtual`.
+  - `made` — `printed`, `bought`, `machined` или `virtual`. Другое значение отклоняется.
   - Материалы: печатные `petg`, `pla`, `abs`, `tpu`; покупные `bought_generic`, `pouch_cell`, `cell_18650`, `pcb_fr4`. Полный список — `model_assembly_checker/materials.json`. С неизвестным материалом ответ не будет `clear`.
+  - Для `machined` укажите `it_grade` (ISO 286) или `iso2768` (`f`, `m`, `c`); без них и без чисел материала пара даст `unknown`.
+  - Свои числа материала — `material_data` в форме записи справочника, они заменяют её целиком: `{"surface_mm": 0.1, "shrink_xy": 0.003, "force": {"youngs_mpa": 2000, "poisson": 0.38}}`. Запас читает верхние ключи, прочность — `force`.
   - Для печатного тела `hole=True` — контакт по отверстию, `hole=False` — по поверхности. `thread=True` — резьба.
   - `measured=False` — размер или положение не измерены: к запасу добавляется 1 мм или ваше `unmeasured_mm`. Если этот запас уже нарисован в модели, укажите его в `drawn_margin_mm`, чтобы не считать дважды.
 
@@ -140,7 +142,7 @@ uv run assembly-check --request plug      # один ответ целиком
 - **Варианты «что если»:** `VARIANTS = {имя: [правки]}`, запуск с `--variant имя`. `grow_mm` растит брусок, `move_mm` двигает любое тело.
 - **Размеры как параметры:** `assemble(params)` вместе с `PARAMETERS = {имя: описание}`, запуск с `--params '{"wall": 3}'`.
 - **Своя сцена запроса:** `scene` в запросе, из тел с теми же ID.
-- **Прочность:** `joints`, `loads` и `limits` в `Scene`, пример — `examples/beam/checks.py`. Запуск: `uv run strength-check --case steady --body beam`. У тела в одном случае одна нагрузка; каждая опора должна захватывать грани.
+- **Прочность:** `joints`, `loads` и `limits` в `Scene`, пример — `examples/beam/checks.py`. Запуск: `uv run strength-check --case steady --body beam`. `Joint.kind` — `rigid`, `stop` или `support`; `Load.state` — объявленное состояние или не задан; `Load.source` попадает в ответ. У тела в одном случае одна нагрузка; каждая опора должна захватывать грани. Вердикт `status` — по пику `max_principal_mpa`, который растёт с мелкой сеткой; рядом `nominal_mpa` — напряжение не ближе `nominal_margin_mm` от зажима, нагрузки и входящих углов.
 
 ## Кэш деталей и свои детали
 
@@ -174,20 +176,22 @@ def two_cells():
 ## Когда запускать
 
 ```sh
-uv run assembly-check --run-all --workers 8 --report checks.json   # полный прогон
-uv run assembly-check --run-all --workers 8 --since checks.json    # после правки: только затронутое
+uv run assembly-check --run-all --report checks.json   # полный прогон
+uv run assembly-check --run-all --since checks.json    # после правки: только затронутое
 ```
 
 - **После каждой правки модели** — `--since`. Запросы, которые вы переписали в `checks.py`, он выполнит снова сам, а после обновления утилиты — все.
 - **Перед публикацией и печатью** — полный прогон с `--report`. Если отчёт уже был, отличия от него — в `changes`.
 
-Подробности одного запроса показывает `--request имя`, подробности варианта — `not_clear` в его ответе.
+Процессов по умолчанию — по числу ядер, не больше 8; другое число — `--workers`.
+
+`--request` и `--pattern` печатают один объект: `project`, `model`, `params`, `limitation` и `answers` — ответ каждого запроса по имени. Подробности варианта — `not_clear` в его ответе.
 
 | Код возврата | Что значит |
 |---|---|
 | 0 | ответ получен; это не «всё свободно», читайте `result` |
 | 1 | нет такого запроса или варианта |
-| 2 | ошибка в команде или в `checks.py`, причина в `reason` |
+| 2 | ошибка в команде или в `checks.py`, нет нужного дополнения; причина в `reason` |
 
 ## Как читать ответ
 
@@ -216,6 +220,6 @@ uv run assembly-check --run-all --workers 8 --since checks.json    # после 
 - Всё 3D проверяется model-assembly-checker; правила — docs/project-guide.md в его репозитории.
 - Новое тело, состояние или операцию обслуживания сразу вносите в `checks.py`: устойчивый ID, материал, `measured`, настоящее сечение.
 - Имена функций и констант уровня модуля уникальны во всём проекте: `LID_WALL`, а не `WALL` в каждом файле.
-- После правки модели: `uv run assembly-check --run-all --workers 8 --since checks.json`; перед публикацией и печатью: `uv run assembly-check --run-all --workers 8 --report checks.json`.
+- После правки модели: `uv run assembly-check --run-all --since checks.json`; перед публикацией и печатью: `uv run assembly-check --run-all --report checks.json`.
 - `blocked` и `unknown` не считаются пройденными; принятые `at_risk` записывайте с причиной.
 ```

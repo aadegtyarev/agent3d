@@ -9,7 +9,6 @@
   },
   "materials": {
     "petg": {
-      "made": "printed",
       "shrink_xy": 0.004,
       "cte_per_k": 8e-05,
       "surface_mm": 0.15,
@@ -31,7 +30,6 @@
       }
     },
     "pla": {
-      "made": "printed",
       "shrink_xy": 0.003,
       "cte_per_k": 7.9e-05,
       "surface_mm": 0.15,
@@ -47,7 +45,6 @@
       "source": "creative3dp (shrinkage 0.30 %), CTE measured on printed parts"
     },
     "abs": {
-      "made": "printed",
       "shrink_xy": 0.007,
       "cte_per_k": 9.6e-05,
       "surface_mm": 0.15,
@@ -63,7 +60,6 @@
       "source": "creative3dp (shrinkage 0.70 %), CTE measured on printed parts"
     },
     "tpu": {
-      "made": "printed",
       "shrink_xy": 0.006,
       "cte_per_k": null,
       "surface_mm": 0.15,

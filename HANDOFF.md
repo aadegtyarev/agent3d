@@ -6,6 +6,18 @@
 
 Утилита отделена от первого проекта и подготовлена к передаче разработчику нового 3D-проекта: пакет `model_assembly_checker`, команды `assembly-check` и `strength-check`, проекты подключаются файлом `checks.py`, есть кэш деталей и [руководство](docs/project-guide.md). Репозиторий: https://github.com/aadegtyarev/model-assembly-checker (на время разработки закрыт), основная ветка `main`.
 
+## Изменения по разбору архитектуры
+
+В ветке `cleanup`, не закоммичены. Вердикты, свидетели, риски, запасы и напряжения примеров прежние. Для проектов изменилось:
+
+- тела build123d: `from model_assembly_checker import cad`;
+- `--request` и `--pattern` дают один объект с `answers`;
+- `strength-check`: нет `--state`, в ответе нет `threshold` и `nominal_region`, есть `source`; нет полей `Load.kind` и `Joint.note`;
+- `machined` берёт запас из `it_grade` или `iso2768`; свои числа прочности — в `material_data["force"]`;
+- опечатки в `made`, `kind`, `state` отклоняются; `--workers` по умолчанию до 8.
+
+Открыто: R-SAFE-001 называет ошибкой неизвестный ID в `absent` и `excluded`, а код его не проверяет (в `absent` он разрешён для сцены запроса с частью тел).
+
 ## Дальше
 
 По [плану](specs/plan.md): порядок в коде и архитектуре, опыт с Manifold, библиотека общих деталей; замечания нового проекта — вне очереди.

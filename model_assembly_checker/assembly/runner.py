@@ -1,24 +1,19 @@
 """Run the requests of a project and say what changed since another run.
 
-Every request is evaluated in a forked child, never in the parent: a child
-that inherits a parent which has already done CAD operations hangs on the
-parent's CAD state. The CAD thread pool is set to one thread while the
-children are forked, so that a child never inherits running CAD threads.
+Every request is evaluated in a forked child, never in the parent (see
+forking.py).
 """
 # Copyright (C) 2026 the model-assembly-checker authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
-import multiprocessing as mp
-from concurrent.futures import ProcessPoolExecutor
 from hashlib import sha256
 
 from model_assembly_checker.part_key import tool_hash
-from model_assembly_checker.forking import single_threaded_cad
+from model_assembly_checker.forking import WORKERS, forked
 from .engine import AT_RISK, BLOCKED, CLEAR, EVIDENCE, UNKNOWN, evaluate
 from .incremental import changed, select, versions
 
 TIMEOUT = 900.0
 _BEST_FIRST = (CLEAR, AT_RISK, UNKNOWN, BLOCKED)
-_CONTEXT = ()
 
 
 def answer(scene, states, request):
@@ -41,30 +36,12 @@ def answer(scene, states, request):
                        for path in tried])
 
 
-def _worker(name):
-    scene, states, requests = _CONTEXT
-    return answer(scene, states, requests[name])
-
-
-def run_requests(scene, states, requests, *, workers=1, timeout=TIMEOUT):
+def run_requests(scene, states, requests, *, workers=WORKERS, timeout=TIMEOUT):
     """Evaluate the requests; return the answer of each by name."""
-    global _CONTEXT
     if not requests:
         return {}
-    _CONTEXT = (scene, states, requests)
-    names = sorted(requests)
-    with single_threaded_cad():
-        pool = ProcessPoolExecutor(max(1, min(workers, len(names))),
-                                   mp_context=mp.get_context("fork"))
-        try:
-            answers = list(pool.map(_worker, names, timeout=timeout))
-        except TimeoutError:
-            for child in mp.active_children():
-                child.kill()
-            raise TimeoutError(f"the run did not finish in {timeout} s") from None
-        finally:
-            pool.shutdown(cancel_futures=True)
-    return dict(zip(names, answers))
+    return forked(lambda name: answer(scene, states, requests[name]), sorted(requests),
+                  workers=workers, timeout=timeout)
 
 
 def run(project, scene, states, requests, *, base=None, **options):

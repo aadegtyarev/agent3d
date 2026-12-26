@@ -24,42 +24,20 @@ EXCEEDED = "exceeded"
 UNKNOWN = "unknown"
 """the answer is not known: the material, the support or the limit is missing"""
 
-LIMITATION = ("The stress is computed for one body in one case of loading, as a "
-              "linear-elastic solid with quadratic elements. The peak of the field "
-              "grows with the mesh, and the numerical accuracy of the solver is not "
-              "established; the verdict compares the peak with the limit, and the "
-              "nominal stands next to it without changing the verdict. The nominal "
-              "is the same field read no closer than its margin to the singular "
-              "points found on the mesh: the held boundary, the spot of the load "
-              "and a re-entrant edge or corner, sampled at a finite step — a "
-              "smooth boundary, like the wall of a hole, is not excluded, and its "
-              "concentration stays in the nominal. The nominal is mesh-stable only "
-              "where the margin clears the singular neighbourhood, about a section "
-              "height on a thin body; a comparison against another calculation must "
-              "use the same margin. Contact is modelled only as a "
-              "declared one-sided stop that bears in compression; friction, full "
-              "contact mechanics, plasticity, creep and fatigue are not modelled.")
-
-SOLVERS = {"direct": "Solved directly.",
-           "cg+amg": "Solved by CG with an algebraic multigrid preconditioner at "
-                     "rtol 1e-6, verified against the direct solver with a peak "
-                     "difference below 2%."}
+LIMITATION = ("One body as a linear-elastic solid; the verdict compares the peak "
+              "stress, which grows with the mesh, with the limit. Friction, "
+              "plasticity, creep and fatigue are not modelled.")
 
 
-def check(project, case, body, state=None, size_mm=fem.MESH_MM):
+def check(project, case, body, size_mm=None):
     """The strength of one body in one case of loading.
 
-    The answer repeats the conditions of the calculation: the model, the
-    state, the case, the body, the kinds of the supports that hold the body,
-    the limit, the step of the mesh and the threshold the stress is compared
-    with. A stop is one-sided: the answer says whether it bears in this
-    case, and its declared gap stands next to the gap measured on the
-    declared geometry, as a finding of its own that never changes the
-    verdict of the stress.
+    The answer repeats the conditions of the calculation. A stop is one-sided:
+    the answer says whether it bears in this case, and its declared gap stands
+    next to the gap measured on the declared geometry, as a finding of its own
+    that never changes the verdict of the stress.
     """
-    scene, states, _ = read(project)
-    if state is not None and state not in states:
-        raise Refusal(NOT_FOUND, f"no state {state!r} in the project")
+    scene, _, _ = read(project)
     instance = _instance(scene, body)
     if instance is None:
         raise Refusal(NOT_FOUND, f"no body {body!r} in the scene")
@@ -68,9 +46,7 @@ def check(project, case, body, state=None, size_mm=fem.MESH_MM):
         raise Refusal(NOT_FOUND, f"no load of the case {case!r} on the body {body!r}")
     joints = _joints(scene, body)
     limit = _limit(scene, case, body)
-    asked = dict(model=scene.model,
-                 state=state or load.state or _default_state(states),
-                 case=case, body=body)
+    asked = dict(model=scene.model, state=load.state, case=case, body=body)
     stops = [joint for joint in joints if joint.kind == "stop"]
     stop = stops[0] if stops else None
     gap = _gap_finding(scene, stop, instance)
@@ -85,7 +61,8 @@ def check(project, case, body, state=None, size_mm=fem.MESH_MM):
     if reason:
         answer = _unknown(asked, load, limit, reason)
     else:
-        answer = _computed(asked, instance, load, held, limit[0], size_mm)
+        size_mm = fem.MESH_MM if size_mm is None else size_mm
+        answer = _computed(asked, instance, load, held, limit, size_mm)
     return _attach(answer, bearing, gap)
 
 
@@ -107,38 +84,34 @@ def _computed(asked, instance, load, held, limit, size_mm):
     """The answer of the calculation: the stress against the limit."""
     youngs, poisson = _elasticity(instance)
     points, tets = _mesh(instance, size_mm)
-    result = fem.stress(points, tets, youngs=youngs, poisson=poisson,
-                        load=load.at + (load.force_n,),
-                        fixed=tuple(joint.at for joint in held),
-                        moment_n_mm=load.moment_n_mm, window=load.window)
+    result = fem.stress(points, tets, load, [joint.at for joint in held],
+                        youngs=youngs, poisson=poisson)
     # The stop is named after the supports.
     kinds = sorted((joint.kind for joint in held), key=lambda kind: kind == "stop")
     nominal = result["nominal_mpa"]
     return dict(asked, joint="+".join(dict.fromkeys(kinds)), limit_mpa=limit,
-                mesh_mm=size_mm, threshold=limit, solver=result["solver"],
+                mesh_mm=size_mm, solver=result["solver"],
                 **_load_conditions(load),
                 status=WITHIN if result["max_principal_mpa"] <= limit else EXCEEDED,
                 max_principal_mpa=round(result["max_principal_mpa"], 2),
                 at=result["at"],
                 nominal_mpa=None if nominal is None else round(nominal, 2),
                 nominal_margin_mm=result["nominal_margin_mm"],
-                nominal_region=result["nominal_region"],
-                note=f"{LIMITATION} {SOLVERS[result['solver']]}")
+                note=LIMITATION)
 
 
 def _unknown(asked, load, limit, reason):
     """The answer when the calculation cannot be made."""
-    value = None if limit is None else limit[0]
-    return dict(asked, joint=None, limit_mpa=value, mesh_mm=None, threshold=value,
+    return dict(asked, joint=None, limit_mpa=limit, mesh_mm=None,
                 **_load_conditions(load), status=UNKNOWN, reason=reason,
                 note=LIMITATION)
 
 
 def _load_conditions(load):
-    """The conditions of the load that exist only when declared: the moment
-    about the spot, and the faces of the window. An answer without them is a
-    load of the old shape: a bare force over the faces of the spot."""
+    """The conditions of the load that are there only when declared."""
     extra = {}
+    if load.source:
+        extra["source"] = load.source
     if load.moment_n_mm is not None:
         extra["moment_n_mm"] = [float(value) for value in load.moment_n_mm]
     if load.window is not None:
@@ -226,7 +199,7 @@ def _measured_gap(first, second):
     """
     if first.shape is not None or second.shape is not None:
         return None
-    return box_gap(first.bounds, second.bounds)[0]
+    return box_gap(first.bounds, second.bounds)
 
 
 def _instance(scene, body):
@@ -246,30 +219,16 @@ def _joints(scene, body):
 
 
 def _limit(scene, case, body):
-    """The limit of the case for the body: (the limit in MPa, the bodies)."""
+    """The limit of the case for the body in MPa, or None."""
     entry = scene.limits.get(case)
-    if not entry:
+    if not entry or entry[1] and body not in entry[1]:
         return None
-    limit, bodies = entry[0], entry[1]
-    if bodies and body not in bodies:
-        return None
-    return float(limit), tuple(bodies)
-
-
-def _default_state(states):
-    """The state of the scene when the load does not name one."""
-    return next(iter(states), None) or "unknown"
+    return float(entry[0])
 
 
 def _elasticity(instance):
     """The elastic constants of the material of the body."""
-    body = instance.body
-    if body is None:
-        return None
-    own = body.material_data or {}
-    if own.get("youngs_mpa") is not None and own.get("poisson") is not None:
-        return float(own["youngs_mpa"]), float(own["poisson"])
-    return materials.elasticity(body.material)
+    return materials.elasticity(instance.body) if instance.body else None
 
 
 def _mesh(instance, size_mm):

@@ -12,6 +12,9 @@ from contextlib import redirect_stdout
 from hashlib import sha256
 from pathlib import Path
 
+from .boxes import validate_box
+from .scene import KINDS, MADE
+
 FILE = "checks.py"
 
 _NEEDED = {"state", "group", "paths", "limit_mm3"}
@@ -45,42 +48,59 @@ def open_project(path="."):
 
 
 def read(module, params=None):
-    """(scene, states, requests) of a project, the requests checked.
-
-    Only the mistakes that would otherwise give a confusing error or an
-    answer that means nothing are looked for here.
-    """
+    """(scene, states, requests) of a project, checked: what comes out of here
+    is not validated again."""
     if params and not hasattr(module, "assemble"):
         raise ValueError("this project cannot be assembled with other parameters: "
                          "it has no assemble()")
     with redirect_stdout(sys.stderr):
         scene, states, requests = module.assemble(params) if params else module.load()
     for one in (scene, *(r["scene"] for r in requests.values() if "scene" in r)):
-        _contained(one)
+        _check_scene(one, states)
     for name, request in requests.items():
-        problem = _problem(states, request)
+        problem = _problem(scene, states, request)
         if problem:
             raise ValueError(f"request {name!r}: {problem}")
     return scene, states, requests
 
 
-def _contained(scene):
-    """The bounds of a solid must hold it: pairs are first judged by them."""
+def _check_scene(scene, states):
+    """Refuse what would be silently taken for something else."""
+    ids = set()
     for part in scene.instances:
-        if part.shape is None:
-            continue
-        try:
-            from .assembly import cad
-        except ImportError as error:
-            raise ValueError(f"a body with a CAD shape needs the extra [cad]: {error}")
-        real = cad.bounds(part.shape)
-        if any(part.bounds[i] > real[i] + 1e-4 or part.bounds[i + 1] < real[i + 1] - 1e-4
-               for i in (0, 2, 4)):
-            raise ValueError(f"the bounds of {part.id!r} do not contain its shape, "
-                             f"which spans {[round(v, 3) for v in real]}")
+        if not part.id or part.id in ids:
+            raise ValueError(f"missing or duplicate instance ID: {part.id!r}")
+        ids.add(part.id)
+        validate_box(part.bounds)
+        if part.body:
+            _allowed(f"made of {part.id!r}", part.body.made, (None, *MADE))
+        if part.shape is not None:
+            _contained(part)
+    for joint in scene.joints:
+        _allowed(f"kind of a joint of {joint.a!r}", joint.kind, KINDS)
+    for load in scene.loads:
+        _allowed(f"state of a load of the case {load.case!r}", load.state, (None, *states))
 
 
-def _problem(states, request):
+def _allowed(what, value, allowed):
+    if value not in allowed:
+        raise ValueError(f"unknown {what}: {value!r}; allowed: {list(allowed)}")
+
+
+def _contained(part):
+    """The bounds of a solid must hold it: pairs are first judged by them."""
+    try:
+        from . import cad
+    except ImportError as error:
+        raise ValueError(f"a body with a CAD shape needs the extra [cad]: {error}")
+    real = cad.bounds(part.shape)
+    if any(part.bounds[i] > real[i] + 1e-4 or part.bounds[i + 1] < real[i + 1] - 1e-4
+           for i in (0, 2, 4)):
+        raise ValueError(f"the bounds of {part.id!r} do not contain its shape, "
+                         f"which spans {[round(v, 3) for v in real]}")
+
+
+def _problem(scene, states, request):
     unknown, missing = set(request) - _NEEDED - _OPTIONAL, _NEEDED - set(request)
     if unknown or missing:
         return f"unknown keys {sorted(unknown)}, missing keys {sorted(missing)}"
@@ -88,8 +108,31 @@ def _problem(states, request):
         return f"no state {request['state']!r}; the states are {sorted(states)}"
     if not request["paths"]:
         return "no paths to try"
-    absent = [key for key in request["group"]
-              if key not in states[request["state"]].installed]
+    state = states[request["state"]]
+    return (_state_problem(request.get("scene", scene), state)
+            or _group_problem(state, request["group"]))
+
+
+def _state_problem(scene, state):
+    """Every body of the scene is in the state, installed or absent with a
+    reason: a forgotten one would be no obstacle at all."""
+    ids = {part.id for part in scene.instances}
+    installed, absent = set(state.installed), set(state.absent)
+    for problem, keys in (
+            ("installs instances that the scene does not have", installed - ids),
+            ("neither installs nor names absent", ids - installed - absent),
+            ("both installs and names absent", installed & absent)):
+        if keys:
+            return f"state {state.name!r} {problem}: {sorted(keys)}"
+    if len(installed) != len(state.installed):
+        return f"state {state.name!r} installs an instance twice"
+    return None
+
+
+def _group_problem(state, group):
+    if not group or len(set(group)) != len(group):
+        return f"empty or ambiguous moving group: {group!r}"
+    absent = [key for key in group if key not in state.installed]
     if absent:
         return f"the group is not installed in its state: {absent}"
     return None

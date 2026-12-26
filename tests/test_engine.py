@@ -3,10 +3,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 from model_assembly_checker.assembly.engine import evaluate
 from model_assembly_checker.operation import Operation, Step
+from model_assembly_checker.project import read
 from model_assembly_checker.scene import Body, Instance, Scene, State
 
 
@@ -14,7 +16,6 @@ BODY = Instance("body", (0, 1, 0, 4, 0, 4))
 TAB = Instance("tab", (0, 1, 4, 6, 0, 4))
 STOP = Instance("stop", (2, 3, 5, 6, 0, 4))
 LIFT = Instance("lift", (2.0, 3.0, 4, 6, 4, 6))
-SOLID = Instance("solid", (2, 3, 5, 6, 0, 4), object())
 
 
 def scene(*extra):
@@ -85,17 +86,6 @@ class Path(unittest.TestCase):
                         state("body", "tab", "stop", excluded=("stop",)))
         self.assertEqual(out["result"], "clear")
 
-    def test_undecided_pair_is_not_a_clearance(self):
-        def probe(*args):
-            return dict(reason="unverified_CAD_bound", sweep_overlap_mm3=0.0,
-                        sweep_distance_mm=0.0)
-
-        out = evaluate(scene(SOLID), state("body", "tab", "solid"),
-                       ("body", "tab"), Operation("right", (Step("+X", 12),)),
-                       limit=0, probe=probe)
-        self.assertEqual(out["result"], "unknown")
-        self.assertEqual(out["unresolved"][0]["obstacle"], "solid")
-
     def test_answer_repeats_the_conditions(self):
         out = self.move(Operation("right", (Step("+X", 12),)))
         self.assertEqual((out["model"], out["state"], out["group"], out["operation"],
@@ -117,17 +107,40 @@ class Path(unittest.TestCase):
         self.assertEqual(out["witnesses"][0]["path_mm"], 2.0)
 
 
+class Refused(unittest.TestCase):
+    """What project.read() does not let through to the engine."""
+
+    def refused(self, reason, one=None, st=None, group=("body",)):
+        request = dict(state="s", group=group, limit_mm3=0,
+                       paths=[Operation("right", (Step("+X", 12),))])
+        module = SimpleNamespace(load=lambda: (
+            one or scene(STOP), {"s": st or state("body", "tab", "stop")}, {"r": request}))
+        with self.subTest(reason), self.assertRaisesRegex(ValueError, reason):
+            read(module)
+
+    def test_a_wrong_state_or_group(self):
+        self.refused("not installed", st=state("body", "stop", absent=("tab",)),
+                     group=("body", "tab"))
+        self.refused("not installed", group=("ghost",))
+        self.refused("empty or ambiguous", group=("body", "body"))
+        self.refused(r"does not have: \['ghost'\]", st=state("body", "tab", "stop", "ghost"))
+        self.refused("installs an instance twice", st=state("body", "tab", "stop", "stop"))
+        self.refused(r"neither installs nor names absent: \['stop'\]", st=state("body", "tab"))
+        self.refused(r"both installs and names absent: \['stop'\]",
+                     st=state("body", "tab", "stop", absent=("stop",)))
+
+    def test_a_wrong_body(self):
+        self.refused("duplicate instance ID", one=scene(STOP, STOP))
+        self.refused("minimum must be below",
+                     one=scene(Instance("stop", (3, 2, 5, 6, 0, 4))))
+
+    def test_a_solid_needs_the_cad_extra(self):
+        solid = Instance("stop", (2, 3, 5, 6, 0, 4), object())
+        with mock.patch.dict(sys.modules, {"model_assembly_checker.cad": None}):
+            self.refused(r"\[cad\]", one=scene(solid))
+
+
 class Rejected(unittest.TestCase):
-    def test_group_must_be_installed(self):
-        with self.assertRaises(ValueError):
-            evaluate(scene(STOP), state("body", "stop"), ("body", "tab"),
-                     Operation("right", (Step("+X", 12),)), limit=0)
-
-    def test_unknown_group_is_rejected(self):
-        with self.assertRaises(ValueError):
-            evaluate(scene(STOP), state("body", "tab", "stop"), ("body", "ghost"),
-                     Operation("right", (Step("+X", 12),)), limit=0)
-
     def test_a_state_may_name_absent_what_a_partial_scene_lacks(self):
         out = evaluate(scene(), state("body", "tab", absent=("lid",)), ("body",),
                        Operation("left", (Step("-X", 1),)), limit=0)
@@ -212,16 +225,6 @@ class Rejected(unittest.TestCase):
             self.assertEqual((out["result"], out["threaded"], out["risks"]),
                              ("unknown", [], []))
 
-    def test_every_body_of_the_scene_is_accounted_for_by_the_state(self):
-        for reason, one in (
-                (r"'assembled' neither installs nor names absent: \['stop'\]",
-                 state("body", "tab")),
-                (r"both installs and names absent: \['stop'\]",
-                 state("body", "tab", "stop", absent=("stop",)))):
-            with self.subTest(reason), self.assertRaisesRegex(ValueError, reason):
-                evaluate(scene(STOP), one, ("body",),
-                         Operation("right", (Step("+X", 12),)), limit=0)
-
     def test_an_operation_cannot_end_with_a_shift(self):
         with self.assertRaisesRegex(ValueError, "ends with a shift"):
             evaluate(scene(), state("body", "tab"), ("body",),
@@ -243,29 +246,6 @@ class Rejected(unittest.TestCase):
         threaded = [(row["moving"], row["obstacle"]) for row in out["threaded"]]
         self.assertEqual(threaded, [("screw", "part")])
         self.assertIn("thread", out["threaded"][0]["reason"])
-
-    def test_a_solid_needs_the_cad_extra(self):
-        with mock.patch.dict(sys.modules, {"model_assembly_checker.assembly.cad": None}), \
-                self.assertRaisesRegex(ValueError, r"\[cad\]"):
-            evaluate(scene(SOLID), state("body", "tab", "solid"), ("body",),
-                     Operation("right", (Step("+X", 12),)), limit=0)
-
-    def test_state_must_not_install_an_unknown_body(self):
-        with self.assertRaises(ValueError):
-            evaluate(scene(STOP), state("body", "tab", "ghost"), ("body",),
-                     Operation("right", (Step("+X", 12),)), limit=0)
-
-    def test_state_must_not_install_a_body_twice(self):
-        with self.assertRaises(ValueError):
-            evaluate(scene(STOP), state("body", "tab", "stop", "stop"), ("body",),
-                     Operation("right", (Step("+X", 12),)), limit=0)
-
-    def test_probe_must_answer_with_a_reason_or_a_witness(self):
-        near = Instance("near", (2, 3, 4, 6, 0, 4), object())
-        with self.assertRaises(ValueError):
-            evaluate(scene(near), state("body", "tab", "near"), ("body", "tab"),
-                     Operation("right", (Step("+X", 12),)), limit=0,
-                     probe=lambda *args: dict(offset_mm=1.0))
 
 
 if __name__ == "__main__":

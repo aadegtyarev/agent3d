@@ -13,7 +13,7 @@ clearance says.
 from dataclasses import replace
 from math import isfinite
 
-from model_assembly_checker.boxes import along, box_gap, peak_overlap, shifted, swept_box, validate_box
+from model_assembly_checker.boxes import along, box_gap, peak_overlap, shifted, swept_box
 from . import clearance
 
 BLOCKED = "blocked"
@@ -33,11 +33,13 @@ THREAD_REASON = ("threaded connection: the margin rule does not apply to it, "
 def evaluate(scene, state, group, operation, *, limit, probe=None):
     """Move one group along an operation and report every pair it meets.
 
+    The scene, the state and the group are those project.read() has checked.
+
     The answer keeps the model, the state, the operation and the limit, so
     that a result can never be read as belonging to another scene. An
     undecided pair is never a clearance, and a confirmed overlap of one pair
     does not hide another. The probe decides the pairs with a real solid; by
-    default it is the CAD kernel (assembly.cad).
+    default it is the CAD kernel (probe.py).
     """
     if not isfinite(limit) or limit < 0:
         raise ValueError("expected a nonnegative finite limit")
@@ -85,39 +87,11 @@ def within_reach(scene, state, group, operation, touched):
 
 def _bodies(scene, state, group):
     """The moving bodies and the obstacles of a state, boxes first."""
-    parts = {}
-    for part in scene.instances:
-        if not part.id or part.id in parts:
-            raise ValueError(f"missing or duplicate instance ID: {part.id!r}")
-        validate_box(part.bounds)
-        parts[part.id] = part
-    unknown = [key for key in state.installed if key not in parts]
-    if unknown:
-        raise ValueError(f"state installs instances that the scene does not have: {unknown}")
-    if len(set(state.installed)) != len(state.installed):
-        raise ValueError("state installs an instance twice")
-    _accounted(parts, state)
-    if not group or len(set(group)) != len(group):
-        raise ValueError(f"empty or ambiguous moving group: {group!r}")
-    missing = [key for key in group if key not in state.installed]
-    if missing:
-        raise ValueError(f"moving group is not installed in this state: {missing}")
+    parts = {part.id: part for part in scene.instances}
     obstacles = [parts[key] for key in state.installed
                  if key not in group and key not in state.excluded]
     obstacles.sort(key=lambda part: part.shape is not None)
     return [parts[key] for key in group], obstacles
-
-
-def _accounted(parts, state):
-    """Every body of the scene is in the state: installed, or absent with a reason.
-
-    A body that is forgotten would otherwise be no obstacle at all.
-    """
-    for problem, keys in (
-            ("neither installs nor names absent", parts.keys() - set(state.installed) - set(state.absent)),
-            ("both installs and names absent", set(state.installed) & set(state.absent))):
-        if keys:
-            raise ValueError(f"state {state.name!r} {problem}: {sorted(keys)}")
 
 
 def _sweeps(operation):
@@ -149,17 +123,14 @@ def _placed(moving, offset):
 
 
 def _cad_probe():
-    try:
-        from .cad import probe
-    except ImportError as error:
-        raise ValueError(f"a body with a CAD shape needs the extra [cad]: {error}")
+    from .probe import probe
     return probe
 
 
 def _pair(part, fixed, step):
     """What the boxes and the materials say about a pair during one step."""
     sweep = swept_box(part.bounds, step.axis, step.stroke)
-    gap = box_gap(sweep, fixed.bounds)[0]
+    gap = box_gap(sweep, fixed.bounds)
     need, left, right = clearance.required((part.body, part.bounds),
                                            (fixed.body, fixed.bounds))
     return dict(gap=gap, need=need, left=left, right=right,
@@ -201,12 +172,8 @@ def _judge(part, fixed, step, limit, probe, offset):
             row.update(reason="CAD error", detail=str(error))
             return (UNRESOLVED if pair["gap"] <= 0 else RISK), row
         row.update(evidence)
-        if "overlap_mm3" in evidence and "offset_mm" in evidence:
+        if "overlap_mm3" in evidence:
             return WITNESS, row
-        if "reason" not in evidence:
-            raise ValueError("a probe must return a reason or a witness")
-        if "gap_mm" not in evidence and not pair["threaded"]:
-            return UNRESOLVED, row
     return _margin(pair, row)
 
 

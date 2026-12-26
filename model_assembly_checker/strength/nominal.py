@@ -7,20 +7,10 @@ from these places.
 # Copyright (C) 2026 the model-assembly-checker authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import numpy as np
+from scipy.spatial import cKDTree
 
 NOMINAL_MM = 1.0
 """how far the nominal stress reads from a singular point, mm"""
-
-NOMINAL_REGION = ("the points of the field no closer than the margin to the "
-                  "held boundary, the spot of the load and a re-entrant edge "
-                  "or corner of the body")
-"""how the region of the nominal stress is chosen"""
-
-WINDOW_REGION = ("the points of the field no closer than the margin to the "
-                 "held boundary, the faces of the load's window and a "
-                 "re-entrant edge or corner of the body")
-"""the same, when the load names a window instead of a spot"""
-
 
 def singular_points(mesh, facet_sets, margin_mm):
     """The singular places as points: the faces of the held boundary and of
@@ -34,7 +24,6 @@ def nominal(result, margin_mm):
     """The largest principal tensile stress no closer than the margin to a
     singular point, MPa; nothing, if no point of the field is that far.
     """
-    from scipy.spatial import cKDTree
     far = cKDTree(result["singular"]).query(result["at"])[0] >= margin_mm
     return None if not far.any() else float(result["stress"][far].max())
 

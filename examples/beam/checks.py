@@ -17,18 +17,18 @@ BOX = (0.0, LENGTH_MM, 0.0, WIDTH_MM, 0.0, HEIGHT_MM)
 
 BEAM = Body(material="petg", made="printed", hole=False, measured=True)
 
+# The beam is clamped at its left end.
 SUPPORT = Joint(a="beam", b=None, kind="support",
-                at=((0.0, WIDTH_MM / 2, HEIGHT_MM / 2), 8.0),
-                note="the beam is clamped at its left end")
+                at=((0.0, WIDTH_MM / 2, HEIGHT_MM / 2), 8.0))
 
 LOADS = (
     Load(case="steady", on="beam",
          at=((LENGTH_MM, WIDTH_MM / 2, HEIGHT_MM / 2), 8.0),
-         force_n=(0.0, 0.0, -100.0), kind="steady", state="loaded",
+         force_n=(0.0, 0.0, -100.0), state="loaded",
          source="by hand: 100 N down on the right end"),
     Load(case="pull", on="beam",
          at=((LENGTH_MM, WIDTH_MM / 2, HEIGHT_MM / 2), 8.0),
-         force_n=(100.0, 0.0, 0.0), kind="steady", state="loaded",
+         force_n=(100.0, 0.0, 0.0), state="loaded",
          source="by hand: 100 N along the beam"),
 )
 

@@ -8,7 +8,7 @@ by the CAD kernel; a solid that is not a box can only be moved.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from dataclasses import replace
 
-from model_assembly_checker.boxes import along, grown_box, shifted
+from model_assembly_checker.boxes import along, grown_box, is_number, shifted
 
 
 def apply(scene, edits):
@@ -48,10 +48,10 @@ def change(part, edit):
     axis = edit["axis"]
     grow = "grow_mm" in edit
     mm = edit["grow_mm" if grow else "move_mm"]
-    if not isinstance(mm, (int, float)) or isinstance(mm, bool):
+    if not is_number(mm):
         raise ValueError(f"invalid distance: {mm!r}")
     if part.shape is not None:
-        from . import cad
+        from model_assembly_checker import cad
         return (cad.grown if grow else cad.moved)(part, axis, mm)
     return replace(part, bounds=grown_box(part.bounds, axis, mm) if grow
                    else shifted(part.bounds, along(axis, mm)))

@@ -34,7 +34,7 @@ from pathlib import Path
 _UNSEEN = {"getattr", "eval", "exec", "globals", "locals", "vars", "dir",
            "getmembers", "__import__", "import_module", "__dict__",
            "__getattribute__", "attrgetter", "methodcaller", "open", "FileIO",
-           "read_text", "read_bytes", "linecache", "getline", "listdir",
+           "Mesher", "ZipFile", "read_text", "read_bytes", "linecache", "getline", "listdir",
            "scandir", "iterdir", "glob", "rglob", "walk", "exists", "is_file",
            "is_dir", "stat", "getsize", "getmtime", "subprocess",
            "check_output", "Popen", "system", "popen", "import_step",

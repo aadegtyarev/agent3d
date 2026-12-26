@@ -18,7 +18,6 @@ will touch. Every term is reported, so a reader can see what decided it.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from model_assembly_checker import materials
 
-PRINTED = "printed"
 BOUGHT = "bought"
 MACHINED = "machined"
 VIRTUAL = "virtual"
@@ -31,38 +30,64 @@ def _largest(bounds):
 
 
 def _form_mm(body, bounds):
-    """The deviation of the shape of the contact feature, on one side."""
+    """The deviation of the shape of the contact feature on one side, and
+    why; None mm when it cannot be said."""
     if body.tol_mm is not None:
         return float(body.tol_mm), "project tolerance"
     if body.material is None:
         return None, "no material declared"
-    if body.made == VIRTUAL:
-        # A virtual body is a declared envelope, not a manufactured part:
-        # only the uncertainty of the model applies to it.
-        return 0.0, "a declared envelope, not a manufactured part"
-    own = body.material_data
-    entry = own if own is not None else materials.material(body.material)
-    if entry is not None:
-        if body.made == BOUGHT or body.made == MACHINED:
-            return _machined_or_bought_mm(body, bounds, entry)
-        table = entry.get("hole_comp_mm") or {}
-        worst = max(table.values()) / 2 if table else 0.0
-        surface = float(entry.get("surface_mm") or 0.0)
-        if body.hole is True:
-            extra = float(entry.get("bridged_extra_mm") or 0.0) if body.bridged else 0.0
-            return worst + extra, _why("printed hole", own)
-        if body.hole is False:
-            return surface, _why("printed surface", own)
-        return max(worst, surface), _why("printed, feature unknown", own)
-    bought = materials.purchased(body.material)
-    if bought is not None:
-        return float(bought["tol_mm"]), f"bought part: {body.material}"
-    return None, f"unknown material: {body.material}"
+    by_made = {VIRTUAL: _virtual_mm, BOUGHT: _bought_mm, MACHINED: _machined_mm}
+    return by_made.get(body.made, _printed_mm)(body, bounds)
 
 
-def _why(reason, own):
+def _virtual_mm(body, bounds):
+    # A declared envelope: only the uncertainty of the model applies to it.
+    return 0.0, "a declared envelope, not a manufactured part"
+
+
+def _bought_mm(body, bounds):
+    if body.material in materials.PURCHASED or materials.entry(body) is None:
+        return _listed_mm(body)
+    return float(materials.DEFAULTS["bought_default_mm"]), "bought part, typical value"
+
+
+def _machined_mm(body, bounds):
+    if body.it_grade is not None:
+        return materials.it_tolerance_mm(_largest(bounds), body.it_grade), "ISO 286 grade"
+    if body.iso2768 is not None:
+        return materials.iso2768_tolerance_mm(_largest(bounds), body.iso2768), "ISO 2768 class"
+    entry = materials.entry(body)
+    if entry is None:
+        return None, f"unknown material: {body.material}"
+    return float(entry.get("surface_mm") or 0.0), "surface of the material"
+
+
+def _printed_mm(body, bounds):
+    """Also for a body that does not say how it is made."""
+    entry = materials.entry(body)
+    if entry is None:
+        return _listed_mm(body)
+    table = entry.get("hole_comp_mm") or {}
+    worst = max(table.values()) / 2 if table else 0.0
+    surface = float(entry.get("surface_mm") or 0.0)
+    if body.hole is True:
+        extra = float(entry.get("bridged_extra_mm") or 0.0) if body.bridged else 0.0
+        return worst + extra, _why("printed hole", body)
+    if body.hole is False:
+        return surface, _why("printed surface", body)
+    return max(worst, surface), _why("printed, feature unknown", body)
+
+
+def _listed_mm(body):
+    listed = materials.PURCHASED.get(body.material)
+    if listed is None:
+        return None, f"unknown material: {body.material}"
+    return float(listed["tol_mm"]), f"bought part: {body.material}"
+
+
+def _why(reason, body):
     """Where a number came from: the reference or the project itself."""
-    if own is None:
+    if body.material_data is None:
         return reason
     return f"{reason}, the project's own values"
 
@@ -80,29 +105,13 @@ def is_threaded(left, right):
     return bool((left.thread and right.hole) or (right.thread and left.hole))
 
 
-def _machined_or_bought_mm(body, bounds, entry):
-    if body.made == BOUGHT:
-        default = materials.purchased(body.material)
-        if default is not None:
-            return float(default["tol_mm"]), f"bought part: {body.material}"
-        return float(materials.DEFAULTS["bought_default_mm"]), "bought part, typical value"
-    if body.it_grade is not None:
-        return materials.it_tolerance_mm(_largest(bounds), body.it_grade), "ISO 286 grade"
-    if body.iso2768 is not None:
-        return materials.iso2768_tolerance_mm(_largest(bounds), body.iso2768), "ISO 2768 class"
-    return float(entry.get("surface_mm") or 0.0), "surface of the material"
-
-
 def _position_mm(body, bounds):
     """How far the body can shift against the other one, from its position."""
     if body.material is None:
         return 0.0, "no material declared"
-    own = body.material_data
-    entry = own if own is not None else materials.material(body.material)
-    if entry is None:
+    entry = materials.entry(body)
+    if entry is None or body.made in (BOUGHT, MACHINED, VIRTUAL):
         return 0.0, "not a printed material"
-    if body.made == BOUGHT or body.made == MACHINED or body.made == VIRTUAL:
-        return 0.0, "position is not a material property here"
     shrink = 0.0 if body.compensated else float(entry.get("shrink_xy") or 0.0)
     cte = entry.get("cte_per_k")
     delta_t = materials.delta_t_k(body.delta_t_k)

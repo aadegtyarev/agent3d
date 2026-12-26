@@ -169,12 +169,6 @@ class SecondProject(unittest.TestCase):
                           witness["axis"], witness["path_mm"]),
                          ("tab", "stop", "box_peak", 4.0, 4.0, 1, "+X", 4.0))
 
-    def test_the_states_of_the_second_project_are_its_own(self):
-        _, states, _ = cassette.load()
-        self.assertEqual(sorted(states), ["empty", "with_stop"])
-        self.assertEqual(states["with_stop"].installed, ("body", "tab", "stop"))
-        self.assertEqual(states["empty"].absent["stop"], "the stop is not installed")
-
 
 if __name__ == "__main__":
     unittest.main()

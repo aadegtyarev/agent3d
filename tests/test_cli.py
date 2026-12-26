@@ -12,6 +12,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def only(done):
+    """The record of the only request that was answered."""
+    record, = json.loads(done.stdout)["answers"].values()
+    return record
+
+
 def run(*args):
     """The command line of the checker on the example project."""
     return subprocess.run([sys.executable, "-m", "model_assembly_checker.assembly.cli", "--project", "examples/cassette",
@@ -22,12 +28,18 @@ class CommandLine(unittest.TestCase):
     def test_a_request_is_answered_with_its_conditions(self):
         error = run("--request", "drawer+X_stop")
         self.assertEqual(error.returncode, 0, error.stderr)
-        answer = json.loads(error.stdout)
+        answer = only(error)
         self.assertEqual(answer["result"], "blocked")
         self.assertEqual(answer["group"], ["body", "tab"])
         self.assertEqual(answer["model"], "cassette")
         self.assertEqual(answer["limit_mm3"], 0.0)
         self.assertEqual(answer["witnesses"][0]["obstacle"], "stop")
+
+    def test_several_requests_are_answered_in_one_object(self):
+        out = json.loads(run("--pattern", "drawer+X*").stdout)
+        self.assertEqual((out["model"], sorted(out["answers"])),
+                         ("cassette", ["drawer+X", "drawer+X_stop"]))
+        self.assertIn("limitation", out)
 
     def test_an_unknown_request_is_reported(self):
         error = run("--request", "NOPE")
@@ -164,9 +176,9 @@ class CommandLine(unittest.TestCase):
     def test_a_parameter_changes_the_answer(self):
         short = run("--request", "drawer+X_stop", "--params", '{"tab_mm": 0.5}')
         self.assertEqual(short.returncode, 0, short.stderr)
-        self.assertEqual(json.loads(short.stdout)["result"], "at_risk")
+        self.assertEqual(only(short)["result"], "at_risk")
         long = run("--request", "drawer+X_stop", "--params", '{"tab_mm": 8}')
-        self.assertEqual(json.loads(long.stdout)["result"], "blocked")
+        self.assertEqual(only(long)["result"], "blocked")
 
     def test_the_answer_says_the_parameters_it_was_given(self):
         error = run("--request", "drawer+X", "--params", '{"tab_mm": 3}')
@@ -292,8 +304,16 @@ class ProjectOfItsOwn(unittest.TestCase):
                 ("missing keys ['limit_mm3']", CHECKS.replace("limit_mm3=0, ", "")),
                 ("no state 'x'", CHECKS.replace('state="s"', 'state="x"')),
                 ("no paths", CHECKS.replace("paths=[", "paths=[] and [")),
-                ("not installed", CHECKS.replace('group=("part",)', 'group=("lid",)'))):
+                ("not installed", CHECKS.replace('group=("part",)', 'group=("lid",)')),
+                ("unknown made of 'part': 'Bought'", CHECKS.replace(
+                    "Instance(key, box)", 'Instance(key, box, body=Body(made="Bought"))')),
+                ("unknown kind of a joint of 'part': 'Stop'", CHECKS.replace(
+                    'Scene(model="own",', 'Scene(model="own", joints=(Joint("part", kind="Stop"),),')),
+                ("unknown state of a load of the case 'c': 'open'", CHECKS.replace(
+                    'Scene(model="own",',
+                    'Scene(model="own", loads=(Load("c", "part", (), (), state="open"),),'))):
             with self.subTest(reason=reason):
+                checks = "from model_assembly_checker import Body, Joint, Load\n" + checks
                 code, out = self.run_checks(checks, "--list")
                 self.assertEqual((code, out["status"]), (2, "invalid_request"))
                 self.assertIn(reason, out["reason"])

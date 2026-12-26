@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -33,12 +33,8 @@ dev = ["pyyaml>=6"]
 assembly-check = "model_assembly_checker.assembly.cli:main"
 strength-check = "model_assembly_checker.strength.cli:main"
 
-[tool.setuptools]
-packages = [
-  "model_assembly_checker",
-  "model_assembly_checker.assembly",
-  "model_assembly_checker.strength",
-]
+[tool.setuptools.packages.find]
+include = ["model_assembly_checker*"]
 
 [tool.setuptools.package-data]
 model_assembly_checker = ["materials.json"]

@@ -165,6 +165,24 @@ class Classes(unittest.TestCase):
         self.assertAlmostEqual(got["position_mm"], 0.0)
         self.assertAlmostEqual(got["total_mm"], 2.0)
 
+    def test_how_a_body_is_made_decides_where_its_margin_comes_from(self):
+        box = (0, 20, 0, 10, 0, 10)
+        for made, data, total in (
+                ("machined", dict(it_grade=9), materials.it_tolerance_mm(20, 9)),
+                ("machined", dict(iso2768="m"), 0.2),
+                ("machined", {}, None),
+                ("bought", {}, None)):
+            with self.subTest(made=made, **data):
+                got = clearance.uncertainty(Body(material="steel", made=made, **data), box)
+                self.assertEqual(got["total_mm"], total)
+
+    def test_both_checks_read_the_material_of_the_project_first(self):
+        own = {"surface_mm": 0.05, "force": {"youngs_mpa": 3000, "poisson": 0.3}}
+        body = Body(material="petg", made="printed", hole=False, material_data=own)
+        self.assertEqual(materials.elasticity(body), (3000.0, 0.3))
+        self.assertEqual(clearance.uncertainty(body, (0, 10, 0, 10, 0, 10))["form_mm"], 0.05)
+        self.assertEqual(materials.elasticity(Body(material="petg")), (2000.0, 0.38))
+
     def test_a_project_may_give_a_body_its_own_numbers(self):
         # The project's own resin: its numbers win over the reference and
         # the answer says where they came from.

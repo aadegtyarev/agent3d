@@ -16,7 +16,6 @@ from pathlib import Path
 
 from model_assembly_checker import project
 from model_assembly_checker.answer import BAD_REQUEST, Refusal, emit, run_command
-from . import core
 
 
 def _parser():
@@ -27,9 +26,8 @@ def _parser():
                              "the current folder by default")
     parser.add_argument("--case", help="the case of loading")
     parser.add_argument("--body", help="the body to check")
-    parser.add_argument("--state", help="the state of the scene")
-    parser.add_argument("--mesh-mm", type=float, default=core.fem.MESH_MM,
-                        help="the size of a tetrahedron, mm")
+    parser.add_argument("--mesh-mm", type=float,
+                        help="the size of a tetrahedron, mm; 2 by default")
     parser.add_argument("--list", action="store_true",
                         help="the cases and the bodies of the project")
     parser.add_argument("--report", type=Path,
@@ -47,8 +45,11 @@ def _command(args):
         return _list(module, args)
     if not args.case or not args.body:
         raise Refusal(BAD_REQUEST, "--case and --body are needed", project=args.project)
-    answer = core.check(module, args.case, args.body, state=args.state,
-                        size_mm=args.mesh_mm)
+    try:  # here, so that --list needs nothing of the extra
+        from . import core
+    except ImportError as error:
+        raise Refusal(BAD_REQUEST, f"the strength check needs the extra [strength]: {error}")
+    answer = core.check(module, args.case, args.body, size_mm=args.mesh_mm)
     emit(answer)
     if args.report:
         args.report.write_text(json.dumps(answer, ensure_ascii=False, indent=2) + "\n",

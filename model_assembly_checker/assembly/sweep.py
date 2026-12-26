@@ -8,11 +8,11 @@ kernel.
 
 These are the rules of that window. They are plain arithmetic on numbers,
 so they can be read and tested without a CAD kernel; the kernel itself is
-called by cad.py.
+called by probe.py.
 """
 # Copyright (C) 2026 the model-assembly-checker authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
-from model_assembly_checker.boxes import AXES
+from model_assembly_checker.boxes import parse_axis
 
 # The poses of the even grid over the whole stroke.
 POSES = 11
@@ -20,9 +20,7 @@ POSES = 11
 
 def extent_along(bounds, axis):
     """The two bounds of a body along one axis."""
-    if axis not in AXES:
-        raise ValueError("invalid axis")
-    index = {"X": 0, "Y": 2, "Z": 4}[axis[1]]
+    index, _ = parse_axis(axis)
     return bounds[index], bounds[index + 1]
 
 
@@ -39,11 +37,10 @@ def contact_window(extent, overlap, axis, stroke):
     wider than the strict answer — it may hold poses where the bodies do
     not really meet, but it never holds fewer, so no witness is lost.
     """
-    if axis not in AXES:
-        raise ValueError("invalid axis")
+    _, sign = parse_axis(axis)
     low, high = extent
     first, last = overlap
-    if axis[0] == "+":
+    if sign > 0:
         window = (first - high, last - low)
     else:
         window = (low - last, high - first)

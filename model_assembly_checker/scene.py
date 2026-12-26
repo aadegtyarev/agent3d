@@ -8,6 +8,11 @@ installed but not obstacles, and why the rest are absent.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from dataclasses import dataclass, field
 
+MADE = ("printed", "bought", "machined", "virtual")
+"""the allowed values of Body.made"""
+KINDS = ("rigid", "stop", "support")
+"""the allowed values of Joint.kind"""
+
 
 @dataclass(frozen=True)
 class Body:
@@ -19,7 +24,7 @@ class Body:
     material: str = None
     """a key of the reference: a printed material or a bought part"""
     made: str = None
-    """printed, bought, machined or virtual; the material may say it too"""
+    """printed, bought, machined or virtual"""
     tol_mm: float = None
     """the tolerance the project knows, when it knows one"""
     measured: bool = True
@@ -69,13 +74,11 @@ class Joint:
     b: str = None
     """the ID of the second instance; None means the ground"""
     kind: str = "rigid"
-    """rigid, stop or support"""
+    """rigid, stop or support; a support and a rigid joint hold alike"""
     at: tuple = None
     """((x, y, z), r): the faces of a and b within r mm of the point"""
     gap_mm: float = 0.0
     """a stop: the gap before it touches; it works in compression only"""
-    note: str = ""
-    """why the project says so: "3 screws M3 into the hub\""""
 
 
 @dataclass(frozen=True)
@@ -89,8 +92,6 @@ class Load:
     """((x, y, z), r): the spot of the contact, mm"""
     force_n: tuple
     """the vector of the force, N, in the coordinates of the scene"""
-    kind: str = "once"
-    """steady, repeated or once"""
     state: str = None
     """the state of the scene in which it acts"""
     source: str = ""

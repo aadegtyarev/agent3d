@@ -33,7 +33,7 @@ tests:
 ### Подключение проекта
 
 - [R-PROJ-001] Проект подключается одним файлом `checks.py` в своём репозитории: `load() -> (scene, states, requests)`, по желанию `assemble(params)` с `PARAMETERS` и `VARIANTS`. `--project` принимает папку или файл `.py`, по умолчанию текущую папку; встроенных имён нет. Папка файла попадает в `sys.path`.
-- [R-PROJ-002] Ошибка подключения — код 2 с причиной, а не трассировка и не «свободно»: нет `checks.py` или `load()`, файл не загружается, в запросе неизвестные или недостающие ключи, нет такого состояния, нет путей, группа не установлена в состоянии.
+- [R-PROJ-002] Ошибка подключения — код 2 с причиной, а не трассировка и не «свободно»: нет `checks.py` или `load()`, файл не загружается, в запросе неизвестные или недостающие ключи, нет такого состояния, нет путей, группа не установлена в состоянии; пустой или повторный ID, неверный габарит, неизвестное значение `Body.made`, `Joint.kind` или необъявленное `Load.state`. Всё это проверяется один раз, при чтении проекта.
 - [R-PROJ-003] Всё нужное для описания модели импортируется из `model_assembly_checker`, и этот импорт не тянет build123d, gmsh и scikit-fem. Устанавливается один пакет верхнего уровня, команды — `assembly-check` и `strength-check`.
 
 ### Разъём — один ответ
@@ -62,7 +62,8 @@ u(тело) = m + k·L + w + e
        (+0.10 мм, если ось отверстия лежит в плоскости печати: крышка печатается перемычкой);
        печатная внешняя поверхность: 0.15 мм;
        тип поверхности неизвестен: берётся большее из двух;
-       купленная деталь: допуск из чертежа; обработанная: класс ISO 2768 или ISO 286;
+       купленная деталь: допуск из чертежа; обработанная: класс ISO 2768 или ISO 286,
+       без класса — поверхность материала, а без чисел материала — «неизвестно»;
   k — коэффициент изменения положения: s + CTE·ΔT (0, если печать компенсирована в слайсере и ΔT = 0);
   L — наибольший размер тела [мм]: дальний элемент усаживается больше всего;
        у подвижного тела расстояние от базы занизило бы усадку;
@@ -89,7 +90,7 @@ u(тело) = m + k·L + w + e
 
 ### Что не может дать «свободно»
 
-- [R-SAFE-001] Каждое тело сцены в состоянии либо установлено, либо названо отсутствующим; неизвестный ID в `absent` и `excluded` и тело, названное и тем и другим, — ошибка.
+- [R-SAFE-001] Каждое тело сцены в состоянии либо установлено, либо названо отсутствующим; тело, названное и тем и другим, — ошибка. ID, которого нет в сцене, в `absent` и `excluded` допустим: у запроса может быть своя сцена. Опечатку выдаёт само тело: забытое состояние отклоняет, а не исключённое остаётся помехой.
 - [R-SAFE-002] Операция не кончается сдвигом: конец сдвига проверяет только следующая протяжка.
 - [R-SAFE-003] Пространство хода пересекает препятствие, а ни одна поза это не подтверждает — «неизвестно», в том числе для резьбы. Позы: сетка по ходу, затем столько же внутри окна контакта.
 - [R-SAFE-004] Габарит тела с CAD-формой содержит эту форму, иначе проект отклоняется.
@@ -123,6 +124,7 @@ u(тело) = m + k·L + w + e
 ### Ответ прогона
 
 - [R-RUN-001] `--run-all` называет результат каждого запроса (`results`) и без `--report`; для варианта и другой сборки — тоже, и даёт доказательства тех, что не `clear`.
+- [R-RUN-003] `--request` и `--pattern` дают один объект JSON: `project`, `model`, `params`, `limitation` и `answers` по именам запросов, в том числе для одного запроса.
 - [R-RUN-002] Любой сбой — JSON с причиной и кодом 2, трассировка в stderr; `print()` проекта не попадает в stdout. Убитый рабочий процесс сообщается сразу, предел времени останавливает процессы.
 
 ### Справочник материалов и допусков
@@ -156,18 +158,20 @@ u(тело) = m + k·L + w + e
 - [AC-CLEAR-005] Числа берутся из справочника; неизвестный ключ не даёт «свободно» и называет недостающее. (проверка: tests/test_clearance.py::Rule, tests/test_engine.py::Rejected::test_an_unknown_material_apart_from_a_solid_is_unresolved)
 - [AC-CLEAR-006] Неизмеренное тело получает 1 мм или значение проекта, измеренное — ничего. (проверка: tests/test_clearance.py::Rule::test_a_body_that_was_never_measured_carries_one_millimetre, tests/test_clearance.py::Rule::test_a_project_may_declare_its_own_value)
 - [AC-CLEAR-007] Нарисованный запас вычитается и не делает неопределённость отрицательной. (проверка: tests/test_clearance.py::Rule::test_a_drawn_margin_is_taken_off_the_uncertainty, tests/test_clearance.py::Rule::test_a_drawn_margin_never_makes_the_uncertainty_negative)
+- [AC-CLEAR-009] Обработанное тело берёт запас из класса допуска; без класса и чисел материала, как и неизвестное купленное, — «неизвестно». Свои числа материала читают обе проверки. (проверка: tests/test_clearance.py::Classes::test_how_a_body_is_made_decides_where_its_margin_comes_from, tests/test_clearance.py::Classes::test_both_checks_read_the_material_of_the_project_first)
 - [AC-SWEEP-001] Батарея бруском цепляет угол ребра, та же батарея со скруглёнными рёбрами проходит. (проверка: tests/test_cad.py::CrossSection)
 - [AC-SWEEP-003] Окно содержит каждую позу, где встреча возможна. (проверка: tests/test_sweep.py::Window)
 - [AC-CLASS-001] Виртуальный объём получает только неопределённость модели, свои числа проекта названы в ответе. (проверка: tests/test_clearance.py::Classes)
 - [AC-INC-001] Изменённое тело, подошедшее к пути, замечается, дальнее — нет. (проверка: tests/test_incremental.py::SelectTest)
 - [AC-INC-002] Без изменений не выполняется ни одной проверки. (проверка: tests/test_cli.py::CommandLine::test_nothing_is_run_again_when_nothing_changed)
 - [AC-INC-005] Правка порога, пути, состояния или своей сцены запроса выполняет его снова; другая утилита или отчёт без отпечатков — всё. (проверка: tests/test_cli.py::ProjectOfItsOwn::test_a_request_asked_otherwise_is_run_again, tests/test_cli.py::ProjectOfItsOwn::test_another_tool_or_a_report_that_does_not_say_runs_everything)
-- [AC-SAFE-001] Забытое в состоянии тело и неизвестный ID отклоняются. (проверка: tests/test_engine.py::Rejected::test_every_body_of_the_scene_is_accounted_for_by_the_state)
+- [AC-SAFE-001] Забытое в состоянии тело и неизвестный ID отклоняются. (проверка: tests/test_engine.py::Refused::test_a_wrong_state_or_group)
 - [AC-SAFE-002] Операция со сдвигом в конце отклоняется. (проверка: tests/test_engine.py::Rejected::test_an_operation_cannot_end_with_a_shift)
 - [AC-SAFE-003] Неподтверждённое пересечение — «неизвестно»; контакт между позами сетки подтверждается. (проверка: tests/test_engine.py::Rejected::test_a_passed_space_no_pose_explains_is_never_free, tests/test_cad.py::BetweenThePoses)
 - [AC-SAFE-004] Габарит, не содержащий форму, отклоняется. (проверка: tests/test_cad.py::DeclaredBounds)
 - [AC-CLEAR-008] Не-числа и отрицательные значения отклоняются; неизвестное расширение при нагреве — «неизвестно». (проверка: tests/test_clearance.py::Numbers)
 - [AC-CACHE-004] Правки, менявшие результат без смены ключа, меняют ключ или отключают кэш; `a-b` и `a_b` не делят файл. (проверка: tests/test_build.py::Cache::test_no_edit_that_changes_the_result_keeps_the_key, tests/test_build.py::Cache::test_two_parts_never_share_a_file)
+- [AC-RUN-002] Несколько запросов дают один объект JSON. (проверка: tests/test_cli.py::CommandLine::test_several_requests_are_answered_in_one_object)
 - [AC-RUN-001] Результаты видны без отчёта; сбой и `print()` не ломают JSON; убитый и зависший процесс сообщаются. (проверка: tests/test_cli.py::ProjectOfItsOwn, tests/test_runner.py::Workers)
 - [AC-INC-004] Отчёт другой модели отвергается кодом 2. (проверка: tests/test_cli.py::CommandLine::test_a_report_of_another_model_is_refused)
 - [AC-PARAM-003] Параметр меняет ответ, неизвестный отвергается. (проверка: tests/test_cli.py::CommandLine::test_a_parameter_changes_the_answer, tests/test_cli.py::CommandLine::test_an_unknown_parameter_is_an_invalid_request)

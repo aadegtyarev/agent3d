@@ -7,13 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-try:
-    import build123d as bd
-except ImportError:
-    raise unittest.SkipTest("the cad extra (build123d) is not installed")
-
 from model_assembly_checker import Operation, Scene, State, Step
-from model_assembly_checker.assembly import cad
 from model_assembly_checker.assembly.engine import evaluate
 from model_assembly_checker.assembly.runner import run_requests
 from model_assembly_checker.assembly.variants import change
@@ -21,6 +15,18 @@ from model_assembly_checker.build import build
 from model_assembly_checker.part_key import part_key
 from model_assembly_checker.project import open_project, read
 from model_assembly_checker.scene import Instance
+
+try:
+    import build123d as bd
+    from model_assembly_checker import cad
+except ImportError:
+    bd = None
+
+
+def setUpModule():
+    if bd is None:
+        raise unittest.SkipTest("the cad extra (build123d) is not installed")
+
 
 BOUNDS = (0, 40, 0, 20, 0, 10)
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/rounded"
