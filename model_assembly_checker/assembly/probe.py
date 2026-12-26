@@ -39,6 +39,8 @@ def probe(moving, fixed, axis, stroke, limit, offset=(0.0, 0.0, 0.0)):
     touch = _only_touch(common, slack)
     if slack or not touch:  # flat triangles are the solid itself
         for distance in _poses(moving, fixed, axis, stroke, common, offset):
+            if _apart(moving, obstacle, slack, axis, distance, offset):
+                continue  # spares a boolean of the kernel
             overlap = volume(_pose(moving, axis, distance, offset) & _solid(fixed))
             if overlap > max(limit, NOISE_MM3):
                 return dict(method="CAD_pose", offset_mm=distance, overlap_mm3=overlap)
@@ -66,6 +68,30 @@ def overlap(first, second, limit):
         return None
     return dict(reason="the triangles overlap and the solids do not",
                 triangles_overlap_mm3=common.volume())
+
+
+def shared(moving, fixed, axis, stroke):
+    """(volume the two share where they stand, volume of the fixed body in the
+    space the moving one passes, what the triangles may add to the latter)."""
+    body, slack = _mesh(moving)
+    obstacle, more = _mesh(fixed)
+    rest = body ^ obstacle
+    space, _ = _space(moving, axis, stroke, (0.0, 0.0, 0.0))
+    passed = space ^ obstacle
+    # A new piece may be a skin the triangles made up, but only as thick as
+    # they are inexact, over half of its surface.
+    skin = sum(min(piece.volume(), (slack + more) * piece.surface_area() / 2)
+               for piece in (passed - rest).decompose())
+    return rest.volume(), passed.volume(), skin
+
+
+def _apart(moving, obstacle, slack, axis, distance, offset):
+    """True when in this pose the triangles stay farther apart than they are
+    inexact: the solids cannot overlap."""
+    way = along(axis, distance)
+    if moving.shape is not None:  # the bounds of a box already hold the offset
+        way = tuple(o + s for o, s in zip(offset, way))
+    return _mesh(moving)[0].translate(way).min_gap(obstacle, slack + 1e-3) > slack
 
 
 def _solid(part):

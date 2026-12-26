@@ -18,14 +18,20 @@ from pathlib import Path
 from model_assembly_checker import project, report
 from model_assembly_checker.answer import BAD_REQUEST, NOT_FOUND, Refusal, emit, run_command
 from model_assembly_checker.forking import WORKERS
+from model_assembly_checker.project import state_problem
 from . import runner, variants
+from .disassemble import disassemble
 from .engine import CLEAR
+from .measure import measure_first
 
 LIMITATION = ("The check covers the swept volume of the moving body against the "
               "installed obstacles of this state; an assembled: answer covers "
               "overlaps of the bodies where they stand. It does not prove the order of "
               "assembly, and the numerical accuracy of the CAD kernel is not "
               "established.")
+STRAIGHT = ("Straight moves along the axes only, one body or declared group at a "
+            "time; no turning, no tools or hands; flexible parts are not modelled. "
+            "The numerical accuracy of the CAD kernel is not established.")
 
 
 def _parser():
@@ -44,6 +50,8 @@ def _parser():
     parser.add_argument("--run-all", action="store_true",
                         help="run the selected requests (all by default) and "
                              "report the summary and the changes")
+    parser.add_argument("--disassemble", metavar="STATE",
+                        help="how the bodies of a state come apart by straight moves")
     parser.add_argument("--report", type=Path,
                         help="with --run-all: file to write the run to; an earlier "
                              "run in it is compared first")
@@ -81,9 +89,14 @@ def _command(args):
     args.params = _params(args.params)
     if not args.run_all and (args.report or args.since or args.variant):
         raise Refusal(BAD_REQUEST, "--report, --since and --variant belong to --run-all")
+    if args.disassemble is not None and (args.run_all or args.request or args.pattern
+                                         or args.list):
+        raise Refusal(BAD_REQUEST, "--disassemble goes alone, at most with --params")
     module = project.open_project(args.project)
     if args.list:
         return _list(module, args)
+    if args.disassemble is not None:
+        return _disassemble(module, args)
     if not (args.run_all or args.request or args.pattern):
         raise Refusal(BAD_REQUEST, "name a --request or a --pattern (see --list), "
                                    "or use --run-all")
@@ -123,6 +136,22 @@ def _answer(module, args):
               limitation=LIMITATION, answers=answers))
 
 
+def _disassemble(module, args):
+    scene, states, requests = project.read(module, args.params)
+    state = states.get(args.disassemble)
+    if state is None:
+        raise Refusal(NOT_FOUND, "no such state of this project", state=args.disassemble)
+    problem = state_problem(scene, state)
+    if problem:
+        raise Refusal(BAD_REQUEST, problem)
+    groups = {tuple(r["group"]) for r in requests.values()
+              if "group" in r and "scene" not in r}
+    steps, stuck = disassemble(scene, state, groups, workers=args.workers,
+                               timeout=args.timeout)
+    emit(dict(project=args.project, model=scene.model, params=args.params,
+              state=state.name, limitation=STRAIGHT, steps=steps, stuck=stuck))
+
+
 def _run_all(module, args):
     """Run the selected requests; compare with an earlier run and with what-ifs."""
     scene, states, requests = project.read(module)
@@ -137,6 +166,8 @@ def _run_all(module, args):
     out = dict(project=args.project, model=scene.model, workers=args.workers,
                **report.outcome(current, "result"), changes=report.diff(earlier, current),
                not_clear=_not_clear(current))
+    out["measure_first"], out["measure_not_needed"] = measure_first(current["results"],
+                                                                    scene.instances)
     if edits is not None:
         out["variant"] = dict(name=args.variant, **_what_if(
             args, current, variants.apply(scene, edits), states,

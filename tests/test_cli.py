@@ -41,6 +41,19 @@ class CommandLine(unittest.TestCase):
                          ("cassette", ["drawer+X", "drawer+X_stop"]))
         self.assertIn("limitation", out)
 
+    def test_a_state_is_taken_apart_and_an_unknown_one_is_reported(self):
+        out = json.loads(run("--disassemble", "with_stop").stdout)
+        self.assertEqual([step["bodies"] for step in out["steps"]], [["stop"], ["body"]])
+        unknown = run("--disassemble", "NOPE")
+        self.assertEqual((unknown.returncode, json.loads(unknown.stdout)["status"]),
+                         (1, "not_found"))
+        self.assertEqual(run("--run-all", "--disassemble", "empty").returncode, 2)
+
+    def test_a_run_says_what_to_measure_first(self):
+        out = json.loads(run("--run-all").stdout)
+        self.assertEqual([row["body"] for row in out["measure_first"]], ["stop"])
+        self.assertEqual(out["measure_not_needed"], [])
+
     def test_an_unknown_request_is_reported(self):
         error = run("--request", "NOPE")
         self.assertEqual(error.returncode, 1)
