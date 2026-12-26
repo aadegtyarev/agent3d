@@ -11,7 +11,7 @@ import multiprocessing as mp
 from concurrent.futures import ProcessPoolExecutor
 from hashlib import sha256
 
-from model_assembly_checker.build import tool_hash
+from model_assembly_checker.part_key import tool_hash
 from model_assembly_checker.forking import single_threaded_cad
 from .engine import AT_RISK, BLOCKED, CLEAR, EVIDENCE, UNKNOWN, evaluate
 from .incremental import changed, select, versions

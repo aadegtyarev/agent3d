@@ -230,10 +230,7 @@ def _measured_gap(first, second):
 
 
 def _instance(scene, body):
-    for instance in scene.instances:
-        if instance.id == body:
-            return instance
-    return None
+    return next((one for one in scene.instances if one.id == body), None)
 
 
 def _load(scene, case, body):
@@ -267,13 +264,11 @@ def _default_state(states):
 def _elasticity(instance):
     """The elastic constants of the material of the body."""
     body = instance.body
-    if body is None or body.material_data:
-        data = (body.material_data if body else None) or {}
-        youngs, poisson = data.get("youngs_mpa"), data.get("poisson")
-        if youngs is not None and poisson is not None:
-            return float(youngs), float(poisson)
     if body is None:
         return None
+    own = body.material_data or {}
+    if own.get("youngs_mpa") is not None and own.get("poisson") is not None:
+        return float(own["youngs_mpa"]), float(own["poisson"])
     return materials.elasticity(body.material)
 
 

@@ -5,12 +5,15 @@ the second one came from the cache.
 """
 # Copyright (C) 2026 the model-assembly-checker authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from model_assembly_checker.build import build, key
+from model_assembly_checker.build import build
+from model_assembly_checker.part_key import Unfollowable, part_key
 from model_assembly_checker.project import open_project
 
 PART = """
@@ -47,6 +50,47 @@ def load():
 
 # (what, the files of a project with a part p, the files the edit replaces)
 STALE = [
+    ("a value put among the built-in names",
+     {"checks.py": "import builtins\nbuiltins.K_OF_TEST=1\ndef p(): return K_OF_TEST"},
+     {"checks.py": "import builtins\nbuiltins.K_OF_TEST=2\ndef p(): return K_OF_TEST"}),
+    ("which module a name points to",
+     {"checks.py": "import small,large\nD=small\ndef p(): return D.W",
+      "small.py": "W=1", "large.py": "W=2"},
+     {"checks.py": "import small,large\nD=large\ndef p(): return D.W"}),
+    ("which module a name of a helper points to",
+     {"checks.py": "import h\ndef p(): return h.size.W", "h.py": "import small,large\nsize=small",
+      "small.py": "W=1", "large.py": "W=2"}, {"h.py": "import small,large\nsize=large"}),
+    ("a module first imported by a helper",
+     {"checks.py": "def cfg():\n  import dims\n  return dims\ndef p(): return cfg().W",
+      "dims.py": "W=1"}, {"dims.py": "W=2"}),
+    ("a field of a format",
+     {"checks.py": "import dims\ndef p(): return '{0.W}'.format(dims)", "dims.py": "W=1"},
+     {"dims.py": "W=2"}),
+    ("the names of a module", {"checks.py": "import math\ndef p(): return dir(math)"}, {}),
+    ("__getattr__ of a module",
+     {"checks.py": "import dims\ndef p(): return dims.W",
+      "dims.py": "T={'W':1}\ndef __getattr__(n): return T[n]"},
+     {"dims.py": "T={'W':2}\ndef __getattr__(n): return T[n]"}),
+    ("a library setting read through a module of the project",
+     {"checks.py": "import h\ndef p(): return h.math.K", "h.py": "import math\nmath.K=1"},
+     {"h.py": "import math\nmath.K=2"}),
+    ("a function inside a set",
+     {"checks.py": "S={'a': {lambda: 1}}\ndef p(): return [f() for f in S['a']]"},
+     {"checks.py": "S={'a': {lambda: 2}}\ndef p(): return [f() for f in S['a']]"}),
+    ("a method of a stored value",
+     {"checks.py": "G={'a':1}.get\ndef p(): return G('a')"},
+     {"checks.py": "G={'a':2}.get\ndef p(): return G('a')"}),
+    ("the size of a file",
+     {"checks.py": "import os\ndef p(): return os.path.getsize(__file__)"}, {}),
+    ("a function inside a library object",
+     {"checks.py": "import types\nT=types.SimpleNamespace(s=lambda: 1)\ndef p(): return T.s()"},
+     {"checks.py": "import types\nT=types.SimpleNamespace(s=lambda: 2)\ndef p(): return T.s()"}),
+    ("which of two closures of one function",
+     {"checks.py": "def m(n): return lambda: n\nA=m(1)\nB=m(2)\nC=A\ndef p(): return A(),B(),C()"},
+     {"checks.py": "def m(n): return lambda: n\nA=m(1)\nB=m(2)\nC=B\ndef p(): return A(),B(),C()"}),
+    ("a list inside a library module",
+     {"checks.py": "import math\nmath.K=[1]\ndef p(): return math.K"},
+     {"checks.py": "import math\nmath.K=[2]\ndef p(): return math.K"}),
     ("the second submodule imported at once",
      {"checks.py": "def p():\n  from geo import o, dims\n  return dims.A",
       "geo/__init__.py": "", "geo/o.py": "", "geo/dims.py": "A=1"}, {"geo/dims.py": "A=2"}),
@@ -112,7 +156,10 @@ class Cache(unittest.TestCase):
         self.root = Path(temporary.name)
 
     def module(self, source):
-        """The source as the checks.py of a folder of its own."""
+        """The source as the checks.py of a folder of its own, the only
+        project loaded, as in a run of a command."""
+        for name in [name for name in sys.modules if name.startswith("checks_")]:
+            del sys.modules[name]
         folder = Path(tempfile.mkdtemp(dir=self.root))
         (folder / "checks.py").write_text(source)
         return open_project(folder)
@@ -141,11 +188,11 @@ class Cache(unittest.TestCase):
         neighbour = Path(sizes.__file__).parent / "sizes_of_test.py"
         neighbour.write_text("W = 1\n")
         function = self.module(source).part
-        first = key(function)
+        first = part_key(function)
         self.assertIsNotNone(first)
         import sizes_of_test
         sizes_of_test.W = 2
-        self.assertNotEqual(key(function), first)
+        self.assertNotEqual(part_key(function), first)
 
     def test_what_cannot_be_followed_is_built_every_time(self):
         for what, old, new in (
@@ -155,8 +202,6 @@ class Cache(unittest.TestCase):
                  "class Size(tuple):\n    pass\n\n\nWIDTH = Size((1,))"),
                 ("an object of one", "WIDTH = 1",
                  "class Size:\n    pass\n\n\nWIDTH = Size()"),
-                ("a function inside a library object", "WIDTH = 1",
-                 "WIDTH = types.SimpleNamespace(size=lambda: 1)"),
                 ("getattr", "return WIDTH", "return getattr(uuid, 'NAMESPACE_DNS')"),
                 ("a file", "return WIDTH",
                  "with open(__file__) as text:\n        return text.name"),
@@ -164,7 +209,8 @@ class Cache(unittest.TestCase):
                  "import os\n    return os.environ.get('W')")):
             with self.subTest(what):
                 source = PART.replace(old, new)
-                self.assertIsNone(key(self.module(source).part))
+                with self.assertRaises(Unfollowable):
+                    part_key(self.module(source).part)
                 self.assertNotEqual(self.built(source)[3], self.built(source)[3])
 
     def test_no_edit_that_changes_the_result_keeps_the_key(self):
@@ -182,13 +228,30 @@ class Cache(unittest.TestCase):
                 (folder / name).parent.mkdir(parents=True, exist_ok=True)
                 (folder / name).write_text(source + "\ndef load():\n    pass\n")
             loaded = set(sys.modules)
-            out.append(key(open_project(folder).p) or side)
+            function = open_project(folder).p
+            try:
+                out.append(part_key(function))
+            except Unfollowable:
+                out.append(side)
             for name in set(sys.modules) - loaded:
                 if str(folder) in str(getattr(sys.modules[name], "__file__", None)) or \
                         name.partition(".")[0] == "geo":
                     del sys.modules[name]
             sys.path.remove(str(folder))
         return out
+
+    def test_the_key_is_the_same_in_every_process(self):
+        folder = Path(self.module(
+            "H = {'h': {'aa', 'bb', 'cc', 'dd'}}\nG = {'a': 1}.get\ndef load():\n    pass\n\n\n"
+            "def p(s=frozenset({'ee', 'ff', 'gg'})):\n    return H, G, s, 'x' in {'x', 'y', 'z'}\n").__file__)
+        script = ("import sys\nfrom model_assembly_checker.project import open_project\n"
+                  "from model_assembly_checker.part_key import part_key\n"
+                  "print(part_key(open_project(sys.argv[1]).p))")
+        keys = {subprocess.run([sys.executable, "-c", script, str(folder)], check=True,
+                               capture_output=True, text=True, cwd=Path(__file__).parents[1],
+                               env={**os.environ, "PYTHONHASHSEED": seed}).stdout
+                for seed in ("0", "7", "11")}
+        self.assertEqual(len(keys), 1)
 
     def test_two_parts_never_share_a_file(self):
         build({"a-b": self.module(PART).part, "a_b": self.module(PART).helper},

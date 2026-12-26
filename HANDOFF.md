@@ -12,11 +12,7 @@
 
 ## Проверки перед передачей
 
-```sh
-uv run --all-extras python -m unittest discover -s tests -t .
-python3 tools/sdd/check_specs.py
-git diff --check
-```
+Команды — в [README.md](README.md), раздел «Разработка утилиты», и `git diff --check`.
 
 ## Опубликованные артефакты
 

@@ -43,5 +43,5 @@ tests: []
 ```sh
 uv sync --all-extras
 uv run --all-extras python -m unittest discover -s tests -t .
-python3 tools/sdd/check_specs.py
+uv run --all-extras python tools/sdd/check_specs.py
 ```

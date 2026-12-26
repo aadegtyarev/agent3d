@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 try:
-    import build123d  # noqa: F401
+    import build123d as bd
 except ImportError:
     raise unittest.SkipTest("the cad extra (build123d) is not installed")
 
@@ -18,6 +18,7 @@ from model_assembly_checker.assembly.engine import evaluate
 from model_assembly_checker.assembly.runner import run_requests
 from model_assembly_checker.assembly.variants import change
 from model_assembly_checker.build import build
+from model_assembly_checker.part_key import part_key
 from model_assembly_checker.project import open_project, read
 from model_assembly_checker.scene import Instance
 
@@ -90,6 +91,14 @@ class Solids(unittest.TestCase):
         with self.assertRaises(ValueError):
             change(part, dict(axis="+Z", grow_mm=1.0))
         self.assertEqual(round(change(part, dict(axis="+Z", move_mm=1.0)).bounds[5], 6), 11)
+
+
+class Key(unittest.TestCase):
+    def test_a_part_of_common_cad_operations_has_a_key(self):
+        def part():
+            block = bd.Box(10, 10, 10) - bd.Pos(0, 0, 5) * bd.Sphere(3) - bd.Cylinder(1, 20)
+            return bd.fillet(block.edges().filter_by(bd.Axis.Z), 1)
+        self.assertEqual(part_key(part), part_key(part))
 
 
 if __name__ == "__main__":

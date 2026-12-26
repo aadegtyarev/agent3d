@@ -7,23 +7,17 @@
 
 Утилита не знает ни одного проекта: всё знание о конструкции лежит в `checks.py` самого проекта.
 
-**Новый 3D-проект начинается с [docs/project-guide.md](docs/project-guide.md):** подключение через uv, минимальный `checks.py`, что обязан дать проект, кэш деталей, когда что запускать, как читать ответ.
+## С чего начать
 
-## Установка и тесты в этом репозитории
+- **Подключить утилиту к своему 3D-проекту** — [руководство](docs/project-guide.md): установка, минимальный `checks.py`, запуск, чтение ответа.
+- **Посмотреть, как она работает,** — примеры ниже.
+
+## Примеры
 
 Нужны [uv](https://docs.astral.sh/uv/), Linux и Python 3.12 или новее.
 
 ```sh
 uv sync --all-extras
-uv run --all-extras python -m unittest discover -s tests -t .
-python3 tools/sdd/check_specs.py     # метаданные спецификаций; нужен PyYAML
-```
-
-Без дополнений тесты, которым они нужны, пропускаются: `cad` — build123d, `strength` — gmsh, scikit-fem и решатель.
-
-## Быстрый старт
-
-```sh
 uv run assembly-check --project examples/cassette --run-all       # только бруски, без CAD
 uv run assembly-check --project examples/cassette --request drawer_any_side
 uv run assembly-check --project examples/cassette --run-all --variant longer_tab
@@ -32,25 +26,16 @@ uv run strength-check --project examples/beam --list
 uv run strength-check --project examples/beam --case steady --body beam
 ```
 
-В ответе последней команды `exceeded` — так и задумано: балка тонкая, а нагрузка велика.
+Последняя команда отвечает `exceeded`, так и задумано: балка тонкая, а нагрузка велика.
 
-## Как устроен проект пользователя
+## Разработка утилиты
 
-`checks.py` имеет `load() -> (scene, states, requests)`; по желанию `assemble(params)` с `PARAMETERS` и `VARIANTS`. Три понятия:
+```sh
+uv run --all-extras python -m unittest discover -s tests -t .
+uv run --all-extras python tools/sdd/check_specs.py
+```
 
-- **тело** (`Instance`) — устойчивый ID, габарит, при необходимости CAD-тело и то, из чего оно сделано (`Body`);
-- **состояние** (`State`) — что установлено, что не помеха и почему остального нет (снятая крышка, отключённый разъём — это `absent`);
-- **операция** (`Operation`) — путь группы из осевых шагов.
-
-Запрос называет состояние, движущуюся группу, пути и порог объёма пересечения. Разъём — один запрос с шестью путями и `every_path=True`. Покупная деталь, в чертеже которой запас уже нарисован, получает `drawn_margin_mm`. Сечение, не сводимое к бруску (скруглённая батарея), задаётся телом.
-
-## Как читать ответ
-
-`blocked` — подтверждённое пересечение; `unknown` — решить нельзя; `at_risk` — зазор меньше запаса; `clear` — зазоры не меньше запаса. Ответ повторяет модель, состояние, группу, операцию и порог. Код возврата 0 означает только, что ответ получен; 1 — нет такого запроса или варианта; 2 — неверный запрос или `checks.py`.
-
-## Границы
-
-Пути — только осевые сдвиги: порядок всей сборки, рука, инструмент, гибкие провода и повороты не проверяются. Проверяется лишь то, что объявлено. Точность CAD-ядра не установлена; числа запаса типовые, их источники — в [requirements.md](specs/requirements.md). Прочность: одно тело, один случай нагрузки, линейная упругость; подробности — [strength-check.md](specs/product/strength-check.md).
+Без дополнений `cad` (build123d) и `strength` (gmsh, scikit-fem и решатель) тесты, которым они нужны, пропускаются.
 
 ## Документы
 
