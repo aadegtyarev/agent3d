@@ -1,4 +1,5 @@
-"""Every declared pair of case and body of a project, one after another.
+"""Every declared pair of case and body of a project, one after another or in
+forked workers.
 
 With an earlier report only the pairs are computed whose question changed;
 the other answers are carried over and named in the report.
@@ -6,11 +7,15 @@ the other answers are carried over and named in the report.
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
+import os
 import traceback
 from hashlib import sha256
 from importlib import metadata
 
+from threadpoolctl import threadpool_limits
+
 from agent3d.answer import Refusal
+from agent3d.forking import forked
 from agent3d.part_key import tool_hash
 from agent3d.report import same_model, summary
 from . import core, fem
@@ -33,25 +38,53 @@ def pairs(scene):
     return named
 
 
-def run(scene, size_mm=None, base=None):
+def run(scene, size_mm=None, base=None, workers=1):
     """The report of the whole project; base is an earlier report."""
     if base:
         same_model(base, dict(model=scene.model))
     size_mm = fem.MESH_MM if size_mm is None else size_mm
     computed_with = [tool_hash(), size_mm, *map(metadata.version, SOLVING)]
     known = base.get("fingerprints", {}) if base else {}
-    results, prints, carried, solved = {}, {}, [], {}
-    for name, (case, body) in pairs(scene).items():
+    declared = pairs(scene)
+    results, prints, carried, groups = {}, {}, [], {}
+    for name, (case, body) in declared.items():
         prints[name] = _fingerprint(scene, case, body, computed_with)
         if prints[name] and known.get(name) == prints[name]:
             results[name] = base["results"][name]
             carried.append(name)
-            continue
-        results[name], repeatable = _answer(scene, case, body, size_mm, solved)
+        else:  # the pairs that share a solution are computed by one worker
+            key = case, tuple(core.together(scene, body))
+            groups.setdefault(key, []).append((name, case, body))
+    for name, (answer, repeatable) in _computed(scene, size_mm, list(groups.values()),
+                                                workers).items():
+        results[name] = answer
         if not repeatable:
             prints[name] = None
+    results = {name: results[name] for name in declared}
     return dict(model=scene.model, summary=summary(results, "status"), results=results,
                 carried_over=carried, fingerprints=prints, tool=tool_hash())
+
+
+def _computed(scene, size_mm, groups, workers):
+    """{name: (answer, repeatable)} of every pair of the groups."""
+    workers = min(workers, len(groups))
+    if workers <= 1:
+        done = [_answers(scene, size_mm, group) for group in groups]
+    else:
+        threads = max(1, min(fem.THREADS, os.cpu_count() // workers))
+        done = forked(lambda index: _answers(scene, size_mm, groups[index], threads),
+                      range(len(groups)), workers=workers).values()
+    return {name: answer for answers in done for name, answer in answers.items()}
+
+
+def _answers(scene, size_mm, group, threads=None):
+    """The answers of the pairs of one group; threads limits a forked worker,
+    so that the workers together do not take more than the machine has."""
+    if threads:
+        fem.THREADS = threads  # gmsh and the assembly
+        threadpool_limits(threads)  # BLAS
+    solved = {}
+    return {name: _answer(scene, case, body, size_mm, solved) for name, case, body in group}
 
 
 def _fingerprint(scene, case, body, computed_with):

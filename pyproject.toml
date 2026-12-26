@@ -24,6 +24,7 @@ strength = [
   "numpy>=1.26",
   "scipy>=1.11",
   "pyamg>=5.4",
+  "threadpoolctl>=3",
 ]
 all = ["agent3d[cad,strength]"]
 

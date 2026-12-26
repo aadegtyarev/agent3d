@@ -38,6 +38,8 @@ uv run agent3d strength --project examples/beam --run-all --report strength.json
 uv run agent3d strength --project examples/beam --run-all --since strength.json    # только изменившиеся
 ```
 
+Проект может дать несколько моделей (`MODELS` в `model3d.py`), другую сборку (`--params`) и считать прочность параллельно (`--workers`) — см. [руководство](agent3d/project-guide.md#несколько-моделей).
+
 Случай `steady` отвечает `exceeded`, так и задумано: балка тонкая, а нагрузка велика.
 
 ## Разработка утилиты

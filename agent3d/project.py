@@ -2,7 +2,8 @@
 
 It lies in the project's own repository, next to the model, and has load(),
 which returns (scene, states, requests); it may have assemble(params) with
-PARAMETERS, and VARIANTS. The projects in examples/ show how.
+PARAMETERS, and VARIANTS. A project of several models has MODELS = {name:
+function} in place of load(). The projects in examples/ show how.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
@@ -13,6 +14,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from . import screws
+from .answer import BAD_REQUEST, NOT_FOUND, Refusal
 from .boxes import validate_box
 from .scene import KINDS, MADE
 
@@ -51,19 +53,65 @@ def open_project(path="."):
             spec.loader.exec_module(module)
     except Exception as error:
         raise ValueError(f"{file} failed to load: {type(error).__name__}: {error}") from error
-    if not callable(getattr(module, "load", None)):
-        raise ValueError(f"{file} has no load()")
+    problem = _entry_problem(module)
+    if problem:
+        raise ValueError(f"{file} {problem}")
     return module
 
 
-def read(module, params=None):
+def _entry_problem(module):
+    """What is wrong with how the project gives its models, or None."""
+    if not hasattr(module, "MODELS"):
+        return None if callable(getattr(module, "load", None)) else "has no load() or MODELS"
+    if hasattr(module, "load"):
+        return "has both load() and MODELS: keep one"
+    models = module.MODELS
+    if not (isinstance(models, dict) and models and all(
+            isinstance(name, str) and name and Path(name).name == name and callable(build)
+            for name, build in models.items())):
+        return "MODELS must be {name: function}, each name fit to be a file name"
+    return None
+
+
+def several(module, model):
+    """Whether a run has to take all the models of the project."""
+    return model is None and hasattr(module, "MODELS")
+
+
+def _builder(module, params, model):
+    """The function that gives the asked model."""
+    models = getattr(module, "MODELS", None)
+    if models is None:
+        if model is not None:
+            raise ValueError("--model: this project has one model, it has no MODELS")
+        if not params:
+            return module.load
+        if not hasattr(module, "assemble"):
+            raise ValueError("this project cannot be assembled with other parameters: "
+                             "it has no assemble()")
+        return lambda: module.assemble(params)
+    refuse_params(params)
+    if model is None:
+        raise Refusal(BAD_REQUEST, "this project has several models: name one with --model",
+                      models=sorted(models))
+    if model not in models:
+        raise Refusal(NOT_FOUND, "no such model of this project", model=model,
+                      models=sorted(models))
+    return models[model]
+
+
+def refuse_params(params):
+    if params:
+        raise Refusal(BAD_REQUEST, "a project with MODELS takes no --params: "
+                                   "add the build to MODELS and name it with --model")
+
+
+def read(module, params=None, model=None):
     """(scene, states, requests) of a project, checked: what comes out of here
     is not validated again."""
-    if params and not hasattr(module, "assemble"):
-        raise ValueError("this project cannot be assembled with other parameters: "
-                         "it has no assemble()")
+    build = _builder(module, params, model)
     with redirect_stdout(sys.stderr):
-        scene, states, requests = module.assemble(params) if params else module.load()
+        scene, states, requests = build()
         scene, states, requests = screws.expand(scene, states, requests)
     for one in (scene, *(r["scene"] for r in requests.values() if "scene" in r)):
         _check_scene(one, states)

@@ -1,8 +1,8 @@
 """One command for the tasks on a model: a question in, JSON for an agent out.
 Every answer says what it does not prove.
 
-Exit codes: 0 the request was answered, 1 no such request, state, body or
-variant, 2 the request or the run was invalid, 3 challenge did not confirm
+Exit codes: 0 the request was answered, 1 no such model, request, state, body
+or variant, 2 the request or the run was invalid, 3 challenge did not confirm
 the answers.
 """
 # Copyright (C) 2026 the agent3d authors.
@@ -10,7 +10,6 @@ the answers.
 import argparse
 import json
 import sys
-from dataclasses import replace
 from fnmatch import fnmatch
 from pathlib import Path
 
@@ -65,6 +64,9 @@ def _shared(*options):
 PROJECT = _shared(("--project", dict(
     default=".", help="the folder with model3d.py, or a .py file; "
                       "the current folder by default")))
+MODEL = _shared(("--model", dict(
+    metavar="NAME", help="one model of a project with MODELS; --run-all without it "
+                         "takes them all")))
 PARAMS = _shared(("--params", dict(
     help="another build of the model, as JSON: '{\"RI\": 90}'; the answers are of "
          "that build")))
@@ -87,7 +89,7 @@ def _parser():
     def command(name, run, about, *parents):
         one = commands.add_parser(name, help=about, description=about, epilog=project.GUIDE,
                                   formatter_class=argparse.RawDescriptionHelpFormatter,
-                                  parents=[PROJECT, *parents])
+                                  parents=[PROJECT, MODEL, *parents])
         one.set_defaults(run=run)
         return one
 
@@ -103,7 +105,8 @@ def _parser():
     _sheets_options(command("sheets", _sheets, "write a dimensioned SVG sheet of every printed "
                                                "body, to check the print against", PARAMS))
     strength.arguments(command("strength", strength.command,
-                               "the strength of the bodies in the declared cases of loading"))
+                               "the strength of the bodies in the declared cases of loading",
+                               PARAMS))
     return parser
 
 
@@ -114,11 +117,11 @@ def _check_options(parser):
                         help="run the selected requests (all by default) and "
                              "report the summary and the changes")
     parser.add_argument("--report", type=Path,
-                        help="with --run-all: file to write the run to; an earlier "
-                             "run in it is compared first")
+                        help="with --run-all: file to write the run to (all MODELS: a "
+                             "folder); an earlier run in it is compared first")
     parser.add_argument("--since", type=Path,
-                        help="with --run-all: an earlier report; run only what "
-                             "changed since it")
+                        help="with --run-all: an earlier report (all MODELS: its folder); "
+                             "run only what changed since it")
     parser.add_argument("--variant", help="with --run-all: a what-if question of the project")
 
 
@@ -154,6 +157,8 @@ def _command(args):
 def _check(args):
     if not args.run_all and (args.report or args.since or args.variant):
         raise Refusal(BAD_REQUEST, "--report, --since and --variant belong to --run-all")
+    if args.list and (args.run_all or args.request or args.pattern):
+        raise Refusal(BAD_REQUEST, "--list only lists: no --run-all, --request or --pattern")
     module = project.open_project(args.project)
     if args.list:
         return _list(module, args)
@@ -166,8 +171,8 @@ def _check(args):
 
 
 def _list(module, args):
-    scene, states, requests = project.read(module)
-    emit(dict(project=args.project, model=scene.model,
+    scene, states, requests = project.read(module, args.params, args.model)
+    emit(dict(project=args.project, model=scene.model, params=args.params,
               states={name: sorted(state.installed) for name, state in states.items()},
               requests=sorted(requests), variants=sorted(getattr(module, "VARIANTS", {})),
               parameters=getattr(module, "PARAMETERS", {})))
@@ -189,7 +194,7 @@ def _selected(requests, args):
 
 def _answer(module, args):
     """One answer for all the selected requests."""
-    scene, states, requests = project.read(module, args.params)
+    scene, states, requests = project.read(module, args.params, args.model)
     answers = runner.run_requests(scene, states, _selected(requests, args),
                                   workers=args.workers, timeout=args.timeout)
     emit(dict(project=args.project, model=scene.model, params=args.params,
@@ -203,7 +208,7 @@ def _challenge(args):
         from agent3d.checks.challenge import challenge, not_checked
     except ImportError as error:
         raise Refusal(BAD_REQUEST, f"challenge needs the extra [cad]: {error}")
-    scene, states, requests = project.read(module, args.params)
+    scene, states, requests = project.read(module, args.params, args.model)
     out = challenge(scene, states, _selected(requests, args),
                     workers=args.workers, timeout=args.timeout)
     emit(dict(project=args.project, model=scene.model, params=args.params,
@@ -215,7 +220,7 @@ def _challenge(args):
 
 def _state(module, args, name):
     """(scene, the named state, requests), the state checked against the scene."""
-    scene, states, requests = project.read(module, args.params)
+    scene, states, requests = project.read(module, args.params, args.model)
     state = states.get(name)
     if state is None:
         raise Refusal(NOT_FOUND, "no such state of this project", state=name)
@@ -252,7 +257,7 @@ def _sheets(args):
     if not args.folder:
         raise Refusal(BAD_REQUEST, "sheets needs a folder")
     module = project.open_project(args.project)
-    scene, _, _ = project.read(module, args.params)
+    scene, _, _ = project.read(module, args.params, args.model)
     if args.variant is not None:
         scene = variants.apply(scene, _edits(module, args.variant))
     chosen = [part for part in scene.instances
@@ -271,41 +276,66 @@ def _sheets(args):
 
 
 def _run_all(module, args):
-    """Run the selected requests; compare with an earlier run and with what-ifs."""
-    scene, states, requests = project.read(module)
+    if not project.several(module, args.model):
+        emit(_run_model(module, args))
+        return
+    project.refuse_params(args.params)
+    if args.request or args.pattern:
+        raise Refusal(BAD_REQUEST, "--request and --pattern are of one model: name it "
+                                   "with --model", models=sorted(module.MODELS))
+    if args.variant is not None:
+        _edits(module, args.variant)
+    return report.each_model(module, args, _run_model, _brief, "not_clear")
+
+
+def _brief(out):
+    """What is not clear in one model, by name."""
+    def names(run):
+        return {name: record["result"] for name, record in run["not_clear"].items()}
+    brief = dict(not_clear=names(out))
+    if "variant" in out:
+        brief["variant"] = dict(out["variant"], not_clear=names(out["variant"]))
+        del brief["variant"]["results"]
+    return brief
+
+
+def _run_model(module, args):
+    """Run the selected requests of one build; compare with an earlier run and
+    with a what-if."""
+    scene, states, requests = project.read(module, args.params, args.model)
     requests = _selected(requests, args)
     edits = None if args.variant is None else _edits(module, args.variant)
     since, earlier = report.earlier(args.since, args.report, "results", "geometry")
+    if earlier:  # before the run, not after it
+        report.same_model(earlier, dict(model=scene.model))
 
     # A request named by the caller is run, whether it changed or not.
     base = None if args.request or args.pattern else since
     current = runner.run(args.project, scene, states, requests, base=base,
                          workers=args.workers, timeout=args.timeout)
-    out = dict(project=args.project, model=scene.model, workers=args.workers,
-               **report.outcome(current, "result"), changes=report.diff(earlier, current),
-               not_clear=_not_clear(current), **report.recalculated(since, current))
+    current["params"] = args.params
+    out = dict(project=args.project, model=scene.model, params=args.params,
+               workers=args.workers, **report.outcome(current, "result"),
+               changes=report.diff(earlier, current), not_clear=_not_clear(current),
+               **report.recalculated(since, current),
+               **report.other_params(earlier, args.params))
     out["measure_first"], out["measure_not_needed"] = measure_first(current["results"],
                                                                     scene.instances)
     if edits is not None:
         out["variant"] = dict(name=args.variant, **_what_if(
             args, current, variants.apply(scene, edits), states,
             variants.apply_to_requests(requests, edits)))
-    if args.params:
-        scene, states, other = project.read(module, args.params)
-        out["assembly"] = dict(params=args.params, **_what_if(
-            args, current, scene, states, _selected(other, args)))
     if args.report:
         args.report.write_text(json.dumps(current, ensure_ascii=False, indent=2),
                                encoding="utf-8")
         out["report"] = str(args.report)
-    emit(out)
+    return out
 
 
 def _what_if(args, current, scene, states, requests):
-    """A run of another scene next to the current one. It is the same product,
-    also when its project names the model by its parameters."""
-    other = runner.run(args.project, replace(scene, model=current["model"]), states, requests,
-                       base=current, workers=args.workers, timeout=args.timeout)
+    """A run of the edited scene next to the current one."""
+    other = runner.run(args.project, scene, states, requests, base=current,
+                       workers=args.workers, timeout=args.timeout)
     return dict(model=scene.model, **report.outcome(other, "result"),
                 changes=report.diff(current, other), not_clear=_not_clear(other))
 

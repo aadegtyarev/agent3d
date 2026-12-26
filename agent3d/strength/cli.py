@@ -8,6 +8,7 @@ it stays within the limit, and says what the answer does not prove.
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
+from functools import partial
 from pathlib import Path
 
 from agent3d import project, report
@@ -26,15 +27,21 @@ def arguments(parser):
                         help="check every declared pair of case and body")
     parser.add_argument("--report", type=Path,
                         help="write the answer to this file as well; with --run-all "
-                             "an earlier run in it is compared first")
+                             "an earlier run in it is compared first (all MODELS: a folder)")
     parser.add_argument("--since", type=Path,
                         help="with --run-all: an earlier report; compute only the "
                              "pairs whose question changed since it")
+    parser.add_argument("--workers", type=int, default=1,
+                        help="with --run-all: pairs computed in parallel, 1 by default; "
+                             "one large body takes gigabytes, so each more worker may")
 
 
 def command(args):
-    if args.since and not args.run_all:
-        raise Refusal(BAD_REQUEST, "--since belongs to --run-all")
+    if not args.run_all and (args.since or args.workers != 1):
+        raise Refusal(BAD_REQUEST, "--since and --workers belong to --run-all")
+    if args.list and (args.run_all or args.case or args.body or args.report):
+        raise Refusal(BAD_REQUEST, "--list only lists: no --run-all, --case, --body "
+                                   "or --report")
     if args.run_all and (args.case or args.body):
         raise Refusal(BAD_REQUEST, "--run-all checks every pair: no --case and --body")
     module = project.open_project(args.project)
@@ -47,22 +54,37 @@ def command(args):
         from . import core, runner
     except ImportError as error:
         raise Refusal(BAD_REQUEST, f"the strength check needs the extra [strength]: {error}")
-    scene, _, _ = project.read(module)
     if args.run_all:
-        return _run_all(core, runner, scene, args)
-    answer = core.check(scene, args.case, args.body, size_mm=args.mesh_mm)
+        run = partial(_run_all, core, runner)
+        if not project.several(module, args.model):
+            emit(run(module, args))
+            return
+        project.refuse_params(args.params)
+        return report.each_model(module, args, run, _brief, "not_within_limit")
+    scene, _, _ = project.read(module, args.params, args.model)
+    answer = dict(core.check(scene, args.case, args.body, size_mm=args.mesh_mm),
+                  params=args.params)
     emit(answer)
     if args.report:
         _write(args.report, answer)
 
 
-def _run_all(core, runner, scene, args):
+def _brief(out):
+    """What is not within the limit in one model, by name."""
+    return dict(not_within_limit={name: record["status"]
+                                  for name, record in out["not_within_limit"].items()})
+
+
+def _run_all(core, runner, module, args):
     """Every pair; the answers that are not within the limit are printed whole."""
+    scene, _, _ = project.read(module, args.params, args.model)
     base, earlier = report.earlier(args.since, args.report, "results")
     if earlier:  # before hours of computing, not after them
         report.same_model(earlier, dict(model=scene.model))
-    current = dict(project=args.project, **runner.run(scene, args.mesh_mm, base))
-    out = dict(project=args.project, model=scene.model,
+    current = dict(project=args.project, params=args.params,
+                   **runner.run(scene, args.mesh_mm, base, workers=args.workers))
+    out = dict(project=args.project, model=scene.model, params=args.params,
+               **report.other_params(earlier, args.params),
                **report.outcome(current, "status"), **report.recalculated(base, current),
                changes=report.diff(earlier, current, item="pair", verdict="status"),
                not_within_limit={name: record
@@ -71,7 +93,7 @@ def _run_all(core, runner, scene, args):
     if args.report:
         _write(args.report, current)
         out["report"] = str(args.report)
-    emit(out)
+    return out
 
 
 def _write(path, record):
@@ -81,10 +103,11 @@ def _write(path, record):
 
 def _list(module, args):
     """What the project can answer: its cases, its bodies and its limits."""
-    scene, _, _ = project.read(module)
+    scene, _, _ = project.read(module, args.params, args.model)
     emit({
         "project": args.project,
         "model": scene.model,
+        "params": args.params,
         "bodies": [instance.id for instance in scene.instances],
         "cases": [{"case": case, "limit_mpa": entry[0], "bodies": list(entry[1])}
                   for case, entry in sorted(scene.limits.items())],

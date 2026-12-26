@@ -7,8 +7,10 @@ verdict of a record stands under a key that each command names.
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
+import traceback
+from copy import copy
 
-from .answer import BAD_REQUEST, Refusal
+from .answer import BAD_REQUEST, Refusal, emit
 
 
 def read(path, *keys):
@@ -27,6 +29,51 @@ def earlier(since, report, *keys):
     with: that report, else the one --report is about to replace."""
     base = read(since, *keys) if since else None
     return base, base or (read(report, *keys) if report and report.exists() else {})
+
+
+def other_params(compared, params):
+    """Says that the run compared with was of another build."""
+    before = compared.get("params", {}) if compared else params
+    return {} if before == params else dict(compared_with_params=before)
+
+
+def each_model(module, args, run, brief, open_names):
+    """--run-all over all MODELS, --report and --since being folders with
+    NAME.json per model; a model that fails is named and does not stop the
+    others. The models with something under open_names are listed."""
+    if args.since and not args.since.is_dir():
+        raise Refusal(BAD_REQUEST, f"{args.since} is not a folder of reports")
+    if args.report:
+        args.report.mkdir(parents=True, exist_ok=True)
+    models = {name: _one_model(module, args, name, run, brief) for name in module.MODELS}
+    failed = [name for name, entry in models.items() if entry.get("status") == "failed"]
+    emit({"project": args.project, "failed": failed,
+          open_names: [name for name, entry in models.items() if entry.get(open_names)],
+          "models": models})
+    return BAD_REQUEST if failed else None
+
+
+def _one_model(module, args, name, run, brief):
+    one = copy(args)
+    one.model = name
+    one.report = args.report / f"{name}.json" if args.report else None
+    since = args.since / f"{name}.json" if args.since else None
+    one.since = since if since and since.exists() else None
+    compared = one.since or one.report and one.report.exists()
+    try:
+        out = run(module, one)
+    except (Exception, SystemExit) as error:
+        traceback.print_exc()
+        return dict(status="failed", reason=f"{type(error).__name__}: {error}")
+    entry = brief(out)
+    entry.update((key, out[key]) for key in
+                 ("model", "checked", "carried_over", "summary", "changes", "report",
+                  "recalculated_all", "compared_with_params") if key in out)
+    if not compared:  # every record would be "added"
+        del entry["changes"]
+    if args.since and not one.since:
+        entry["no_earlier_report"] = True
+    return entry
 
 
 def recalculated(base, current):

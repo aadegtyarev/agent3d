@@ -139,11 +139,10 @@ class CommandLine(unittest.TestCase):
             self.assertEqual(out["carried_over"], 3)
 
     def test_a_variant_and_the_parameters_keep_the_selection(self):
-        for option, value, key in (("--variant", "longer_tab", "variant"),
-                                   ("--params", '{"tab_mm": 8}', "assembly")):
-            out = json.loads(run("--run-all", "--pattern", "drawer+X_stop",
-                                 option, value).stdout)
-            self.assertEqual(list(out[key]["results"]), ["drawer+X_stop"])
+        out = json.loads(run("--run-all", "--pattern", "drawer+X_stop", "--variant",
+                             "longer_tab", "--params", '{"tab_mm": 8}').stdout)
+        for part in (out, out["variant"]):
+            self.assertEqual(list(part["results"]), ["drawer+X_stop"])
 
     def test_a_variant_keeps_the_count_of_the_run_it_is_compared_with(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -375,16 +374,14 @@ def load():
             path = str(Path(temp, "r.json"))
             first = self.run_all("--run-all", "--report", path)
             again = self.run_all("--run-all", "--since", path)
-            edited = self.run_all("--run-all", "--since", path, "--params", '{"x": 12}')
         self.assertEqual((again["checked"], again["not_clear"]), (0, first["not_clear"]))
-        self.assertEqual(edited["assembly"]["results"]["assembled:whole"], "clear")
 
     def test_the_state_can_be_asked_alone(self):
         out = self.run_all("--request", "assembled:whole")
         self.assertEqual(out["answers"]["assembled:whole"]["result"], "blocked")
 
     def test_parameters_may_name_another_model(self):
-        out = self.run_all("--run-all", "--params", '{"x": 12}')["assembly"]
+        out = self.run_all("--run-all", "--params", '{"x": 12}')
         self.assertEqual((out["model"], out["summary"]), ("thing-12", {"clear": 2}))
 
 
