@@ -32,6 +32,8 @@ LIMITATION = ("The check covers the swept volume of the moving body against the 
 STRAIGHT = ("Straight moves along the axes only, one body or declared group at a "
             "time; no turning, no tools or hands; flexible parts are not modelled. "
             "The numerical accuracy of the CAD kernel is not established.")
+NOT_A_DRAWING = ("Sheets to compare a print with: no tolerances, sections or title block, "
+                 "and not every size; each sheet and not_dimensioned say what is left out.")
 
 
 def _parser():
@@ -52,13 +54,20 @@ def _parser():
                              "report the summary and the changes")
     parser.add_argument("--disassemble", metavar="STATE",
                         help="how the bodies of a state come apart by straight moves")
+    parser.add_argument("--drawings", metavar="FOLDER",
+                        help="write a dimensioned SVG sheet of every printed body, "
+                             "to check the print against")
+    parser.add_argument("--body", metavar="ID",
+                        help="with --drawings: draw this body only, however it is made")
+    parser.add_argument("--page", choices=["A4", "A3"],
+                        help="with --drawings: A4 by default, A3 when the part is too big")
     parser.add_argument("--report", type=Path,
                         help="with --run-all: file to write the run to; an earlier "
                              "run in it is compared first")
     parser.add_argument("--since", type=Path,
                         help="with --run-all: an earlier report; run only what "
                              "changed since it")
-    parser.add_argument("--variant", help="with --run-all: a what-if question of the project")
+    parser.add_argument("--variant", help="with --run-all or --drawings: a what-if question of the project")
     parser.add_argument("--params",
                         help="another build of the model, as JSON: '{\"RI\": 90}'; "
                              "with --request or --pattern the answers are of that "
@@ -87,8 +96,17 @@ def main(argv=None):
 
 def _command(args):
     args.params = _params(args.params)
-    if not args.run_all and (args.report or args.since or args.variant):
-        raise Refusal(BAD_REQUEST, "--report, --since and --variant belong to --run-all")
+    if not args.run_all and (args.report or args.since or args.variant and not args.drawings):
+        raise Refusal(BAD_REQUEST, "--report and --since belong to --run-all, "
+                                   "--variant to --run-all or --drawings")
+    if (args.body is not None or args.page) and args.drawings is None:
+        raise Refusal(BAD_REQUEST, "--body and --page belong to --drawings")
+    if args.drawings == "":
+        raise Refusal(BAD_REQUEST, "--drawings needs a folder")
+    if args.drawings is not None and (args.run_all or args.request or args.pattern
+                                      or args.list or args.disassemble is not None):
+        raise Refusal(BAD_REQUEST, "--drawings goes alone, at most with --body, "
+                                   "--page, --params and --variant")
     if args.disassemble is not None and (args.run_all or args.request or args.pattern
                                          or args.list):
         raise Refusal(BAD_REQUEST, "--disassemble goes alone, at most with --params")
@@ -97,6 +115,8 @@ def _command(args):
         return _list(module, args)
     if args.disassemble is not None:
         return _disassemble(module, args)
+    if args.drawings is not None:
+        return _drawings(module, args)
     if not (args.run_all or args.request or args.pattern):
         raise Refusal(BAD_REQUEST, "name a --request or a --pattern (see --list), "
                                    "or use --run-all")
@@ -150,6 +170,25 @@ def _disassemble(module, args):
                                timeout=args.timeout)
     emit(dict(project=args.project, model=scene.model, params=args.params,
               state=state.name, limitation=STRAIGHT, steps=steps, stuck=stuck))
+
+
+def _drawings(module, args):
+    scene, _, _ = project.read(module, args.params)
+    if args.variant is not None:
+        scene = variants.apply(scene, _edits(module, args.variant))
+    chosen = [part for part in scene.instances
+              if (part.id == args.body if args.body is not None
+                  else part.body is not None and part.body.made == "printed")]
+    if not chosen:
+        if args.body is not None:
+            raise Refusal(NOT_FOUND, "no such body in this model", body=args.body)
+        raise Refusal(BAD_REQUEST, 'no body is made="printed"; name one with --body')
+    try:
+        from model_assembly_checker import sheet
+    except ImportError as error:
+        raise ValueError(f"--drawings needs the extra [cad]: {error}")
+    emit(dict(project=args.project, model=scene.model, params=args.params,
+              limitation=NOT_A_DRAWING, sheets=sheet.write(chosen, args.drawings, args.page or "A4")))
 
 
 def _run_all(module, args):
