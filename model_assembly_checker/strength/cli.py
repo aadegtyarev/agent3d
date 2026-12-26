@@ -20,7 +20,8 @@ from model_assembly_checker.answer import BAD_REQUEST, Refusal, emit, run_comman
 
 
 def _parser():
-    parser = argparse.ArgumentParser(prog="strength-check",
+    parser = argparse.ArgumentParser(prog="strength-check", epilog=project.GUIDE,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter,
                                      description="The strength of one body in one case of loading")
     parser.add_argument("--project", default=".",
                         help="the folder with checks.py, or a .py file; "

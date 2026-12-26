@@ -28,7 +28,7 @@ LIMITATION = ("The check covers the swept volume of the moving body against the 
 
 def _parser():
     parser = argparse.ArgumentParser(
-        prog="assembly-check", description=__doc__,
+        prog="assembly-check", description=__doc__, epilog=project.GUIDE,
         formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--project", default=".",
                         help="the folder with checks.py, or a .py file; "

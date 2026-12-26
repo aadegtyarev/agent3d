@@ -4,7 +4,7 @@
 
 ## Где мы
 
-Утилита отделена от первого проекта и подготовлена к передаче разработчику нового 3D-проекта: пакет `model_assembly_checker`, команды `assembly-check` и `strength-check`, проекты подключаются файлом `checks.py`, есть кэш деталей и [руководство](docs/project-guide.md). Репозиторий: https://github.com/aadegtyarev/model-assembly-checker (на время разработки закрыт), основная ветка `main`.
+Утилита отделена от первого проекта и подготовлена к передаче разработчику нового 3D-проекта: пакет `model_assembly_checker`, команды `assembly-check` и `strength-check`, проекты подключаются файлом `checks.py`, есть кэш деталей и [руководство](model_assembly_checker/project-guide.md). Репозиторий: https://github.com/aadegtyarev/model-assembly-checker (на время разработки закрыт), основная ветка `main`.
 
 ## Изменения по разбору архитектуры
 

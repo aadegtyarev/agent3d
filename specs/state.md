@@ -22,7 +22,7 @@ tests: []
 - `assembly-check`: состояния, пути, правило запаса, отчёт, `--since`, варианты, параметры, тела build123d;
 - `strength-check`: одно тело, один случай нагрузки, односторонний упор; весь проект (`--run-all`) и только изменившееся (`--since`);
 - подключение проекта файлом `checks.py`, кэш деталей `build`;
-- примеры `examples/cassette`, `examples/rounded`, `examples/beam` и [руководство проекту](../docs/project-guide.md).
+- примеры `examples/cassette`, `examples/rounded`, `examples/beam` и [руководство проекту](../model_assembly_checker/project-guide.md).
 
 Не проверено: работа на новом реальном проекте — он только начинается; платформы кроме Linux.
 

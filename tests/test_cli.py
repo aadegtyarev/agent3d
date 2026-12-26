@@ -319,6 +319,16 @@ class ProjectOfItsOwn(unittest.TestCase):
                 self.assertIn(reason, out["reason"])
 
 
+class Help(unittest.TestCase):
+    def test_the_help_of_both_commands_names_the_guide(self):
+        for command in ("assembly", "strength"):
+            out = subprocess.run([sys.executable, "-m", f"model_assembly_checker.{command}.cli",
+                                  "--help"], capture_output=True, text=True, cwd=ROOT,
+                                 env={**os.environ, "COLUMNS": "400"})
+            with self.subTest(command):
+                self.assertTrue(Path(out.stdout.split("answers: ")[1].strip()).is_file())
+
+
 class Exits(unittest.TestCase):
     def test_a_project_that_exits_is_a_bad_request(self):
         with tempfile.TemporaryDirectory() as folder:

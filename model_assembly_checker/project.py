@@ -16,6 +16,7 @@ from .boxes import validate_box
 from .scene import KINDS, MADE
 
 FILE = "checks.py"
+GUIDE = f"How to write checks.py and read the answers: {Path(__file__).with_name('project-guide.md')}"
 
 _NEEDED = {"state", "group", "paths", "limit_mm3"}
 _OPTIONAL = {"scene", "every_path"}

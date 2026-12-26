@@ -37,4 +37,4 @@ strength-check = "model_assembly_checker.strength.cli:main"
 include = ["model_assembly_checker*"]
 
 [tool.setuptools.package-data]
-model_assembly_checker = ["materials.json"]
+model_assembly_checker = ["materials.json", "project-guide.md"]
