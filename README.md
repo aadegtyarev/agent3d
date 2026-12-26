@@ -7,6 +7,8 @@
 - **`challenge`** — перепроверка ответов перед печатью;
 - **`rest`** — как изделие ложится на пол;
 - **`sheets`** — [листы с размерами](agent3d/project-guide.md#чертежи-для-сверки), чтобы сверить напечатанные детали;
+- **`picture`** — [картинка модели](agent3d/project-guide.md#картинка): с любой стороны, в разрезе, с найденным пересечением; без экрана;
+- **`view`** — [одна HTML-страница](agent3d/project-guide.md#просмотр-в-3d), где модель крутят, режут и прячут тела, без сети;
 - **`strength`** — выдержит ли деталь нагрузку: линейно-упругий расчёт наибольшего растягивающего напряжения против предела.
 
 Утилита не знает ни одного проекта: всё знание о конструкции лежит в `model3d.py` самого проекта.
@@ -31,6 +33,8 @@ uv run agent3d disassemble with_stop --project examples/cassette # порядо�
 uv run agent3d check --project examples/rounded --run-all        # тела build123d и кэш деталей
 uv run agent3d sheets sheets --project examples/rounded # листы с размерами печатных тел
 uv run agent3d rest service --project examples/rounded # как ложится на пол
+uv run agent3d picture cut.png --project examples/rounded --cut Y=10 # картинка в разрезе
+uv run agent3d view rounded.html --project examples/rounded --state service # крутить в браузере
 uv run agent3d challenge --project examples/rounded # перепроверка ответов перед печатью
 uv run agent3d strength --project examples/beam --list
 uv run agent3d strength --project examples/beam --case steady --body beam
@@ -47,7 +51,7 @@ uv run --all-extras python -m unittest discover -s tests -t .
 uv run --all-extras python tools/sdd/check_specs.py
 ```
 
-Без дополнений `cad` (build123d) и `strength` (gmsh, scikit-fem и решатель) тесты, которым они нужны, пропускаются.
+Без дополнений `cad` (build123d) и `strength` (gmsh, scikit-fem и решатель) тесты, которым они нужны, пропускаются; тестам картинок нужно `picture` (PyVista).
 
 ## Документы
 

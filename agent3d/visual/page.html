@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@TITLE@</title>
+<!-- three-cad-viewer 5.2.2
+@LICENSE@
+@THIRD_PARTY@
+-->
+<style>@CSS@</style>
+<style>body { margin: 0; overflow: hidden; }</style>
+</head>
+<body>
+<div id="view"></div>
+<script>@JS@</script>
+<script>
+const narrow = () => window.innerWidth < 700;
+// On a narrow screen the list and the cut lie over the model ("glass").
+const size = () => ({
+  cadWidth: window.innerWidth - (narrow() ? 12 : 262),
+  height: window.innerHeight - 60,
+  treeWidth: narrow() ? 180 : 240,
+  glass: narrow(),
+});
+const options = {
+  ...size(), up: "Z", theme: "light", pinning: false, measureTools: false,
+  selectTool: false, explodeTool: false, zebraTool: false, studioTool: false,
+};
+const display = new CadViewer.Display(document.getElementById("view"), options);
+const viewer = new CadViewer.Viewer(display, options, () => {});
+viewer.render(@SHAPES@,
+  { ambientIntensity: 1.0, directIntensity: 1.1, metalness: 0.2, roughness: 0.7,
+    edgeColor: 0x333333, defaultOpacity: 0.5 },
+  { up: "Z", control: "orbit", clipObjectColors: true, ortho: true });
+viewer.collapseNodes(1);
+if (narrow()) viewer.showToolsPanel(false);  // the model first; "Tools" opens the list
+window.addEventListener("resize", () => {
+  const s = size();
+  viewer.resizeCadView(s.cadWidth, s.treeWidth, s.height, s.glass);
+});
+</script>
+</body>
+</html>

@@ -25,7 +25,9 @@ strength = [
   "scipy>=1.11",
   "pyamg>=5.4",
 ]
-all = ["agent3d[cad,strength]"]
+# agent3d picture: VTK draws off screen (about 560 MB unpacked).
+picture = ["agent3d[cad]", "pyvista>=0.45"]
+all = ["agent3d[cad,strength,picture]"]
 
 [dependency-groups]
 # tools/sdd/check_specs.py reads YAML.
@@ -38,4 +40,5 @@ agent3d = "agent3d.cli:main"
 include = ["agent3d*"]
 
 [tool.setuptools.package-data]
-agent3d = ["materials.json", "project-guide.md"]
+agent3d = ["materials.json", "project-guide.md",
+           "visual/page.html", "visual/vendor/*"]
