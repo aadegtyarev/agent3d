@@ -36,8 +36,7 @@ def probe(moving, fixed, axis, stroke, limit, offset=(0.0, 0.0, 0.0)):
     if gap > slack:
         return dict(reason="no_overlap", gap_mm=gap - slack)
     common = space ^ obstacle
-    touch = _only_touch(common, slack)
-    if slack or not touch:  # flat triangles are the solid itself
+    if slack or not _only_touch(common, 0.0):  # flat triangles are the solid itself
         for distance in _poses(moving, fixed, axis, stroke, common, offset):
             if _apart(moving, obstacle, slack, axis, distance, offset):
                 continue  # spares a boolean of the kernel
@@ -45,7 +44,7 @@ def probe(moving, fixed, axis, stroke, limit, offset=(0.0, 0.0, 0.0)):
             if overlap > max(limit, NOISE_MM3):
                 return dict(method="CAD_pose", offset_mm=distance, overlap_mm3=overlap)
     upper = common.volume() + slack * common.surface_area()
-    if upper > limit and not touch:
+    if upper > limit and not _only_touch(common, slack + triangles.ROUNDING_MM):
         return dict(reason="no_pose_witness", passed_overlap_mm3=upper, gap_mm=0.0)
     return dict(reason="no_overlap", gap_mm=0.0)
 
@@ -58,13 +57,12 @@ def overlap(first, second, limit):
     if one.min_gap(other, 2 * slack + 1e-3) > slack:
         return None
     common = one ^ other
-    touch = _only_touch(common, slack)
-    if touch and not slack:
+    if not slack and _only_touch(common, 0.0):
         return None
     found = volume(_solid(first) & _solid(second))
     if found > max(limit, NOISE_MM3):
         return dict(method="CAD", overlap_mm3=found)
-    if touch or common.volume() <= limit:
+    if common.volume() <= limit or _only_touch(common, slack + triangles.ROUNDING_MM):
         return None
     return dict(reason="the triangles overlap and the solids do not",
                 triangles_overlap_mm3=common.volume())
