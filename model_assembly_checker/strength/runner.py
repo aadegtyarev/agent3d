@@ -20,11 +20,13 @@ SOLVING = ("gmsh", "scikit-fem", "numpy", "scipy", "pyamg")
 
 
 def pairs(scene):
-    """"case/body" -> (case, body): every load, and every body that a limit
-    names, with or without a load."""
+    """"case/body" -> (case, body): every load, every body that a limit
+    names, with or without a load, and every body with a limit that a load
+    reaches through joints."""
     declared = {(load.case, load.on) for load in scene.loads}
     declared |= {(case, body) for case, (_, bodies) in scene.limits.items()
                  for body in bodies}
+    declared |= core.reached(scene)
     named = {f"{case}/{body}": (case, body) for case, body in sorted(declared)}
     if len(named) < len(declared):
         raise ValueError('two pairs of case and body have one name: "/" in the names')
@@ -38,14 +40,14 @@ def run(scene, size_mm=None, base=None):
     size_mm = fem.MESH_MM if size_mm is None else size_mm
     computed_with = [tool_hash(), size_mm, *map(metadata.version, SOLVING)]
     known = base.get("fingerprints", {}) if base else {}
-    results, prints, carried = {}, {}, []
+    results, prints, carried, solved = {}, {}, [], {}
     for name, (case, body) in pairs(scene).items():
         prints[name] = _fingerprint(scene, case, body, computed_with)
         if prints[name] and known.get(name) == prints[name]:
             results[name] = base["results"][name]
             carried.append(name)
             continue
-        results[name], repeatable = _answer(scene, case, body, size_mm)
+        results[name], repeatable = _answer(scene, case, body, size_mm, solved)
         if not repeatable:
             prints[name] = None
     return dict(model=scene.model, summary=summary(results, "status"), results=results,
@@ -63,13 +65,13 @@ def _fingerprint(scene, case, body, computed_with):
     return sha256(text.encode()).hexdigest()[:16]
 
 
-def _answer(scene, case, body, size_mm):
+def _answer(scene, case, body, size_mm, solved):
     """The answer of one pair, and whether the same question gives it again.
 
     A pair that cannot be checked is unknown and does not stop the others.
     """
     try:
-        return core.check(scene, case, body, size_mm=size_mm), True
+        return core.check(scene, case, body, size_mm, solved), True
     except Refusal as refusal:  # the scene has no such body or load
         reason, repeatable = str(refusal), True
     except Exception as error:  # gmsh raises a bare Exception

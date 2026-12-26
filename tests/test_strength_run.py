@@ -13,7 +13,7 @@ from unittest import mock
 from model_assembly_checker.scene import Body, Instance, Joint, Load, Scene
 
 try:
-    from model_assembly_checker.strength import cli, fem, runner
+    from model_assembly_checker.strength import cli, fem, group, runner
 except ImportError:
     runner = None
 
@@ -34,7 +34,7 @@ def scene(**edits):
     load = Load(case="one", on="a", at=SPOT, force_n=(1.0, 0.0, 0.0))
     base = Scene(
         model="m", instances=(a, b, block, gate),
-        joints=(Joint(a="a", kind="support", at=SPOT),
+        joints=(Joint(a="a", b="block", at=SPOT),
                 Joint(a="a", b="block", kind="stop", at=SPOT, gap_mm=2.0),
                 Joint(a="b", kind="support", at=SPOT),
                 Joint(a="gate", kind="support", at=SPOT)),
@@ -63,11 +63,20 @@ def changed_joint(index, **edits):
 @contextlib.contextmanager
 def no_computing():
     """The mesh and the solver replaced: only what gets computed matters."""
-    result = dict(max_principal_mpa=1.0, at=[0.0, 0.0, 0.0], nominal_mpa=1.0,
-                  nominal_margin_mm=1.0, solver="direct")
     with mock.patch.object(fem, "mesh", return_value=(None, None)), \
-            mock.patch.object(fem, "stress", return_value=result) as stress:
-        yield stress
+            mock.patch.object(group, "solve", side_effect=found) as solve:
+        yield solve
+
+
+def found(meshes, joints, loads):
+    """What group.solve() answers, with nothing computed."""
+    nothing = [0.0, 0.0, 0.0]
+    return {body: dict(
+        max_principal_mpa=1.0, at=nothing, nominal_mpa=1.0, nominal_margin_mm=1.0,
+        solver="direct",
+        joints={index: (nothing, nothing, True, (1.0, 0.0, 0.0))
+                for index, joint in enumerate(joints) if body in (joint.a, joint.b)})
+        for body in meshes}, []
 
 
 @unittest.skipUnless(runner, "the strength extra is not installed")
@@ -92,7 +101,8 @@ class ChangedQuestionTest(unittest.TestCase):
     def test_the_gap_of_a_stop_is_measured_from_either_of_its_bodies(self):
         turned = changed_joint(1, a="block", b="a")
         with no_computing():
-            gaps = [runner.run(one)["results"]["one/a"]["gap"] for one in (scene(), turned)]
+            gaps = [runner.run(one)["results"]["one/a"]["joints"][1]["gap"]
+                    for one in (scene(), turned)]
         self.assertEqual(gaps[0]["measured_gap_mm"], 2.0)
         self.assertEqual(gaps[1], gaps[0])
 
@@ -157,16 +167,16 @@ class ChangedQuestionTest(unittest.TestCase):
                                 Joint(a="b", kind="support", at=((99.0, 0.0, 0.0), 1.0)),
                                 scene().joints[3]))
 
-        def stress(points, tets, load, fixed, **options):
-            if fixed[0][0][0] == 99.0:
+        def solve(meshes, joints, loads):
+            if joints[0].at[0][0] == 99.0:
                 raise ValueError("the support holds no face of the mesh")
-            return mock.DEFAULT
+            return found(meshes, joints, loads)
 
         for edited, name, reason in ((twice, "one/a", "2 loads"),
                                      (nowhere, "one/b", "holds no face")):
             with self.subTest(reason), no_computing() as solver, \
                     contextlib.redirect_stderr(io.StringIO()):
-                solver.side_effect = stress
+                solver.side_effect = solve
                 report = runner.run(edited)
                 again = runner.run(edited, base=report)
             self.assertEqual(report["summary"], {"within_limit": 3, "unknown": 1})
@@ -191,7 +201,7 @@ class WholeProjectCommandTest(unittest.TestCase):
             path = str(Path(temp) / "strength.json")
             code, first = self.run_all("--report", path)
             report = json.loads(Path(path).read_text(encoding="utf-8"))
-            with mock.patch.object(fem, "stress") as stress:
+            with mock.patch.object(group, "solve") as stress:
                 again, second = self.run_all("--since", path)
         stress.assert_not_called()
         self.assertEqual((code, again), (0, 0))

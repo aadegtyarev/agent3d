@@ -37,6 +37,17 @@ WIDTH = 10.0
 HEIGHT = 10.0
 
 
+def clamped(points, tets, load, fixed, margin_mm=1.0):
+    """One body clamped at the fixed spots: its answer and its stress field."""
+    from unittest import mock
+    from model_assembly_checker.strength import fem, group
+    joints = [Joint(a="bar", kind="support", at=at) for at in fixed]
+    with mock.patch.object(fem, "peak", wraps=fem.peak) as peak, \
+            mock.patch.object(group, "NOMINAL_MM", margin_mm):
+        results, _ = group.solve({"bar": (points, tets, E, NU)}, joints, {"bar": load})
+    return results["bar"], peak.call_args.args[0]
+
+
 @NEEDS_FEM
 class TractionSpreadTest(unittest.TestCase):
     """The rigid spread of a load: the assembled tractions carry exactly the
@@ -139,8 +150,8 @@ class BarUnderLoadTest(unittest.TestCase):
                     force_n=force)
 
     def test_the_bar_under_tension_carries_the_force(self):
-        result = self.fem.field(self.points, self.tets, self.load((100.0, 0.0, 0.0)),
-                                self.fixed, youngs=E, poisson=NU)
+        result = clamped(self.points, self.tets, self.load((100.0, 0.0, 0.0)),
+                         self.fixed)[1]
         middle = (result["at"][:, 0] > 90) & (result["at"][:, 0] < 110)
         self.assertTrue(middle.any())
         # 100 N over a 10 x 10 mm section: 1 MPa, and the far field carries it
@@ -150,22 +161,20 @@ class BarUnderLoadTest(unittest.TestCase):
 
     def test_the_nominal_of_the_bar_under_tension_is_the_force_over_the_area(self):
         load = self.load((100.0, 0.0, 0.0))
-        at_margin = self.fem.stress(self.points, self.tets, load, self.fixed,
-                                    youngs=E, poisson=NU)
+        at_margin = clamped(self.points, self.tets, load, self.fixed)[0]
         # at the default margin the nominal reads the ring past the rim of the
         # grip: it stays below the peak and does not claim the far field
         self.assertLess(at_margin["nominal_mpa"], at_margin["max_principal_mpa"])
         self.assertEqual(at_margin["nominal_margin_mm"], 1.0)
         # read far from the grip, past the ring that decays over a section
         # height: 100 N over a 10 x 10 mm section is 1 MPa, and it carries it
-        far = self.fem.stress(self.points, self.tets, load, self.fixed,
-                              youngs=E, poisson=NU, margin_mm=16.0)
+        far = clamped(self.points, self.tets, load, self.fixed, margin_mm=16.0)[0]
         self.assertAlmostEqual(far["nominal_mpa"], 1.0, delta=0.05)
         self.assertEqual(far["nominal_margin_mm"], 16.0)
 
     def test_the_bar_under_bending_carries_the_moment(self):
-        result = self.fem.stress(self.points, self.tets, self.load((0.0, 0.0, -100.0)),
-                                 self.fixed, youngs=E, poisson=NU)
+        result = clamped(self.points, self.tets, self.load((0.0, 0.0, -100.0)),
+                         self.fixed)[0]
         span = LENGTH - 8.0
         nominal = 6 * 100.0 * span / (WIDTH * HEIGHT * HEIGHT)
         # the peak is above the nominal stress of the beam: the grip concentrates
@@ -174,8 +183,8 @@ class BarUnderLoadTest(unittest.TestCase):
         self.assertLess(result["at"][0], 20.0)
 
     def test_the_nominal_of_the_bar_under_bending_stays_clear_of_the_grip(self):
-        result = self.fem.stress(self.points, self.tets, self.load((0.0, 0.0, -100.0)),
-                                 self.fixed, youngs=E, poisson=NU)
+        result = clamped(self.points, self.tets, self.load((0.0, 0.0, -100.0)),
+                         self.fixed)[0]
         # 6 F L / (b h^2) at the grip section: 120 MPa; the nominal, read past
         # the rim of the grip, stays near the beam value
         analytic = 6 * 100.0 * LENGTH / (WIDTH * HEIGHT * HEIGHT)
@@ -240,7 +249,7 @@ class SyntheticProjectTest(unittest.TestCase):
         self.assertNotIn("window", answer)
         self.assertEqual(set(answer), {"model", "state", "case", "body",
                                        "joint", "limit_mpa", "mesh_mm",
-                                       "solver", "status", "source",
+                                       "solver", "status", "source", "joints",
                                        "max_principal_mpa", "at",
                                        "nominal_mpa", "nominal_margin_mm", "note"})
 
@@ -323,7 +332,7 @@ class StopJointTest(unittest.TestCase):
         from model_assembly_checker.strength import core
         self.core = core
 
-    def scene(self, *, gap_mm=5.0, force=(100.0, 0.0, 0.0), b="block",
+    def scene(self, *, gap_mm=2.0, force=(100.0, 0.0, 0.0), b="block",
               material="petg", support=False, second_stop=False):
         joints = [Joint(a="beam", b=b, kind="stop",
                         at=((200.0, 5.0, 5.0), 8.0), gap_mm=gap_mm)]
@@ -332,7 +341,7 @@ class StopJointTest(unittest.TestCase):
                                    at=((0.0, 5.0, 5.0), 8.0)))
         if second_stop:
             joints.append(Joint(a="beam", b="block", kind="stop",
-                                at=((200.0, 5.0, 0.0), 4.0), gap_mm=2.0))
+                                at=((200.0, 5.0, 2.0), 4.0), gap_mm=2.0))
         return Scene(model="stop", instances=(
             Instance("beam", self.BEAM_BOX, body=Body(material=material)),
             Instance("block", self.BLOCK_BOX, body=Body(material=material)),
@@ -343,10 +352,10 @@ class StopJointTest(unittest.TestCase):
 
     def gap(self, **scene):
         answer = self.core.check(self.scene(material="unobtainium", **scene), "c", "beam")
-        return answer["gap"]
+        return answer["joints"][0]["gap"]
 
     def test_a_declared_gap_is_compared_with_the_measured_one(self):
-        finding = self.gap()
+        finding = self.gap(gap_mm=5.0)
         self.assertEqual((finding["status"], finding["declared_gap_mm"],
                           finding["measured_gap_mm"], finding["difference_mm"]),
                          ("mismatch", 5.0, 2.0, -3.0))
@@ -364,46 +373,57 @@ class StopJointTest(unittest.TestCase):
         solid = cad.solid("block", cad.box(*self.BLOCK_BOX))
         scene = self.scene(material="unobtainium")
         scene = replace(scene, instances=(scene.instances[0], solid))
-        finding = self.core.check(scene, "c", "beam")["gap"]
+        finding = self.core.check(scene, "c", "beam")["joints"][0]["gap"]
         self.assertEqual(finding["status"], "not_measured")
         self.assertIn("CAD shape", finding["reason"])
 
     def test_a_stop_bears_where_the_load_presses_the_body_into_it(self):
         answer = self.core.check(self.scene(), "c", "beam", size_mm=6.0)
-        self.assertEqual(answer["joint"], "stop")
-        self.assertEqual(answer["stop"], {"direction": "+x", "engaged": True})
+        stop = answer["joints"][0]
+        self.assertEqual((answer["joint"], answer["free"]), ("stop", ["beam"]))
+        self.assertEqual((stop["direction"], stop["bears"], stop["force_n"]),
+                         ("+x", True, [-100.0, 0.0, 0.0]))
         self.assertIn(answer["status"], ("within_limit", "exceeded"))
-        self.assertEqual(answer["gap"]["status"], "mismatch")
 
     def test_a_stop_does_not_pull_the_body_back(self):
         answer = self.core.check(self.scene(force=(-100.0, 0.0, 0.0)), "c", "beam",
                                  size_mm=6.0)
         self.assertEqual(answer["status"], "unknown")
         self.assertIn("stop", answer["reason"])
-        self.assertFalse(answer["stop"]["engaged"])
+        self.assertIn("'beam'", answer["reason"])
         # the gap finding stands on its own even where the answer is unknown
-        self.assertEqual(answer["gap"]["status"], "mismatch")
+        self.assertEqual(answer["joints"][0]["gap"]["status"], "match")
 
     def test_an_engaged_stop_is_an_additional_support_of_the_body(self):
-        pressed = self.core.check(self.scene(support=True), "c", "beam", size_mm=6.0)
+        both = dict(support=True, b=None, gap_mm=0.001)
+        pressed = self.core.check(self.scene(**both), "c", "beam", size_mm=6.0)
         self.assertEqual(pressed["joint"], "support+stop")
-        self.assertTrue(pressed["stop"]["engaged"])
-        self.assertIn(pressed["status"], ("within_limit", "exceeded"))
-        idle = self.core.check(
-            self.scene(support=True, force=(0.0, 0.0, -100.0)), "c", "beam", size_mm=6.0)
+        self.assertTrue(pressed["joints"][1]["bears"])
+        idle = self.core.check(self.scene(**both, force=(0.0, 0.0, -100.0)), "c", "beam",
+                               size_mm=6.0)
         self.assertEqual(idle["joint"], "support")
-        self.assertFalse(idle["stop"]["engaged"])
+        self.assertFalse(idle["joints"][1]["bears"])
         self.assertIn(idle["status"], ("within_limit", "exceeded"))
+
+    def test_the_stop_of_a_single_body_waits_for_its_gap(self):
+        plastic = Body(material_data={"force": {"youngs_mpa": E, "poisson": NU}})
+        # 100 N stretch the bar by 0.1 mm: half of it closes a gap of 0.05 mm
+        for gap, force in ((0.05, -50.0), (0.2, 0.0)):
+            scene = self.scene(support=True, b=None, gap_mm=gap)
+            scene = replace(scene, instances=(replace(scene.instances[0], body=plastic),))
+            stop = self.core.check(scene, "c", "beam", size_mm=6.0)["joints"][1]
+            self.assertEqual(stop["bears"], force != 0.0)
+            self.assertAlmostEqual(stop["force_n"][0], force, delta=3.0)
 
     def test_an_unknown_material_stays_unknown_beside_the_gap_finding(self):
         answer = self.core.check(self.scene(material="unobtainium"), "c", "beam")
         self.assertEqual(answer["status"], "unknown")
         self.assertIn("material", answer["reason"])
 
-    def test_several_stops_of_one_body_are_not_resolved(self):
-        answer = self.core.check(self.scene(second_stop=True), "c", "beam")
-        self.assertEqual(answer["status"], "unknown")
-        self.assertIn("several stops", answer["reason"])
+    def test_two_stops_of_one_body_share_the_load(self):
+        answer = self.core.check(self.scene(second_stop=True), "c", "beam", size_mm=6.0)
+        first, second = answer["joints"]
+        self.assertAlmostEqual(first["force_n"][0] + second["force_n"][0], -100.0, delta=0.1)
 
 
 @NEEDS_FEM
