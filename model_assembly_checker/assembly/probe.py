@@ -15,6 +15,9 @@ from . import sweep, triangles
 FAR_MM = 20.0
 """a gap is measured up to this distance"""
 
+NOISE_MM3 = 1e-6
+"""the volume the kernel may find between bodies that only touch"""
+
 # id of a shape -> what was computed of it. The shape is kept too, so that its
 # id cannot be reused by another body.
 _MESHES, _SWEEPS = {}, {}
@@ -23,36 +26,44 @@ _MESHES, _SWEEPS = {}, {}
 def probe(moving, fixed, axis, stroke, limit, offset=(0.0, 0.0, 0.0)):
     """Decide one pair against a real solid.
 
-    The space the moving body passes through only bounds the overlap from
-    above; a witness needs one pose.
+    Triangles that stay apart by more than they are inexact are free. Anything
+    closer is decided by the solids, in the poses where they may meet.
     """
     space, slack = _space(moving, axis, stroke, offset)
     obstacle, more = _mesh(fixed)
     slack += more
+    gap = space.min_gap(obstacle, FAR_MM)
+    if gap > slack:
+        return dict(reason="no_overlap", gap_mm=gap - slack)
     common = space ^ obstacle
-    upper = common.volume()
-    if upper > limit:
-        solid = _solid(fixed)
-        for distance in _poses(moving, axis, stroke, common.bounding_box(), offset):
-            overlap = volume(_pose(moving, axis, distance, offset) & solid)
-            if overlap > limit:
+    touch = _only_touch(common, slack)
+    if slack or not touch:  # flat triangles are the solid itself
+        for distance in _poses(moving, fixed, axis, stroke, common, offset):
+            overlap = volume(_pose(moving, axis, distance, offset) & _solid(fixed))
+            if overlap > max(limit, NOISE_MM3):
                 return dict(method="CAD_pose", offset_mm=distance, overlap_mm3=overlap)
-        if not _only_touch(common, slack):
-            return dict(reason="no_pose_witness", passed_overlap_mm3=upper, gap_mm=0.0)
-    gap = max(0.0, space.min_gap(obstacle, FAR_MM) - slack)
-    return dict(reason="no_overlap", gap_mm=gap)
+    upper = common.volume() + slack * common.surface_area()
+    if upper > limit and not touch:
+        return dict(reason="no_pose_witness", passed_overlap_mm3=upper, gap_mm=0.0)
+    return dict(reason="no_overlap", gap_mm=0.0)
 
 
 def overlap(first, second, limit):
     """The overlap of two bodies where they stand: evidence, or None."""
     one, slack = _mesh(first)
     other, more = _mesh(second)
+    slack += more
+    if one.min_gap(other, 2 * slack + 1e-3) > slack:
+        return None
     common = one ^ other
-    if common.volume() <= limit or _only_touch(common, slack + more):
+    touch = _only_touch(common, slack)
+    if touch and not slack:
         return None
     found = volume(_solid(first) & _solid(second))
-    if found > limit:
+    if found > max(limit, NOISE_MM3):
         return dict(method="CAD", overlap_mm3=found)
+    if touch or common.volume() <= limit:
+        return None
     return dict(reason="the triangles overlap and the solids do not",
                 triangles_overlap_mm3=common.volume())
 
@@ -97,12 +108,14 @@ def _pose(moving, axis, distance, offset):
     return moving.shape.moved(build123d.Location(tuple(o + s for o, s in zip(offset, step))))
 
 
-def _poses(moving, axis, stroke, common, offset):
-    """The distances along the step where a contact is possible; common is the
-    box (x0, y0, z0, x1, y1, z1) of the meeting."""
-    meeting = tuple(common[i] for i in (0, 3, 1, 4, 2, 5))
+def _poses(moving, fixed, axis, stroke, common, offset):
+    """The distances along the step where a contact is possible: where the
+    triangles overlap, or anywhere along the obstacle if they only come close."""
     extent = (moving.bounds if moving.shape is None
               else shifted(bounds(moving.shape), offset))
+    low_high = common.bounding_box()  # x0, y0, z0, x1, y1, z1
+    meeting = (fixed.bounds if common.is_empty()
+               else tuple(low_high[i] for i in (0, 3, 1, 4, 2, 5)))
     window = sweep.contact_window(sweep.extent_along(extent, axis),
                                   sweep.extent_along(meeting, axis), axis, stroke)
     return sweep.pose_offsets(stroke, window)

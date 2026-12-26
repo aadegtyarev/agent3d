@@ -163,14 +163,19 @@ class Assembled(unittest.TestCase):
 
     def test_what_the_project_names_is_not_judged_and_is_shown(self):
         mated = self.check(self.INSIDE, mated={("b", "a"): "a plug in its socket"})
-        self.assertEqual((mated["result"], mated["pairs"], mated["mated"]),
-                         ("clear", 0, [dict(bodies=["b", "a"], why="a plug in its socket")]))
+        self.assertEqual((mated["result"], mated["mated"]),
+                         ("clear", [dict(bodies=["a", "b"], method="box", overlap_mm3=100,
+                                         why="a plug in its socket")]))
         self.assertEqual(self.check(self.INSIDE, excluded={"b": "a wire"})["result"], "clear")
 
-    def test_a_screw_in_its_hole_is_a_thread(self):
+    def test_a_screw_that_overlaps_its_hole_must_be_named(self):
         screw = replace(self.INSIDE, body=Body(material="screw", thread=True))
         out = self.check(screw, replace(self.A, body=Body(material="petg", hole=True)))
-        self.assertEqual((out["result"], len(out["threaded"])), ("clear", 1))
+        self.assertEqual(out["result"], "blocked")
+
+    def test_a_state_that_does_not_fit_the_scene_is_unknown(self):
+        out = assembled(Scene(model="m", instances=(self.A, self.BESIDE)), State("s", ("a",)))
+        self.assertEqual(out["result"], "unknown")
 
 
 class Rejected(unittest.TestCase):

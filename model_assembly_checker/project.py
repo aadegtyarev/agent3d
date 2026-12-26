@@ -77,10 +77,12 @@ def _assembled(scene, states, requests):
     taken = sorted(set(added) & set(requests))
     if taken:
         raise ValueError(f"the names of these requests belong to the tool: {taken}")
-    for request in added.values():
-        problem = _state_problem(scene, states[request["state"]])
-        if problem:
-            raise ValueError(problem)
+    ids = {part.id for part in scene.instances}
+    for name, state in states.items():
+        unknown = {key for pair in state.mated for key in pair} - ids
+        if name not in own and unknown:
+            raise ValueError(f"state {name!r} names as mated what the scene does not "
+                             f"have: {sorted(unknown)}")
     return added
 
 
@@ -129,11 +131,11 @@ def _problem(scene, states, request):
     if not request["paths"]:
         return "no paths to try"
     state = states[request["state"]]
-    return (_state_problem(request.get("scene", scene), state)
+    return (state_problem(request.get("scene", scene), state)
             or _group_problem(state, request["group"]))
 
 
-def _state_problem(scene, state):
+def state_problem(scene, state):
     """Every body of the scene is in the state, installed or absent with a
     reason: a forgotten one would be no obstacle at all."""
     ids = {part.id for part in scene.instances}

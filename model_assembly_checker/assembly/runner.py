@@ -7,7 +7,7 @@ forking.py).
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from hashlib import sha256
 
-from model_assembly_checker.part_key import tool_hash
+from model_assembly_checker.part_key import installed
 from model_assembly_checker.forking import WORKERS, forked
 from model_assembly_checker.report import same_model, summary
 from .engine import AT_RISK, BLOCKED, CLEAR, EVIDENCE, UNKNOWN, assembled, evaluate
@@ -56,7 +56,7 @@ def run(project, scene, states, requests, *, base=None, **options):
     or that are asked otherwise; the other answers are carried over and named
     in the report. Another tool, or a base that does not say, runs them all.
     """
-    tool = tool_hash()
+    tool = sha256(repr(installed()).encode()).hexdigest()
     prints = {name: _fingerprint(states, request) for name, request in requests.items()}
     names = list(requests)
     if base:

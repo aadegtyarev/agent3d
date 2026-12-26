@@ -162,9 +162,10 @@ def _what_if(args, current, scene, states, requests):
 
 
 def _not_clear(run):
-    """The whole evidence of what is not clear; the only path is not repeated."""
+    """The whole evidence of what is not clear; the model and the only path are
+    not repeated."""
     return {name: {key: value for key, value in record.items()
-                   if key != "paths" or len(value) > 1}
+                   if key != "model" and (key != "paths" or len(value) > 1)}
             for name, record in sorted(run["results"].items()) if record["result"] != CLEAR}
 
 

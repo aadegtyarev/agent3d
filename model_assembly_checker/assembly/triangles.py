@@ -8,9 +8,16 @@ missed. The passed space of triangles is exact for those triangles.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import manifold3d
 import numpy as np
+from nanocct.BRep import BRep_Tool
+from nanocct.BRepMesh import BRepMesh_IncrementalMesh
+from nanocct.BRepTools import BRepTools
+from nanocct.TopLoc import TopLoc_Location
 
 TOLERANCE_MM = 0.02
-"""how far a triangle may lie from the curved surface it stands for"""
+"""how near to a curved surface its triangles are asked to be"""
+
+_FINENESS = 1e-4
+"""the same for a large body, as a part of its diagonal: 0.1 mm at one metre"""
 
 _ANGLE = 0.2
 _UNION = manifold3d.OpType.Add
@@ -18,15 +25,34 @@ _UNION = manifold3d.OpType.Add
 
 def mesh(shape):
     """(the triangles of a shape, how far they may lie from it)."""
-    solids = [_mesh(solid) for solid in shape.solids() if solid.volume != 0]
+    solids = [solid for solid in shape.solids() if solid.volume != 0]
     if not solids:
         raise ValueError("a shape without a volume")
-    flat = all(edge.geom_type.name == "LINE" for edge in shape.edges())
-    return manifold3d.Manifold.batch_boolean(solids, _UNION), 0.0 if flat else TOLERANCE_MM
+    if any(solid.volume < 0 for solid in solids):
+        raise ValueError("a solid that is inside out: its volume is negative")
+    if len(shape.faces()) > sum(len(solid.faces()) for solid in shape.solids()):
+        raise ValueError("a surface that bounds no solid")
+    # Without the clean-up the kernel keeps triangles made before, and a coarse
+    # export may have left them; True as the third argument of the mesher, as
+    # in build123d, would make the tolerance grow with the size of the body.
+    BRepTools.Clean_s(shape.wrapped)
+    tolerance = max(TOLERANCE_MM, _FINENESS * shape.bounding_box().diagonal)
+    BRepMesh_IncrementalMesh(shape.wrapped, tolerance, False, _ANGLE, True)
+    return (manifold3d.Manifold.batch_boolean([_mesh(solid) for solid in solids], _UNION),
+            2 * max(_deflection(face) for solid in solids for face in solid.faces()))
+
+
+def _deflection(face):
+    """How far the triangles of a face are from it, as the kernel measured: it
+    may miss the tolerance twice over. Zero for a plane."""
+    if face.geom_type.name == "PLANE":
+        return 0.0
+    return BRep_Tool.Triangulation_s(face.wrapped, TopLoc_Location()).Deflection()
 
 
 def _mesh(solid):
-    corners, triangles = solid.tessellate(TOLERANCE_MM, _ANGLE)
+    # Any tolerance will do for the triangles that are there already.
+    corners, triangles = solid.tessellate(float("inf"))
     # Every face has corners of its own: the equal ones are made one.
     corners, same = np.unique(np.round([tuple(corner) for corner in corners], 5),
                               axis=0, return_inverse=True)

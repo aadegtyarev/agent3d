@@ -54,7 +54,7 @@ def part_key(function):
 
     Unfollowable, with the reason, when that cannot be said.
     """
-    digest = hashlib.sha256(repr((sys.version_info[:2], _installed())).encode())
+    digest = hashlib.sha256(repr((sys.version_info[:2], installed())).encode())
     reached, names, seen, walked = [], {"__getattr__"}, set(), 0
     try:
         digest.update(_content(function, reached))
@@ -182,7 +182,7 @@ class _Content(pickle.Pickler):
 
 
 @functools.cache
-def _installed():
+def installed():
     """The installed packages and this tool: a change of one may change any part."""
     packages = sorted((d.metadata["Name"] or "", d.version,
                        d.read_text("direct_url.json") or "")
@@ -201,7 +201,7 @@ def tool_hash():
 
 @functools.cache
 def _library(filename):
-    """True for code that _installed() covers and for the standard library."""
+    """True for code that installed() covers and for the standard library."""
     path = Path(filename).resolve()
     return (filename.startswith("<frozen") or "site-packages" in path.parts
             or "dist-packages" in path.parts

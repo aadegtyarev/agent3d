@@ -18,7 +18,9 @@ from model_assembly_checker.scene import Instance
 
 try:
     import build123d as bd
+    import numpy as np
     from model_assembly_checker import cad
+    from model_assembly_checker.assembly.triangles import mesh
 except ImportError:
     bd = None
 
@@ -103,6 +105,50 @@ class AssembledSolids(unittest.TestCase):
             scene = Scene("m", (cad.solid("a", block), cad.solid("b", bd.Cylinder(radius, 30))))
             with self.subTest(radius):
                 self.assertEqual(assembled(scene, State("s", ("a", "b")))["result"], expected)
+
+
+class CloseToTheSurface(unittest.TestCase):
+    """Found by a review: triangles alone said clear."""
+
+    def pair(self, a, b):
+        return Scene("m", (cad.solid("a", a), cad.solid("b", b))), State("s", ("a", "b"))
+
+    def test_triangles_lie_as_near_as_they_promise(self):
+        for radius in (0.25, 5, 100):
+            ball = bd.Rot(13, 27, 41) * bd.Sphere(radius)
+            ball.mesh(1, 0.5)  # a coarse export was made before
+            triangles, slack = mesh(ball)
+            data = triangles.to_mesh64()
+            corners = np.asarray(data.vert_properties)[:, :3][np.asarray(data.tri_verts)]
+            near = np.linalg.norm(corners.mean(axis=1), axis=1).min()
+            with self.subTest(radius):
+                self.assertLess(radius - near, slack)
+
+    def test_a_thin_overlap_is_found(self):
+        block = cad.box(-10, 10, -10, 10, 0, 20)
+        pin = bd.Pos(0, 0, 10) * bd.Cylinder(5.035, 20)
+        plate = cad.box(-150, 150, -20, 20, -20, -4.97)
+        for name, a, b in (("press fit", block - bd.Pos(0, 0, 10) * bd.Cylinder(5, 20), pin),
+                           ("shaft in a plate", bd.Rot(0, 90, 0) * bd.Cylinder(5, 200), plate)):
+            with self.subTest(name):
+                self.assertEqual(assembled(*self.pair(a, b))["result"], "blocked")
+
+    def test_a_large_ball_does_not_hide_a_pin(self):
+        scene, state = self.pair(bd.Rot(13, 27, 41) * bd.Sphere(100),
+                                 cad.box(99.5, 110, -1, 1, -1, 1))
+        self.assertEqual(assembled(scene, state)["result"], "blocked")
+
+    def test_a_surface_without_a_solid_is_never_clear(self):
+        block = cad.box(0, 10, 0, 10, 0, 10)
+        sheet = bd.Pos(0, 0, 20) * bd.Sphere(5).faces()[0]
+        scene, state = self.pair(bd.Compound([block.solids()[0], sheet]),
+                                 cad.box(-9, 9, -9, 9, 12, 30))
+        self.assertEqual(assembled(scene, state)["result"], "unknown")
+
+    def test_an_inside_out_solid_is_never_clear(self):
+        scene, state = self.pair(bd.Solid(cad.box(0, 10, 0, 10, 0, 10).wrapped.Reversed()),
+                                 cad.box(3, 20, 3, 20, 3, 20))
+        self.assertEqual(assembled(scene, state)["result"], "unknown")
 
 
 class DeclaredBounds(unittest.TestCase):

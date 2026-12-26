@@ -15,6 +15,7 @@ from itertools import combinations
 from math import isfinite, prod
 
 from model_assembly_checker.boxes import along, box_gap, peak_overlap, shifted, swept_box
+from model_assembly_checker.project import state_problem
 from . import clearance
 
 BLOCKED = "blocked"
@@ -77,27 +78,27 @@ def assembled(scene, state, *, limit=0.0):
     """Do the bodies of a state overlap where they stand?
 
     Only an overlap is judged: bodies of an assembly are meant to touch, so
-    the margin is not applied. An excluded body and a mated pair are named by
-    the project and are not judged.
+    the margin is not applied. An excluded body is not judged; a mated pair is
+    not either, and its overlap is shown.
     """
+    why = {frozenset(pair): reason for pair, reason in state.mated.items()}
     parts = [part for part in scene.instances
              if part.id in state.installed and part.id not in state.excluded]
-    mated = {frozenset(pair) for pair in state.mated}
-    found = {kind: [] for kind in (WITNESS, UNRESOLVED, THREADED)}
-    pairs = 0
+    problem = state_problem(scene, state)
+    found = {WITNESS: [], UNRESOLVED: [dict(bodies=[], reason=problem)] if problem else [],
+             "mated": []}
     for first, second in combinations(parts, 2):
-        if frozenset((first.id, second.id)) in mated:
-            continue
-        pairs += 1
         evidence = _overlap(first, second, limit)
         if evidence:
-            kind = (THREADED if clearance.is_threaded(first.body, second.body) else
-                    WITNESS if "overlap_mm3" in evidence else UNRESOLVED)
-            found[kind].append(dict(bodies=[first.id, second.id], **evidence))
+            row = dict(bodies=[first.id, second.id], **evidence)
+            reason = why.get(frozenset(row["bodies"]))
+            if reason is not None:
+                found["mated"].append(dict(row, why=reason))
+            else:
+                found[WITNESS if "overlap_mm3" in evidence else UNRESOLVED].append(row)
     result = BLOCKED if found[WITNESS] else UNKNOWN if found[UNRESOLVED] else CLEAR
     return dict(model=scene.model, state=state.name, limit_mm3=limit, result=result,
-                pairs=pairs, **found, excluded=dict(state.excluded),
-                mated=[dict(bodies=list(pair), why=why) for pair, why in state.mated.items()])
+                bodies=len(parts), **found, excluded=dict(state.excluded))
 
 
 def _overlap(first, second, limit):
