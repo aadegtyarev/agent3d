@@ -20,7 +20,7 @@ from agent3d.checks.disassemble import disassemble
 from agent3d.checks.engine import CLEAR
 from agent3d.checks.measure import measure_first
 from agent3d.forking import WORKERS
-from agent3d.project import state_problem
+from agent3d.project import head, state_problem
 from agent3d.strength import cli as strength
 
 LIMITATION = ("The check covers the swept volume of the moving body against the "
@@ -172,7 +172,7 @@ def _check(args):
 
 def _list(module, args):
     scene, states, requests = project.read(module, args.params, args.model)
-    emit(dict(project=args.project, model=scene.model, params=args.params,
+    emit(dict(head(args, scene),
               states={name: sorted(state.installed) for name, state in states.items()},
               requests=sorted(requests), variants=sorted(getattr(module, "VARIANTS", {})),
               parameters=getattr(module, "PARAMETERS", {})))
@@ -197,7 +197,7 @@ def _answer(module, args):
     scene, states, requests = project.read(module, args.params, args.model)
     answers = runner.run_requests(scene, states, _selected(requests, args),
                                   workers=args.workers, timeout=args.timeout)
-    emit(dict(project=args.project, model=scene.model, params=args.params,
+    emit(dict(head(args, scene),
               limitation=LIMITATION, answers=answers))
 
 
@@ -211,7 +211,7 @@ def _challenge(args):
     scene, states, requests = project.read(module, args.params, args.model)
     out = challenge(scene, states, _selected(requests, args),
                     workers=args.workers, timeout=args.timeout)
-    emit(dict(project=args.project, model=scene.model, params=args.params,
+    emit(dict(head(args, scene),
               limitation=DOUBT, **out, not_checked=not_checked(scene, states, requests)))
     if (not out["challenged"] or out["disagreements"] or out["missed_faults"]
             or out["not_verified"]):
@@ -237,7 +237,7 @@ def _rest(args):
     except ImportError as error:
         raise Refusal(BAD_REQUEST, f"rest needs the extra [cad]: {error}")
     scene, state, _ = _state(module, args, args.state)
-    emit(dict(project=args.project, model=scene.model, params=args.params, state=state.name,
+    emit(dict(head(args, scene), state=state.name,
               limitation=AT_REST,
               **rest([part for part in scene.instances if part.id in state.installed])))
 
@@ -249,7 +249,7 @@ def _disassemble(args):
               if "group" in r and "scene" not in r}
     steps, stuck = disassemble(scene, state, groups, workers=args.workers,
                                timeout=args.timeout)
-    emit(dict(project=args.project, model=scene.model, params=args.params,
+    emit(dict(head(args, scene),
               state=state.name, limitation=STRAIGHT, steps=steps, stuck=stuck))
 
 
@@ -271,32 +271,27 @@ def _sheets(args):
         from agent3d.sheets import sheet
     except ImportError as error:
         raise Refusal(BAD_REQUEST, f"sheets needs the extra [cad]: {error}")
-    emit(dict(project=args.project, model=scene.model, params=args.params,
+    emit(dict(head(args, scene),
               limitation=NOT_A_DRAWING, sheets=sheet.write(chosen, args.folder, args.page or "A4")))
 
 
 def _run_all(module, args):
-    if not project.several(module, args.model):
+    if args.model is not None or not hasattr(module, "MODELS"):
         emit(_run_model(module, args))
         return
-    project.refuse_params(args.params)
     if args.request or args.pattern:
         raise Refusal(BAD_REQUEST, "--request and --pattern are of one model: name it "
                                    "with --model", models=sorted(module.MODELS))
     if args.variant is not None:
-        _edits(module, args.variant)
+        raise Refusal(BAD_REQUEST, "--variant is of one model: name it with --model",
+                      models=sorted(module.MODELS))
     return report.each_model(module, args, _run_model, _brief, "not_clear")
 
 
 def _brief(out):
     """What is not clear in one model, by name."""
-    def names(run):
-        return {name: record["result"] for name, record in run["not_clear"].items()}
-    brief = dict(not_clear=names(out))
-    if "variant" in out:
-        brief["variant"] = dict(out["variant"], not_clear=names(out["variant"]))
-        del brief["variant"]["results"]
-    return brief
+    return dict(not_clear={name: record["result"]
+                           for name, record in out["not_clear"].items()})
 
 
 def _run_model(module, args):
@@ -313,9 +308,8 @@ def _run_model(module, args):
     base = None if args.request or args.pattern else since
     current = runner.run(args.project, scene, states, requests, base=base,
                          workers=args.workers, timeout=args.timeout)
-    current["params"] = args.params
-    out = dict(project=args.project, model=scene.model, params=args.params,
-               workers=args.workers, **report.outcome(current, "result"),
+    current.update(head(args, scene))
+    out = dict(head(args, scene), workers=args.workers, **report.outcome(current, "result"),
                changes=report.diff(earlier, current), not_clear=_not_clear(current),
                **report.recalculated(since, current),
                **report.other_params(earlier, args.params))

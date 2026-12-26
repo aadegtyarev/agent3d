@@ -138,15 +138,15 @@ u(тело) = m + k·L + w + e
 - [R-PARAM-003] Параметры видны в ответе и в отчёте.
 - [R-PARAM-004] Неизвестный параметр отвергается с причиной и кодом 2.
 - [R-PARAM-005] Прежний отчёт с другими параметрами переносит только ответы, у которых не изменились тела и вопрос (R-INC-003, R-INC-005); ответ называет его параметры (`compared_with_params`). Отчёт с другим именем модели отклоняется (R-INC-006). Вариант пересчитывается выборочно от выбранной сборки.
-- [R-PARAM-006] Правка варианта доходит и до запросов со своей сценой; `--variant` применяется к сборке `--params`, выбор запросов соблюдается.
+- [R-PARAM-006] Правка варианта доходит и до запросов со своей сценой; `--variant` у проекта с `MODELS` требует `--model` и применяется к сборке `--params`, выбор запросов соблюдается.
 - [R-PARAM-007] Ни одна команда не пропускает параметр, меняющий ответ, молча: соблюдает его или отклоняет с кодом 2.
 
 ### Несколько моделей
 
-- [R-MODEL-001] Проект с `MODELS = {имя: функция}` даёт несколько моделей; каждая функция без аргументов возвращает то же, что `load()`. `load()` вместе с `MODELS` — ошибка. Проект с одной моделью работает как прежде.
+- [R-MODEL-001] Проект с `MODELS = {имя: функция}` даёт несколько моделей; каждая функция без аргументов возвращает то же, что `load()`. Две записи с одной функцией и имена, различающиеся только регистром, отклоняются. Ответ и отчёт модели называют её в `model_name`. `load()` вместе с `MODELS` — ошибка. Проект с одной моделью работает как прежде.
 - [R-MODEL-002] `--model ИМЯ` берёт одну модель в любой команде; неизвестное имя — код 1 и список имён; там, где модель нужна и не названа, — код 2 и список имён. `--params` с `MODELS` отклоняется.
 - [R-MODEL-003] `check --run-all` и `strength --run-all` без `--model` берут все модели по очереди: один ответ с краткой сводкой по каждой (счётчики, что не `clear` или не в пределах, изменения), `--report` и `--since` — папки с `ИМЯ.json`.
-- [R-MODEL-004] Модель, что не построилась, названа в `failed` и не останавливает остальные; тогда код возврата 2.
+- [R-MODEL-004] Модель, что не построилась, названа в `failed` и не останавливает остальные; тогда код возврата 2, а её прежний отчёт в папке `--report` переименовывается в `ИМЯ.json.old`.
 
 ### Ответ прогона
 
@@ -266,6 +266,8 @@ u(тело) = m + k·L + w + e
 
 - [AC-PARAM-001] `--run-all` и `--request` с `--params` отвечают об одной сборке, параметры есть в ответе и отчёте; отчёт с другими параметрами не переносит ответ изменённого тела, а с другим именем модели отклоняется; вариант правит названную сборку; лишние сочетания отклоняются. (проверка: tests/test_models.py::OneBuild)
 - [AC-MODEL-001] Из трёх моделей одна не `clear`, одна не строится: сводка, код 2, отчёты в папке и `--since` по каждой; одна модель по имени; отказы с именами. (проверка: tests/test_models.py::SeveralModels)
+
+- [AC-MODEL-002] Одна функция под двумя именами и имена, различающиеся регистром, отклоняются; `partial` и значение по умолчанию принимаются; отчёт упавшей модели отложен; файл вместо папки и `--variant` без `--model` отклоняются; первое построение детали возвращает то, что прочтёт следующий запуск. (проверка: tests/test_models.py::SeveralModels, tests/test_build.py::Cache::test_the_first_build_returns_what_the_file_holds)
 
 - [AC-DRAW-001] Пластина с отверстиями: значения размеров от одной базы и одна подпись на равные отверстия; глухое отверстие с глубиной, сквозное без неё, также с цековкой и коническим дном; вырез положен от базы; круглая деталь образмерена диаметрами; многогранное отверстие названо, глухое — с глубиной, многогранная бобышка — нет. (проверка: tests/test_drawings.py::Dimensions::test_a_hole_closed_around_its_axis_is_blind, tests/test_drawings.py::Dimensions::test_blind_holes_from_both_sides_are_two, tests/test_drawings.py::Dimensions::test_a_blind_polygon_hole_has_a_depth_and_a_polygon_boss_is_no_hole, tests/test_drawings.py::Dimensions::test_a_plate_is_dimensioned_from_one_base, tests/test_drawings.py::Dimensions::test_a_blind_hole_has_its_depth_and_a_through_hole_has_none, tests/test_drawings.py::Dimensions::test_a_notch_is_dimensioned_from_the_base, tests/test_drawings.py::Dimensions::test_a_round_part_gets_diameters_not_sides, tests/test_drawings.py::Dimensions::test_a_polygon_hole_is_a_hole)
 - [AC-DRAW-002] Из равных окон в ряд положены первое и последнее; нет размеров короче 1 мм ; уступы не занимают больше восьми мест на стороне, отверстия и окна — больше двенадцати; отверстия разных сторон подписаны в разных видах; цепи не замыкаются; наклонная грань посчитана как оставшаяся без размера. (проверка: tests/test_drawings.py::Dimensions::test_of_equal_windows_the_first_and_the_last_are_placed, tests/test_drawings.py::Dimensions::test_nothing_short_and_no_crowded_side, tests/test_drawings.py::Dimensions::test_holes_are_noted_where_they_are_circles, tests/test_drawings.py::Dimensions::test_no_dimension_repeats_or_closes_a_chain, tests/test_drawings.py::Dimensions::test_what_has_no_dimension_is_counted)

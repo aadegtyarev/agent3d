@@ -66,11 +66,13 @@ def run(scene, size_mm=None, base=None, workers=1):
 
 
 def _computed(scene, size_mm, groups, workers):
-    """{name: (answer, repeatable)} of every pair of the groups."""
-    workers = min(workers, len(groups))
-    if workers <= 1:
+    """{name: (answer, repeatable)} of every pair of the groups. With more than
+    one worker asked for nothing is solved in the parent, even a single group:
+    the solver's threads do not survive a later fork, which then hangs."""
+    if workers <= 1 or not groups:
         done = [_answers(scene, size_mm, group) for group in groups]
     else:
+        workers = min(workers, len(groups))
         threads = max(1, min(fem.THREADS, os.cpu_count() // workers))
         done = forked(lambda index: _answers(scene, size_mm, groups[index], threads),
                       range(len(groups)), workers=workers).values()

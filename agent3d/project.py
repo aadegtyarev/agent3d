@@ -70,12 +70,37 @@ def _entry_problem(module):
             isinstance(name, str) and name and Path(name).name == name and callable(build)
             for name, build in models.items())):
         return "MODELS must be {name: function}, each name fit to be a file name"
+    if len({name.casefold() for name in models}) < len(models):
+        return "MODELS has names that differ only by case: their reports would share a file"
+    return _twins(models)
+
+
+def _twins(models):
+    """Two names of one build would be one model checked under both, silently."""
+    known = {}
+    for name, build in models.items():
+        first = known.setdefault(_identity(build), name)
+        if first != name:
+            return (f"MODELS: {first!r} and {name!r} are the same function (a lambda in a "
+                    "loop takes the last value of its variable); write "
+                    "{n: partial(assemble, {\"concept\": n}) for n in CONCEPTS}")
     return None
 
 
-def several(module, model):
-    """Whether a run has to take all the models of the project."""
-    return model is None and hasattr(module, "MODELS")
+def _identity(build):
+    """What makes two functions the same: the code and the very objects it holds."""
+    code = getattr(build, "__code__", None)
+    if code is None:
+        return id(build)
+    held = (*(build.__closure__ or ()), *(build.__defaults__ or ()),
+            *(build.__kwdefaults__ or {}).values())
+    return id(code), *map(id, held)
+
+
+def head(args, scene):
+    """What every answer and report says it is about."""
+    named = {} if args.model is None else {"model_name": args.model}
+    return dict(project=args.project, model=scene.model, **named, params=args.params)
 
 
 def _builder(module, params, model):

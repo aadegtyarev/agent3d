@@ -33,7 +33,8 @@ def arguments(parser):
                              "pairs whose question changed since it")
     parser.add_argument("--workers", type=int, default=1,
                         help="with --run-all: pairs computed in parallel, 1 by default; "
-                             "one large body takes gigabytes, so each more worker may")
+                             "one large body takes gigabytes, so each more worker may; "
+                             "the threads are divided between the workers")
 
 
 def command(args):
@@ -56,14 +57,13 @@ def command(args):
         raise Refusal(BAD_REQUEST, f"the strength check needs the extra [strength]: {error}")
     if args.run_all:
         run = partial(_run_all, core, runner)
-        if not project.several(module, args.model):
+        if args.model is not None or not hasattr(module, "MODELS"):
             emit(run(module, args))
             return
-        project.refuse_params(args.params)
         return report.each_model(module, args, run, _brief, "not_within_limit")
     scene, _, _ = project.read(module, args.params, args.model)
     answer = dict(core.check(scene, args.case, args.body, size_mm=args.mesh_mm),
-                  params=args.params)
+                  **project.head(args, scene))
     emit(answer)
     if args.report:
         _write(args.report, answer)
@@ -81,9 +81,9 @@ def _run_all(core, runner, module, args):
     base, earlier = report.earlier(args.since, args.report, "results")
     if earlier:  # before hours of computing, not after them
         report.same_model(earlier, dict(model=scene.model))
-    current = dict(project=args.project, params=args.params,
+    current = dict(project.head(args, scene),
                    **runner.run(scene, args.mesh_mm, base, workers=args.workers))
-    out = dict(project=args.project, model=scene.model, params=args.params,
+    out = dict(project.head(args, scene),
                **report.other_params(earlier, args.params),
                **report.outcome(current, "status"), **report.recalculated(base, current),
                changes=report.diff(earlier, current, item="pair", verdict="status"),
@@ -105,9 +105,7 @@ def _list(module, args):
     """What the project can answer: its cases, its bodies and its limits."""
     scene, _, _ = project.read(module, args.params, args.model)
     emit({
-        "project": args.project,
-        "model": scene.model,
-        "params": args.params,
+        **project.head(args, scene),
         "bodies": [instance.id for instance in scene.instances],
         "cases": [{"case": case, "limit_mpa": entry[0], "bodies": list(entry[1])}
                   for case, entry in sorted(scene.limits.items())],

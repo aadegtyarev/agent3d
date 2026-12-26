@@ -75,9 +75,9 @@ class _Project(unittest.TestCase):
 
     def run_command(self, *args, command="check"):
         done = subprocess.run(
-            [sys.executable, "-m", "agent3d.cli", command, "--project",
+            [sys.executable, "-B", "-m", "agent3d.cli", command, "--project",
              str(self.folder / "model3d.py"), *args],
-            capture_output=True, text=True, cwd=ROOT)
+            capture_output=True, text=True, cwd=ROOT, timeout=300)
         return done.returncode, json.loads(done.stdout)
 
     def read(self, path):
@@ -145,9 +145,45 @@ class SeveralModels(_Project):
         self.assertEqual(sorted(p.name for p in folder.iterdir()), ["bad.json", "good.json"])
         (folder / "good.json").rename(self.folder / "kept.json")
         code, out = self.run_command("--run-all", "--since", str(folder))
-        self.assertEqual((out["models"]["bad"]["checked"], out["models"]["bad"]["changes"]["count"]),
-                         (0, 0))
+        bad = out["models"]["bad"]
+        self.assertEqual((bad["checked"], bad["changes"]["count"], bad["model_name"]),
+                         (0, 0, "bad"))
         self.assertTrue(out["models"]["good"]["no_earlier_report"])
+        self.assertEqual(self.read(folder / "bad.json")["model_name"], "bad")
+
+    def test_the_old_report_of_a_model_that_fails_is_set_aside(self):
+        folder = self.folder / "reports"
+        folder.mkdir()
+        (folder / "broken.json").write_text("{}")
+        _, out = self.run_command("--run-all", "--report", str(folder))
+        self.assertEqual(out["models"]["broken"]["old_report"], str(folder / "broken.json.old"))
+        self.assertFalse((folder / "broken.json").exists())
+
+    def test_what_is_refused_before_any_model_runs(self):
+        (self.folder / "file").write_text("x")
+        for args, reason in ((("--report", str(self.folder / "file")), "is a file"),
+                             (("--variant", "v"), "--variant is of one model")):
+            with self.subTest(reason):
+                code, out = self.run_command("--run-all", *args)
+                self.assertEqual(code, 2)
+                self.assertIn(reason, out["reason"])
+
+    def test_models_that_would_be_one_are_refused(self):
+        for models, reason in (
+                ('{n: lambda: pet(n, 12)() for n in "ab"}', "partial("),
+                ('{"a": pet("a", 12), "A": pet("A", 12)}', "differ only by case")):
+            with self.subTest(reason):
+                (self.folder / "model3d.py").write_text(MODELS + f"MODELS = {models}\n")
+                code, out = self.run_command("--run-all")
+                self.assertEqual(code, 2)
+                self.assertIn(reason, out["reason"])
+        for models in ('{n: partial(lambda m: pet(m, 12)(), n) for n in "ab"}',
+                       '{n: lambda n=n: pet(n, 12)() for n in "ab"}',
+                       '{n: pet(n, 12) for n in "ab"}'):
+            with self.subTest(models):
+                (self.folder / "model3d.py").write_text(
+                    MODELS + f"from functools import partial\nMODELS = {models}\n")
+                self.assertEqual(self.run_command("--run-all")[0], 0)
 
     def test_the_exit_code_of_models_that_build(self):
         (self.folder / "model3d.py").write_text(MODELS.replace(', "broken": broken', ""))
@@ -201,6 +237,20 @@ class Strength(_Project):
             other = two["not_within_limit"][name]
             self.assertAlmostEqual(record["max_principal_mpa"], other["max_principal_mpa"],
                                    delta=0.05 * record["max_principal_mpa"])
+
+    def test_a_model_of_one_group_before_one_of_two_does_not_hang(self):
+        # The single group of "one" is solved by a worker too, not by the parent.
+        (self.folder / "model3d.py").write_text(BEAMS + """
+def one():
+    scene, states, requests = beam(40)
+    box = scene.instances[:1]
+    return (Scene("one", box, joints=scene.joints[:1], loads=scene.loads[:1],
+                  limits={"down": (12.0, ("box",))}), {"s": State("s", ("box",))}, {})
+
+MODELS = {"one": one, "two": lambda: beam(80)}
+""")
+        code, out = self.run_all("--workers", "2")
+        self.assertEqual((code, out["failed"]), (0, []))
 
     def test_all_models_with_a_folder_of_reports(self):
         folder = str(self.folder / "reports")

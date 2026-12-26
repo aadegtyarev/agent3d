@@ -11,6 +11,7 @@ import traceback
 from copy import copy
 
 from .answer import BAD_REQUEST, Refusal, emit
+from .project import refuse_params
 
 
 def read(path, *keys):
@@ -41,11 +42,16 @@ def each_model(module, args, run, brief, open_names):
     """--run-all over all MODELS, --report and --since being folders with
     NAME.json per model; a model that fails is named and does not stop the
     others. The models with something under open_names are listed."""
+    refuse_params(args.params)
     if args.since and not args.since.is_dir():
         raise Refusal(BAD_REQUEST, f"{args.since} is not a folder of reports")
+    if args.report and args.report.exists() and not args.report.is_dir():
+        raise Refusal(BAD_REQUEST, f"{args.report} is a file: --report of all the models "
+                                   "is a folder")
     if args.report:
         args.report.mkdir(parents=True, exist_ok=True)
-    models = {name: _one_model(module, args, name, run, brief) for name in module.MODELS}
+    models = {name: _one_model(module, _of_model(args, name), run, brief)
+              for name in module.MODELS}
     failed = [name for name, entry in models.items() if entry.get("status") == "failed"]
     emit({"project": args.project, "failed": failed,
           open_names: [name for name, entry in models.items() if entry.get(open_names)],
@@ -53,27 +59,41 @@ def each_model(module, args, run, brief, open_names):
     return BAD_REQUEST if failed else None
 
 
-def _one_model(module, args, name, run, brief):
+def _of_model(args, name):
+    """The arguments of one model: its name and its files in the folders."""
     one = copy(args)
     one.model = name
     one.report = args.report / f"{name}.json" if args.report else None
     since = args.since / f"{name}.json" if args.since else None
     one.since = since if since and since.exists() else None
-    compared = one.since or one.report and one.report.exists()
+    one.no_earlier = bool(since) and not one.since
+    return one
+
+
+def _one_model(module, args, run, brief):
+    """The entry of one model in the answer about all of them."""
+    keys = ["model", "model_name", "checked", "carried_over", "summary", "report",
+            "recalculated_all", "compared_with_params"]
+    if args.since or args.report and args.report.exists():  # else all is "added"
+        keys.append("changes")
     try:
-        out = run(module, one)
+        out = run(module, args)
     except (Exception, SystemExit) as error:
         traceback.print_exc()
-        return dict(status="failed", reason=f"{type(error).__name__}: {error}")
-    entry = brief(out)
-    entry.update((key, out[key]) for key in
-                 ("model", "checked", "carried_over", "summary", "changes", "report",
-                  "recalculated_all", "compared_with_params") if key in out)
-    if not compared:  # every record would be "added"
-        del entry["changes"]
-    if args.since and not one.since:
-        entry["no_earlier_report"] = True
-    return entry
+        return dict(status="failed", reason=f"{type(error).__name__}: {error}",
+                    **_set_aside(args.report))
+    new = dict(no_earlier_report=True) if args.no_earlier else {}
+    return dict(brief(out), **{key: out[key] for key in keys if key in out}, **new)
+
+
+def _set_aside(report):
+    """The report of an earlier run of a model that now failed must not pass
+    for a fresh one."""
+    if not (report and report.is_file()):
+        return {}
+    old = report.with_name(report.name + ".old")
+    report.replace(old)
+    return dict(old_report=str(old))
 
 
 def recalculated(base, current):
