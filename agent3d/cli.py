@@ -35,6 +35,8 @@ STRAIGHT = ("Straight moves along the axes only, one body or declared group at a
             "The numerical accuracy of the CAD kernel is not established.")
 NOT_A_DRAWING = ("Sheets to compare a print with: no tolerances, sections or title block, "
                  "and not every size; each sheet and not_dimensioned say what is left out.")
+SEEN = ("To look at, not to judge: overlaps and gaps are answered by check. Curved "
+        "surfaces are drawn by triangles.")
 DOUBT = ("Only overlaps are challenged: not the measured gaps, not the required margin, "
          "not how a screw sits. The exact solids are placed along the free paths in "
          "steps of step_mm where they are close: an overlap that lasts for less of the "
@@ -107,6 +109,11 @@ def _parser():
     strength.arguments(command("strength", strength.command,
                                "the strength of the bodies in the declared cases of loading",
                                PARAMS))
+    _picture_options(command("picture", _picture, "draw a PNG of the model", PARAMS))
+    view = command("view", _view, "write one HTML file that turns, zooms and cuts the model",
+                   PARAMS)
+    view.add_argument("file", metavar="FILE.html")
+    view.add_argument("--state", help="which bodies; the only state or all bodies by default")
     return parser
 
 
@@ -132,6 +139,19 @@ def _sheets_options(parser):
     parser.add_argument("--page", choices=["A4", "A3"],
                         help="A4 by default, A3 when the part is too big")
     parser.add_argument("--variant", help="a what-if question of the project")
+
+
+def _picture_options(parser):
+    parser.add_argument("file", metavar="FILE.png")
+    parser.add_argument("--state", help="which bodies; the only state or all bodies by default")
+    parser.add_argument("--from", dest="view", default="iso", metavar="VIEW",
+                        help='front, back, left, right, top, bottom, iso (default) or '
+                             '"elevation,azimuth"')
+    parser.add_argument("--cut", metavar="PLANE", help='a section, for example "Y=0"')
+    parser.add_argument("--hide", action="append", default=[], metavar="PATTERN")
+    parser.add_argument("--only", action="append", default=[], metavar="PATTERN")
+    parser.add_argument("--problem", metavar="REQUEST",
+                        help="show the pair of bodies that the answer of a request names")
 
 
 def _params(text):
@@ -273,6 +293,82 @@ def _sheets(args):
         raise Refusal(BAD_REQUEST, f"sheets needs the extra [cad]: {error}")
     emit(dict(head(args, scene),
               limitation=NOT_A_DRAWING, sheets=sheet.write(chosen, args.folder, args.page or "A4")))
+
+
+def _shown(module, args):
+    """(scene, state name, the bodies of --state, requests): by default the
+    only state, or every body when there are several."""
+    scene, states, requests = project.read(module, args.params, args.model)
+    name = args.state or (next(iter(states)) if len(states) == 1 else None)
+    if name is None:
+        return scene, name, list(scene.instances), requests
+    scene, state, requests = _state(module, args, name)
+    return scene, name, [p for p in scene.instances if p.id in state.installed], requests
+
+
+def _filtered(parts, every, hide, only):
+    """The bodies the patterns leave; a pattern that names no body of the model
+    is a mistake."""
+    for pattern in (*hide, *only):
+        if not any(fnmatch(part.id, pattern) for part in every):
+            raise Refusal(NOT_FOUND, "no body matches the pattern", pattern=pattern)
+    return [part for part in parts
+            if (not only or any(fnmatch(part.id, p) for p in only))
+            and not any(fnmatch(part.id, p) for p in hide)]
+
+
+def _picture(args):
+    module = project.open_project(args.project)
+    try:
+        from agent3d.visual import model, picture
+    except ImportError as error:
+        raise Refusal(BAD_REQUEST, f"picture needs the extra [picture]: {error}")
+    scene, name, parts, requests = _shown(module, args)
+    extra, pair = {}, ()
+    if args.problem:
+        if args.state:
+            raise Refusal(BAD_REQUEST, "--problem shows the state of its request: drop --state")
+        if args.problem not in requests:
+            raise Refusal(NOT_FOUND, "no such request for this project", request=args.problem)
+        scene, name, parts, pair, extra = _problem(module, args, requests[args.problem])
+    every = scene.instances
+    kept = {p.id for p in _filtered(parts, every, args.hide, args.only)} | set(pair)
+    parts = [p for p in parts if p.id in kept]
+    drawn, cut_away = picture.write(args.file, parts, model.colours(every), view=args.view,
+                                    cut=args.cut, pair=pair)
+    emit(dict(head(args, scene), file=args.file,
+              limitation=SEEN, state=name, view=args.view, cut=args.cut, bodies=drawn, cut_away=cut_away,
+              hidden=sorted({p.id for p in every} - {p.id for p in parts}), **extra))
+
+
+def _problem(module, args, request):
+    """(scene, state name, the bodies posed, the pair, what to say) of a request."""
+    from agent3d.visual import picture
+    scene, states, _ = project.read(module, args.params, args.model)
+    record = runner.run_requests(scene, states, {args.problem: request})[args.problem]
+    row, others = picture.problem(record)
+    scene, name = request.get("scene", scene), request["state"]
+    parts = [p for p in scene.instances if p.id in states[name].installed]
+    operation = next((o for o in request.get("paths", ())
+                      if o.name == record.get("operation")), None)
+    parts = picture.posed(parts, row, request.get("group", ()), operation)
+    told = ("bodies", "overlap_mm3", "gap_mm", "reason", "axis", "path_mm")
+    return scene, name, parts, tuple(row["bodies"]), dict(problem=dict(
+        request=args.problem, result=record["result"], other_pairs=others,
+        **{key: row[key] for key in told if key in row}))
+
+
+def _view(args):
+    module = project.open_project(args.project)
+    try:
+        from agent3d.visual import model, page
+    except ImportError as error:
+        raise Refusal(BAD_REQUEST, f"view needs the extra [cad]: {error}")
+    scene, name, parts, _ = _shown(module, args)
+    colours = model.colours(scene.instances)
+    size = page.write(args.file, scene.model, parts, colours)
+    emit(dict(head(args, scene), file=args.file,
+              limitation=SEEN, state=name, bytes=size, bodies={p.id: colours[p.id] for p in parts}))
 
 
 def _run_all(module, args):

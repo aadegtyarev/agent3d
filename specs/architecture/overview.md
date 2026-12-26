@@ -25,6 +25,7 @@ tests: []
 | `agent3d/checks/` | проверка сборки: ядро пары (`engine.py`), запас (`clearance.py`), пара с CAD-телом (`probe.py`, `triangles.py`, `sweep.py`), прогон (`runner.py`), `--since` (`incremental.py`), варианты, порядок разборки (`disassemble.py`), перепроверка перед печатью (`challenge.py`), что измерить первым (`measure.py`) |
 | `agent3d/strength/` | проверка прочности: ответ и вопрос пары (`core.py`), прогон всех пар и `--since` (`runner.py`), сетка и решатель (`fem.py`), номинал (`nominal.py`), параметры и ответ подкоманды (`cli.py`) |
 | `agent3d/sheets/` | листы с размерами: что образмерить по точной геометрии (`dimensions.py`), раскладка и SVG (`sheet.py`) |
+| `agent3d/visual/` | посмотреть на модель: цвета и треугольники тел (`model.py`), картинка PyVista (`picture.py`), страница с three-cad-viewer из `vendor/` (`page.py`, `page.html`); проверок здесь нет |
 | `examples/` | проекты-примеры, подключаемые так же, как любые другие |
 
 Тяжёлое подключается только там, где нужно: бруски и справочник не требуют ничего, CAD-тела — дополнения `cad`, прочность — `strength`. Проверка сборки не импортирует gmsh и scikit-fem, проверка прочности — build123d для брусков.

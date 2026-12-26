@@ -55,6 +55,9 @@ class Body:
     """the mass of the body, when weighed or given by a datasheet"""
     fill: float = None
     """without mass_g: the share of the solid that is material, 0 to 1"""
+    color: str = field(default=None, repr=False, compare=False)
+    """"#rrggbb" in pictures and the viewer; no answer depends on it, so a
+    change of it recalculates nothing"""
 
 
 @dataclass(frozen=True)

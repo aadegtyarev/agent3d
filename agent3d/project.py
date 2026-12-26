@@ -8,6 +8,7 @@ function} in place of load(). The projects in examples/ show how.
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import importlib.util
+import re
 import sys
 from contextlib import redirect_stdout
 from hashlib import sha256
@@ -175,6 +176,9 @@ def _check_scene(scene, states):
         validate_box(part.bounds)
         if part.body:
             _allowed(f"made of {part.id!r}", part.body.made, (None, *MADE))
+            if not re.fullmatch("#[0-9a-fA-F]{6}", part.body.color or "#000000"):
+                raise ValueError(f"the color of {part.id!r} is not \"#rrggbb\": "
+                                 f"{part.body.color!r}")
         if part.shape is not None:
             _contained(part)
     for joint in scene.joints:

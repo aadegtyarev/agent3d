@@ -195,6 +195,13 @@ class SeveralModels(_Project):
         self.assertEqual((code, out["model"], out["results"]),
                          (0, "pet-bad", {"assembled:s": "blocked"}))
         self.assertEqual(self.run_command("s", "--model", "good", command="disassemble")[0], 0)
+        for command, file in (("picture", "p.png"), ("view", "v.html")):
+            with self.subTest(command):
+                code, out = self.run_command(str(self.folder / file), "--model", "bad",
+                                             command=command)
+                if "extra" not in out.get("reason", ""):  # drawn, or not installed
+                    self.assertEqual((code, out["model"], out["model_name"]),
+                                     (0, "pet-bad", "bad"))
 
     def test_what_needs_a_model_says_their_names(self):
         for args, command, expected in (
@@ -202,6 +209,7 @@ class SeveralModels(_Project):
                 (("--request", "assembled:s"), "check", 2),
                 (("--run-all", "--request", "assembled:s"), "check", 2),
                 (("s",), "rest", 2),
+                (("x.png",), "picture", 2),
                 (("--list",), "strength", 2),
                 (("--model", "nope", "--list"), "check", 1),
                 (("--model", "nope", "--run-all"), "strength", 1)):
