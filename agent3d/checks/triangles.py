@@ -19,11 +19,6 @@ TOLERANCE_MM = 0.02
 _FINENESS = 1e-4
 """the same for a large body, as a part of its diagonal: 0.1 mm at one metre"""
 
-ROUNDING_MM = 2e-5
-"""how thick a common part the rounding of the corners may make up between two
-bodies that only touch"""
-
-_DIGITS = 5
 _ANGLE = 0.2
 _UNION = manifold3d.OpType.Add
 
@@ -58,13 +53,14 @@ def _deflection(face):
 def _mesh(solid):
     # Any tolerance will do for the triangles that are there already.
     corners, triangles = solid.tessellate(float("inf"))
-    # Every face has corners of its own: the equal ones are made one.
-    corners, same = np.unique(np.round([tuple(corner) for corner in corners], _DIGITS),
-                              axis=0, return_inverse=True)
+    corners = np.array([tuple(corner) for corner in corners])
+    # Every face has corners of its own: the equal ones are made one. They keep
+    # their place: rounded, two turned bodies that only touch would overlap.
+    _, first, same = np.unique(np.round(corners, 5), axis=0, return_index=True, return_inverse=True)
     a, b, c = same.reshape(-1)[np.array(triangles)].T
     distinct = (a != b) & (b != c) & (a != c)
     return manifold3d.Manifold(manifold3d.Mesh64(
-        corners, np.stack([a, b, c], axis=1)[distinct].astype(np.uint64)))
+        corners[first], np.stack([a, b, c], axis=1)[distinct].astype(np.uint64)))
 
 
 def box(bounds):

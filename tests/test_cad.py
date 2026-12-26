@@ -20,6 +20,7 @@ try:
     import build123d as bd
     import numpy as np
     from agent3d import cad
+    from agent3d.checks.probe import probe
     from agent3d.checks.triangles import mesh
 except ImportError:
     bd = None
@@ -142,6 +143,16 @@ class CloseToTheSurface(unittest.TestCase):
                 bracket = turn * cad.box(25.8, 27.3, -20, 20, -30, -18)
                 with self.subTest(angle=angle, depth=depth):
                     self.assertEqual(assembled(*self.pair(camera, bracket))["result"], expected)
+
+    def test_a_low_fin_on_a_long_sliding_face_is_met(self):
+        """Found by a review: a skin over the whole face hid the fin."""
+        for angle in (0, 3, 31, -41, 73):
+            turn = bd.Rot(angle, 0, 0)
+            mover = turn * cad.box(0, 1, -100, 100, 0, 3)
+            plate = turn * (cad.box(-2, 30, -105, 105, -3, 0) + cad.box(1.4, 1.9, -2, 2, -.5, .02))
+            with self.subTest(angle):
+                found = probe(cad.solid("a", mover), cad.solid("b", plate), "+X", 20.0, 0.0)
+                self.assertNotEqual(found.get("reason"), "no_overlap")
 
     def test_a_large_ball_does_not_hide_a_pin(self):
         scene, state = self.pair(bd.Rot(13, 27, 41) * bd.Sphere(100),
