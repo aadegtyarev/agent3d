@@ -12,6 +12,7 @@ from contextlib import redirect_stdout
 from hashlib import sha256
 from pathlib import Path
 
+from . import screws
 from .boxes import validate_box
 from .scene import KINDS, MADE
 
@@ -19,7 +20,7 @@ FILE = "checks.py"
 GUIDE = f"How to write checks.py and read the answers: {Path(__file__).with_name('project-guide.md')}"
 
 _NEEDED = {"state", "group", "paths", "limit_mm3"}
-_OPTIONAL = {"scene", "every_path"}
+_OPTIONAL = {"scene", "every_path", "screw"}
 
 ASSEMBLED = "assembled:"
 """the requests the tool adds itself, one per state: do its bodies overlap?"""
@@ -59,6 +60,7 @@ def read(module, params=None):
                          "it has no assemble()")
     with redirect_stdout(sys.stderr):
         scene, states, requests = module.assemble(params) if params else module.load()
+        scene, states, requests = screws.expand(scene, states, requests)
     for one in (scene, *(r["scene"] for r in requests.values() if "scene" in r)):
         _check_scene(one, states)
     for name, request in requests.items():

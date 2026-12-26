@@ -103,6 +103,35 @@ class Load:
 
 
 @dataclass(frozen=True)
+class Screw:
+    """A screw, described once: screws.py turns it into its body, its place in
+    the states, the access of the screwdriver and the joints."""
+    id: str
+    thread_mm: float
+    """the outer diameter of the thread"""
+    length_mm: float
+    """under the head"""
+    head_mm: tuple
+    """(diameter, height) of the head"""
+    at: tuple
+    """the centre of the seat under the head"""
+    axis: str
+    """the signed axis the screw goes in along"""
+    through: dict
+    """instance ID -> thickness of what it passes, from the head inwards"""
+    into: str
+    """the ID of the body that holds the thread"""
+    tool_mm: tuple
+    """(diameter, free length beyond the head) that the screwdriver needs"""
+    state: str
+    """the state in which it is driven"""
+    shape: object = None
+    """an own solid: axis Z, seat at z = 0, shank down"""
+    body: Body = None
+    """how it is made; None means a bought screw with a thread"""
+
+
+@dataclass(frozen=True)
 class Scene:
     model: str
     instances: tuple = ()
@@ -112,6 +141,8 @@ class Scene:
     """the Loads of the scene"""
     limits: dict = field(default_factory=dict)
     """case of loading -> (the limit in MPa, the IDs of the bodies it is for)"""
+    screws: tuple = ()
+    """the Screws of the model"""
 
 
 @dataclass(frozen=True)
