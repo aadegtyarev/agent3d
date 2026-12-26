@@ -24,6 +24,7 @@ uv run assembly-check --project examples/cassette --request drawer_any_side
 uv run assembly-check --project examples/cassette --run-all --variant longer_tab
 uv run assembly-check --project examples/cassette --disassemble with_stop       # порядок разборки
 uv run assembly-check --project examples/rounded --run-all        # тела build123d и кэш деталей
+uv run assembly-check --project examples/rounded --challenge      # перепроверка ответов перед печатью
 uv run strength-check --project examples/beam --list
 uv run strength-check --project examples/beam --case steady --body beam
 uv run strength-check --project examples/beam --run-all --report strength.json   # все случаи
