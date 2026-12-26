@@ -120,5 +120,8 @@ class State:
     installed: tuple = ()
     excluded: dict = field(default_factory=dict)
     """instance ID -> why an installed instance is not an obstacle"""
+    mated: dict = field(default_factory=dict)
+    """(instance ID, instance ID) -> why the two overlap when assembled: a plug
+    in its socket, a press fit"""
     absent: dict = field(default_factory=dict)
     """instance ID -> why it is not installed in this state"""

@@ -31,7 +31,10 @@ def earlier(since, report, *keys):
 
 def same_model(first, second):
     if first.get("model") != second.get("model"):
-        raise ValueError("the two reports belong to different models")
+        raise ValueError(
+            f"the earlier report is of the model {first.get('model')!r} and this one is of "
+            f"{second.get('model')!r}: give the model one name in all its revisions, or "
+            "start a new report")
 
 
 def summary(records, verdict):

@@ -62,7 +62,7 @@ class CommandLine(unittest.TestCase):
             first = run("--run-all", "--report", str(report))
             self.assertEqual(first.returncode, 0, first.stderr)
             self.assertTrue(report.exists())
-            self.assertEqual(json.loads(first.stdout)["changes"]["count"], 4)
+            self.assertEqual(json.loads(first.stdout)["changes"]["count"], 6)
             second = run("--run-all", "--report", str(report))
             self.assertEqual(json.loads(second.stdout)["changes"]["count"], 0)
 
@@ -91,8 +91,8 @@ class CommandLine(unittest.TestCase):
         error = run("--list")
         self.assertEqual(error.returncode, 0, error.stderr)
         out = json.loads(error.stdout)
-        self.assertEqual(out["requests"], ["drawer+X", "drawer+X_stop", "drawer-X",
-                                           "drawer_any_side"])
+        self.assertEqual(out["requests"], ["assembled:empty", "assembled:with_stop", "drawer+X",
+                                           "drawer+X_stop", "drawer-X", "drawer_any_side"])
         self.assertEqual(out["variants"], ["longer_tab", "stop_moved"])
 
     def test_a_report_carries_the_version_of_every_body(self):
@@ -110,8 +110,8 @@ class CommandLine(unittest.TestCase):
             self.assertEqual(second.returncode, 0, second.stderr)
             out = json.loads(second.stdout)
             self.assertEqual(out["checked"], 0)
-            self.assertEqual(out["carried_over"], 4)
-            self.assertEqual(out["summary"], {"blocked": 1, "clear": 3})
+            self.assertEqual(out["carried_over"], 6)
+            self.assertEqual(out["summary"], {"blocked": 1, "clear": 5})
 
     def test_only_the_checks_of_the_changed_body_are_run_again(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -122,8 +122,8 @@ class CommandLine(unittest.TestCase):
             report.write_text(json.dumps(data))
             second = run("--run-all", "--since", str(report))
             out = json.loads(second.stdout)
-            self.assertEqual(out["checked"], 2)
-            self.assertEqual(out["carried_over"], 2)
+            self.assertEqual(out["checked"], 3)
+            self.assertEqual(out["carried_over"], 3)
 
     def test_a_variant_and_the_parameters_keep_the_selection(self):
         for option, value, key in (("--variant", "longer_tab", "variant"),
@@ -138,7 +138,7 @@ class CommandLine(unittest.TestCase):
             run("--run-all", "--report", str(report))
             out = json.loads(run("--run-all", "--since", str(report),
                                  "--variant", "longer_tab").stdout)
-            self.assertEqual((out["checked"], out["carried_over"]), (0, 4))
+            self.assertEqual((out["checked"], out["carried_over"]), (0, 6))
             self.assertGreater(out["variant"]["checked"], 0)
 
     def test_the_current_folder_is_the_default_project(self):
@@ -147,7 +147,7 @@ class CommandLine(unittest.TestCase):
                               cwd=ROOT / "examples/cassette",
                               env=dict(os.environ, PYTHONPATH=str(ROOT)))
         self.assertEqual(done.returncode, 0, done.stderr + done.stdout)
-        self.assertEqual(json.loads(done.stdout)["checked"], 4)
+        self.assertEqual(json.loads(done.stdout)["checked"], 6)
 
     def test_a_report_of_another_model_is_refused(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -317,6 +317,55 @@ class ProjectOfItsOwn(unittest.TestCase):
                 code, out = self.run_checks(checks, "--list")
                 self.assertEqual((code, out["status"]), (2, "invalid_request"))
                 self.assertIn(reason, out["reason"])
+
+
+class DeveloperRemarks(unittest.TestCase):
+    """A project whose model is named by its parameters; a and b overlap."""
+    PROJECT = """
+from model_assembly_checker import *
+PARAMETERS = {"x": "where b starts"}
+def assemble(params):
+    x = params.get("x", 9)
+    scene = Scene(f"thing-{x}", (Instance("a", (0, 10, 0, 1, 0, 1)), Instance("b", (x, 20, 0, 1, 0, 1))))
+    up = dict(state="whole", group=("b",), limit_mm3=0, paths=[Operation("up", (Step("+Z", 5),))])
+    return scene, {"whole": State("whole", ("a", "b"))}, {"b": up}
+def load():
+    return assemble({})
+"""
+
+    def run_all(self, *args):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "checks.py").write_text(self.PROJECT)
+            return only_json(subprocess.run(
+                [sys.executable, "-m", "model_assembly_checker.assembly.cli", "--project",
+                 folder, *args], capture_output=True, text=True, cwd=ROOT))
+
+    def test_a_run_checks_every_state_and_prints_what_is_not_clear(self):
+        out = self.run_all("--run-all")
+        self.assertEqual(out["results"], {"assembled:whole": "blocked", "b": "blocked"})
+        self.assertEqual(out["not_clear"]["assembled:whole"]["witnesses"][0]["bodies"], ["a", "b"])
+        self.assertEqual(out["not_clear"]["b"]["witnesses"][0]["obstacle"], "a")
+
+    def test_a_found_overlap_is_carried_over_and_checked_again_after_an_edit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = str(Path(temp, "r.json"))
+            first = self.run_all("--run-all", "--report", path)
+            again = self.run_all("--run-all", "--since", path)
+            edited = self.run_all("--run-all", "--since", path, "--params", '{"x": 12}')
+        self.assertEqual((again["checked"], again["not_clear"]), (0, first["not_clear"]))
+        self.assertEqual(edited["assembly"]["results"]["assembled:whole"], "clear")
+
+    def test_the_state_can_be_asked_alone(self):
+        out = self.run_all("--request", "assembled:whole")
+        self.assertEqual(out["answers"]["assembled:whole"]["result"], "blocked")
+
+    def test_parameters_may_name_another_model(self):
+        out = self.run_all("--run-all", "--params", '{"x": 12}')["assembly"]
+        self.assertEqual((out["model"], out["summary"]), ("thing-12", {"clear": 2}))
+
+
+def only_json(process):
+    return json.loads(process.stdout)
 
 
 class Help(unittest.TestCase):

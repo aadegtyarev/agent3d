@@ -10,7 +10,7 @@ from hashlib import sha256
 from model_assembly_checker.part_key import tool_hash
 from model_assembly_checker.forking import WORKERS, forked
 from model_assembly_checker.report import same_model, summary
-from .engine import AT_RISK, BLOCKED, CLEAR, EVIDENCE, UNKNOWN, evaluate
+from .engine import AT_RISK, BLOCKED, CLEAR, EVIDENCE, UNKNOWN, assembled, evaluate
 from .incremental import changed, select, versions
 
 TIMEOUT = 900.0
@@ -18,11 +18,14 @@ _BEST_FIRST = (CLEAR, AT_RISK, UNKNOWN, BLOCKED)
 
 
 def answer(scene, states, request):
-    """The answer of one request: the best of its candidate paths.
+    """The answer of one request: whether the bodies of a state overlap, or
+    the best of the candidate paths.
 
     One free path is enough, so the search stops there, unless the request
     asks for every path: then free_paths lists all the ways that are free.
     """
+    if "paths" not in request:
+        return assembled(scene, states[request["state"]])
     scene = request.get("scene", scene)
     tried = []
     for operation in request["paths"]:
@@ -76,6 +79,8 @@ def run(project, scene, states, requests, *, base=None, **options):
 def _fingerprint(states, request):
     """What a request asks, beside the bodies of the model; None when a scene
     of its own holds a solid without a version."""
+    if "paths" not in request:
+        return sha256(repr(states[request["state"]]).encode()).hexdigest()[:16]
     own = request.get("scene")
     bodies = {} if own is None else versions(own)
     if None in bodies.values():

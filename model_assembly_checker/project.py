@@ -21,6 +21,9 @@ GUIDE = f"How to write checks.py and read the answers: {Path(__file__).with_name
 _NEEDED = {"state", "group", "paths", "limit_mm3"}
 _OPTIONAL = {"scene", "every_path"}
 
+ASSEMBLED = "assembled:"
+"""the requests the tool adds itself, one per state: do its bodies overlap?"""
+
 
 def open_project(path="."):
     """The module of a project, from its folder or from the .py file itself."""
@@ -62,7 +65,23 @@ def read(module, params=None):
         problem = _problem(scene, states, request)
         if problem:
             raise ValueError(f"request {name!r}: {problem}")
-    return scene, states, requests
+    return scene, states, {**requests, **_assembled(scene, states, requests)}
+
+
+def _assembled(scene, states, requests):
+    """The added requests. A state that is only used with scenes of requests'
+    own is left out: it does not describe the whole model."""
+    own = ({r["state"] for r in requests.values() if "scene" in r}
+           - {r["state"] for r in requests.values() if "scene" not in r})
+    added = {ASSEMBLED + name: {"state": name} for name in states if name not in own}
+    taken = sorted(set(added) & set(requests))
+    if taken:
+        raise ValueError(f"the names of these requests belong to the tool: {taken}")
+    for request in added.values():
+        problem = _state_problem(scene, states[request["state"]])
+        if problem:
+            raise ValueError(problem)
+    return added
 
 
 def _check_scene(scene, states):

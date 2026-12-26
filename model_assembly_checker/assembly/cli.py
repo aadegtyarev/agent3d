@@ -11,6 +11,7 @@ request or the run was invalid.
 import argparse
 import json
 import sys
+from dataclasses import replace
 from fnmatch import fnmatch
 from pathlib import Path
 
@@ -21,7 +22,8 @@ from . import runner, variants
 from .engine import CLEAR
 
 LIMITATION = ("The check covers the swept volume of the moving body against the "
-              "installed obstacles of this state. It does not prove the order of "
+              "installed obstacles of this state; an assembled: answer covers "
+              "overlaps of the bodies where they stand. It does not prove the order of "
               "assembly, and the numerical accuracy of the CAD kernel is not "
               "established.")
 
@@ -133,7 +135,8 @@ def _run_all(module, args):
     current = runner.run(args.project, scene, states, requests, base=base,
                          workers=args.workers, timeout=args.timeout)
     out = dict(project=args.project, model=scene.model, workers=args.workers,
-               **report.outcome(current, "result"), changes=report.diff(earlier, current))
+               **report.outcome(current, "result"), changes=report.diff(earlier, current),
+               not_clear=_not_clear(current))
     if edits is not None:
         out["variant"] = dict(name=args.variant, **_what_if(
             args, current, variants.apply(scene, edits), states,
@@ -150,13 +153,19 @@ def _run_all(module, args):
 
 
 def _what_if(args, current, scene, states, requests):
-    """A run of another scene next to the current one. Its evidence is printed
-    for what is not clear: no --request shows it."""
-    other = runner.run(args.project, scene, states, requests, base=current,
-                       workers=args.workers, timeout=args.timeout)
-    return dict(**report.outcome(other, "result"), changes=report.diff(current, other),
-                not_clear={name: record for name, record in other["results"].items()
-                           if record["result"] != CLEAR})
+    """A run of another scene next to the current one. It is the same product,
+    also when its project names the model by its parameters."""
+    other = runner.run(args.project, replace(scene, model=current["model"]), states, requests,
+                       base=current, workers=args.workers, timeout=args.timeout)
+    return dict(model=scene.model, **report.outcome(other, "result"),
+                changes=report.diff(current, other), not_clear=_not_clear(other))
+
+
+def _not_clear(run):
+    """The whole evidence of what is not clear; the only path is not repeated."""
+    return {name: {key: value for key, value in record.items()
+                   if key != "paths" or len(value) > 1}
+            for name, record in sorted(run["results"].items()) if record["result"] != CLEAR}
 
 
 def _edits(module, name):

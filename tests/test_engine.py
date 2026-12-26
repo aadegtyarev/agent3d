@@ -3,10 +3,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import sys
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest import mock
 
-from model_assembly_checker.assembly.engine import evaluate
+from model_assembly_checker.assembly.engine import assembled, evaluate
 from model_assembly_checker.operation import Operation, Step
 from model_assembly_checker.project import read
 from model_assembly_checker.scene import Body, Instance, Scene, State
@@ -142,6 +143,34 @@ class Refused(unittest.TestCase):
                 mock.patch.dict(vars(package)):
             vars(package).pop("cad", None)
             self.refused(r"\[cad\]", one=scene(solid))
+
+
+class Assembled(unittest.TestCase):
+    """The bodies of a state where they stand, without any movement."""
+    A = Instance("a", (0, 10, 0, 10, 0, 10))
+    INSIDE = Instance("b", (9, 20, 0, 10, 0, 10))
+    BESIDE = Instance("b", (10, 20, 0, 10, 0, 10))
+
+    def check(self, second, first=A, **edits):
+        return assembled(Scene(model="m", instances=(first, second)),
+                         State("s", ("a", "b"), **edits))
+
+    def test_an_overlap_is_found_and_a_touch_is_not_one(self):
+        out = self.check(self.INSIDE)
+        self.assertEqual((out["result"], out["witnesses"]),
+                         ("blocked", [dict(bodies=["a", "b"], method="box", overlap_mm3=100)]))
+        self.assertEqual(self.check(self.BESIDE)["result"], "clear")
+
+    def test_what_the_project_names_is_not_judged_and_is_shown(self):
+        mated = self.check(self.INSIDE, mated={("b", "a"): "a plug in its socket"})
+        self.assertEqual((mated["result"], mated["pairs"], mated["mated"]),
+                         ("clear", 0, [dict(bodies=["b", "a"], why="a plug in its socket")]))
+        self.assertEqual(self.check(self.INSIDE, excluded={"b": "a wire"})["result"], "clear")
+
+    def test_a_screw_in_its_hole_is_a_thread(self):
+        screw = replace(self.INSIDE, body=Body(material="screw", thread=True))
+        out = self.check(screw, replace(self.A, body=Body(material="petg", hole=True)))
+        self.assertEqual((out["result"], len(out["threaded"])), ("clear", 1))
 
 
 class Rejected(unittest.TestCase):

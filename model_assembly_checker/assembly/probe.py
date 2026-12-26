@@ -32,7 +32,7 @@ def probe(moving, fixed, axis, stroke, limit, offset=(0.0, 0.0, 0.0)):
     common = space ^ obstacle
     upper = common.volume()
     if upper > limit:
-        solid = fixed.shape if fixed.shape is not None else box(*fixed.bounds)
+        solid = _solid(fixed)
         for distance in _poses(moving, axis, stroke, common.bounding_box(), offset):
             overlap = volume(_pose(moving, axis, distance, offset) & solid)
             if overlap > limit:
@@ -41,6 +41,24 @@ def probe(moving, fixed, axis, stroke, limit, offset=(0.0, 0.0, 0.0)):
             return dict(reason="no_pose_witness", passed_overlap_mm3=upper, gap_mm=0.0)
     gap = max(0.0, space.min_gap(obstacle, FAR_MM) - slack)
     return dict(reason="no_overlap", gap_mm=gap)
+
+
+def overlap(first, second, limit):
+    """The overlap of two bodies where they stand: evidence, or None."""
+    one, slack = _mesh(first)
+    other, more = _mesh(second)
+    common = one ^ other
+    if common.volume() <= limit or _only_touch(common, slack + more):
+        return None
+    found = volume(_solid(first) & _solid(second))
+    if found > limit:
+        return dict(method="CAD", overlap_mm3=found)
+    return dict(reason="the triangles overlap and the solids do not",
+                triangles_overlap_mm3=common.volume())
+
+
+def _solid(part):
+    return part.shape if part.shape is not None else box(*part.bounds)
 
 
 def _only_touch(common, slack):

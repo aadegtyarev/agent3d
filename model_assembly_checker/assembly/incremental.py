@@ -37,7 +37,7 @@ def dependencies(record):
     for path in (record, *record.get("paths", ())):
         for kind in EVIDENCE:
             for row in path.get(kind) or ():
-                bodies.update((row["moving"], row["obstacle"]))
+                bodies.update(row.get("bodies") or (row["moving"], row["obstacle"]))
     return bodies
 
 
@@ -50,6 +50,8 @@ def select(results, touched, scene, states, requests):
 
 
 def _reached(request, touched, scene, states):
+    if "paths" not in request:
+        return not touched.isdisjoint(states[request["state"]].installed)
     return any(within_reach(request.get("scene", scene), states[request["state"]],
                             request["group"], path, touched)
                for path in request["paths"])

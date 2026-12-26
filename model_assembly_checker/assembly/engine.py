@@ -11,7 +11,8 @@ clearance says.
 # Copyright (C) 2026 the model-assembly-checker authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from dataclasses import replace
-from math import isfinite
+from itertools import combinations
+from math import isfinite, prod
 
 from model_assembly_checker.boxes import along, box_gap, peak_overlap, shifted, swept_box
 from . import clearance
@@ -70,6 +71,49 @@ def evaluate(scene, state, group, operation, *, limit, probe=None):
                        for index, step in enumerate(operation.steps, start=1)],
                 limit_mm3=limit, rule=clearance.RULE, result=result,
                 **found, clearance_not_evaluated=not_judged)
+
+
+def assembled(scene, state, *, limit=0.0):
+    """Do the bodies of a state overlap where they stand?
+
+    Only an overlap is judged: bodies of an assembly are meant to touch, so
+    the margin is not applied. An excluded body and a mated pair are named by
+    the project and are not judged.
+    """
+    parts = [part for part in scene.instances
+             if part.id in state.installed and part.id not in state.excluded]
+    mated = {frozenset(pair) for pair in state.mated}
+    found = {kind: [] for kind in (WITNESS, UNRESOLVED, THREADED)}
+    pairs = 0
+    for first, second in combinations(parts, 2):
+        if frozenset((first.id, second.id)) in mated:
+            continue
+        pairs += 1
+        evidence = _overlap(first, second, limit)
+        if evidence:
+            kind = (THREADED if clearance.is_threaded(first.body, second.body) else
+                    WITNESS if "overlap_mm3" in evidence else UNRESOLVED)
+            found[kind].append(dict(bodies=[first.id, second.id], **evidence))
+    result = BLOCKED if found[WITNESS] else UNKNOWN if found[UNRESOLVED] else CLEAR
+    return dict(model=scene.model, state=state.name, limit_mm3=limit, result=result,
+                pairs=pairs, **found, excluded=dict(state.excluded),
+                mated=[dict(bodies=list(pair), why=why) for pair, why in state.mated.items()])
+
+
+def _overlap(first, second, limit):
+    """The evidence of an overlap of two bodies at rest, or None."""
+    a, b = first.bounds, second.bounds
+    sides = [min(a[i + 1], b[i + 1]) - max(a[i], b[i]) for i in (0, 2, 4)]
+    if min(sides) < 1e-6:  # they touch
+        return None
+    if first.shape is None and second.shape is None:
+        volume = prod(sides)
+        return dict(method="box", overlap_mm3=volume) if volume > limit else None
+    try:
+        from .probe import overlap
+        return overlap(first, second, limit)
+    except Exception as error:
+        return dict(reason="CAD error", detail=str(error))
 
 
 def within_reach(scene, state, group, operation, touched):

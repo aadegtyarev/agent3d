@@ -147,7 +147,7 @@ class ChangedQuestionTest(unittest.TestCase):
     def test_a_report_of_another_model_is_refused(self):
         with no_computing():
             base = runner.run(scene())
-            with self.assertRaisesRegex(ValueError, "different models"):
+            with self.assertRaisesRegex(ValueError, "is of the model"):
                 runner.run(scene(model="other"), base=base)
 
     def test_a_wrong_pair_does_not_lose_the_others(self):

@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from model_assembly_checker import Operation, Scene, State, Step
-from model_assembly_checker.assembly.engine import evaluate
+from model_assembly_checker.assembly.engine import assembled, evaluate
 from model_assembly_checker.assembly.runner import run_requests
 from model_assembly_checker.assembly.variants import change
 from model_assembly_checker.build import build
@@ -94,6 +94,15 @@ class RoundBodiesOnTheMove(unittest.TestCase):
     def test_a_shaft_slides_in_a_hole_of_its_own_size(self):
         block = cad.box(-10, 10, -10, 10, 0, 10) - bd.Cylinder(4, 60)
         self.assertEqual(self.moved(bd.Cylinder(4, 30), block, "+Z", 20), "clear")
+
+
+class AssembledSolids(unittest.TestCase):
+    def test_solids_overlap_only_where_they_have_material(self):
+        block = cad.box(-10, 10, -10, 10, 0, 10) - bd.Cylinder(4, 60)
+        for radius, expected in ((3, "clear"), (4, "clear"), (4.2, "blocked")):
+            scene = Scene("m", (cad.solid("a", block), cad.solid("b", bd.Cylinder(radius, 30))))
+            with self.subTest(radius):
+                self.assertEqual(assembled(scene, State("s", ("a", "b")))["result"], expected)
 
 
 class DeclaredBounds(unittest.TestCase):
