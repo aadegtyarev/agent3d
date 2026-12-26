@@ -1,0 +1,315 @@
+"""Tests for the command line: selection, exit codes, report and variant."""
+# Copyright (C) 2026 the model-assembly-checker authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def run(*args):
+    """The command line of the checker on the example project."""
+    return subprocess.run([sys.executable, "-m", "model_assembly_checker.assembly.cli", "--project", "examples/cassette",
+                           *args], capture_output=True, text=True, cwd=ROOT)
+
+
+class CommandLine(unittest.TestCase):
+    def test_a_request_is_answered_with_its_conditions(self):
+        error = run("--request", "drawer+X_stop")
+        self.assertEqual(error.returncode, 0, error.stderr)
+        answer = json.loads(error.stdout)
+        self.assertEqual(answer["result"], "blocked")
+        self.assertEqual(answer["group"], ["body", "tab"])
+        self.assertEqual(answer["model"], "cassette")
+        self.assertEqual(answer["limit_mm3"], 0.0)
+        self.assertEqual(answer["witnesses"][0]["obstacle"], "stop")
+
+    def test_an_unknown_request_is_reported(self):
+        error = run("--request", "NOPE")
+        self.assertEqual(error.returncode, 1)
+        self.assertEqual(json.loads(error.stdout)["status"], "not_found")
+
+    def test_an_unknown_request_is_reported_in_a_run(self):
+        error = run("--run-all", "--request", "drawer+X", "--request", "NOPE")
+        self.assertEqual(error.returncode, 1)
+        self.assertEqual(json.loads(error.stdout)["status"], "not_found")
+
+    def test_a_pattern_selects_the_requests(self):
+        error = run("--run-all", "--pattern", "drawer*_stop")
+        self.assertEqual(error.returncode, 0, error.stderr)
+        self.assertEqual(json.loads(error.stdout)["checked"], 1)
+
+    def test_a_run_writes_a_report_and_shows_the_change(self):
+        with tempfile.TemporaryDirectory() as temp:
+            report = Path(temp) / "run.json"
+            first = run("--run-all", "--report", str(report))
+            self.assertEqual(first.returncode, 0, first.stderr)
+            self.assertTrue(report.exists())
+            self.assertEqual(json.loads(first.stdout)["changes"]["count"], 4)
+            second = run("--run-all", "--report", str(report))
+            self.assertEqual(json.loads(second.stdout)["changes"]["count"], 0)
+
+    def test_a_variant_is_compared_with_the_base_run(self):
+        error = run("--run-all", "--variant", "longer_tab")
+        self.assertEqual(error.returncode, 0, error.stderr)
+        out = json.loads(error.stdout)
+        self.assertEqual(out["variant"]["name"], "longer_tab")
+        rows = out["variant"]["changes"]["changed"]
+        self.assertEqual([row["request"] for row in rows],
+                         ["drawer+X_stop", "drawer_any_side"])
+
+    def test_an_unknown_variant_is_reported(self):
+        error = run("--run-all", "--variant", "NOPE")
+        self.assertEqual(error.returncode, 1)
+        self.assertEqual(json.loads(error.stdout)["status"], "not_found")
+
+    def test_an_unknown_project_is_an_invalid_request(self):
+        error = subprocess.run([sys.executable, "-m", "model_assembly_checker.assembly.cli", "--project", "NOPE",
+                                "--request", "drawer+X"], capture_output=True, text=True,
+                               cwd=ROOT)
+        self.assertEqual(error.returncode, 2)
+        self.assertEqual(json.loads(error.stdout)["status"], "invalid_request")
+
+    def test_the_list_shows_the_requests_and_the_variants(self):
+        error = run("--list")
+        self.assertEqual(error.returncode, 0, error.stderr)
+        out = json.loads(error.stdout)
+        self.assertEqual(out["requests"], ["drawer+X", "drawer+X_stop", "drawer-X",
+                                           "drawer_any_side"])
+        self.assertEqual(out["variants"], ["longer_tab", "stop_moved"])
+
+    def test_a_report_carries_the_version_of_every_body(self):
+        with tempfile.TemporaryDirectory() as temp:
+            report = Path(temp) / "run.json"
+            run("--run-all", "--report", str(report))
+            data = json.loads(report.read_text())
+            self.assertEqual(sorted(data["geometry"]), ["body", "stop", "tab"])
+
+    def test_nothing_is_run_again_when_nothing_changed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            report = Path(temp) / "run.json"
+            run("--run-all", "--report", str(report))
+            second = run("--run-all", "--since", str(report))
+            self.assertEqual(second.returncode, 0, second.stderr)
+            out = json.loads(second.stdout)
+            self.assertEqual(out["checked"], 0)
+            self.assertEqual(out["carried_over"], 4)
+            self.assertEqual(out["summary"], {"blocked": 1, "clear": 3})
+
+    def test_only_the_checks_of_the_changed_body_are_run_again(self):
+        with tempfile.TemporaryDirectory() as temp:
+            report = Path(temp) / "run.json"
+            run("--run-all", "--report", str(report))
+            data = json.loads(report.read_text())
+            data["geometry"]["stop"] = "another-version"
+            report.write_text(json.dumps(data))
+            second = run("--run-all", "--since", str(report))
+            out = json.loads(second.stdout)
+            self.assertEqual(out["checked"], 2)
+            self.assertEqual(out["carried_over"], 2)
+
+    def test_a_variant_and_the_parameters_keep_the_selection(self):
+        for option, value, key in (("--variant", "longer_tab", "variant"),
+                                   ("--params", '{"tab_mm": 8}', "assembly")):
+            out = json.loads(run("--run-all", "--pattern", "drawer+X_stop",
+                                 option, value).stdout)
+            self.assertEqual(list(out[key]["results"]), ["drawer+X_stop"])
+
+    def test_a_variant_keeps_the_count_of_the_run_it_is_compared_with(self):
+        with tempfile.TemporaryDirectory() as temp:
+            report = Path(temp) / "run.json"
+            run("--run-all", "--report", str(report))
+            out = json.loads(run("--run-all", "--since", str(report),
+                                 "--variant", "longer_tab").stdout)
+            self.assertEqual((out["checked"], out["carried_over"]), (0, 4))
+            self.assertGreater(out["variant"]["checked"], 0)
+
+    def test_the_current_folder_is_the_default_project(self):
+        done = subprocess.run([sys.executable, "-m", "model_assembly_checker.assembly.cli", "--run-all"],
+                              capture_output=True, text=True,
+                              cwd=ROOT / "examples/cassette",
+                              env=dict(os.environ, PYTHONPATH=str(ROOT)))
+        self.assertEqual(done.returncode, 0, done.stderr + done.stdout)
+        self.assertEqual(json.loads(done.stdout)["checked"], 4)
+
+    def test_a_report_of_another_model_is_refused(self):
+        with tempfile.TemporaryDirectory() as temp:
+            report = Path(temp) / "run.json"
+            run("--run-all", "--report", str(report))
+            data = json.loads(report.read_text())
+            data["model"] = "another"
+            report.write_text(json.dumps(data))
+            second = run("--run-all", "--since", str(report))
+            self.assertEqual(second.returncode, 2)
+            self.assertEqual(json.loads(second.stdout)["status"], "invalid_request")
+
+    def test_an_explicit_request_is_run_even_with_since(self):
+        with tempfile.TemporaryDirectory() as temp:
+            report = Path(temp) / "run.json"
+            run("--run-all", "--report", str(report))
+            second = run("--run-all", "--since", str(report), "--request", "drawer+X")
+            out = json.loads(second.stdout)
+            self.assertEqual(out["checked"], 1)
+
+    def test_the_list_shows_the_parameters(self):
+        error = run("--list")
+        out = json.loads(error.stdout)
+        self.assertIn("tab_mm", out["parameters"])
+
+    def test_a_parameter_changes_the_answer(self):
+        short = run("--request", "drawer+X_stop", "--params", '{"tab_mm": 0.5}')
+        self.assertEqual(short.returncode, 0, short.stderr)
+        self.assertEqual(json.loads(short.stdout)["result"], "at_risk")
+        long = run("--request", "drawer+X_stop", "--params", '{"tab_mm": 8}')
+        self.assertEqual(json.loads(long.stdout)["result"], "blocked")
+
+    def test_the_answer_says_the_parameters_it_was_given(self):
+        error = run("--request", "drawer+X", "--params", '{"tab_mm": 3}')
+        self.assertEqual(json.loads(error.stdout)["params"], {"tab_mm": 3.0})
+
+    def test_an_unknown_parameter_is_an_invalid_request(self):
+        error = run("--request", "drawer+X", "--params", '{"nope": 1}')
+        self.assertEqual(error.returncode, 2)
+        self.assertEqual(json.loads(error.stdout)["status"], "invalid_request")
+
+    def test_broken_parameters_are_an_invalid_request(self):
+        error = run("--request", "drawer+X", "--params", "not json")
+        self.assertEqual(error.returncode, 2)
+        self.assertEqual(json.loads(error.stdout)["status"], "invalid_request")
+
+
+CHECKS = """
+from drawing import BOXES
+from model_assembly_checker import Instance, Operation, Scene, State, Step
+
+VARIANTS = {"wall_closer": [dict(instance="wall", axis="-X", move_mm=20.0)]}
+
+
+def load():
+    scene = Scene(model="own", instances=tuple(
+        Instance(key, box) for key, box in BOXES.items()))
+    states = {"s": State("s", installed=tuple(BOXES))}
+    requests = {"out": dict(state="s", group=("part",), limit_mm3=0, scene=scene,
+                            paths=[Operation("right", (Step("+X", 10),))])}
+    return scene, states, requests
+"""
+
+DRAWING = 'BOXES = {"part": (0, 1, 0, 1, 0, 1), "wall": (30, 31, 0, 1, 0, 1)}\n'
+
+
+class ProjectOfItsOwn(unittest.TestCase):
+    """A project keeps its checks.py in its own repository, next to its model."""
+
+    def run_checks(self, checks, *args):
+        with tempfile.TemporaryDirectory() as temp:
+            (Path(temp) / "drawing.py").write_text(DRAWING)
+            (Path(temp) / "checks.py").write_text(checks)
+            done = subprocess.run(
+                [sys.executable, "-m", "model_assembly_checker.assembly.cli", "--project", temp, *args],
+                capture_output=True, text=True, cwd=ROOT)
+        return done.returncode, json.loads(done.stdout or "null")
+
+    def test_the_checks_import_the_model_beside_them(self):
+        code, out = self.run_checks(CHECKS, "--run-all", "--variant", "wall_closer")
+        self.assertEqual((code, out["summary"]), (0, {"clear": 1}))
+        # The variant reaches the request that carries a scene of its own.
+        self.assertEqual(out["results"], {"out": "clear"})
+        self.assertEqual(out["variant"]["results"], {"out": "blocked"})
+        self.assertEqual(out["variant"]["not_clear"]["out"]["witnesses"][0]["obstacle"], "wall")
+
+    def since(self, checks, edited, *args):
+        """A run of the checks, then --since it with the edited ones."""
+        with tempfile.TemporaryDirectory() as temp:
+            (Path(temp) / "drawing.py").write_text(DRAWING)
+            report = Path(temp) / "run.json"
+            # -B: an edit of the same size within a second would meet the old .pyc.
+            command = [sys.executable, "-B", "-m", "model_assembly_checker.assembly.cli",
+                       "--project", temp, "--run-all"]
+            (Path(temp) / "checks.py").write_text(checks)
+            subprocess.run(command + ["--report", str(report)], capture_output=True, cwd=ROOT)
+            if callable(edited):
+                data = json.loads(report.read_text())
+                edited(data)
+                report.write_text(json.dumps(data))
+                edited = checks
+            (Path(temp) / "checks.py").write_text(edited)
+            done = subprocess.run(command + ["--since", str(report), *args],
+                                  capture_output=True, text=True, cwd=ROOT)
+        return json.loads(done.stdout)
+
+    def test_a_request_asked_otherwise_is_run_again(self):
+        self.assertEqual(self.since(CHECKS, CHECKS)["checked"], 0)
+        # The wall of the request's own scene comes closer; the model's does not.
+        own = CHECKS.replace("limit_mm3=0, scene=scene,", """limit_mm3=0, scene=Scene(
+        model="own", instances=(scene.instances[0], Instance("wall", (5, 6, 0, 1, 0, 1)))),""")
+        for what, edited, result in (
+                ("own scene", own, "blocked"),
+                ("limit", CHECKS.replace("limit_mm3=0", "limit_mm3=1"), "clear"),
+                ("path", CHECKS.replace('Step("+X", 10)', 'Step("+X", 50)'), "blocked"),
+                ("state", CHECKS.replace("installed=tuple(BOXES))",
+                                         'installed=tuple(BOXES), excluded={"wall": "x"})'),
+                 "clear"),
+                ("every path", CHECKS.replace("limit_mm3=0,", "limit_mm3=0, every_path=True,"),
+                 "clear")):
+            with self.subTest(what):
+                out = self.since(CHECKS, edited)
+                self.assertEqual((out["checked"], out["results"]["out"]), (1, result))
+
+    def test_another_tool_or_a_report_that_does_not_say_runs_everything(self):
+        for what, edit in (("tool", lambda data: data.update(tool="other")),
+                           ("no tool", lambda data: data.pop("tool")),
+                           ("no fingerprints", lambda data: data.pop("fingerprints"))):
+            with self.subTest(what):
+                self.assertEqual(self.since(CHECKS, edit)["checked"], 1)
+
+    def test_an_empty_variant_is_reported(self):
+        code, out = self.run_checks(CHECKS.replace('[dict(instance="wall", axis="-X", move_mm=20.0)]', "[]"),
+                                    "--run-all", "--variant", "wall_closer")
+        self.assertEqual((code, out["variant"]["results"]), (0, {"out": "clear"}))
+
+    def test_what_the_checks_print_does_not_break_the_answer(self):
+        noisy = "print('hello')\n" + CHECKS.replace("def load():", "def load():\n    print('loading')")
+        code, out = self.run_checks(noisy, "--run-all")
+        self.assertEqual((code, out["results"]), (0, {"out": "clear"}))
+
+    def test_any_failure_of_the_checks_is_an_answer(self):
+        code, out = self.run_checks(
+            CHECKS.replace("def load():", "def load():\n    {}['nope']"), "--list")
+        self.assertEqual((code, out["status"], out["reason"]),
+                         (2, "invalid_request", "KeyError: 'nope'"))
+
+    def test_a_mistake_in_the_checks_is_an_invalid_request_with_a_reason(self):
+        for reason, checks in (
+                ("has no load()", ""),
+                ("failed to load", "import no_such_model"),
+                ("unknown keys ['every_side']",
+                 CHECKS.replace("limit_mm3=0,", "limit_mm3=0, every_side=True,")),
+                ("missing keys ['limit_mm3']", CHECKS.replace("limit_mm3=0, ", "")),
+                ("no state 'x'", CHECKS.replace('state="s"', 'state="x"')),
+                ("no paths", CHECKS.replace("paths=[", "paths=[] and [")),
+                ("not installed", CHECKS.replace('group=("part",)', 'group=("lid",)'))):
+            with self.subTest(reason=reason):
+                code, out = self.run_checks(checks, "--list")
+                self.assertEqual((code, out["status"]), (2, "invalid_request"))
+                self.assertIn(reason, out["reason"])
+
+
+class Exits(unittest.TestCase):
+    def test_a_project_that_exits_is_a_bad_request(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder, "checks.py")
+            file.write_text("import sys\ndef load(): sys.exit(0)\n")
+            out = subprocess.run([sys.executable, "-m", "model_assembly_checker.assembly.cli",
+                                  "--project", str(file), "--list"],
+                                 capture_output=True, text=True, cwd=ROOT)
+        self.assertEqual(out.returncode, 2)
+        self.assertEqual(json.loads(out.stdout)["status"], "invalid_request")
+
+
+if __name__ == "__main__":
+    unittest.main()

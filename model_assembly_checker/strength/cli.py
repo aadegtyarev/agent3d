@@ -1,0 +1,71 @@
+"""Command line for the strength check: one body in one case, one answer.
+
+The answer is meant for an agent: it repeats the conditions of the
+calculation, says what the largest principal tensile stress is and whether
+it stays within the limit, and says what the answer does not prove.
+
+Exit codes: 0 the request was answered, 1 no such request, 2 the request or
+the run was wrong.
+"""
+# Copyright (C) 2026 the model-assembly-checker authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from model_assembly_checker import project
+from model_assembly_checker.answer import BAD_REQUEST, Refusal, emit, run_command
+from . import core
+
+
+def _parser():
+    parser = argparse.ArgumentParser(prog="strength-check",
+                                     description="The strength of one body in one case of loading")
+    parser.add_argument("--project", default=".",
+                        help="the folder with checks.py, or a .py file; "
+                             "the current folder by default")
+    parser.add_argument("--case", help="the case of loading")
+    parser.add_argument("--body", help="the body to check")
+    parser.add_argument("--state", help="the state of the scene")
+    parser.add_argument("--mesh-mm", type=float, default=core.fem.MESH_MM,
+                        help="the size of a tetrahedron, mm")
+    parser.add_argument("--list", action="store_true",
+                        help="the cases and the bodies of the project")
+    parser.add_argument("--report", type=Path,
+                        help="write the answer to this file as well")
+    return parser
+
+
+def main(argv=None):
+    return run_command(_command, _parser().parse_args(argv))
+
+
+def _command(args):
+    module = project.open_project(args.project)
+    if args.list:
+        return _list(module, args)
+    if not args.case or not args.body:
+        raise Refusal(BAD_REQUEST, "--case and --body are needed", project=args.project)
+    answer = core.check(module, args.case, args.body, state=args.state,
+                        size_mm=args.mesh_mm)
+    emit(answer)
+    if args.report:
+        args.report.write_text(json.dumps(answer, ensure_ascii=False, indent=2) + "\n",
+                               encoding="utf-8")
+
+
+def _list(module, args):
+    """What the project can answer: its cases, its bodies and its limits."""
+    scene, _, _ = project.read(module)
+    emit({
+        "project": args.project,
+        "model": scene.model,
+        "bodies": [instance.id for instance in scene.instances],
+        "cases": [{"case": case, "limit_mpa": entry[0], "bodies": list(entry[1])}
+                  for case, entry in sorted(scene.limits.items())],
+    })
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,96 @@
+"""Solids that are not boxes: the CAD kernel behind the check."""
+# Copyright (C) 2026 the model-assembly-checker authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+
+try:
+    import build123d  # noqa: F401
+except ImportError:
+    raise unittest.SkipTest("the cad extra (build123d) is not installed")
+
+from model_assembly_checker import Operation, Scene, State, Step
+from model_assembly_checker.assembly import cad
+from model_assembly_checker.assembly.engine import evaluate
+from model_assembly_checker.assembly.runner import run_requests
+from model_assembly_checker.assembly.variants import change
+from model_assembly_checker.build import build
+from model_assembly_checker.project import open_project, read
+from model_assembly_checker.scene import Instance
+
+BOUNDS = (0, 40, 0, 20, 0, 10)
+EXAMPLE = Path(__file__).resolve().parents[1] / "examples/rounded"
+
+
+class CrossSection(unittest.TestCase):
+    """The section of a body is its solid: a box, or what the project draws."""
+
+    def setUp(self):
+        self.scene, self.states, self.requests = read(open_project(EXAMPLE))
+
+    def test_a_battery_with_rounded_edges_passes_the_rib(self):
+        out = run_requests(self.scene, self.states, self.requests)
+        self.assertEqual(out["battery"]["result"], "clear")
+
+    def test_the_same_battery_as_a_box_meets_the_rib(self):
+        boxes = replace(self.scene, instances=tuple(
+            replace(part, shape=None) if part.id == "battery" else part
+            for part in self.scene.instances))
+        out = run_requests(boxes, self.states, self.requests)
+        self.assertEqual(out["battery"]["result"], "blocked")
+
+
+class CachedSolids(unittest.TestCase):
+    def test_a_solid_from_the_cache_is_the_same_body(self):
+        # --since compares the versions: a warm build must not look changed.
+        example = open_project(EXAMPLE)
+        with tempfile.TemporaryDirectory() as cache:
+            cold, warm = (build(example.PARTS, cache=cache) for _ in range(2))
+            self.assertEqual(len(list(Path(cache).glob("*.pkl"))), len(cold))
+        self.assertEqual({name: cad.version(shape) for name, shape in cold.items()},
+                         {name: cad.version(shape) for name, shape in warm.items()})
+
+
+class BetweenThePoses(unittest.TestCase):
+    def test_a_contact_between_two_poses_of_the_grid_is_confirmed(self):
+        # A fin on a plate meets a pin only for 2 mm of a 100 mm stroke.
+        fin = cad.box(0, 40, 0, 10, 0, 1) + cad.box(20, 21, 0, 10, 0, 8)
+        scene = Scene(model="fin", instances=(
+            cad.solid("fin", fin), cad.solid("pin", cad.box(53.5, 54.5, 4, 6, 5, 9))))
+        out = evaluate(scene, State("s", ("fin", "pin")), ("fin",),
+                       Operation("right", (Step("+X", 100),)), limit=0)
+        self.assertEqual(out["result"], "blocked")
+
+
+class DeclaredBounds(unittest.TestCase):
+    def test_bounds_that_do_not_hold_the_solid_are_refused(self):
+        part = replace(cad.solid("a", cad.box(*BOUNDS)), bounds=(0, 1, 0, 1, 0, 1))
+        module = SimpleNamespace(load=lambda: (Scene("m", (part,)), {}, {}))
+        with self.assertRaisesRegex(ValueError, "bounds of 'a' do not contain"):
+            read(module)
+
+
+class Solids(unittest.TestCase):
+    def setUp(self):
+        self.box = Instance("a", BOUNDS, cad.box(*BOUNDS))
+
+    def test_a_box_grows_and_moves(self):
+        grown = change(self.box, dict(axis="+Z", grow_mm=2.0))
+        self.assertEqual([round(v, 6) for v in grown.bounds], [0, 40, 0, 20, 0, 12])
+        moved = change(self.box, dict(axis="-Y", move_mm=2.0))
+        self.assertEqual([round(v, 6) for v in moved.bounds], [0, 40, -2, 18, 0, 10])
+        self.assertNotEqual(grown.geometry, moved.geometry)
+
+    def test_another_shape_can_only_be_moved(self):
+        hole = cad.box(*BOUNDS) - cad.box(10, 20, 5, 15, -1, 11)
+        part = Instance("b", cad.bounds(hole), hole)
+        with self.assertRaises(ValueError):
+            change(part, dict(axis="+Z", grow_mm=1.0))
+        self.assertEqual(round(change(part, dict(axis="+Z", move_mm=1.0)).bounds[5], 6), 11)
+
+
+if __name__ == "__main__":
+    unittest.main()

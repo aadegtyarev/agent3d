@@ -1,0 +1,42 @@
+workspace: https://art.adsrv.ru
+project:
+  id: D-PyCbjAszzCbos9vpAb7w
+  url: https://art.adsrv.ru/p/D-PyCbjAszzCbos9vpAb7w
+artifacts:
+- source: specs/product/checker-tool.md
+  format: md
+  section: 1 · Продукт и исследования
+  title: 'Идея: универсальная проверка сборки по модели'
+  id: 7xrUHHbKCWO3u-qXEWm61A
+  revision: 14dd0f7b96c99c6e5bfcd00f9f606893
+  origin: https://art.adsrv.ru/a/p2DbQ6LYZ_5opISHd43uAw
+- source: specs/requirements.md
+  format: md
+  section: 2 · Спецификации
+  title: 'Спецификация: цель и границы'
+  id: 7AhGD3TxTUDTgJILqyS-tg
+  revision: 10ad35e883ddd87fb1c41be31e978660
+- source: specs/architecture/overview.md
+  format: md
+  section: 3 · Архитектура
+  title: 'Архитектура: границы и вопросы'
+  id: UFnrisqP5Ue5ha0jT7CAyA
+  revision: d3dc6ac3185999e59711eb847dbf1261
+- source: specs/state.md
+  format: md
+  section: 0 · Состояние и метод
+  title: Состояние и метод
+  id: UXsNeL_H2tzJ6e1QKTgV6A
+  revision: e8e6955f439ad6d0f6c18489c8999d23
+- source: specs/plan.md
+  format: md
+  section: 0 · Состояние и метод
+  title: План работ и передача задач
+  id: Qlf7nPzS8n3aoX7VMoZ5qA
+  revision: 74d21e5ef83c6063077cb43be264f598
+- source: specs/product/strength-check.md
+  format: md
+  section: '1 · Продукт и исследования'
+  title: 'Спецификация: утилита проверки прочности'
+  id: qCcxLwLmgjWFVuirAQ011Q
+  revision: 0e496702b3b4fbd495b25ac7740e551f

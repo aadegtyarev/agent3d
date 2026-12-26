@@ -1,0 +1,156 @@
+{
+  "version": 1,
+  "note": "The materials and tolerances reference. The model says only which material a body is made of; the numbers that decide a clearance live here, each with its source. Values whose source says assumed are project assumptions to be replaced by a datasheet or a measurement, not facts. Sources: creative3dp - hole compensation table (a summary of Prusa and community measurements for a tuned 0.4 mm nozzle); iso286 - ISO 286-1 standard tolerance grades; iso2768 - ISO 2768-1 general tolerances; measured - a measurement of printed parts.",
+  "defaults": {
+    "unmeasured_mm": 1.0,
+    "unmeasured_source": "assumed: the core's own margin for a body whose size or position was never measured; a project may declare its own value",
+    "delta_t_k": 0.0,
+    "bought_default_mm": 0.5
+  },
+  "materials": {
+    "petg": {
+      "made": "printed",
+      "shrink_xy": 0.004,
+      "cte_per_k": 8e-05,
+      "surface_mm": 0.15,
+      "bridged_extra_mm": 0.1,
+      "hole_comp_mm": {
+        "3": 0.27,
+        "5": 0.26,
+        "8": 0.23,
+        "10": 0.22,
+        "15": 0.18,
+        "20": 0.16
+      },
+      "source": "creative3dp (shrinkage 0.40 %), CTE measured on printed parts",
+      "force": {
+        "youngs_mpa": 2000.0,
+        "poisson": 0.38,
+        "density_g_cm3": 1.27,
+        "source": "typical values of printed PETG taken from a user's strength calculation: E 2.0 GPa, nu 0.38, density 1.27 g/cm3"
+      }
+    },
+    "pla": {
+      "made": "printed",
+      "shrink_xy": 0.003,
+      "cte_per_k": 7.9e-05,
+      "surface_mm": 0.15,
+      "bridged_extra_mm": 0.1,
+      "hole_comp_mm": {
+        "3": 0.27,
+        "5": 0.24,
+        "8": 0.2,
+        "10": 0.18,
+        "15": 0.12,
+        "20": 0.08
+      },
+      "source": "creative3dp (shrinkage 0.30 %), CTE measured on printed parts"
+    },
+    "abs": {
+      "made": "printed",
+      "shrink_xy": 0.007,
+      "cte_per_k": 9.6e-05,
+      "surface_mm": 0.15,
+      "bridged_extra_mm": 0.1,
+      "hole_comp_mm": {
+        "3": 0.29,
+        "5": 0.3,
+        "8": 0.3,
+        "10": 0.31,
+        "15": 0.34,
+        "20": 0.36
+      },
+      "source": "creative3dp (shrinkage 0.70 %), CTE measured on printed parts"
+    },
+    "tpu": {
+      "made": "printed",
+      "shrink_xy": 0.006,
+      "cte_per_k": null,
+      "surface_mm": 0.15,
+      "bridged_extra_mm": 0.1,
+      "hole_comp_mm": {
+        "3": 0.28,
+        "5": 0.27,
+        "8": 0.25,
+        "10": 0.24,
+        "15": 0.2,
+        "20": 0.18
+      },
+      "source": "creative3dp (shrinkage 0.60 %); the CTE of printed TPU was not measured",
+      "force": {
+        "youngs_mpa": 26.0,
+        "poisson": 0.45,
+        "density_g_cm3": 1.21,
+        "source": "TPU 95A, the tensile modulus of the datasheet (e.g. Ultimaker TPU 95A), nu 0.45, density 1.21 g/cm3"
+      }
+    }
+  },
+  "purchased": {
+    "bought_generic": {
+      "tol_mm": 0.5,
+      "source": "assumed: a bought part without a datasheet; replace with the vendor's drawing"
+    },
+    "pouch_cell": {
+      "tol_mm": 0.5,
+      "source": "datasheet reading: thickness +/-0.2, width and length +/-0.5"
+    },
+    "cell_18650": {
+      "tol_mm": 0.5,
+      "source": "datasheet: the size class does not fix the size, take the drawing"
+    },
+    "pcb_fr4": {
+      "tol_mm": 0.3,
+      "source": "assumed: typical board outline tolerance, replace with the fab drawing"
+    }
+  },
+  "iso": {
+    "it_factor": {
+      "a": 0.45,
+      "b": 0.001
+    },
+    "it_grades": {
+      "5": 7,
+      "6": 10,
+      "7": 16,
+      "8": 25,
+      "9": 40,
+      "10": 64,
+      "11": 100,
+      "12": 160,
+      "13": 250,
+      "14": 400
+    },
+    "iso2768": [
+      {
+        "max": 3,
+        "f": 0.05,
+        "m": 0.1,
+        "c": 0.2
+      },
+      {
+        "max": 6,
+        "f": 0.05,
+        "m": 0.1,
+        "c": 0.3
+      },
+      {
+        "max": 30,
+        "f": 0.1,
+        "m": 0.2,
+        "c": 0.5
+      },
+      {
+        "max": 120,
+        "f": 0.15,
+        "m": 0.3,
+        "c": 0.8
+      },
+      {
+        "max": 400,
+        "f": 0.2,
+        "m": 0.5,
+        "c": 1.2
+      }
+    ]
+  }
+}

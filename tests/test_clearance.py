@@ -1,0 +1,182 @@
+"""Tests for the clearance rule and the reference it reads."""
+# Copyright (C) 2026 the model-assembly-checker authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import unittest
+
+from model_assembly_checker.assembly import clearance
+from model_assembly_checker import materials
+from model_assembly_checker.scene import Body
+
+
+class Reference(unittest.TestCase):
+    def test_the_reference_is_data_with_a_version(self):
+        self.assertIn("petg", materials.MATERIALS)
+        self.assertIn("pouch_cell", materials.PURCHASED)
+
+    def test_every_entry_names_its_source(self):
+        for entry in list(materials.MATERIALS.values()) + list(materials.PURCHASED.values()):
+            self.assertTrue(entry.get("source"), entry)
+
+    def test_the_iso_286_grade_matches_the_standard(self):
+        # For 18 to 30 mm the geometric mean is 23.24 mm; i = 1.307 um.
+        self.assertAlmostEqual(materials.it_tolerance_mm(23.24, 7), 0.021, places=3)
+        self.assertAlmostEqual(materials.it_tolerance_mm(23.24, 8), 0.033, places=3)
+        self.assertAlmostEqual(materials.it_tolerance_mm(23.24, 9), 0.052, places=3)
+        self.assertAlmostEqual(materials.it_tolerance_mm(23.24, 11), 0.130, delta=0.001)
+
+    def test_the_iso_2768_classes_match_the_standard(self):
+        self.assertAlmostEqual(materials.iso2768_tolerance_mm(20, "f"), 0.1)
+        self.assertAlmostEqual(materials.iso2768_tolerance_mm(20, "m"), 0.2)
+        self.assertAlmostEqual(materials.iso2768_tolerance_mm(20, "c"), 0.5)
+        self.assertAlmostEqual(materials.iso2768_tolerance_mm(100, "c"), 0.8)
+
+    def test_an_unknown_grade_is_refused(self):
+        with self.assertRaises(ValueError):
+            materials.it_tolerance_mm(20, 99)
+        with self.assertRaises(ValueError):
+            materials.iso2768_tolerance_mm(20, "x")
+
+
+class Rule(unittest.TestCase):
+    def test_a_printed_body_needs_its_surface_and_its_shrinkage(self):
+        body = Body(material="petg", made="printed", hole=False)
+        got = clearance.uncertainty(body, (0, 100, 0, 100, 0, 10))
+        self.assertAlmostEqual(got["form_mm"], 0.15)
+        # 0.4 % of shrinkage over the largest dimension of 100 mm.
+        self.assertAlmostEqual(got["position_mm"], 0.4)
+        self.assertAlmostEqual(got["total_mm"], 0.55)
+
+    def test_a_hole_and_a_surface_are_both_about_a_tenth_of_a_millimetre(self):
+        hole = clearance.uncertainty(Body(material="petg", made="printed", hole=True),
+                                     (0, 100, 0, 100, 0, 10))
+        surface = clearance.uncertainty(Body(material="petg", made="printed", hole=False),
+                                        (0, 100, 0, 100, 0, 10))
+        self.assertAlmostEqual(hole["form_mm"], 0.135)
+        self.assertAlmostEqual(surface["form_mm"], 0.15)
+
+    def test_an_unknown_feature_takes_the_worse_of_the_two(self):
+        unknown = clearance.uncertainty(Body(material="petg", made="printed"),
+                                        (0, 100, 0, 100, 0, 10))
+        hole = clearance.uncertainty(Body(material="petg", made="printed", hole=True),
+                                     (0, 100, 0, 100, 0, 10))
+        surface = clearance.uncertainty(Body(material="petg", made="printed", hole=False),
+                                        (0, 100, 0, 100, 0, 10))
+        self.assertAlmostEqual(unknown["form_mm"], max(hole["form_mm"], surface["form_mm"]))
+
+    def test_a_body_that_was_never_measured_carries_one_millimetre(self):
+        body = Body(material="petg", made="printed", measured=False)
+        got = clearance.uncertainty(body, (0, 10, 0, 10, 0, 10))
+        self.assertAlmostEqual(got["model_mm"], 1.0)
+
+    def test_a_body_without_a_material_is_undecided(self):
+        got = clearance.uncertainty(Body(), (0, 10, 0, 10, 0, 10))
+        self.assertIsNone(got["total_mm"])
+        self.assertIn("no material", got["why"])
+
+    def test_a_project_may_declare_its_own_value(self):
+        body = Body(material="petg", made="printed", measured=False, unmeasured_mm=2.0)
+        got = clearance.uncertainty(body, (0, 10, 0, 10, 0, 10))
+        self.assertAlmostEqual(got["model_mm"], 2.0)
+
+    def test_a_compensated_print_does_not_shrink(self):
+        body = Body(material="petg", made="printed", compensated=True)
+        got = clearance.uncertainty(body, (0, 100, 0, 100, 0, 10))
+        self.assertAlmostEqual(got["position_mm"], 0.0)
+
+    def test_a_service_temperature_makes_the_body_grow(self):
+        body = Body(material="petg", made="printed", delta_t_k=20.0)
+        got = clearance.uncertainty(body, (0, 100, 0, 100, 0, 10))
+        # The shrinkage of the print and the service temperature together.
+        self.assertAlmostEqual(got["position_mm"], (0.004 + 0.000080 * 20) * 100)
+
+    def test_an_unknown_material_says_nothing(self):
+        unknown = clearance.uncertainty(Body(material="unobtainium"),
+                                        (0, 10, 0, 10, 0, 10))
+        self.assertIsNone(unknown["total_mm"])
+        self.assertIn("unknown material", unknown["why"])
+        self.assertIsNotNone(clearance.undecided(unknown, unknown))
+
+    def test_a_body_the_model_says_nothing_about_is_not_undecided(self):
+        # No body at all: the geometry answers alone.
+        self.assertIsNone(clearance.uncertainty(None, (0, 10, 0, 10, 0, 10)))
+        self.assertIsNone(clearance.undecided(None, None))
+
+    def test_the_pair_needs_the_sum_of_both_sides(self):
+        left = (Body(material="petg", made="printed", hole=False), (0, 10, 0, 10, 0, 10))
+        right = (Body(material="pouch_cell", made="bought"), (0, 10, 0, 10, 0, 10))
+        need, one, two = clearance.required(left, right)
+        self.assertAlmostEqual(need, one["total_mm"] + two["total_mm"])
+
+    def test_a_drawn_margin_is_taken_off_the_uncertainty(self):
+        drawn = Body(material="pouch_cell", made="bought", measured=False,
+                     unmeasured_mm=2.0, drawn_margin_mm=2.0)
+        plain = Body(material="pouch_cell", made="bought", measured=False,
+                     unmeasured_mm=2.0)
+        box = (0, 10, 0, 10, 0, 10)
+        got = clearance.uncertainty(drawn, box)
+        self.assertEqual(got["drawn_margin_mm"], 2.0)
+        self.assertAlmostEqual(got["total_mm"],
+                               clearance.uncertainty(plain, box)["total_mm"] - 2.0)
+
+    def test_a_drawn_margin_never_makes_the_uncertainty_negative(self):
+        body = Body(material="petg", made="printed", hole=False,
+                    drawn_margin_mm=50.0)
+        self.assertEqual(clearance.uncertainty(body, (0, 10, 0, 10, 0, 10))["total_mm"], 0.0)
+
+    def test_a_negative_drawn_margin_is_refused(self):
+        with self.assertRaises(ValueError):
+            clearance.uncertainty(Body(material="petg", drawn_margin_mm=-1.0),
+                                  (0, 10, 0, 10, 0, 10))
+
+
+class Numbers(unittest.TestCase):
+    BOX = (0, 10, 0, 10, 0, 10)
+
+    def test_a_number_of_a_project_is_finite_and_not_negative(self):
+        for name in ("tol_mm", "warpage_mm", "unmeasured_mm", "drawn_margin_mm"):
+            for value in (float("nan"), float("inf"), -5.0):
+                with self.subTest(name=name, value=value), \
+                        self.assertRaisesRegex(ValueError, name):
+                    clearance.uncertainty(Body(material="petg", made="printed",
+                                               **{name: value}), self.BOX)
+
+    def test_an_unknown_thermal_expansion_leaves_a_warm_body_undecided(self):
+        own = {"shrink_xy": 0.002, "surface_mm": 0.1}
+        for delta, known in ((0.0, True), (40.0, False)):
+            body = Body(material="mine", made="printed", material_data=own, delta_t_k=delta)
+            self.assertEqual(clearance.uncertainty(body, self.BOX)["total_mm"] is not None,
+                             known)
+
+
+class Classes(unittest.TestCase):
+    def test_a_screw_in_a_hole_is_a_thread_and_not_a_pair_of_margins(self):
+        screw = Body(material="screw", made="bought", thread=True)
+        hole = Body(material="petg", made="printed", hole=True)
+        self.assertTrue(clearance.is_threaded(screw, hole))
+        # A screw next to a solid surface is not a thread.
+        surface = Body(material="petg", made="printed", hole=False)
+        self.assertFalse(clearance.is_threaded(screw, surface))
+
+    def test_a_virtual_body_carries_only_the_uncertainty_of_the_model(self):
+        body = Body(material="cable_envelope", made="virtual", measured=False,
+                    unmeasured_mm=2.0)
+        got = clearance.uncertainty(body, (0, 10, 0, 10, 0, 10))
+        self.assertAlmostEqual(got["form_mm"], 0.0)
+        self.assertAlmostEqual(got["position_mm"], 0.0)
+        self.assertAlmostEqual(got["total_mm"], 2.0)
+
+    def test_a_project_may_give_a_body_its_own_numbers(self):
+        # The project's own resin: its numbers win over the reference and
+        # the answer says where they came from.
+        own = dict(source="the project's own printer", shrink_xy=0.001,
+                   hole_comp_mm={"4": 0.5}, surface_mm=0.05)
+        body = Body(material="petg_cf", made="printed", hole=True,
+                    material_data=own)
+        got = clearance.uncertainty(body, (0, 10, 0, 10, 0, 10))
+        self.assertAlmostEqual(got["form_mm"], 0.25)
+        self.assertAlmostEqual(got["position_mm"], 0.01)
+        self.assertIn("the project's own values", got["form_why"])
+
+
+if __name__ == "__main__":
+    unittest.main()

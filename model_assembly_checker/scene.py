@@ -1,0 +1,123 @@
+"""What a model consists of: instances and their states.
+
+An instance is one placed body with a stable ID. A scene holds every
+instance of a model. A state says which instances are installed, which are
+installed but not obstacles, and why the rest are absent.
+"""
+# Copyright (C) 2026 the model-assembly-checker authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class Body:
+    """What is known about how a body is made.
+
+    The model says which material a body is of and what the project knows
+    about it; the numbers that decide a clearance come from the reference.
+    """
+    material: str = None
+    """a key of the reference: a printed material or a bought part"""
+    made: str = None
+    """printed, bought, machined or virtual; the material may say it too"""
+    tol_mm: float = None
+    """the tolerance the project knows, when it knows one"""
+    measured: bool = True
+    """False when the size or the position was never measured"""
+    unmeasured_mm: float = None
+    """the project's own value for a body that was never measured"""
+    drawn_margin_mm: float = 0.0
+    """the margin the drawing already holds on every side of this body"""
+    warpage_mm: float = 0.0
+    """what the print of this body may bow"""
+    hole: bool = None
+    """the contact feature: True a hole, False a surface, None unknown"""
+    bridged: bool = False
+    """the hole's axis lies in the plane of the print"""
+    delta_t_k: float = None
+    """the service temperature minus the temperature of the model"""
+    compensated: bool = False
+    """the print was compensated in the slicer"""
+    it_grade: int = None
+    """the ISO 286 grade, for a machined body"""
+    iso2768: str = None
+    """the ISO 2768 class, for a machined body"""
+    thread: bool = False
+    """the contact feature is a thread: the screw cuts its own thread"""
+    material_data: dict = None
+    """the project's own numbers for this body, in the shape of the reference"""
+
+
+@dataclass(frozen=True)
+class Instance:
+    id: str
+    bounds: tuple
+    # Without a CAD shape, the box is the solid itself, not just a bound.
+    # With a shape, the bounds must contain that solid.
+    shape: object = None
+    body: Body = None
+    """what is known about how this body is made"""
+    geometry: str = None
+    """the version of the solid (see cad.version); a box needs none"""
+
+
+@dataclass(frozen=True)
+class Joint:
+    """How two bodies are held together, or against the ground."""
+    a: str
+    """the ID of the instance"""
+    b: str = None
+    """the ID of the second instance; None means the ground"""
+    kind: str = "rigid"
+    """rigid, stop or support"""
+    at: tuple = None
+    """((x, y, z), r): the faces of a and b within r mm of the point"""
+    gap_mm: float = 0.0
+    """a stop: the gap before it touches; it works in compression only"""
+    note: str = ""
+    """why the project says so: "3 screws M3 into the hub\""""
+
+
+@dataclass(frozen=True)
+class Load:
+    """A force applied to a body in one case of loading."""
+    case: str
+    """the name of the case: "a step down of 22 cm\""""
+    on: str
+    """the ID of the instance"""
+    at: tuple
+    """((x, y, z), r): the spot of the contact, mm"""
+    force_n: tuple
+    """the vector of the force, N, in the coordinates of the scene"""
+    kind: str = "once"
+    """steady, repeated or once"""
+    state: str = None
+    """the state of the scene in which it acts"""
+    source: str = ""
+    """where the force comes from: "run 12, t 0.413 s" or "by hand\""""
+    moment_n_mm: tuple = None
+    """the vector of the moment about the spot centre, N·mm; None when the load is a bare force"""
+    window: dict = None
+    """the faces that carry the load instead of the spot: {"axis", "centre" (a point of it), "r_mm" (the inner and the outer radius about the axis), "along_mm" (the range along the axis from the centre)}; None means the spot ball"""
+
+
+@dataclass(frozen=True)
+class Scene:
+    model: str
+    instances: tuple = ()
+    joints: tuple = ()
+    """the Joints of the scene"""
+    loads: tuple = ()
+    """the Loads of the scene"""
+    limits: dict = field(default_factory=dict)
+    """case of loading -> (the limit in MPa, the IDs of the bodies it is for)"""
+
+
+@dataclass(frozen=True)
+class State:
+    name: str
+    installed: tuple = ()
+    excluded: dict = field(default_factory=dict)
+    """instance ID -> why an installed instance is not an obstacle"""
+    absent: dict = field(default_factory=dict)
+    """instance ID -> why it is not installed in this state"""

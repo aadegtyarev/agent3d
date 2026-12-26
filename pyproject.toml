@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "model-assembly-checker"
+version = "0.1.0"
+description = "Checks of an assembly and of the strength of its parts, from a model"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "AGPL-3.0-or-later"
+# The boxes and the reference need nothing; everything heavier is an extra.
+dependencies = []
+
+[project.optional-dependencies]
+# Bodies that are not boxes: the CAD kernel.
+cad = ["build123d>=0.15"]
+# The strength check: the mesh of the body, the linear-elastic calculation
+# and a permissive solver. No proprietary solver is required.
+strength = [
+  "gmsh>=5.0",
+  "scikit-fem>=12.0",
+  "numpy>=1.26",
+  "scipy>=1.11",
+  "pyamg>=5.4",
+]
+
+[dependency-groups]
+# tools/sdd/check_specs.py reads YAML.
+dev = ["pyyaml>=6"]
+
+[project.scripts]
+assembly-check = "model_assembly_checker.assembly.cli:main"
+strength-check = "model_assembly_checker.strength.cli:main"
+
+[tool.setuptools]
+packages = [
+  "model_assembly_checker",
+  "model_assembly_checker.assembly",
+  "model_assembly_checker.strength",
+]
+
+[tool.setuptools.package-data]
+model_assembly_checker = ["materials.json"]
