@@ -5,10 +5,11 @@ import unittest
 from dataclasses import replace
 from unittest import mock
 
-from model_assembly_checker.scene import Body, Instance, Joint, Load, Scene
+from model_assembly_checker.scene import Body, Instance, Joint, Load, Scene, Screw, State
 from tests.test_strength import CAD, clamped
 
 try:
+    from model_assembly_checker.screws import expand
     from model_assembly_checker.strength import core, fem, group, runner
 except ImportError:
     core = None
@@ -225,46 +226,67 @@ class JointsTest(unittest.TestCase):
         for key in ("max_principal_mpa", "nominal_mpa"):
             self.assertGreaterEqual(joined[key], 0.99 * alone[key])
 
-    def test_two_joints_between_the_same_patches_do_not_split_the_load(self):
-        twice = halves()
-        twice = replace(twice, joints=(*twice.joints, replace(twice.joints[0],
-                                                              at=((100.0, 5.0, 5.0), 6.0))))
-        one, two = (core.check(s, "c", "left", size_mm=5.0) for s in (halves(), twice))
-        self.assertAlmostEqual(two["nominal_mpa"], one["nominal_mpa"], delta=0.05)
-        first, ground, second = two["joints"]
-        for joint in (first, second):
-            self.assertIn("not determined", joint["undetermined"])
-            self.assertNotIn("force_n", joint)
-        self.assertEqual(ground["force_n"], [0.0, 0.0, 10.0])
+    def assert_refused(self, sce, body, *words):
+        answer = core.check(sce, "c", body, size_mm=4.0)
+        self.assertEqual(answer["status"], "unknown", answer)
+        for word in (f"'{body}'", *words):
+            self.assertIn(word, answer["reason"])
 
-    def test_a_thin_plate_in_a_stack_of_two_joints_is_one_patch(self):
-        stack = scene(
-            [Instance("base", (0.0, 40.0, 0.0, 20.0, 0.0, 5.0), body=PLASTIC),
-             Instance("middle", (0.0, 40.0, 0.0, 20.0, 5.0, 7.0), body=PLASTIC),
-             Instance("top", (0.0, 40.0, 0.0, 20.0, 7.0, 9.0), body=PLASTIC)],
-            [Joint("base", kind="support", at=((0.0, 10.0, 2.5), 8.0)),
-             Joint("middle", "base", at=((30.0, 10.0, 5.0), 2.75)),
-             Joint("top", "middle", at=((30.0, 10.0, 7.0), 2.75))],
-            [("top", (40.0, 10.0, 9.0), (0.0, 0.0, -5.0))])
-        answer = core.check(stack, "c", "middle", size_mm=1.5)
-        self.assertNotIn("reason", answer)
-        lower, upper = answer["joints"]
-        # statics: both screws carry the 5 N, the lower one with the longer arm
-        self.assertEqual((lower["force_n"], upper["force_n"]),
-                         ([0.0, 0.0, 5.0], [0.0, 0.0, -5.0]))
-        self.assertAlmostEqual(lower["moment_n_mm"][1], -50.0, delta=0.1)
-        self.assertAlmostEqual(upper["moment_n_mm"][1], 50.0, delta=0.1)
+    def strap(self, radius, kind="rigid"):
+        """A strap that bridges two blocks: two spots side by side on it."""
+        return scene(
+            [bar("a", 0.0, 40.0), bar("b", 41.0, 81.0), bar("strap", 20.0, 61.0, 10.0)],
+            [Joint("a", kind="support", at=((0.0, 5.0, 5.0), 8.0)),
+             Joint("strap", "a", at=((30.0, 5.0, 10.0), radius)),
+             Joint("strap", "b", kind, at=((51.0, 5.0, 10.0), radius))],
+            [("b", (81.0, 5.0, 5.0), (0.0, 0.0, -10.0))])
 
-    def test_a_patch_on_a_clamp_is_clamped(self):
+    def test_spots_side_by_side_that_share_nodes_are_refused(self):
+        self.assertIn("max_principal_mpa", core.check(self.strap(8.0), "c", "strap",
+                                                      size_mm=4.0))
+        self.assert_refused(self.strap(11.0), "strap", "30.0", "51.0", "make them smaller")
+        self.assert_refused(self.strap(11.0, "stop"), "strap", "stop joint", "rigid joint")
+
+    def test_a_joint_that_reaches_a_support_is_refused(self):
         clamp = Joint("left", kind="support", at=((100.0, 5.0, 5.0), 8.0))
         short = halves(ground=False)
-        short = replace(short, joints=(*short.joints, clamp))
-        joint, ground = core.check(short, "c", "left", size_mm=5.0)["joints"]
-        # the ground takes what the joint brings, and gives no more
-        self.assertEqual((joint["force_n"], ground["force_n"]),
-                         ([0.0, 0.0, -10.0], [0.0, 0.0, 10.0]))
-        self.assertEqual((joint["moment_n_mm"][1], ground["moment_n_mm"][1]),
-                         (1000.0, -1000.0))
+        self.assert_refused(replace(short, joints=(*short.joints, clamp)), "left",
+                            "make the support spot smaller")
+
+    def test_two_joints_between_the_same_patches_do_not_split_the_load(self):
+        twice = halves()
+        again = replace(twice.joints[0], at=((100.0, 5.0, 5.0), 6.0))
+        answer = core.check(replace(twice, joints=(*twice.joints, again)), "c", "left",
+                            size_mm=5.0)
+        self.assertEqual(answer["status"], "unknown")
+        self.assertIn("declare one joint", answer["reason"])
+
+    @unittest.skipUnless(CAD, "the cad extra (build123d) is not installed")
+    def test_screws_through_two_thin_layers_are_answered(self):
+        """A screw makes the joints lid1-lid2 and lid2-box; their spots meet in lid2."""
+        def box(key, z0, z1):
+            return Instance(key, (0.0, 30.0, 0.0, 20.0, z0, z1), body=PLASTIC)
+
+        layers = (box("box", 4.0, 8.0), box("lid2", 8.0, 10.0), box("lid1", 10.0, 12.0))
+        state = State("closed", installed=("box", "lid2", "lid1"))
+        for points in ([(15.0, 10.0)], [(5.0, 5.0), (25.0, 5.0), (5.0, 15.0), (25.0, 15.0)]):
+            with self.subTest(screws=len(points)):
+                screws = tuple(Screw(f"s{n}", 3.0, 10.0, (6.0, 2.0), (x, y, 12.0), "-Z",
+                                     {"lid1": 2.0, "lid2": 2.0}, "box", (5.0, 30.0), "closed")
+                               for n, (x, y) in enumerate(points))
+                lid = Scene(model="lid", instances=layers, screws=screws,
+                            joints=(Joint("box", kind="support",
+                                          at=((15.0, 10.0, 4.0), 4.0)),),
+                            loads=(Load("c", "lid1", ((15.0, 10.0, 12.0), 4.0),
+                                        (0.0, 0.0, 40.0)),),
+                            limits={"c": (30.0, ())})
+                full = expand(lid, {"closed": state}, {})[0]
+                answer = core.check(full, "c", "lid2", size_mm=2.5)
+                self.assertNotIn("reason", answer)
+                for other, total in (("lid1", 40.0), ("box", -40.0)):
+                    self.assertAlmostEqual(
+                        sum(joint["force_n"][2] for joint in answer["joints"]
+                            if joint["with"] == other), total, delta=0.1)
 
     def test_a_spot_that_misses_a_body_names_it_once_for_the_group(self):
         apart = replace(halves(), instances=(bar("left", 0.0, 100.0),

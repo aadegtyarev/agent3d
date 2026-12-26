@@ -34,6 +34,11 @@ THREADS = 16
 SOLVER_DOF_LIMIT = 100_000
 """the free dofs below which the linear system is solved directly"""
 
+MANY_COLUMNS = 12
+FACTOR_DOF_LIMIT = 150_000
+"""above this many columns one factorisation beats an iteration per column, up
+to the free dofs whose factorisation fits in about 8 GB of memory"""
+
 
 def mesh(shape=None, box=None, size_mm=MESH_MM):
     """The tetrahedra of a body: from its solid, or from its box.
@@ -111,11 +116,12 @@ def _solve(stiffness, forces, modes):
     solver that did it.
 
     One factorisation or one preconditioner serves all columns. Directly below
-    the limit of the free dofs; above it by conjugate gradients with a
-    multigrid preconditioner, and directly after all if an iteration does not
-    converge.
+    the limit of the free dofs, and for many columns up to a larger one; else
+    by conjugate gradients with a multigrid preconditioner, and directly after
+    all if an iteration does not converge.
     """
-    if stiffness.shape[0] >= SOLVER_DOF_LIMIT:
+    size, columns = stiffness.shape[0], forces.shape[1]
+    if size >= SOLVER_DOF_LIMIT and (columns <= MANY_COLUMNS or size >= FACTOR_DOF_LIMIT):
         preconditioner = pyamg.smoothed_aggregation_solver(
             stiffness, B=modes).aspreconditioner()
         solutions = []
@@ -127,7 +133,9 @@ def _solve(stiffness, forces, modes):
             solutions.append(solution)
         else:
             return np.column_stack(solutions), "cg+amg"
-    return splu(stiffness.tocsc()).solve(forces), "direct"
+    factor = splu(stiffness.tocsc(), permc_spec="MMD_AT_PLUS_A",  # it is symmetric
+                  options={"SymmetricMode": True})
+    return factor.solve(forces), "direct"
 
 
 def _rigid_modes(basis, centre=(0.0, 0.0, 0.0)):

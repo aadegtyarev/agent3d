@@ -30,10 +30,10 @@ UNKNOWN = "unknown"
 
 LIMITATION = (
     "Linear-elastic solids. The spot of a joint between bodies moves as one rigid "
-    "patch, so the stress right at a joint is that of a clamped face; a stop bears "
-    "in compression only. The verdict compares the peak stress, which grows with "
-    "the mesh, with the limit. Friction, bolt preload, large displacements, "
-    "plasticity, creep and fatigue are not modelled.")
+    "patch: the stress under and right beside a joint is not computed and may be "
+    "higher. A stop bears in compression only. The verdict compares the peak "
+    "stress, which grows with the mesh, with the limit. Friction, bolt preload, "
+    "large displacements, plasticity, creep and fatigue are not modelled.")
 
 
 def check(scene, case, body, size_mm=None, solved=None):
@@ -215,13 +215,8 @@ def _record(scene, joint, body, found=None):
         record["gap"] = _gap_finding(scene, joint)
     if found:
         force, moment, bears, normal = found
-        if force is None:
-            record["undetermined"] = (
-                "how the load splits between joints that move the same rigid patches "
-                "is not determined; the stress does not depend on it")
-        else:
-            record.update(force_n=_digits(force),
-                          moment_n_mm=_digits(moment, float(np.abs(force).max())))
+        record.update(force_n=_digits(force),
+                      moment_n_mm=_digits(moment, float(np.abs(force).max())))
         if joint.kind == "stop":
             record.update(bears=bears, direction=_direction(normal))
     return record
