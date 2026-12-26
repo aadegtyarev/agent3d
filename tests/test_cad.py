@@ -133,6 +133,16 @@ class CloseToTheSurface(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(assembled(*self.pair(a, b))["result"], "blocked")
 
+    def test_a_turned_assembly_still_only_touches(self):
+        """Issue 2: the rounding of the corners was taken for an overlap."""
+        for angle in (-1.292, 17, 45, 101, -73.1):
+            for depth, expected in ((0, "clear"), (1e-5, "blocked")):
+                turn = bd.Pos(-66.5, 0, -55) * bd.Rot(0, angle, 0) * bd.Pos(66.5, 0, 55)
+                camera = turn * cad.box(27.3 - depth, 32.3, 7, 16, -28.5, -19.5)
+                bracket = turn * cad.box(25.8, 27.3, -20, 20, -30, -18)
+                with self.subTest(angle=angle, depth=depth):
+                    self.assertEqual(assembled(*self.pair(camera, bracket))["result"], expected)
+
     def test_a_large_ball_does_not_hide_a_pin(self):
         scene, state = self.pair(bd.Rot(13, 27, 41) * bd.Sphere(100),
                                  cad.box(99.5, 110, -1, 1, -1, 1))
