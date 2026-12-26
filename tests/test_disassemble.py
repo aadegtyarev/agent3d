@@ -1,14 +1,14 @@
 """How a product comes apart by straight moves."""
-# Copyright (C) 2026 the model-assembly-checker authors.
+# Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import unittest
 
-from model_assembly_checker import Body, Instance, Scene, State
-from model_assembly_checker.assembly.disassemble import _way, disassemble
-from model_assembly_checker.boxes import AXES
+from agent3d import Body, Instance, Scene, State
+from agent3d.checks.disassemble import _way, disassemble
+from agent3d.boxes import AXES
 
 try:
-    from model_assembly_checker import cad
+    from agent3d import cad
 except ImportError:
     cad = None
 

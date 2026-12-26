@@ -1,11 +1,11 @@
 """Another build of the model: the project assembles it, the core asks."""
-# Copyright (C) 2026 the model-assembly-checker authors.
+# Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import unittest
 from pathlib import Path
 
-from model_assembly_checker.assembly.incremental import versions
-from model_assembly_checker.project import open_project
+from agent3d.checks.incremental import versions
+from agent3d.project import open_project
 
 cassette = open_project(Path(__file__).resolve().parents[1] / "examples/cassette")
 

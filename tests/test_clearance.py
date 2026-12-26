@@ -1,11 +1,11 @@
 """Tests for the clearance rule and the reference it reads."""
-# Copyright (C) 2026 the model-assembly-checker authors.
+# Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import unittest
 
-from model_assembly_checker.assembly import clearance
-from model_assembly_checker import materials
-from model_assembly_checker.scene import Body
+from agent3d.checks import clearance
+from agent3d import materials
+from agent3d.scene import Body
 
 
 class Reference(unittest.TestCase):

@@ -1,5 +1,5 @@
 """Tests for the command line: selection, exit codes, report and variant."""
-# Copyright (C) 2026 the model-assembly-checker authors.
+# Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
 import os
@@ -18,10 +18,10 @@ def only(done):
     return record
 
 
-def run(*args):
-    """The command line of the checker on the example project."""
-    return subprocess.run([sys.executable, "-m", "model_assembly_checker.assembly.cli", "--project", "examples/cassette",
-                           *args], capture_output=True, text=True, cwd=ROOT)
+def run(*args, command="check"):
+    """A command of agent3d on the example project."""
+    return subprocess.run([sys.executable, "-m", "agent3d.cli", command, "--project",
+                           "examples/cassette", *args], capture_output=True, text=True, cwd=ROOT)
 
 
 class CommandLine(unittest.TestCase):
@@ -42,12 +42,12 @@ class CommandLine(unittest.TestCase):
         self.assertIn("limitation", out)
 
     def test_a_state_is_taken_apart_and_an_unknown_one_is_reported(self):
-        out = json.loads(run("--disassemble", "with_stop").stdout)
+        out = json.loads(run("with_stop", command="disassemble").stdout)
         self.assertEqual([step["bodies"] for step in out["steps"]], [["stop"], ["body"]])
-        unknown = run("--disassemble", "NOPE")
+        unknown = run("NOPE", command="disassemble")
         self.assertEqual((unknown.returncode, json.loads(unknown.stdout)["status"]),
                          (1, "not_found"))
-        self.assertEqual(run("--run-all", "--disassemble", "empty").returncode, 2)
+        self.assertEqual(run("empty", "--run-all", command="disassemble").returncode, 2)
 
     def test_a_run_says_what_to_measure_first(self):
         out = json.loads(run("--run-all").stdout)
@@ -94,7 +94,7 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(json.loads(error.stdout)["status"], "not_found")
 
     def test_an_unknown_project_is_an_invalid_request(self):
-        error = subprocess.run([sys.executable, "-m", "model_assembly_checker.assembly.cli", "--project", "NOPE",
+        error = subprocess.run([sys.executable, "-m", "agent3d.cli", "check", "--project", "NOPE",
                                 "--request", "drawer+X"], capture_output=True, text=True,
                                cwd=ROOT)
         self.assertEqual(error.returncode, 2)
@@ -155,7 +155,7 @@ class CommandLine(unittest.TestCase):
             self.assertGreater(out["variant"]["checked"], 0)
 
     def test_the_current_folder_is_the_default_project(self):
-        done = subprocess.run([sys.executable, "-m", "model_assembly_checker.assembly.cli", "--run-all"],
+        done = subprocess.run([sys.executable, "-m", "agent3d.cli", "check", "--run-all"],
                               capture_output=True, text=True,
                               cwd=ROOT / "examples/cassette",
                               env=dict(os.environ, PYTHONPATH=str(ROOT)))
@@ -210,7 +210,7 @@ class CommandLine(unittest.TestCase):
 
 CHECKS = """
 from drawing import BOXES
-from model_assembly_checker import Instance, Operation, Scene, State, Step
+from agent3d import Instance, Operation, Scene, State, Step
 
 VARIANTS = {"wall_closer": [dict(instance="wall", axis="-X", move_mm=20.0)]}
 
@@ -228,16 +228,25 @@ DRAWING = 'BOXES = {"part": (0, 1, 0, 1, 0, 1), "wall": (30, 31, 0, 1, 0, 1)}\n'
 
 
 class ProjectOfItsOwn(unittest.TestCase):
-    """A project keeps its checks.py in its own repository, next to its model."""
+    """A project keeps its model3d.py in its own repository, next to its model."""
 
     def run_checks(self, checks, *args):
         with tempfile.TemporaryDirectory() as temp:
             (Path(temp) / "drawing.py").write_text(DRAWING)
-            (Path(temp) / "checks.py").write_text(checks)
+            (Path(temp) / "model3d.py").write_text(checks)
             done = subprocess.run(
-                [sys.executable, "-m", "model_assembly_checker.assembly.cli", "--project", temp, *args],
+                [sys.executable, "-m", "agent3d.cli", "check", "--project", temp, *args],
                 capture_output=True, text=True, cwd=ROOT)
         return done.returncode, json.loads(done.stdout or "null")
+
+    def test_a_project_with_the_former_file_name_is_told_to_rename_it(self):
+        with tempfile.TemporaryDirectory() as temp:
+            (Path(temp) / "checks.py").write_text(CHECKS)
+            done = subprocess.run(
+                [sys.executable, "-m", "agent3d.cli", "check", "--project", temp, "--list"],
+                capture_output=True, text=True, cwd=ROOT)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("git mv checks.py model3d.py", json.loads(done.stdout)["reason"])
 
     def test_the_checks_import_the_model_beside_them(self):
         code, out = self.run_checks(CHECKS, "--run-all", "--variant", "wall_closer")
@@ -253,16 +262,16 @@ class ProjectOfItsOwn(unittest.TestCase):
             (Path(temp) / "drawing.py").write_text(DRAWING)
             report = Path(temp) / "run.json"
             # -B: an edit of the same size within a second would meet the old .pyc.
-            command = [sys.executable, "-B", "-m", "model_assembly_checker.assembly.cli",
-                       "--project", temp, "--run-all"]
-            (Path(temp) / "checks.py").write_text(checks)
+            command = [sys.executable, "-B", "-m", "agent3d.cli",
+                       "check", "--project", temp, "--run-all"]
+            (Path(temp) / "model3d.py").write_text(checks)
             subprocess.run(command + ["--report", str(report)], capture_output=True, cwd=ROOT)
             if callable(edited):
                 data = json.loads(report.read_text())
                 edited(data)
                 report.write_text(json.dumps(data))
                 edited = checks
-            (Path(temp) / "checks.py").write_text(edited)
+            (Path(temp) / "model3d.py").write_text(edited)
             done = subprocess.run(command + ["--since", str(report), *args],
                                   capture_output=True, text=True, cwd=ROOT)
         return json.loads(done.stdout)
@@ -290,7 +299,9 @@ class ProjectOfItsOwn(unittest.TestCase):
                            ("no tool", lambda data: data.pop("tool")),
                            ("no fingerprints", lambda data: data.pop("fingerprints"))):
             with self.subTest(what):
-                self.assertEqual(self.since(CHECKS, edit)["checked"], 1)
+                out = self.since(CHECKS, edit)
+                self.assertEqual(out["checked"], 1)
+                self.assertIn("another version", out["recalculated_all"])
 
     def test_an_empty_variant_is_reported(self):
         code, out = self.run_checks(CHECKS.replace('[dict(instance="wall", axis="-X", move_mm=20.0)]', "[]"),
@@ -326,7 +337,7 @@ class ProjectOfItsOwn(unittest.TestCase):
                     'Scene(model="own",',
                     'Scene(model="own", loads=(Load("c", "part", (), (), state="open"),),'))):
             with self.subTest(reason=reason):
-                checks = "from model_assembly_checker import Body, Joint, Load\n" + checks
+                checks = "from agent3d import Body, Joint, Load\n" + checks
                 code, out = self.run_checks(checks, "--list")
                 self.assertEqual((code, out["status"]), (2, "invalid_request"))
                 self.assertIn(reason, out["reason"])
@@ -335,7 +346,7 @@ class ProjectOfItsOwn(unittest.TestCase):
 class DeveloperRemarks(unittest.TestCase):
     """A project whose model is named by its parameters; a and b overlap."""
     PROJECT = """
-from model_assembly_checker import *
+from agent3d import *
 PARAMETERS = {"x": "where b starts"}
 def assemble(params):
     x = params.get("x", 9)
@@ -348,9 +359,9 @@ def load():
 
     def run_all(self, *args):
         with tempfile.TemporaryDirectory() as folder:
-            Path(folder, "checks.py").write_text(self.PROJECT)
+            Path(folder, "model3d.py").write_text(self.PROJECT)
             return only_json(subprocess.run(
-                [sys.executable, "-m", "model_assembly_checker.assembly.cli", "--project",
+                [sys.executable, "-m", "agent3d.cli", "check", "--project",
                  folder, *args], capture_output=True, text=True, cwd=ROOT))
 
     def test_a_run_checks_every_state_and_prints_what_is_not_clear(self):
@@ -382,10 +393,10 @@ def only_json(process):
 
 
 class Help(unittest.TestCase):
-    def test_the_help_of_both_commands_names_the_guide(self):
-        for command in ("assembly", "strength"):
-            out = subprocess.run([sys.executable, "-m", f"model_assembly_checker.{command}.cli",
-                                  "--help"], capture_output=True, text=True, cwd=ROOT,
+    def test_the_help_of_every_command_names_the_guide(self):
+        for command in ("check", "disassemble", "challenge", "rest", "sheets", "strength"):
+            out = subprocess.run([sys.executable, "-m", "agent3d.cli", command, "--help"],
+                                 capture_output=True, text=True, cwd=ROOT,
                                  env={**os.environ, "COLUMNS": "400"})
             with self.subTest(command):
                 self.assertTrue(Path(out.stdout.split("answers: ")[1].strip()).is_file())
@@ -394,9 +405,9 @@ class Help(unittest.TestCase):
 class Exits(unittest.TestCase):
     def test_a_project_that_exits_is_a_bad_request(self):
         with tempfile.TemporaryDirectory() as folder:
-            file = Path(folder, "checks.py")
+            file = Path(folder, "model3d.py")
             file.write_text("import sys\ndef load(): sys.exit(0)\n")
-            out = subprocess.run([sys.executable, "-m", "model_assembly_checker.assembly.cli",
+            out = subprocess.run([sys.executable, "-m", "agent3d.cli", "check",
                                   "--project", str(file), "--list"],
                                  capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(out.returncode, 2)

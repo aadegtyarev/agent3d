@@ -1,11 +1,11 @@
 """Which checks a change of the geometry touches."""
-# Copyright (C) 2026 the model-assembly-checker authors.
+# Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import unittest
 
-from model_assembly_checker.assembly.incremental import changed, dependencies, select, versions
-from model_assembly_checker.operation import Operation, Step
-from model_assembly_checker.scene import Body, Instance, Scene, State
+from agent3d.checks.incremental import changed, dependencies, select, versions
+from agent3d.operation import Operation, Step
+from agent3d.scene import Body, Instance, Scene, State
 
 
 def _record(group=(), witnesses=(), risks=(), unresolved=(), threaded=(), **more):

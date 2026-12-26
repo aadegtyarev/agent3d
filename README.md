@@ -1,16 +1,20 @@
-# model-assembly-checker
+# agent3d
 
-Проверки изделия по его 3D-модели до изготовления, для агента. Проект описывает свои тела, состояния и операции в файле `checks.py`, а две команды отвечают в JSON:
+Проверки изделия по его 3D-модели до изготовления, для агента. Проект описывает свои тела, состояния и операции в файле `model3d.py`, а одна команда `agent3d` отвечает в JSON:
 
-- **`assembly-check`** — можно ли поставить, вынуть и обслужить: что пересекается по пути, где зазор меньше запаса на печать и допуски, что осталось неизвестным, в каком порядке изделие разбирается и что стоит измерить первым; она же чертит [листы с размерами](model_assembly_checker/project-guide.md#чертежи-для-сверки), чтобы сверить напечатанные детали;
-- **`strength-check`** — выдержит ли деталь нагрузку: линейно-упругий расчёт наибольшего растягивающего напряжения против предела.
+- **`check`** — можно ли поставить, вынуть и обслужить: что пересекается по пути, где зазор меньше запаса на печать и допуски, что осталось неизвестным и что стоит измерить первым;
+- **`disassemble`** — в каком порядке изделие разбирается;
+- **`challenge`** — перепроверка ответов перед печатью;
+- **`rest`** — как изделие ложится на пол;
+- **`sheets`** — [листы с размерами](agent3d/project-guide.md#чертежи-для-сверки), чтобы сверить напечатанные детали;
+- **`strength`** — выдержит ли деталь нагрузку: линейно-упругий расчёт наибольшего растягивающего напряжения против предела.
 
-Утилита не знает ни одного проекта: всё знание о конструкции лежит в `checks.py` самого проекта.
+Утилита не знает ни одного проекта: всё знание о конструкции лежит в `model3d.py` самого проекта.
 
 ## С чего начать
 
-- **Подключить утилиту к своему 3D-проекту** — [руководство](model_assembly_checker/project-guide.md): установка, минимальный `checks.py`, запуск, чтение ответа.
-- **Обновить её** — раздел [«После обновления»](model_assembly_checker/project-guide.md#после-обновления): что изменилось и что проверить в своём проекте.
+- **Подключить утилиту к своему 3D-проекту** — [руководство](agent3d/project-guide.md): установка, минимальный `model3d.py`, запуск, чтение ответа.
+- **Обновить её** — раздел [«После обновления»](agent3d/project-guide.md#после-обновления): что изменилось и что проверить в своём проекте.
 - **Посмотреть, как она работает,** — примеры ниже.
 
 ## Примеры
@@ -18,19 +22,20 @@
 Нужны [uv](https://docs.astral.sh/uv/), Linux и Python 3.12 или новее.
 
 ```sh
+git clone https://github.com/aadegtyarev/agent3d && cd agent3d
 uv sync --all-extras
-uv run assembly-check --project examples/cassette --run-all       # только бруски, без CAD
-uv run assembly-check --project examples/cassette --request drawer_any_side
-uv run assembly-check --project examples/cassette --run-all --variant longer_tab
-uv run assembly-check --project examples/cassette --disassemble with_stop       # порядок разборки
-uv run assembly-check --project examples/rounded --run-all        # тела build123d и кэш деталей
-uv run assembly-check --project examples/rounded --drawings sheets # листы с размерами печатных тел
-uv run assembly-check --project examples/rounded --rest service    # как ложится на пол
-uv run assembly-check --project examples/rounded --challenge      # перепроверка ответов перед печатью
-uv run strength-check --project examples/beam --list
-uv run strength-check --project examples/beam --case steady --body beam
-uv run strength-check --project examples/beam --run-all --report strength.json   # все случаи
-uv run strength-check --project examples/beam --run-all --since strength.json    # только изменившиеся
+uv run agent3d check --project examples/cassette --run-all       # только бруски, без CAD
+uv run agent3d check --project examples/cassette --request drawer_any_side
+uv run agent3d check --project examples/cassette --run-all --variant longer_tab
+uv run agent3d check --project examples/cassette agent3d disassemble with_stop       # порядок разборки
+uv run agent3d check --project examples/rounded --run-all        # тела build123d и кэш деталей
+uv run agent3d check --project examples/rounded agent3d sheets sheets # листы с размерами печатных тел
+uv run agent3d check --project examples/rounded agent3d rest service    # как ложится на пол
+uv run agent3d check --project examples/rounded agent3d challenge      # перепроверка ответов перед печатью
+uv run agent3d strength --project examples/beam --list
+uv run agent3d strength --project examples/beam --case steady --body beam
+uv run agent3d strength --project examples/beam --run-all --report strength.json   # все случаи
+uv run agent3d strength --project examples/beam --run-all --since strength.json    # только изменившиеся
 ```
 
 Случай `steady` отвечает `exceeded`, так и задумано: балка тонкая, а нагрузка велика.

@@ -1,5 +1,5 @@
-"""--challenge must notice a main method that is wrong, and nothing else."""
-# Copyright (C) 2026 the model-assembly-checker authors.
+"""`agent3d challenge` must notice a main method that is wrong, and nothing else."""
+# Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import io
 import json
@@ -9,11 +9,12 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from model_assembly_checker import Operation, Scene, State, Step
+from agent3d import Operation, Scene, State, Step
 
 try:
-    from model_assembly_checker import cad
-    from model_assembly_checker.assembly import challenge, cli, engine, probe
+    from agent3d import cad
+    from agent3d import cli
+    from agent3d.checks import challenge, engine, probe
 except ImportError:
     cad = None
 
@@ -91,16 +92,16 @@ class Challenge(unittest.TestCase):
 
     def test_an_empty_challenge_is_not_a_success(self):
         checks = (
-            "from model_assembly_checker import *\n"
+            "from agent3d import *\n"
             "def load():\n"
             "    ins = (Instance('a', (0, 5, 0, 5, 0, 5)), Instance('b', (0, 5, 0, 5, 50, 55)))\n"
             "    way = Operation('out', (Step('+X', 9),))\n"
             "    return Scene('m', ins), {'s': State('s', ('a', 'b'))}, {\n"
             "        'a': dict(state='s', group=('a',), limit_mm3=0, paths=[way])}\n")
         with tempfile.TemporaryDirectory() as folder:
-            Path(folder, "checks.py").write_text(checks, encoding="utf-8")
+            Path(folder, "model3d.py").write_text(checks, encoding="utf-8")
             with redirect_stdout(io.StringIO()) as answer:
-                self.assertEqual(cli.main(["--project", folder, "--challenge"]), 3)
+                self.assertEqual(cli.main(["challenge", "--project", folder]), 3)
         out = json.loads(answer.getvalue())
         self.assertEqual((out["challenged"], sorted(out["not_challenged"])),
                          ({}, ["a", "assembled:s"]))
@@ -108,7 +109,7 @@ class Challenge(unittest.TestCase):
     def test_an_overlap_at_rest_is_found_by_the_solids_alone(self):
         scene, states, _ = project(rib_from_y=4)
         scene = Scene("pin", (scene.instances[0], cad.solid("rib", cad.box(3, 9, 0, 9, 0, 9))))
-        with patch("model_assembly_checker.assembly.engine._overlap", return_value=None):
+        with patch("agent3d.checks.engine._overlap", return_value=None):
             out = challenge.challenge(scene, states, {"assembled:open": {"state": "open"}})
         self.assertEqual(len(out["disagreements"]), 1)
 
@@ -125,8 +126,8 @@ class Challenge(unittest.TestCase):
 
     def test_a_failure_of_the_kernel_is_not_agreement(self):
         checks = (
-            "from model_assembly_checker import *\n"
-            "from model_assembly_checker import cad\n"
+            "from agent3d import *\n"
+            "from agent3d import cad\n"
             "def load():\n"
             "    ins = (cad.solid('a', cad.box(0, 5, 0, 5, 0, 5)),\n"
             "           cad.solid('b', cad.box(0, 5, 0, 5, 5.5, 9)))\n"
@@ -134,8 +135,8 @@ class Challenge(unittest.TestCase):
             "    return Scene('m', ins), {'s': State('s', ('a', 'b'))}, {\n"
             "        'a': dict(state='s', group=('a',), limit_mm3=0, paths=[up])}\n")
         with tempfile.TemporaryDirectory() as folder:
-            Path(folder, "checks.py").write_text(checks, encoding="utf-8")
-            args = ["--project", folder, "--challenge", "--request", "a"]
+            Path(folder, "model3d.py").write_text(checks, encoding="utf-8")
+            args = ["challenge", "--project", folder, "--request", "a"]
             with redirect_stdout(io.StringIO()) as plain:
                 self.assertEqual(cli.main(args), 0, plain.getvalue())
             with patch.object(challenge, "_common", side_effect=RuntimeError("broken")), \

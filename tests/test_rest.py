@@ -10,10 +10,10 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial import cKDTree
 
-from model_assembly_checker import Body, Instance, Scene, Screw, State, cad, screws
-from model_assembly_checker.boxes import along
-from model_assembly_checker.assembly.cli import main
-from model_assembly_checker.rest import _rests, rest
+from agent3d import Body, Instance, Scene, Screw, State, cad, screws
+from agent3d.boxes import along
+from agent3d.cli import main
+from agent3d.rest import _rests, rest
 
 GRAM = Body(mass_g=1.0)
 
@@ -148,7 +148,7 @@ class Rests(unittest.TestCase):
 
     def test_the_command_takes_the_installed_bodies_of_a_state(self):
         checks = """
-from model_assembly_checker import Body, Instance, Scene, State
+from agent3d import Body, Instance, Scene, State
 def load():
     parts = tuple(Instance(n, (0, 10, 0, 10, z, z + 10), body=Body(mass_g=1))
                   for n, z in (("low", 0), ("lid", 10)))
@@ -156,12 +156,11 @@ def load():
     return Scene("m", parts), {"open": state}, {}
 """
         with tempfile.TemporaryDirectory() as folder:
-            Path(folder, "checks.py").write_text(checks)
-            for argv, code in ((["--rest", "open"], 0), (["--rest", "no"], 1),
-                               (["--rest", "open", "--run-all"], 2)):
+            Path(folder, "model3d.py").write_text(checks)
+            for state, code in (("open", 0), ("no", 1)):
                 out = StringIO()
                 with redirect_stdout(out):
-                    self.assertEqual(main(["--project", folder, *argv]), code)
+                    self.assertEqual(main(["rest", state, "--project", folder]), code)
                 if not code:
                     answer = json.loads(out.getvalue())
         self.assertEqual(answer["mass_g"], 1)

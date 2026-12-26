@@ -3,7 +3,7 @@
 Every part here returns a random number too, so two equal results mean that
 the second one came from the cache.
 """
-# Copyright (C) 2026 the model-assembly-checker authors.
+# Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import os
 import subprocess
@@ -12,9 +12,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from model_assembly_checker.build import build
-from model_assembly_checker.part_key import Unfollowable, part_key
-from model_assembly_checker.project import open_project
+from agent3d.build import build
+from agent3d.part_key import Unfollowable, part_key
+from agent3d.project import open_project
 
 PART = """
 import functools
@@ -51,104 +51,104 @@ def load():
 # (what, the files of a project with a part p, the files the edit replaces)
 STALE = [
     ("a value put among the built-in names",
-     {"checks.py": "import builtins\nbuiltins.K_OF_TEST=1\ndef p(): return K_OF_TEST"},
-     {"checks.py": "import builtins\nbuiltins.K_OF_TEST=2\ndef p(): return K_OF_TEST"}),
+     {"model3d.py": "import builtins\nbuiltins.K_OF_TEST=1\ndef p(): return K_OF_TEST"},
+     {"model3d.py": "import builtins\nbuiltins.K_OF_TEST=2\ndef p(): return K_OF_TEST"}),
     ("which module a name points to",
-     {"checks.py": "import small,large\nD=small\ndef p(): return D.W",
+     {"model3d.py": "import small,large\nD=small\ndef p(): return D.W",
       "small.py": "W=1", "large.py": "W=2"},
-     {"checks.py": "import small,large\nD=large\ndef p(): return D.W"}),
+     {"model3d.py": "import small,large\nD=large\ndef p(): return D.W"}),
     ("which module a name of a helper points to",
-     {"checks.py": "import h\ndef p(): return h.size.W", "h.py": "import small,large\nsize=small",
+     {"model3d.py": "import h\ndef p(): return h.size.W", "h.py": "import small,large\nsize=small",
       "small.py": "W=1", "large.py": "W=2"}, {"h.py": "import small,large\nsize=large"}),
     ("a module first imported by a helper",
-     {"checks.py": "def cfg():\n  import dims\n  return dims\ndef p(): return cfg().W",
+     {"model3d.py": "def cfg():\n  import dims\n  return dims\ndef p(): return cfg().W",
       "dims.py": "W=1"}, {"dims.py": "W=2"}),
     ("a field of a format",
-     {"checks.py": "import dims\ndef p(): return '{0.W}'.format(dims)", "dims.py": "W=1"},
+     {"model3d.py": "import dims\ndef p(): return '{0.W}'.format(dims)", "dims.py": "W=1"},
      {"dims.py": "W=2"}),
     ("a reader of a mesh file",
-     {"checks.py": "import types\nbd=types.SimpleNamespace(Mesher=list)\ndef p(): return bd.Mesher()"}, {}),
-    ("a zip archive", {"checks.py": "import zipfile\ndef p(): return zipfile.ZipFile('a.3mf')"}, {}),
-    ("the names of a module", {"checks.py": "import math\ndef p(): return dir(math)"}, {}),
+     {"model3d.py": "import types\nbd=types.SimpleNamespace(Mesher=list)\ndef p(): return bd.Mesher()"}, {}),
+    ("a zip archive", {"model3d.py": "import zipfile\ndef p(): return zipfile.ZipFile('a.3mf')"}, {}),
+    ("the names of a module", {"model3d.py": "import math\ndef p(): return dir(math)"}, {}),
     ("__getattr__ of a module",
-     {"checks.py": "import dims\ndef p(): return dims.W",
+     {"model3d.py": "import dims\ndef p(): return dims.W",
       "dims.py": "T={'W':1}\ndef __getattr__(n): return T[n]"},
      {"dims.py": "T={'W':2}\ndef __getattr__(n): return T[n]"}),
     ("a library setting read through a module of the project",
-     {"checks.py": "import h\ndef p(): return h.math.K", "h.py": "import math\nmath.K=1"},
+     {"model3d.py": "import h\ndef p(): return h.math.K", "h.py": "import math\nmath.K=1"},
      {"h.py": "import math\nmath.K=2"}),
     ("a function inside a set",
-     {"checks.py": "S={'a': {lambda: 1}}\ndef p(): return [f() for f in S['a']]"},
-     {"checks.py": "S={'a': {lambda: 2}}\ndef p(): return [f() for f in S['a']]"}),
+     {"model3d.py": "S={'a': {lambda: 1}}\ndef p(): return [f() for f in S['a']]"},
+     {"model3d.py": "S={'a': {lambda: 2}}\ndef p(): return [f() for f in S['a']]"}),
     ("a method of a stored value",
-     {"checks.py": "G={'a':1}.get\ndef p(): return G('a')"},
-     {"checks.py": "G={'a':2}.get\ndef p(): return G('a')"}),
+     {"model3d.py": "G={'a':1}.get\ndef p(): return G('a')"},
+     {"model3d.py": "G={'a':2}.get\ndef p(): return G('a')"}),
     ("the size of a file",
-     {"checks.py": "import os\ndef p(): return os.path.getsize(__file__)"}, {}),
+     {"model3d.py": "import os\ndef p(): return os.path.getsize(__file__)"}, {}),
     ("a function inside a library object",
-     {"checks.py": "import types\nT=types.SimpleNamespace(s=lambda: 1)\ndef p(): return T.s()"},
-     {"checks.py": "import types\nT=types.SimpleNamespace(s=lambda: 2)\ndef p(): return T.s()"}),
+     {"model3d.py": "import types\nT=types.SimpleNamespace(s=lambda: 1)\ndef p(): return T.s()"},
+     {"model3d.py": "import types\nT=types.SimpleNamespace(s=lambda: 2)\ndef p(): return T.s()"}),
     ("which of two closures of one function",
-     {"checks.py": "def m(n): return lambda: n\nA=m(1)\nB=m(2)\nC=A\ndef p(): return A(),B(),C()"},
-     {"checks.py": "def m(n): return lambda: n\nA=m(1)\nB=m(2)\nC=B\ndef p(): return A(),B(),C()"}),
+     {"model3d.py": "def m(n): return lambda: n\nA=m(1)\nB=m(2)\nC=A\ndef p(): return A(),B(),C()"},
+     {"model3d.py": "def m(n): return lambda: n\nA=m(1)\nB=m(2)\nC=B\ndef p(): return A(),B(),C()"}),
     ("a list inside a library module",
-     {"checks.py": "import math\nmath.K=[1]\ndef p(): return math.K"},
-     {"checks.py": "import math\nmath.K=[2]\ndef p(): return math.K"}),
+     {"model3d.py": "import math\nmath.K=[1]\ndef p(): return math.K"},
+     {"model3d.py": "import math\nmath.K=[2]\ndef p(): return math.K"}),
     ("the second submodule imported at once",
-     {"checks.py": "def p():\n  from geo import o, dims\n  return dims.A",
+     {"model3d.py": "def p():\n  from geo import o, dims\n  return dims.A",
       "geo/__init__.py": "", "geo/o.py": "", "geo/dims.py": "A=1"}, {"geo/dims.py": "A=2"}),
     ("submodule passed on by attribute",
-     {"checks.py": "import geo.dims\ndef g(m): return m.A\ndef p(): return g(geo.dims)",
+     {"model3d.py": "import geo.dims\ndef g(m): return m.A\ndef p(): return g(geo.dims)",
       "geo/__init__.py": "", "geo/dims.py": "A=1"}, {"geo/dims.py": "A=2"}),
     ("deep module under another name",
-     {"checks.py": "def g(m): return m.A\ndef p():\n  import geo.sub.dims as d\n  return g(d)",
+     {"model3d.py": "def g(m): return m.A\ndef p():\n  import geo.sub.dims as d\n  return g(d)",
       "geo/__init__.py": "", "geo/sub/__init__.py": "", "geo/sub/dims.py": "A=1"},
      {"geo/sub/dims.py": "A=2"}),
     ("call moved from try to else",
-     {"checks.py": "def a(): pass\ndef b(): raise ValueError\ndef q():\n  try:\n    a()\n    b()\n"
+     {"model3d.py": "def a(): pass\ndef b(): raise ValueError\ndef q():\n  try:\n    a()\n    b()\n"
                    "  except ValueError: return 2\n  return 1\ndef p():\n  try: return q()\n"
                    "  except ValueError: return 3"},
-     {"checks.py": "def a(): pass\ndef b(): raise ValueError\ndef q():\n  try:\n    a()\n"
+     {"model3d.py": "def a(): pass\ndef b(): raise ValueError\ndef q():\n  try:\n    a()\n"
                    "  except ValueError: return 2\n  else: b()\n  return 1\ndef p():\n  try: return q()\n"
                    "  except ValueError: return 3"}),
-    ("function attribute", {"checks.py": "def p(): return p.w\np.w=1"},
-     {"checks.py": "def p(): return p.w\np.w=2"}),
+    ("function attribute", {"model3d.py": "def p(): return p.w\np.w=1"},
+     {"model3d.py": "def p(): return p.w\np.w=2"}),
     ("which names share a value",
-     {"checks.py": "A=(1,2)\nB=(3,4)\nC=A\ndef p(): return A,B,C"},
-     {"checks.py": "A=(1,2)\nB=(3,4)\nC=B\ndef p(): return A,B,C"}),
-    ("nesting of a list", {"checks.py": "H=[[10,20],30]\ndef p(): return H"},
-     {"checks.py": "H=[[10],20,30]\ndef p(): return H"}),
+     {"model3d.py": "A=(1,2)\nB=(3,4)\nC=A\ndef p(): return A,B,C"},
+     {"model3d.py": "A=(1,2)\nB=(3,4)\nC=B\ndef p(): return A,B,C"}),
+    ("nesting of a list", {"model3d.py": "H=[[10,20],30]\ndef p(): return H"},
+     {"model3d.py": "H=[[10],20,30]\ndef p(): return H"}),
     ("module as argument",
-     {"checks.py": "import dims\ndef g(m): return m.W\ndef p(): return g(dims)", "dims.py": "W=1"},
+     {"model3d.py": "import dims\ndef g(m): return m.W\ndef p(): return g(dims)", "dims.py": "W=1"},
      {"dims.py": "W=2"}),
     ("module read by attrgetter",
-     {"checks.py": "import dims,operator\ng=operator.attrgetter('W')\ndef p(): return g(dims)",
+     {"model3d.py": "import dims,operator\ng=operator.attrgetter('W')\ndef p(): return g(dims)",
       "dims.py": "W=1"}, {"dims.py": "W=2"}),
     ("attributes of a submodule in two functions",
-     {"checks.py": "import geo.dims\ndef a(): return geo.dims.A\ndef b(): return geo.dims.B\n"
+     {"model3d.py": "import geo.dims\ndef a(): return geo.dims.A\ndef b(): return geo.dims.B\n"
                    "def p(): return a(),b()", "geo/__init__.py": "", "geo/dims.py": "A=1\nB=1"},
      {"geo/dims.py": "A=1\nB=2"}),
     ("from package import submodule inside",
-     {"checks.py": "def p():\n  from geo import dims\n  return dims.A",
+     {"model3d.py": "def p():\n  from geo import dims\n  return dims.A",
       "geo/__init__.py": "", "geo/dims.py": "A=1"}, {"geo/dims.py": "A=2"}),
     ("a module imported inside and passed on",
-     {"checks.py": "def g(m): return m.A\ndef p():\n  from geo import dims\n  return g(dims)",
+     {"model3d.py": "def g(m): return m.A\ndef p():\n  from geo import dims\n  return g(dims)",
       "geo/__init__.py": "", "geo/dims.py": "A=1"}, {"geo/dims.py": "A=2"}),
     ("parameter names",
-     {"checks.py": "def f(w,h): return w-h\ndef p(): return f(w=5,h=2)"},
-     {"checks.py": "def f(h,w): return h-w\ndef p(): return f(w=5,h=2)"}),
+     {"model3d.py": "def f(w,h): return w-h\ndef p(): return f(w=5,h=2)"},
+     {"model3d.py": "def f(h,w): return h-w\ndef p(): return f(w=5,h=2)"}),
     ("a decorator that is an object",
-     {"checks.py": "import functools\nclass D:\n  def __init__(s,f): functools.update_wrapper(s,f)\n"
+     {"model3d.py": "import functools\nclass D:\n  def __init__(s,f): functools.update_wrapper(s,f)\n"
                    "  def __call__(s): return s.__wrapped__()*2\n@D\ndef p(): return 1"},
-     {"checks.py": "import functools\nclass D:\n  def __init__(s,f): functools.update_wrapper(s,f)\n"
+     {"model3d.py": "import functools\nclass D:\n  def __init__(s,f): functools.update_wrapper(s,f)\n"
                    "  def __call__(s): return s.__wrapped__()*3\n@D\ndef p(): return 1"}),
     ("a reader imported under another name",
-     {"checks.py": "from os import getenv as rd\ndef p(): return rd('W')"}, {}),
-    ("the time", {"checks.py": "import datetime\ndef p(): return datetime.datetime.now()"}, {}),
-    ("a setting of a library module", {"checks.py": "import math\nmath.K=1\ndef p(): return math.K"},
-     {"checks.py": "import math\nmath.K=2\ndef p(): return math.K"}),
-    ("a relative import", {"checks.py": "def p():\n  from .dims import A\n  return A"}, {}),
-    ("an import that fails", {"checks.py": "def p():\n  import nope_of_test\n"}, {}),
+     {"model3d.py": "from os import getenv as rd\ndef p(): return rd('W')"}, {}),
+    ("the time", {"model3d.py": "import datetime\ndef p(): return datetime.datetime.now()"}, {}),
+    ("a setting of a library module", {"model3d.py": "import math\nmath.K=1\ndef p(): return math.K"},
+     {"model3d.py": "import math\nmath.K=2\ndef p(): return math.K"}),
+    ("a relative import", {"model3d.py": "def p():\n  from .dims import A\n  return A"}, {}),
+    ("an import that fails", {"model3d.py": "def p():\n  import nope_of_test\n"}, {}),
 ]
 
 
@@ -159,12 +159,12 @@ class Cache(unittest.TestCase):
         self.root = Path(temporary.name)
 
     def module(self, source):
-        """The source as the checks.py of a folder of its own, the only
+        """The source as the model3d.py of a folder of its own, the only
         project loaded, as in a run of a command."""
-        for name in [name for name in sys.modules if name.startswith("checks_")]:
+        for name in [name for name in sys.modules if name.startswith("model3d_")]:
             del sys.modules[name]
         folder = Path(tempfile.mkdtemp(dir=self.root))
-        (folder / "checks.py").write_text(source)
+        (folder / "model3d.py").write_text(source)
         return open_project(folder)
 
     def built(self, source=PART):
@@ -247,8 +247,8 @@ class Cache(unittest.TestCase):
         folder = Path(self.module(
             "H = {'h': {'aa', 'bb', 'cc', 'dd'}}\nG = {'a': 1}.get\ndef load():\n    pass\n\n\n"
             "def p(s=frozenset({'ee', 'ff', 'gg'})):\n    return H, G, s, 'x' in {'x', 'y', 'z'}\n").__file__)
-        script = ("import sys\nfrom model_assembly_checker.project import open_project\n"
-                  "from model_assembly_checker.part_key import part_key\n"
+        script = ("import sys\nfrom agent3d.project import open_project\n"
+                  "from agent3d.part_key import part_key\n"
                   "print(part_key(open_project(sys.argv[1]).p))")
         keys = {subprocess.run([sys.executable, "-c", script, str(folder)], check=True,
                                capture_output=True, text=True, cwd=Path(__file__).parents[1],

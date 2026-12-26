@@ -1,11 +1,11 @@
 """Which unmeasured bodies are worth measuring first."""
-# Copyright (C) 2026 the model-assembly-checker authors.
+# Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import unittest
 
-from model_assembly_checker import Body, Instance, Operation, Scene, State, Step
-from model_assembly_checker.assembly.measure import measure_first
-from model_assembly_checker.assembly.runner import answer
+from agent3d import Body, Instance, Operation, Scene, State, Step
+from agent3d.checks.measure import measure_first
+from agent3d.checks.runner import answer
 
 # A declared envelope has no tolerance of its own: only the guess of 1 mm counts.
 MEASURED = Body(material="petg", made="virtual")

@@ -1,5 +1,5 @@
 """Tests for the engine: a group, a state and an operation."""
-# Copyright (C) 2026 the model-assembly-checker authors.
+# Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import sys
 import unittest
@@ -7,10 +7,10 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest import mock
 
-from model_assembly_checker.assembly.engine import assembled, evaluate
-from model_assembly_checker.operation import Operation, Step
-from model_assembly_checker.project import read
-from model_assembly_checker.scene import Body, Instance, Scene, State
+from agent3d.checks.engine import assembled, evaluate
+from agent3d.operation import Operation, Step
+from agent3d.project import read
+from agent3d.scene import Body, Instance, Scene, State
 
 
 BODY = Instance("body", (0, 1, 0, 4, 0, 4))
@@ -138,8 +138,8 @@ class Refused(unittest.TestCase):
     def test_a_solid_needs_the_cad_extra(self):
         solid = Instance("stop", (2, 3, 5, 6, 0, 4), object())
         # An import finds the module on the package once a test has loaded it.
-        package = sys.modules["model_assembly_checker"]
-        with mock.patch.dict(sys.modules, {"model_assembly_checker.cad": None}), \
+        package = sys.modules["agent3d"]
+        with mock.patch.dict(sys.modules, {"agent3d.cad": None}), \
                 mock.patch.dict(vars(package)):
             vars(package).pop("cad", None)
             self.refused(r"\[cad\]", one=scene(solid))

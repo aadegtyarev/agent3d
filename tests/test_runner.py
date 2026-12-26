@@ -1,5 +1,5 @@
 """Tests for the runner, the variants and a second project."""
-# Copyright (C) 2026 the model-assembly-checker authors.
+# Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import os
 import time
@@ -9,15 +9,15 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from model_assembly_checker import Instance, Operation, Scene, State, Step
-from model_assembly_checker.assembly import engine
+from agent3d import Instance, Operation, Scene, State, Step
+from agent3d.checks import engine
 
-from model_assembly_checker.project import open_project
+from agent3d.project import open_project
 
 cassette = open_project(Path(__file__).resolve().parents[1] / "examples/cassette")
-from model_assembly_checker.assembly.runner import run, run_requests
-from model_assembly_checker.report import diff
-from model_assembly_checker.assembly.variants import apply, apply_to_requests, change
+from agent3d.checks.runner import run, run_requests
+from agent3d.report import diff
+from agent3d.checks.variants import apply, apply_to_requests, change
 
 
 class Runner(unittest.TestCase):

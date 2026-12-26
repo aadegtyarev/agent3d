@@ -1,16 +1,16 @@
 """One record of a screw and what the tool makes of it."""
-# Copyright (C) 2026 the model-assembly-checker authors.
+# Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import types
 import unittest
 from dataclasses import replace
 
-from model_assembly_checker import Joint, Load, Operation, Scene, Screw, State, Step, project
-from model_assembly_checker.assembly import runner
-from model_assembly_checker.assembly.disassemble import disassemble
+from agent3d import Joint, Load, Operation, Scene, Screw, State, Step, project
+from agent3d.checks import runner
+from agent3d.checks.disassemble import disassemble
 
 try:
-    from model_assembly_checker import cad
+    from agent3d import cad
 except ImportError:
     cad = None
 

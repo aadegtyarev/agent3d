@@ -1,9 +1,9 @@
 """Tests for the rules of a swept body: where a contact is possible."""
-# Copyright (C) 2026 the model-assembly-checker authors.
+# Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import unittest
 
-from model_assembly_checker.assembly.sweep import contact_window, extent_along, pose_offsets
+from agent3d.checks.sweep import contact_window, extent_along, pose_offsets
 
 
 class Window(unittest.TestCase):

@@ -1,0 +1,147 @@
+"""What happens between a moving body and a fixed one along one step, when at
+least one of them is a solid.
+
+Triangles find where the bodies may meet and how far apart they stay; the CAD
+kernel confirms an overlap on the solids themselves, in one pose.
+"""
+# Copyright (C) 2026 the agent3d authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import build123d
+
+from agent3d.boxes import along, shifted, swept_box
+from agent3d.cad import bounds, box, volume
+from . import sweep, triangles
+
+FAR_MM = 20.0
+"""a gap is measured up to this distance"""
+
+NOISE_MM3 = 1e-6
+"""the volume the kernel may find between bodies that only touch"""
+
+# id of a shape -> what was computed of it. The shape is kept too, so that its
+# id cannot be reused by another body.
+_MESHES, _SWEEPS = {}, {}
+
+
+def probe(moving, fixed, axis, stroke, limit, offset=(0.0, 0.0, 0.0)):
+    """Decide one pair against a real solid.
+
+    Triangles that stay apart by more than they are inexact are free. Anything
+    closer is decided by the solids, in the poses where they may meet.
+    """
+    space, slack = _space(moving, axis, stroke, offset)
+    obstacle, more = _mesh(fixed)
+    slack += more
+    gap = space.min_gap(obstacle, FAR_MM)
+    if gap > slack:
+        return dict(reason="no_overlap", gap_mm=gap - slack)
+    common = space ^ obstacle
+    touch = _only_touch(common, slack)
+    if slack or not touch:  # flat triangles are the solid itself
+        for distance in _poses(moving, fixed, axis, stroke, common, offset):
+            if _apart(moving, obstacle, slack, axis, distance, offset):
+                continue  # spares a boolean of the kernel
+            overlap = volume(_pose(moving, axis, distance, offset) & _solid(fixed))
+            if overlap > max(limit, NOISE_MM3):
+                return dict(method="CAD_pose", offset_mm=distance, overlap_mm3=overlap)
+    upper = common.volume() + slack * common.surface_area()
+    if upper > limit and not touch:
+        return dict(reason="no_pose_witness", passed_overlap_mm3=upper, gap_mm=0.0)
+    return dict(reason="no_overlap", gap_mm=0.0)
+
+
+def overlap(first, second, limit):
+    """The overlap of two bodies where they stand: evidence, or None."""
+    one, slack = _mesh(first)
+    other, more = _mesh(second)
+    slack += more
+    if one.min_gap(other, 2 * slack + 1e-3) > slack:
+        return None
+    common = one ^ other
+    touch = _only_touch(common, slack)
+    if touch and not slack:
+        return None
+    found = volume(_solid(first) & _solid(second))
+    if found > max(limit, NOISE_MM3):
+        return dict(method="CAD", overlap_mm3=found)
+    if touch or common.volume() <= limit:
+        return None
+    return dict(reason="the triangles overlap and the solids do not",
+                triangles_overlap_mm3=common.volume())
+
+
+def shared(moving, fixed, axis, stroke):
+    """(volume the two share where they stand, volume of the fixed body in the
+    space the moving one passes, what the triangles may add to the latter)."""
+    body, slack = _mesh(moving)
+    obstacle, more = _mesh(fixed)
+    rest = body ^ obstacle
+    space, _ = _space(moving, axis, stroke, (0.0, 0.0, 0.0))
+    passed = space ^ obstacle
+    # A new piece may be a skin the triangles made up, but only as thick as
+    # they are inexact, over half of its surface.
+    skin = sum(min(piece.volume(), (slack + more) * piece.surface_area() / 2)
+               for piece in (passed - rest).decompose())
+    return rest.volume(), passed.volume(), skin
+
+
+def _apart(moving, obstacle, slack, axis, distance, offset):
+    """True when in this pose the triangles stay farther apart than they are
+    inexact: the solids cannot overlap."""
+    way = along(axis, distance)
+    if moving.shape is not None:  # the bounds of a box already hold the offset
+        way = tuple(o + s for o, s in zip(offset, way))
+    return _mesh(moving)[0].translate(way).min_gap(obstacle, slack + 1e-3) > slack
+
+
+def _solid(part):
+    return part.shape if part.shape is not None else box(*part.bounds)
+
+
+def _only_touch(common, slack):
+    """True when every piece of the common part is as thin as the triangles
+    are inexact: surfaces that slide along each other."""
+    return all(2 * piece.volume() <= max(slack, 1e-6) * piece.surface_area()
+               for piece in common.decompose())
+
+
+def _mesh(part):
+    """(the triangles of a body, how far they may lie from it)."""
+    if part.shape is None:
+        return triangles.box(part.bounds), 0.0
+    if id(part.shape) not in _MESHES:
+        _MESHES[id(part.shape)] = triangles.mesh(part.shape), part.shape
+    return _MESHES[id(part.shape)][0]
+
+
+def _space(moving, axis, stroke, offset):
+    """(the space the moving body passes through in one step, its slack)."""
+    if moving.shape is None:
+        return triangles.box(swept_box(moving.bounds, axis, stroke)), 0.0
+    body, slack = _mesh(moving)
+    key = id(moving.shape), axis, stroke
+    if key not in _SWEEPS:
+        _SWEEPS[key] = triangles.swept(body, along(axis, stroke))
+    return _SWEEPS[key].translate(offset), slack
+
+
+def _pose(moving, axis, distance, offset):
+    """The moving body at one distance along the step."""
+    step = along(axis, distance)
+    if moving.shape is None:
+        # The bounds of a moving box already stand at the offset.
+        return box(*shifted(moving.bounds, step))
+    return moving.shape.moved(build123d.Location(tuple(o + s for o, s in zip(offset, step))))
+
+
+def _poses(moving, fixed, axis, stroke, common, offset):
+    """The distances along the step where a contact is possible: where the
+    triangles overlap, or anywhere along the obstacle if they only come close."""
+    extent = (moving.bounds if moving.shape is None
+              else shifted(bounds(moving.shape), offset))
+    low_high = common.bounding_box()  # x0, y0, z0, x1, y1, z1
+    meeting = (fixed.bounds if common.is_empty()
+               else tuple(low_high[i] for i in (0, 3, 1, 4, 2, 5)))
+    window = sweep.contact_window(sweep.extent_along(extent, axis),
+                                  sweep.extent_along(meeting, axis), axis, stroke)
+    return sweep.pose_offsets(stroke, window)

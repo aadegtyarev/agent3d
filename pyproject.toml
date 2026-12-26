@@ -3,9 +3,9 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "model-assembly-checker"
+name = "agent3d"
 version = "0.1.0"
-description = "Checks of an assembly and of the strength of its parts, from a model"
+description = "Tasks of an agent on a product from its 3D model: assembly, strength, rest, sheets"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "AGPL-3.0-or-later"
@@ -25,17 +25,17 @@ strength = [
   "scipy>=1.11",
   "pyamg>=5.4",
 ]
+all = ["agent3d[cad,strength]"]
 
 [dependency-groups]
 # tools/sdd/check_specs.py reads YAML.
 dev = ["pyyaml>=6"]
 
 [project.scripts]
-assembly-check = "model_assembly_checker.assembly.cli:main"
-strength-check = "model_assembly_checker.strength.cli:main"
+agent3d = "agent3d.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["model_assembly_checker*"]
+include = ["agent3d*"]
 
 [tool.setuptools.package-data]
-model_assembly_checker = ["materials.json", "project-guide.md"]
+agent3d = ["materials.json", "project-guide.md"]

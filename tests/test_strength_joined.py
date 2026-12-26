@@ -1,16 +1,16 @@
 """Several joined bodies computed together, against statics and beam theory."""
-# Copyright (C) 2026 the model-assembly-checker authors.
+# Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import unittest
 from dataclasses import replace
 from unittest import mock
 
-from model_assembly_checker.scene import Body, Instance, Joint, Load, Scene, Screw, State
+from agent3d.scene import Body, Instance, Joint, Load, Scene, Screw, State
 from tests.test_strength import CAD, clamped
 
 try:
-    from model_assembly_checker.screws import expand
-    from model_assembly_checker.strength import core, fem, group, runner
+    from agent3d.screws import expand
+    from agent3d.strength import core, fem, group, runner
 except ImportError:
     core = None
 

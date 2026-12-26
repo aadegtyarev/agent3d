@@ -1,5 +1,5 @@
 """The whole project at once, and after an edit only the pairs that changed."""
-# Copyright (C) 2026 the model-assembly-checker authors.
+# Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import contextlib
 import io
@@ -10,10 +10,11 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from model_assembly_checker.scene import Body, Instance, Joint, Load, Scene
+from agent3d.scene import Body, Instance, Joint, Load, Scene
 
 try:
-    from model_assembly_checker.strength import cli, fem, group, runner
+    from agent3d import cli
+    from agent3d.strength import fem, group, runner
 except ImportError:
     runner = None
 
@@ -192,7 +193,7 @@ class WholeProjectCommandTest(unittest.TestCase):
     def run_all(self, *args):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = cli.main(["--project", str(REPOSITORY / "examples/beam"), "--run-all",
+            code = cli.main(["strength", "--project", str(REPOSITORY / "examples/beam"), "--run-all",
                              "--mesh-mm", "6", *args])
         return code, json.loads(out.getvalue())
 

@@ -3,14 +3,14 @@
 What computes needs the optional extra of the strength check and is skipped
 without it.
 """
-# Copyright (C) 2026 the model-assembly-checker authors.
+# Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from model_assembly_checker.project import open_project, read
-from model_assembly_checker.scene import Body, Instance, Joint, Load, Scene
+from agent3d.project import open_project, read
+from agent3d.scene import Body, Instance, Joint, Load, Scene
 
 beam = open_project(Path(__file__).resolve().parents[1] / "examples/beam")
 beam_scene = read(beam)[0]
@@ -40,7 +40,7 @@ HEIGHT = 10.0
 def clamped(points, tets, load, fixed, margin_mm=1.0):
     """One body clamped at the fixed spots: its answer and its stress field."""
     from unittest import mock
-    from model_assembly_checker.strength import fem, group
+    from agent3d.strength import fem, group
     joints = [Joint(a="bar", kind="support", at=at) for at in fixed]
     with mock.patch.object(fem, "peak", wraps=fem.peak) as peak, \
             mock.patch.object(group, "NOMINAL_MM", margin_mm):
@@ -56,7 +56,7 @@ class TractionSpreadTest(unittest.TestCase):
     def setUp(self):
         import numpy as np
         from skfem import Basis, ElementTetP2, ElementVector, MeshTet
-        from model_assembly_checker.strength import fem
+        from agent3d.strength import fem
         self.np = np
         self.fem = fem
         points, tets = fem.mesh(box=(0, 0, 0, 20.0, 20.0, 20.0), size_mm=5.0)
@@ -138,7 +138,7 @@ class BarUnderLoadTest(unittest.TestCase):
     """A bar of known shape under a known load: the answer is known too."""
 
     def setUp(self):
-        from model_assembly_checker.strength import fem
+        from agent3d.strength import fem
         self.fem = fem
         self.points, self.tets = fem.mesh(box=(0, 0, 0, LENGTH, WIDTH, HEIGHT),
                                           size_mm=4.0)
@@ -195,7 +195,7 @@ class BarUnderLoadTest(unittest.TestCase):
         self.assertEqual(result["nominal_margin_mm"], 1.0)
 
     def test_the_mesh_of_a_body_without_a_solid_is_its_box(self):
-        from model_assembly_checker.strength import core
+        from agent3d.strength import core
         instance = Instance("bar", (0.0, LENGTH, 0.0, WIDTH, 0.0, HEIGHT),
                             body=Body(material="petg"))
         points, tets = core._mesh(instance, 4.0)
@@ -207,7 +207,7 @@ class SyntheticProjectTest(unittest.TestCase):
     """The answer of the utility: the conditions, the verdict, the shape."""
 
     def setUp(self):
-        from model_assembly_checker.strength import core
+        from agent3d.strength import core
         self.core = core
 
     def test_the_answer_repeats_the_conditions_of_the_calculation(self):
@@ -229,7 +229,7 @@ class SyntheticProjectTest(unittest.TestCase):
 
     def test_a_solve_above_the_limit_names_cg_with_the_multigrid(self):
         from unittest import mock
-        from model_assembly_checker.strength import fem
+        from agent3d.strength import fem
         with mock.patch.object(fem, "SOLVER_DOF_LIMIT", 0):
             answer = self.core.check(beam_scene, "pull", "beam", size_mm=6.0)
         self.assertEqual(answer["solver"], "cg+amg")
@@ -237,7 +237,7 @@ class SyntheticProjectTest(unittest.TestCase):
 
     def test_a_solve_that_does_not_converge_is_solved_directly(self):
         from unittest import mock
-        from model_assembly_checker.strength import fem
+        from agent3d.strength import fem
         with mock.patch.object(fem, "SOLVER_DOF_LIMIT", 0), \
                 mock.patch.object(fem, "cg", lambda a, b, **options: (b, 1)):
             answer = self.core.check(beam_scene, "pull", "beam", size_mm=6.0)
@@ -329,7 +329,7 @@ class StopJointTest(unittest.TestCase):
     BLOCK_BOX = (202.0, 206.0, 0.0, 10.0, 0.0, 10.0)
 
     def setUp(self):
-        from model_assembly_checker.strength import core
+        from agent3d.strength import core
         self.core = core
 
     def scene(self, *, gap_mm=2.0, force=(100.0, 0.0, 0.0), b="block",
@@ -369,7 +369,7 @@ class StopJointTest(unittest.TestCase):
 
     @unittest.skipUnless(CAD, "the cad extra (build123d) is not installed")
     def test_the_gap_of_a_body_with_a_shape_is_not_measured(self):
-        from model_assembly_checker import cad
+        from agent3d import cad
         solid = cad.solid("block", cad.box(*self.BLOCK_BOX))
         scene = self.scene(material="unobtainium")
         scene = replace(scene, instances=(scene.instances[0], solid))
@@ -431,7 +431,7 @@ class RefusedTest(unittest.TestCase):
     """What must not give a verdict."""
 
     def check(self, *, at=((0.0, 5.0, 5.0), 8.0), loads=1):
-        from model_assembly_checker.strength import core
+        from agent3d.strength import core
         load = Load(case="c", on="beam", at=((100.0, 5.0, 5.0), 8.0),
                     force_n=(0.0, 0.0, -5.0))
         scene = Scene(model="m", instances=(
@@ -458,8 +458,8 @@ class CommandLineTest(unittest.TestCase):
         import subprocess
         import sys
         code = (f"import sys; sys.modules.update(dict.fromkeys({without!r})); "
-                "from model_assembly_checker.strength.cli import main; "
-                "sys.exit(main(sys.argv[1:]))")
+                "from agent3d.cli import main; "
+                "sys.exit(main(['strength', *sys.argv[1:]]))")
         done = subprocess.run([sys.executable, "-c", code, *args],
                               capture_output=True, text=True,
                               cwd=Path(__file__).resolve().parents[1])
@@ -483,14 +483,14 @@ class CommandLineTest(unittest.TestCase):
     def test_a_folder_without_checks_is_an_invalid_request(self):
         code, out, _ = self.run_cli("--list")
         self.assertEqual((code, out["status"]), (2, "invalid_request"))
-        self.assertIn("checks.py", out["reason"])
+        self.assertIn("model3d.py", out["reason"])
 
     @NEEDS_FEM
     def test_a_load_that_holds_no_face_is_an_invalid_request(self):
         import tempfile
         checks = """
 from dataclasses import replace
-from model_assembly_checker.project import open_project
+from agent3d.project import open_project
 
 beam = open_project("examples/beam")
 
@@ -501,7 +501,7 @@ def load():
     return replace(scene, loads=(nowhere,)), states, requests
 """
         with tempfile.TemporaryDirectory() as temp:
-            (Path(temp) / "checks.py").write_text(checks)
+            (Path(temp) / "model3d.py").write_text(checks)
             code, out, err = self.run_cli("--project", temp, "--case", "steady",
                                           "--body", "beam", "--mesh-mm", "6")
         self.assertEqual((code, out["status"]), (2, "invalid_request"), err)
@@ -514,7 +514,7 @@ class DependenciesTest(unittest.TestCase):
     def test_what_a_project_imports_is_light(self):
         import subprocess
         import sys
-        code = ("import sys; from model_assembly_checker import Scene, Operation; "
+        code = ("import sys; from agent3d import Scene, Operation; "
                 "heavy = {'build123d', 'gmsh', 'skfem', 'numpy'} & set(sys.modules); "
                 "assert not heavy, heavy")
         result = subprocess.run([sys.executable, "-c", code],
@@ -524,7 +524,7 @@ class DependenciesTest(unittest.TestCase):
     def test_the_assembly_check_does_not_import_the_fem_libraries(self):
         import subprocess
         import sys
-        code = ("import sys; import model_assembly_checker.assembly.cli; "
+        code = ("import sys; import agent3d.cli; "
                 "assert 'gmsh' not in sys.modules, 'gmsh was imported'; "
                 "assert 'skfem' not in sys.modules, 'skfem was imported'")
         result = subprocess.run([sys.executable, "-c", code],
@@ -535,7 +535,7 @@ class DependenciesTest(unittest.TestCase):
     def test_the_strength_check_does_not_import_the_cad_kernel(self):
         import subprocess
         import sys
-        code = ("import sys; import model_assembly_checker.strength.core; "
+        code = ("import sys; import agent3d.strength.core; "
                 "assert 'build123d' not in sys.modules, 'build123d was imported'")
         result = subprocess.run([sys.executable, "-c", code],
                                 capture_output=True, text=True)

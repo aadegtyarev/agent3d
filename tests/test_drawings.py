@@ -1,5 +1,5 @@
-"""Tests for --drawings: the sheets of small synthetic parts."""
-# Copyright (C) 2026 the model-assembly-checker authors.
+"""Tests for `agent3d sheets`: the sheets of small synthetic parts."""
+# Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
 import re
@@ -13,8 +13,9 @@ from xml.etree import ElementTree
 
 try:
     import build123d as cad
-    from model_assembly_checker import cad as solids, sheet
-    from model_assembly_checker.dimensions import Plan
+    from agent3d import cad as solids
+    from agent3d.sheets import sheet
+    from agent3d.sheets.dimensions import Plan
 except ImportError:
     cad = None
 
@@ -210,7 +211,7 @@ class Sheets(unittest.TestCase):
         self.assertEqual([ids for _, ids in found], [["0", "1", "2"], ["3"]])
 
     def test_the_command_writes_one_sheet_per_printed_body(self):
-        project = """from model_assembly_checker import Body, Scene, State, cad
+        project = """from agent3d import Body, Scene, State, cad
 def load():
     printed = Body(material="petg", made="printed")
     plate = cad.box(0, 30, 0, 20, 0, 3)
@@ -220,25 +221,25 @@ def load():
     return Scene("m", parts), {"all": State("all", tuple(p.id for p in parts))}, {}
 """
         with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / "checks.py").write_text(project, encoding="utf-8")
+            (Path(folder) / "model3d.py").write_text(project, encoding="utf-8")
 
-            def run(*args):
+            def run(*args, command="sheets"):
                 done = subprocess.run(
-                    [sys.executable, "-m", "model_assembly_checker.assembly.cli", "--project", folder, *args],
+                    [sys.executable, "-m", "agent3d.cli", command, "--project", folder, *args],
                     capture_output=True, text=True, cwd=ROOT)
                 return done.returncode, json.loads(done.stdout)
 
-            code, out = run("--drawings", f"{folder}/out")
+            code, out = run(f"{folder}/out")
             self.assertEqual(code, 0, out)
             self.assertEqual([(Path(s["file"]).name, s["bodies"]) for s in out["sheets"]],
                              [("clip_left.svg", ["clip/left", "clip/right"])])
             self.assertEqual(out["sheets"][0]["not_dimensioned"], [])
             self.assertTrue(re.match(r"<svg [^>]*width=\"\d+mm\"", Path(out["sheets"][0]["file"]).read_text()))
-            self.assertEqual(run("--drawings", f"{folder}/one", "--body", "cell")[1]["sheets"][0]["bodies"],
+            self.assertEqual(run(f"{folder}/one", "--body", "cell")[1]["sheets"][0]["bodies"],
                              ["cell"])
-            self.assertEqual(run("--drawings", f"{folder}/one", "--body", "NOPE")[0], 1)
-            self.assertEqual(run("--body", "cell")[0], 2)
-            self.assertEqual(run("--drawings", f"{folder}/one", "--run-all")[0], 2)
-            self.assertEqual(run("--drawings", "")[0], 2)
-            code, out = run("--drawings", f"{folder}/big", "--page", "A3")
+            self.assertEqual(run(f"{folder}/one", "--body", "NOPE")[0], 1)
+            self.assertEqual(run("--body", "cell", command="check")[0], 2)
+            self.assertEqual(run(f"{folder}/one", "--run-all")[0], 2)
+            self.assertEqual(run("")[0], 2)
+            code, out = run(f"{folder}/big", "--page", "A3")
             self.assertEqual((code, out["sheets"][0]["page"]), (0, "A3"))

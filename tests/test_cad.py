@@ -1,5 +1,5 @@
 """Solids that are not boxes: the CAD kernel behind the check."""
-# Copyright (C) 2026 the model-assembly-checker authors.
+# Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import tempfile
 import unittest
@@ -7,20 +7,20 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from model_assembly_checker import Operation, Scene, State, Step
-from model_assembly_checker.assembly.engine import assembled, evaluate
-from model_assembly_checker.assembly.runner import run_requests
-from model_assembly_checker.assembly.variants import change
-from model_assembly_checker.build import build
-from model_assembly_checker.part_key import part_key
-from model_assembly_checker.project import open_project, read
-from model_assembly_checker.scene import Instance
+from agent3d import Operation, Scene, State, Step
+from agent3d.checks.engine import assembled, evaluate
+from agent3d.checks.runner import run_requests
+from agent3d.checks.variants import change
+from agent3d.build import build
+from agent3d.part_key import part_key
+from agent3d.project import open_project, read
+from agent3d.scene import Instance
 
 try:
     import build123d as bd
     import numpy as np
-    from model_assembly_checker import cad
-    from model_assembly_checker.assembly.triangles import mesh
+    from agent3d import cad
+    from agent3d.checks.triangles import mesh
 except ImportError:
     bd = None
 

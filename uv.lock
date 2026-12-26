@@ -3,6 +3,54 @@ revision = 5
 requires-python = ">=3.12"
 
 [[package]]
+name = "agent3d"
+version = "0.1.0"
+source = { editable = "." }
+
+[package.optional-dependencies]
+all = [
+    { name = "build123d" },
+    { name = "gmsh" },
+    { name = "manifold3d" },
+    { name = "numpy" },
+    { name = "pyamg" },
+    { name = "scikit-fem" },
+    { name = "scipy" },
+]
+cad = [
+    { name = "build123d" },
+    { name = "manifold3d" },
+]
+strength = [
+    { name = "gmsh" },
+    { name = "numpy" },
+    { name = "pyamg" },
+    { name = "scikit-fem" },
+    { name = "scipy" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "agent3d", extras = ["cad", "strength"], marker = "extra == 'all'" },
+    { name = "build123d", marker = "extra == 'cad'", specifier = ">=0.15" },
+    { name = "gmsh", marker = "extra == 'strength'", specifier = ">=5.0" },
+    { name = "manifold3d", marker = "extra == 'cad'", specifier = ">=4.0" },
+    { name = "numpy", marker = "extra == 'strength'", specifier = ">=1.26" },
+    { name = "pyamg", marker = "extra == 'strength'", specifier = ">=5.4" },
+    { name = "scikit-fem", marker = "extra == 'strength'", specifier = ">=12.0" },
+    { name = "scipy", marker = "extra == 'strength'", specifier = ">=1.11" },
+]
+provides-extras = ["cad", "strength", "all"]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pyyaml", specifier = ">=6" }]
+
+[[package]]
 name = "anytree"
 version = "2.13.0"
 source = { registry = "https://pypi.org/simple" }
@@ -506,44 +554,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/bd/c0/9f7c9a46090390368
 wheels = [
     { url = "https://files.pythonhosted.org/packages/41/09/5b161152e2d90f7b87f781c2e1267494aef9c32498df793f73ad0a0a494a/matplotlib_inline-0.2.2-py3-none-any.whl", hash = "sha256:3c821cf1c209f59fb2d2d64abbf5b23b67bcb2210d663f9918dd851c6da1fcf6", size = 9534, upload-time = "2026-05-08T17:33:32.055Z" },
 ]
-
-[[package]]
-name = "model-assembly-checker"
-version = "0.1.0"
-source = { editable = "." }
-
-[package.optional-dependencies]
-cad = [
-    { name = "build123d" },
-    { name = "manifold3d" },
-]
-strength = [
-    { name = "gmsh" },
-    { name = "numpy" },
-    { name = "pyamg" },
-    { name = "scikit-fem" },
-    { name = "scipy" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pyyaml" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "build123d", marker = "extra == 'cad'", specifier = ">=0.15" },
-    { name = "gmsh", marker = "extra == 'strength'", specifier = ">=5.0" },
-    { name = "manifold3d", marker = "extra == 'cad'", specifier = ">=4.0" },
-    { name = "numpy", marker = "extra == 'strength'", specifier = ">=1.26" },
-    { name = "pyamg", marker = "extra == 'strength'", specifier = ">=5.4" },
-    { name = "scikit-fem", marker = "extra == 'strength'", specifier = ">=12.0" },
-    { name = "scipy", marker = "extra == 'strength'", specifier = ">=1.11" },
-]
-provides-extras = ["cad", "strength"]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pyyaml", specifier = ">=6" }]
 
 [[package]]
 name = "mypy-extensions"
