@@ -59,7 +59,9 @@ def _machined_mm(body, bounds):
     entry = materials.entry(body)
     if entry is None:
         return None, f"unknown material: {body.material}"
-    return float(entry.get("surface_mm") or 0.0), "surface of the material"
+    if _lacks(entry, "surface_mm"):
+        return None, _lacks(entry, "surface_mm")
+    return float(entry["surface_mm"]), "surface of the material"
 
 
 def _printed_mm(body, bounds):
@@ -67,15 +69,25 @@ def _printed_mm(body, bounds):
     entry = materials.entry(body)
     if entry is None:
         return _listed_mm(body)
-    table = entry.get("hole_comp_mm") or {}
-    worst = max(table.values()) / 2 if table else 0.0
-    surface = float(entry.get("surface_mm") or 0.0)
-    if body.hole is True:
-        extra = float(entry.get("bridged_extra_mm") or 0.0) if body.bridged else 0.0
-        return worst + extra, _why("printed hole", body)
+    needed = [key for key, used in (("surface_mm", body.hole is not True),
+                                    ("hole_comp_mm", body.hole is not False),
+                                    ("bridged_extra_mm", body.hole and body.bridged)) if used]
+    if _lacks(entry, *needed):
+        return None, _lacks(entry, *needed)
     if body.hole is False:
-        return surface, _why("printed surface", body)
-    return max(worst, surface), _why("printed, feature unknown", body)
+        return float(entry["surface_mm"]), _why("printed surface", body)
+    worst = max(entry["hole_comp_mm"].values()) / 2
+    if body.hole:
+        extra = float(entry["bridged_extra_mm"]) if body.bridged else 0.0
+        return worst + extra, _why("printed hole", body)
+    return max(worst, float(entry["surface_mm"])), _why("printed, feature unknown", body)
+
+
+def _lacks(entry, *keys):
+    """What the numbers of a material do not say, or None: a missing number is
+    not a zero."""
+    missing = [key for key in keys if entry.get(key) is None]
+    return f"the material data has no {', '.join(missing)}" if missing else None
 
 
 def _listed_mm(body):
@@ -112,7 +124,9 @@ def _position_mm(body, bounds):
     entry = materials.entry(body)
     if entry is None or body.made in (BOUGHT, MACHINED, VIRTUAL):
         return 0.0, "not a printed material"
-    shrink = 0.0 if body.compensated else float(entry.get("shrink_xy") or 0.0)
+    if not body.compensated and _lacks(entry, "shrink_xy"):
+        return None, _lacks(entry, "shrink_xy")
+    shrink = 0.0 if body.compensated else float(entry["shrink_xy"])
     cte = entry.get("cte_per_k")
     delta_t = materials.delta_t_k(body.delta_t_k)
     if cte is None and delta_t:

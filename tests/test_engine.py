@@ -136,7 +136,11 @@ class Refused(unittest.TestCase):
 
     def test_a_solid_needs_the_cad_extra(self):
         solid = Instance("stop", (2, 3, 5, 6, 0, 4), object())
-        with mock.patch.dict(sys.modules, {"model_assembly_checker.cad": None}):
+        # An import finds the module on the package once a test has loaded it.
+        package = sys.modules["model_assembly_checker"]
+        with mock.patch.dict(sys.modules, {"model_assembly_checker.cad": None}), \
+                mock.patch.dict(vars(package)):
+            vars(package).pop("cad", None)
             self.refused(r"\[cad\]", one=scene(solid))
 
 

@@ -143,7 +143,8 @@ class Numbers(unittest.TestCase):
     def test_an_unknown_thermal_expansion_leaves_a_warm_body_undecided(self):
         own = {"shrink_xy": 0.002, "surface_mm": 0.1}
         for delta, known in ((0.0, True), (40.0, False)):
-            body = Body(material="mine", made="printed", material_data=own, delta_t_k=delta)
+            body = Body(material="mine", made="printed", hole=False, material_data=own,
+                        delta_t_k=delta)
             self.assertEqual(clearance.uncertainty(body, self.BOX)["total_mm"] is not None,
                              known)
 
@@ -194,6 +195,26 @@ class Classes(unittest.TestCase):
         self.assertAlmostEqual(got["form_mm"], 0.25)
         self.assertAlmostEqual(got["position_mm"], 0.01)
         self.assertIn("the project's own values", got["form_why"])
+
+
+class PartialMaterialData(unittest.TestCase):
+    """Numbers for the strength check alone must not take the margin away."""
+    BOX = (0, 10, 0, 10, 0, 10)
+    FORCE = {"force": {"youngs_mpa": 2000, "poisson": 0.38}}
+
+    def test_what_the_project_does_not_say_comes_from_the_reference(self):
+        body = Body(material="petg", made="printed", hole=False)
+        own = Body(material="petg", made="printed", hole=False, material_data=self.FORCE)
+        self.assertEqual(clearance.uncertainty(own, self.BOX)["total_mm"], clearance.uncertainty(body, self.BOX)["total_mm"])
+
+    def test_what_nobody_says_is_unknown_and_not_zero(self):
+        for made in ("machined", "printed", None):
+            for hole in (True, False, None):
+                with self.subTest(made=made, hole=hole):
+                    out = clearance.uncertainty(Body(material="alu", made=made, hole=hole,
+                                           material_data=self.FORCE), self.BOX)
+                    self.assertIsNone(out["total_mm"])
+                    self.assertIn("has no", out["why"])
 
 
 if __name__ == "__main__":

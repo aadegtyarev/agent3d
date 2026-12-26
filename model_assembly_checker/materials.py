@@ -29,11 +29,10 @@ def nonnegative(value, name):
 
 
 def entry(body):
-    """The numbers of a body's material: the project's own, else the
-    reference's, else None."""
-    if body.material_data is not None:
-        return body.material_data
-    return MATERIALS.get(body.material)
+    """The numbers of a body's material: the reference's with the project's
+    own over them; None when there are neither."""
+    known, own = MATERIALS.get(body.material), body.material_data
+    return None if known is None and own is None else {**(known or {}), **(own or {})}
 
 
 def elasticity(body):
