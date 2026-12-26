@@ -27,11 +27,11 @@ uv sync --all-extras
 uv run agent3d check --project examples/cassette --run-all       # только бруски, без CAD
 uv run agent3d check --project examples/cassette --request drawer_any_side
 uv run agent3d check --project examples/cassette --run-all --variant longer_tab
-uv run agent3d check --project examples/cassette agent3d disassemble with_stop       # порядок разборки
+uv run agent3d disassemble with_stop --project examples/cassette # порядок разборки
 uv run agent3d check --project examples/rounded --run-all        # тела build123d и кэш деталей
-uv run agent3d check --project examples/rounded agent3d sheets sheets # листы с размерами печатных тел
-uv run agent3d check --project examples/rounded agent3d rest service    # как ложится на пол
-uv run agent3d check --project examples/rounded agent3d challenge      # перепроверка ответов перед печатью
+uv run agent3d sheets sheets --project examples/rounded # листы с размерами печатных тел
+uv run agent3d rest service --project examples/rounded # как ложится на пол
+uv run agent3d challenge --project examples/rounded # перепроверка ответов перед печатью
 uv run agent3d strength --project examples/beam --list
 uv run agent3d strength --project examples/beam --case steady --body beam
 uv run agent3d strength --project examples/beam --run-all --report strength.json   # все случаи

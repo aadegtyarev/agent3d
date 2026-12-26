@@ -488,16 +488,16 @@ uv run agent3d rest assembled
    uv add --dev "agent3d[cad] @ git+https://github.com/aadegtyarev/agent3d"
    ```
 
-2. Переименуйте файл проекта: `git mv checks.py model3d.py` (вне git — `mv`). Содержимое — `load`, `assemble`, `PARAMETERS`, `VARIANTS` — не меняется.
-3. Найдите всё со старыми именами и замените по таблице (код, CI, скрипты, документы):
+2. Переименуйте файл проекта в той папке, где он лежит: `git mv checks.py model3d.py` (вне git — `mv`). Содержимое — `load`, `assemble`, `PARAMETERS`, `VARIANTS` — не меняется.
+3. Найдите всё со старыми именами и замените по таблице (код, CI, скрипты, документы). Записи о прошлых расчётах — версию, номер issue, старую команду — не трогайте:
 
    ```sh
    git grep -nE 'model[_-]assembly[_-]checker|assembly-check|strength-check|checks\.py|(from|import) checks\b'
    ```
 
    `from checks import …` в своих файлах замените на `from model3d import …`.
-4. Замените блок «Проверки сборки» в `AGENTS.md` проекта [новым](#блок-в-agentsmd-проекта).
-5. Проверьте: `uv run agent3d check --run-all --report checks.json`. Первый прогон с прежним отчётом в `--since` пересчитает всё и скажет это в `recalculated_all`; кэш деталей один раз построится заново.
+4. Замените блок «Проверки сборки» в `AGENTS.md` проекта [новым](#блок-в-agentsmd-проекта). Если в нём есть свои правила проекта, оставьте их и замените только имена и команды.
+5. Проверьте: `uv run agent3d check --run-all --report checks.json`. Если проект не в корне или их несколько, повторите для каждого с его `--project` и его отчётом. Первый прогон с прежним отчётом в `--since` пересчитает всё и скажет это в `recalculated_all`; кэш деталей один раз построится заново.
 
 Параметры, которые подкоманде не нужны, теперь отклоняются (код 2): `--workers` и `--timeout` у `rest` и `sheets`.
 

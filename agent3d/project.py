@@ -33,7 +33,7 @@ def open_project(path="."):
     if file.is_dir():
         if not (file / FILE).is_file() and (file / _FORMER).is_file():
             raise ValueError(f"{file / _FORMER}: the file of a project is now {FILE}; "
-                             f"rename it: git mv {_FORMER} {FILE}")
+                             f"rename it: git mv {file / _FORMER} {file / FILE}")
         file = file / FILE
     if file.suffix != ".py" or not file.is_file():
         raise ValueError(f"no project at {path}: expected a folder with {FILE} "

@@ -246,7 +246,7 @@ class ProjectOfItsOwn(unittest.TestCase):
                 [sys.executable, "-m", "agent3d.cli", "check", "--project", temp, "--list"],
                 capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(done.returncode, 2)
-        self.assertIn("git mv checks.py model3d.py", json.loads(done.stdout)["reason"])
+        self.assertRegex(json.loads(done.stdout)["reason"], r"git mv \S+checks\.py \S+model3d\.py")
 
     def test_the_checks_import_the_model_beside_them(self):
         code, out = self.run_checks(CHECKS, "--run-all", "--variant", "wall_closer")

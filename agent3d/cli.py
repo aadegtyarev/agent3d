@@ -1,7 +1,5 @@
-"""One command for the tasks on a model: requests in, answers for an agent out.
-
-An answer repeats the conditions of the request, lists every confirmed
-overlap and every undecided pair, and says what it does not prove.
+"""One command for the tasks on a model: a question in, JSON for an agent out.
+Every answer says what it does not prove.
 
 Exit codes: 0 the request was answered, 1 no such request, state, body or
 variant, 2 the request or the run was invalid, 3 challenge did not confirm
@@ -38,8 +36,6 @@ STRAIGHT = ("Straight moves along the axes only, one body or declared group at a
             "The numerical accuracy of the CAD kernel is not established.")
 NOT_A_DRAWING = ("Sheets to compare a print with: no tolerances, sections or title block, "
                  "and not every size; each sheet and not_dimensioned say what is left out.")
-
-
 DOUBT = ("Only overlaps are challenged: not the measured gaps, not the required margin, "
          "not how a screw sits. The exact solids are placed along the free paths in "
          "steps of step_mm where they are close: an overlap that lasts for less of the "
@@ -71,7 +67,7 @@ PROJECT = _shared(("--project", dict(
                       "the current folder by default")))
 PARAMS = _shared(("--params", dict(
     help="another build of the model, as JSON: '{\"RI\": 90}'; the answers are of "
-         "that build, check --run-all compares it with the default one")))
+         "that build")))
 SELECTION = _shared(
     ("--request", dict(action="append", default=[],
                        help="request to answer, by name; may be repeated")),
@@ -80,7 +76,7 @@ SELECTION = _shared(
 POOL = _shared(
     ("--workers", dict(type=int, default=WORKERS,
                        help=f"parallel processes, {WORKERS} by default")),
-    ("--timeout", dict(type=float, default=runner.TIMEOUT, help="seconds a run may take")))
+    ("--timeout", dict(type=float, default=runner.TIMEOUT, help=f"seconds a run may take, {runner.TIMEOUT:g} by default")))
 
 
 def _parser():
@@ -107,7 +103,7 @@ def _parser():
     _sheets_options(command("sheets", _sheets, "write a dimensioned SVG sheet of every printed "
                                                "body, to check the print against", PARAMS))
     strength.arguments(command("strength", strength.command,
-                               "the strength of one body in one case of loading"))
+                               "the strength of the bodies in the declared cases of loading"))
     return parser
 
 
@@ -269,7 +265,7 @@ def _sheets(args):
     try:
         from agent3d.sheets import sheet
     except ImportError as error:
-        raise ValueError(f"sheets needs the extra [cad]: {error}")
+        raise Refusal(BAD_REQUEST, f"sheets needs the extra [cad]: {error}")
     emit(dict(project=args.project, model=scene.model, params=args.params,
               limitation=NOT_A_DRAWING, sheets=sheet.write(chosen, args.folder, args.page or "A4")))
 
