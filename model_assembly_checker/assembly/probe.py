@@ -1,5 +1,8 @@
-"""The CAD kernel behind the check: what happens between a moving body and a
-fixed one along one step, when at least one of them is a solid.
+"""What happens between a moving body and a fixed one along one step, when at
+least one of them is a solid.
+
+Triangles find where the bodies may meet and how far apart they stay; the CAD
+kernel confirms an overlap on the solids themselves, in one pose.
 """
 # Copyright (C) 2026 the model-assembly-checker authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
@@ -7,49 +10,64 @@ import build123d
 
 from model_assembly_checker.boxes import along, shifted, swept_box
 from model_assembly_checker.cad import bounds, box, volume
-from . import sweep
+from . import sweep, triangles
 
-# The space a body passes through. The shape is kept with it, so that its id
-# cannot be reused by another body.
-_SWEEPS = {}
+FAR_MM = 20.0
+"""a gap is measured up to this distance"""
+
+# id of a shape -> what was computed of it. The shape is kept too, so that its
+# id cannot be reused by another body.
+_MESHES, _SWEEPS = {}, {}
 
 
 def probe(moving, fixed, axis, stroke, limit, offset=(0.0, 0.0, 0.0)):
     """Decide one pair against a real solid.
 
     The space the moving body passes through only bounds the overlap from
-    above; a witness needs one pose. The distance between that space and the
-    obstacle is the gap over the whole step.
+    above; a witness needs one pose.
     """
-    swept = _swept(moving, axis, stroke, offset)
-    obstacle = fixed.shape if fixed.shape is not None else box(*fixed.bounds)
-    upper, reason = 0.0, "no_contact"
-    if _meet(bounds(swept), bounds(obstacle)):
-        common = swept & obstacle
-        upper = volume(common)
-        if upper > limit:
-            for distance in _poses(moving, axis, stroke, common, offset):
-                overlap = volume(_pose(moving, axis, distance, offset) & obstacle)
-                if overlap > limit:
-                    return dict(method="CAD_pose", offset_mm=distance, overlap_mm3=overlap)
-        reason = "unverified_CAD_bound" if upper <= limit else "no_pose_witness"
-    gap, near_moving, near_fixed = swept.distance_to_with_closest_points(obstacle)
-    return dict(reason=reason, sweep_overlap_mm3=upper, gap_mm=gap,
-                contact_mm=(tuple(near_moving), tuple(near_fixed)))
+    space, slack = _space(moving, axis, stroke, offset)
+    obstacle, more = _mesh(fixed)
+    slack += more
+    common = space ^ obstacle
+    upper = common.volume()
+    if upper > limit:
+        solid = fixed.shape if fixed.shape is not None else box(*fixed.bounds)
+        for distance in _poses(moving, axis, stroke, common.bounding_box(), offset):
+            overlap = volume(_pose(moving, axis, distance, offset) & solid)
+            if overlap > limit:
+                return dict(method="CAD_pose", offset_mm=distance, overlap_mm3=overlap)
+        if not _only_touch(common, slack):
+            return dict(reason="no_pose_witness", passed_overlap_mm3=upper, gap_mm=0.0)
+    gap = max(0.0, space.min_gap(obstacle, FAR_MM) - slack)
+    return dict(reason="no_overlap", gap_mm=gap)
 
 
-def _swept(moving, axis, stroke, offset):
-    """The space the moving body passes through during one step."""
+def _only_touch(common, slack):
+    """True when every piece of the common part is as thin as the triangles
+    are inexact: surfaces that slide along each other."""
+    return all(2 * piece.volume() <= max(slack, 1e-6) * piece.surface_area()
+               for piece in common.decompose())
+
+
+def _mesh(part):
+    """(the triangles of a body, how far they may lie from it)."""
+    if part.shape is None:
+        return triangles.box(part.bounds), 0.0
+    if id(part.shape) not in _MESHES:
+        _MESHES[id(part.shape)] = triangles.mesh(part.shape), part.shape
+    return _MESHES[id(part.shape)][0]
+
+
+def _space(moving, axis, stroke, offset):
+    """(the space the moving body passes through in one step, its slack)."""
     if moving.shape is None:
-        return box(*swept_box(moving.bounds, axis, stroke))
-    key = (id(moving.shape), axis, stroke)
+        return triangles.box(swept_box(moving.bounds, axis, stroke)), 0.0
+    body, slack = _mesh(moving)
+    key = id(moving.shape), axis, stroke
     if key not in _SWEEPS:
-        line = build123d.Line((0, 0, 0), along(axis, stroke))
-        first, *rest = (build123d.Solid.sweep(solid, line) for solid in moving.shape.solids())
-        for part in rest:
-            first = first + part
-        _SWEEPS[key] = (first, moving.shape)
-    return _SWEEPS[key][0].moved(build123d.Location(offset))
+        _SWEEPS[key] = triangles.swept(body, along(axis, stroke))
+    return _SWEEPS[key].translate(offset), slack
 
 
 def _pose(moving, axis, distance, offset):
@@ -62,13 +80,11 @@ def _pose(moving, axis, distance, offset):
 
 
 def _poses(moving, axis, stroke, common, offset):
-    """The distances along the step where a contact is possible."""
+    """The distances along the step where a contact is possible; common is the
+    box (x0, y0, z0, x1, y1, z1) of the meeting."""
+    meeting = tuple(common[i] for i in (0, 3, 1, 4, 2, 5))
     extent = (moving.bounds if moving.shape is None
               else shifted(bounds(moving.shape), offset))
     window = sweep.contact_window(sweep.extent_along(extent, axis),
-                                  sweep.extent_along(bounds(common), axis), axis, stroke)
+                                  sweep.extent_along(meeting, axis), axis, stroke)
     return sweep.pose_offsets(stroke, window)
-
-
-def _meet(first, second):
-    return all(first[i] <= second[i + 1] and second[i] <= first[i + 1] for i in (0, 2, 4))

@@ -72,6 +72,30 @@ class BetweenThePoses(unittest.TestCase):
         self.assertEqual(out["result"], "blocked")
 
 
+class RoundBodiesOnTheMove(unittest.TestCase):
+    """The sweep of the CAD kernel lost a part of the space of such bodies."""
+
+    def moved(self, body, obstacle, axis, stroke):
+        scene = Scene(model="m", instances=(cad.solid("a", body), cad.solid("b", obstacle)))
+        return evaluate(scene, State("s", ("a", "b")), ("a",),
+                        Operation("p", (Step(axis, stroke),)), limit=0)["result"]
+
+    def test_a_ball_does_not_pass_through_a_wall(self):
+        ball = bd.Rot(322.955, 7.245, 153.771) * bd.Sphere(4.49)
+        wall = cad.box(24, 26, -20, 20, -20, 20)
+        self.assertEqual(self.moved(ball, wall, "+X", 50), "blocked")
+
+    def test_a_ring_passes_over_a_thinner_pin_only(self):
+        for radius, expected in ((5.9, "clear"), (6.1, "blocked")):
+            with self.subTest(radius):
+                self.assertEqual(self.moved(bd.Torus(8, 2), bd.Cylinder(radius, 60), "+Z", 20),
+                                 expected)
+
+    def test_a_shaft_slides_in_a_hole_of_its_own_size(self):
+        block = cad.box(-10, 10, -10, 10, 0, 10) - bd.Cylinder(4, 60)
+        self.assertEqual(self.moved(bd.Cylinder(4, 30), block, "+Z", 20), "clear")
+
+
 class DeclaredBounds(unittest.TestCase):
     def test_bounds_that_do_not_hold_the_solid_are_refused(self):
         part = replace(cad.solid("a", cad.box(*BOUNDS)), bounds=(0, 1, 0, 1, 0, 1))
