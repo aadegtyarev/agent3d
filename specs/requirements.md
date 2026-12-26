@@ -19,6 +19,7 @@ tests:
   - tests/test_screws.py
   - tests/test_drawings.py
   - tests/test_challenge.py
+  - tests/test_rest.py
 ---
 
 # Спецификация: цель и границы
@@ -185,6 +186,13 @@ u(тело) = m + k·L + w + e
 - [R-DRAW-003] Размеры берутся из точной геометрии, не более двух знаков, края ближе 0,05 мм — один; без повторов и замкнутых цепей. Образмериваются габариты, отверстия и бобышки (в виде, где они окружности), окна и пазы (размер и положение вместе; из равных в ряд — первое и последнее) и уровни граней. Оба конца размера видны в своём виде, это центр отверстия или габарит (кроме глубины); не короче 1 мм (кроме габаритов) ; уровни граней — пока на стороне вида не больше восьми размеров, отверстия и окна — не больше двенадцати. Глухое отверстие определяется по материалу вокруг конца, а не на оси; многогранная бобышка отверстием не называется.
 - [R-DRAW-004] Что осталось без размера, посчитано по геометрии и написано на листе и в ответе; полнота не предполагается. Это не чертёж для изготовления.
 
+### Как ложится на пол
+
+- [R-REST-001] `--rest СОСТОЯНИЕ`: установленные тела (кроме `virtual`) — одно твёрдое целое. Масса тела — `mass_g`, иначе плотность материала × объём × `fill` (у `machined` по умолчанию 1); центр масс тела — центроид его объёма. Винт `Screw` без своего `body` считается стальным (7,85 г/см³), ответ называет такие тела в `assumed_steel`. Если хоть одна масса неизвестна, ответ `unknown` называет эти тела и положений не даёт.
+- [R-REST-002] `positions` — все устойчивые положения по выпуклой оболочке: направление «низ», высота центра масс, тела на полу, наименьший подъём центра масс для опрокидывания (`barrier_mm`), наклон до вершины этого перевала (`tilt_deg`) и положение, в которое тело скатывается сразу за ней (`next`).
+- [R-REST-003] Положения, разделённые подъёмом меньше погрешности треугольников тел, выходящих на оболочку, — одно; ответ называет эту погрешность (`accuracy_mm`). Тело, свободно катающееся в положении, названо (`free_deg`).
+- [R-REST-004] `from` — куда тело придёт из шести направлений осей; ответ называет допущения: медленное опрокидывание, твёрдые тела и пол, без проскальзывания, колёса заблокированы, моторы не учтены.
+
 ## Критерии приёмки
 
 - [AC-PILOT-003] Выдвижная группа с выступом и упором: выступ задевает упор при ходе 2 мм на 4 мм³; без упора путь свободен. (проверка: tests/test_engine.py::Path::test_one_step_reports_the_witness, tests/test_engine.py::Path::test_instance_outside_the_state_is_never_an_obstacle)
@@ -250,6 +258,12 @@ u(тело) = m + k·L + w + e
 - [AC-DRAW-002] Из равных окон в ряд положены первое и последнее; нет размеров короче 1 мм ; уступы не занимают больше восьми мест на стороне, отверстия и окна — больше двенадцати; отверстия разных сторон подписаны в разных видах; цепи не замыкаются; наклонная грань посчитана как оставшаяся без размера. (проверка: tests/test_drawings.py::Dimensions::test_of_equal_windows_the_first_and_the_last_are_placed, tests/test_drawings.py::Dimensions::test_nothing_short_and_no_crowded_side, tests/test_drawings.py::Dimensions::test_holes_are_noted_where_they_are_circles, tests/test_drawings.py::Dimensions::test_no_dimension_repeats_or_closes_a_chain, tests/test_drawings.py::Dimensions::test_what_has_no_dimension_is_counted)
 - [AC-DRAW-003] На синтетических деталях тексты не накладываются и не выходят за лист; масштаб 1:1, пока деталь помещается. (проверка: tests/test_drawings.py::Sheets::test_no_text_is_on_another_or_off_the_page, tests/test_drawings.py::Sheets::test_the_scale_is_one_to_one_while_the_part_fits)
 - [AC-DRAW-004] Команда пишет один лист на две копии печатного тела, покупное — только по `--body`; зеркальная деталь получает свой лист; неверные сочетания отклоняются. (проверка: tests/test_drawings.py::Sheets::test_the_command_writes_one_sheet_per_printed_body, tests/test_drawings.py::Sheets::test_copies_share_a_sheet_and_a_mirrored_body_does_not)
+- [AC-REST-001] Брусок: три пары положений с известными высотами, барьерами и наклонами; тяжёлое основание поднимает барьер положения стоя; касающиеся тела названы верно. (проверка: tests/test_rest.py::Rests::test_a_box_has_three_pairs_of_rests, tests/test_rest.py::Rests::test_a_heavy_bottom_raises_the_barrier_of_standing)
+- [AC-REST-002] Цилиндр: два торца и одно безразличное положение на боку; шар безразличен; шар с низким грузом всегда встаёт; груз сбоку оставляет одно положение. (проверка: tests/test_rest.py::Rests::test_a_cylinder_stands_on_two_ends_and_rolls_on_its_side, tests/test_rest.py::Rests::test_a_ball_balanced_in_its_centre_is_indifferent, tests/test_rest.py::Rests::test_a_ball_with_a_low_weight_always_gets_up, tests/test_rest.py::Rests::test_a_weight_at_one_side_leaves_a_single_rest)
+- [AC-REST-003] Уголок лежит на грани оболочки, которой нет у тела. (проверка: tests/test_rest.py::Rests::test_an_l_shape_rests_on_a_face_of_its_hull_only)
+- [AC-REST-004] Масса считается по плотности, доле и объёму; неизвестная масса даёт `unknown`; команда берёт установленные тела состояния. (проверка: tests/test_rest.py::Rests::test_mass_comes_from_density_fill_and_volume, tests/test_rest.py::Rests::test_an_unknown_mass_gives_no_positions, tests/test_rest.py::Rests::test_the_command_takes_the_installed_bodies_of_a_state)
+- [AC-REST-005] На 20 случайных многогранниках положения совпадают с минимумами высоты, найденными перебором направлений, а `from` на пяти из них — с самым крутым спуском. (проверка: tests/test_rest.py::Sampled::test_random_polyhedra, tests/test_rest.py::Sampled::test_let_go_it_takes_the_steepest_way_down)
+- [AC-REST-006] Изогнутое тело внутри не прячет плоские положения; `next` — то, куда тело скатывается с перевала; тело без объёма отклоняется; винт без своего `body` считается стальным и назван. (проверка: tests/test_rest.py::Rests::test_a_curved_body_inside_swallows_no_flat_rest, tests/test_rest.py::Rests::test_next_is_where_it_rolls_from_the_pass, tests/test_rest.py::Rests::test_a_shape_without_a_solid_is_refused, tests/test_rest.py::Rests::test_a_screw_without_its_own_body_counts_as_steel)
 
 ## Решения
 
@@ -284,6 +298,7 @@ u(тело) = m + k·L + w + e
 - [D-20261226-15] Винт — одна запись, всё остальное выводится при чтении проекта: раньше один винт описывали до пяти раз. (Источник: одобрено владельцем 26.12.2026.)
 - [D-20261226-16] Утилита сама сомневается в своих `clear` и `at_risk` на геометрии проекта до печати (`--challenge`): проверять на печати уже очень дорого, а разработчик ей верит. Неверные размеры деталей вне её области: за них отвечает разработчик или каталог деталей. (Источник: обсуждение с владельцем 26.12.2026.)
 - [D-20261227-02] Утилита строит простые листы с размерами своим кодом на проекциях build123d, чтобы сверять напечатанные детали: размеры по обычным правилам ISO, рамка и основная надпись не нужны, это не чертёж для изготовления. draftwright назван в руководстве для полного чертежа, зависимостью не стал. (Источник: обсуждение с владельцем 27.12.2026.)
+- [D-20261227-03] Положения на полу считаются точно по выпуклой оболочке треугольников (Manifold, без новых зависимостей). Неизвестная масса или доля заполнения не подставляется по умолчанию, а даёт `unknown`; одно исключение — винт `Screw` без своего `body` считается стальным и назван в `assumed_steel`, иначе любой проект с винтами получал бы только `unknown`. (Источник: issue 1 репозитория, 27.12.2026; исключение для винтов — решение ведущего задачи по итогам рецензии, владельцу ещё не подтверждено.)
 
 ## Открытые вопросы
 

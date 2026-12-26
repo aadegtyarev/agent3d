@@ -42,7 +42,11 @@
         "15": 0.12,
         "20": 0.08
       },
-      "source": "creative3dp (shrinkage 0.30 %), CTE measured on printed parts"
+      "source": "creative3dp (shrinkage 0.30 %), CTE measured on printed parts",
+      "force": {
+        "density_g_cm3": 1.24,
+        "source": "typical PLA datasheet density"
+      }
     },
     "abs": {
       "shrink_xy": 0.007,
@@ -57,7 +61,11 @@
         "15": 0.34,
         "20": 0.36
       },
-      "source": "creative3dp (shrinkage 0.70 %), CTE measured on printed parts"
+      "source": "creative3dp (shrinkage 0.70 %), CTE measured on printed parts",
+      "force": {
+        "density_g_cm3": 1.04,
+        "source": "typical ABS datasheet density"
+      }
     },
     "tpu": {
       "shrink_xy": 0.006,

@@ -51,6 +51,10 @@ class Body:
     """the contact feature is a thread: the screw cuts its own thread"""
     material_data: dict = None
     """the project's own numbers for this body, in the shape of the reference"""
+    mass_g: float = None
+    """the mass of the body, when weighed or given by a datasheet"""
+    fill: float = None
+    """without mass_g: the share of the solid that is material, 0 to 1"""
 
 
 @dataclass(frozen=True)

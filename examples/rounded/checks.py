@@ -34,9 +34,9 @@ def _lid():
 # The parts of the model, each built by its own function.
 PARTS = {"battery": _battery, "rib": _rib, "lid": _lid}
 MADE = {
-    "battery": Body(material="pouch_cell", made="bought"),
-    "rib": Body(material="petg", made="printed", hole=False),
-    "lid": Body(material="petg", made="printed", hole=False),
+    "battery": Body(material="pouch_cell", made="bought", mass_g=15),
+    "rib": Body(material="petg", made="printed", hole=False, fill=0.5),
+    "lid": Body(material="petg", made="printed", hole=False, fill=0.5),
 }
 
 

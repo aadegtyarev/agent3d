@@ -30,6 +30,8 @@ LIMITATION = ("The check covers the swept volume of the moving body against the 
               "overlaps of the bodies where they stand. It does not prove the order of "
               "assembly, and the numerical accuracy of the CAD kernel is not "
               "established.")
+AT_REST = ("Slow tipping without a push or momentum: the bodies of the state as one rigid "
+           "thing on a flat hard floor, no slipping, wheels locked, motors not counted.")
 STRAIGHT = ("Straight moves along the axes only, one body or declared group at a "
             "time; no turning, no tools or hands; flexible parts are not modelled. "
             "The numerical accuracy of the CAD kernel is not established.")
@@ -65,6 +67,9 @@ def _parser():
                              "report the summary and the changes")
     parser.add_argument("--disassemble", metavar="STATE",
                         help="how the bodies of a state come apart by straight moves")
+    parser.add_argument("--rest", metavar="STATE",
+                        help="how the bodies of a state lie on a flat floor and "
+                             "where they roll to")
     parser.add_argument("--drawings", metavar="FOLDER",
                         help="write a dimensioned SVG sheet of every printed body, "
                              "to check the print against")
@@ -118,12 +123,17 @@ def _command(args):
     if args.drawings == "":
         raise Refusal(BAD_REQUEST, "--drawings needs a folder")
     if args.drawings is not None and (args.run_all or args.challenge or args.request or args.pattern
-                                      or args.list or args.disassemble is not None):
+                                      or args.list or args.disassemble is not None
+                                      or args.rest is not None):
         raise Refusal(BAD_REQUEST, "--drawings goes alone, at most with --body, "
                                    "--page, --params and --variant")
     if args.disassemble is not None and (args.run_all or args.request or args.pattern
                                          or args.list):
         raise Refusal(BAD_REQUEST, "--disassemble goes alone, at most with --params")
+    if args.rest is not None and (args.run_all or args.request or args.pattern or args.list
+                                  or args.disassemble is not None or args.challenge
+                                  or args.drawings is not None):
+        raise Refusal(BAD_REQUEST, "--rest goes alone, at most with --params")
     if args.challenge and (args.run_all or args.disassemble is not None or args.list):
         raise Refusal(BAD_REQUEST, "--challenge goes alone, at most with --request, "
                                    "--pattern and --params")
@@ -132,6 +142,8 @@ def _command(args):
         return _list(module, args)
     if args.disassemble is not None:
         return _disassemble(module, args)
+    if args.rest is not None:
+        return _rest(module, args)
     if args.drawings is not None:
         return _drawings(module, args)
     if args.challenge:
@@ -191,14 +203,31 @@ def _challenge(module, args):
         return DOUBTED
 
 
-def _disassemble(module, args):
+def _state(module, args, name):
+    """(scene, the named state, requests), the state checked against the scene."""
     scene, states, requests = project.read(module, args.params)
-    state = states.get(args.disassemble)
+    state = states.get(name)
     if state is None:
-        raise Refusal(NOT_FOUND, "no such state of this project", state=args.disassemble)
+        raise Refusal(NOT_FOUND, "no such state of this project", state=name)
     problem = state_problem(scene, state)
     if problem:
         raise Refusal(BAD_REQUEST, problem)
+    return scene, state, requests
+
+
+def _rest(module, args):
+    try:
+        from model_assembly_checker.rest import rest
+    except ImportError as error:
+        raise Refusal(BAD_REQUEST, f"--rest needs the extra [cad]: {error}")
+    scene, state, _ = _state(module, args, args.rest)
+    emit(dict(project=args.project, model=scene.model, params=args.params, state=state.name,
+              limitation=AT_REST,
+              **rest([part for part in scene.instances if part.id in state.installed])))
+
+
+def _disassemble(module, args):
+    scene, state, requests = _state(module, args, args.disassemble)
     groups = {tuple(r["group"]) for r in requests.values()
               if "group" in r and "scene" not in r}
     steps, stuck = disassemble(scene, state, groups, workers=args.workers,
