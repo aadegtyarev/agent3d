@@ -10,6 +10,8 @@ NOT_FOUND = 1
 """there is no such request or variant"""
 BAD_REQUEST = 2
 """the request or the run is wrong"""
+DOUBTED = 3
+"""a second check did not confirm the answers (assembly-check --challenge)"""
 
 _STATUS = {NOT_FOUND: "not_found", BAD_REQUEST: "invalid_request"}
 
@@ -31,7 +33,7 @@ def run_command(command, args):
     """The exit code of a command. Whatever goes wrong, stdout is an answer:
     a failure says so in JSON, its traceback goes to stderr."""
     try:
-        command(args)
+        code = command(args)
     except Refusal as refusal:
         emit(refusal.record)
         return refusal.code
@@ -39,4 +41,4 @@ def run_command(command, args):
         traceback.print_exc()
         emit(dict(status=_STATUS[BAD_REQUEST], reason=f"{type(error).__name__}: {error}"))
         return BAD_REQUEST
-    return ANSWERED
+    return code or ANSWERED

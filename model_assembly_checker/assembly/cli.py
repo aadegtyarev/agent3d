@@ -4,7 +4,7 @@ An answer repeats the conditions of the request, lists every confirmed
 overlap and every undecided pair, and says what it does not prove.
 
 Exit codes: 0 the request was answered, 1 no such request or variant, 2 the
-request or the run was invalid.
+request or the run was invalid, 3 --challenge did not confirm the answers.
 """
 # Copyright (C) 2026 the model-assembly-checker authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
@@ -16,7 +16,8 @@ from fnmatch import fnmatch
 from pathlib import Path
 
 from model_assembly_checker import project, report
-from model_assembly_checker.answer import BAD_REQUEST, NOT_FOUND, Refusal, emit, run_command
+from model_assembly_checker.answer import (BAD_REQUEST, DOUBTED, NOT_FOUND, Refusal, emit,
+                                           run_command)
 from model_assembly_checker.forking import WORKERS
 from model_assembly_checker.project import state_problem
 from . import runner, variants
@@ -34,6 +35,16 @@ STRAIGHT = ("Straight moves along the axes only, one body or declared group at a
             "The numerical accuracy of the CAD kernel is not established.")
 NOT_A_DRAWING = ("Sheets to compare a print with: no tolerances, sections or title block, "
                  "and not every size; each sheet and not_dimensioned say what is left out.")
+
+
+DOUBT = ("Only overlaps are challenged: not the measured gaps, not the required margin, "
+         "not how a screw sits. The exact solids are placed along the free paths in "
+         "steps of step_mm where they are close: an overlap that lasts for less of the "
+         "way can be missed. At most three faults are planted per path, on the nearest "
+         "obstacles; assembled: requests and pairs of two boxes get none, and a request "
+         "with faults 0 has no proof that an overlap there would be seen. cad.bounds "
+         "and the CAD kernel are common to both calculations. Sizes of parts and what "
+         "checks.py does not declare are not checked.")
 
 
 def _parser():
@@ -61,6 +72,9 @@ def _parser():
                         help="with --drawings: draw this body only, however it is made")
     parser.add_argument("--page", choices=["A4", "A3"],
                         help="with --drawings: A4 by default, A3 when the part is too big")
+    parser.add_argument("--challenge", action="store_true",
+                        help="before printing: doubt the clear and at_risk answers of the "
+                             "selected requests (all by default) by a second calculation")
     parser.add_argument("--report", type=Path,
                         help="with --run-all: file to write the run to; an earlier "
                              "run in it is compared first")
@@ -103,13 +117,16 @@ def _command(args):
         raise Refusal(BAD_REQUEST, "--body and --page belong to --drawings")
     if args.drawings == "":
         raise Refusal(BAD_REQUEST, "--drawings needs a folder")
-    if args.drawings is not None and (args.run_all or args.request or args.pattern
+    if args.drawings is not None and (args.run_all or args.challenge or args.request or args.pattern
                                       or args.list or args.disassemble is not None):
         raise Refusal(BAD_REQUEST, "--drawings goes alone, at most with --body, "
                                    "--page, --params and --variant")
     if args.disassemble is not None and (args.run_all or args.request or args.pattern
                                          or args.list):
         raise Refusal(BAD_REQUEST, "--disassemble goes alone, at most with --params")
+    if args.challenge and (args.run_all or args.disassemble is not None or args.list):
+        raise Refusal(BAD_REQUEST, "--challenge goes alone, at most with --request, "
+                                   "--pattern and --params")
     module = project.open_project(args.project)
     if args.list:
         return _list(module, args)
@@ -117,6 +134,8 @@ def _command(args):
         return _disassemble(module, args)
     if args.drawings is not None:
         return _drawings(module, args)
+    if args.challenge:
+        return _challenge(module, args)
     if not (args.run_all or args.request or args.pattern):
         raise Refusal(BAD_REQUEST, "name a --request or a --pattern (see --list), "
                                    "or use --run-all")
@@ -154,6 +173,22 @@ def _answer(module, args):
                                   workers=args.workers, timeout=args.timeout)
     emit(dict(project=args.project, model=scene.model, params=args.params,
               limitation=LIMITATION, answers=answers))
+
+
+def _challenge(module, args):
+    """The exit code says whether the answers were confirmed."""
+    try:
+        from .challenge import challenge, not_checked
+    except ImportError as error:
+        raise Refusal(BAD_REQUEST, f"--challenge needs the extra [cad]: {error}")
+    scene, states, requests = project.read(module, args.params)
+    out = challenge(scene, states, _selected(requests, args),
+                    workers=args.workers, timeout=args.timeout)
+    emit(dict(project=args.project, model=scene.model, params=args.params,
+              limitation=DOUBT, **out, not_checked=not_checked(scene, states, requests)))
+    if (not out["challenged"] or out["disagreements"] or out["missed_faults"]
+            or out["not_verified"]):
+        return DOUBTED
 
 
 def _disassemble(module, args):
