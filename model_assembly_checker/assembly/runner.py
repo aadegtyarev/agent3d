@@ -5,8 +5,10 @@ forking.py).
 """
 # Copyright (C) 2026 the model-assembly-checker authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+from dataclasses import replace
 from hashlib import sha256
 
+from model_assembly_checker import screws
 from model_assembly_checker.part_key import installed
 from model_assembly_checker.forking import WORKERS, forked
 from model_assembly_checker.report import same_model, summary
@@ -34,10 +36,26 @@ def answer(scene, states, request):
         if tried[-1]["result"] == CLEAR and not request.get("every_path"):
             break
     best = min(tried, key=lambda path: _BEST_FIRST.index(path["result"]))
-    return dict(best,
-                free_paths=[path["operation"] for path in tried if path["result"] == CLEAR],
-                paths=[{key: path[key] for key in ("operation", "result", *EVIDENCE)}
-                       for path in tried])
+    record = dict(best,
+                  free_paths=[path["operation"] for path in tried if path["result"] == CLEAR],
+                  paths=[{key: path[key] for key in ("operation", "result", *EVIDENCE)}
+                         for path in tried])
+    return _seated(record, scene, *request["screw"]) if "screw" in request else record
+
+
+def _seated(record, scene, screw, part):
+    """The answer about a screw, with what is wrong with how it sits."""
+    try:
+        kind, verdict = "witnesses", BLOCKED
+        found = [dict(bodies=[screw.id, body], reason=why)
+                 for body, why in screws.faults(scene, screw, part)]
+    except Exception as error:
+        kind, verdict = "unresolved", UNKNOWN
+        found = [dict(bodies=[screw.id], reason="CAD error", detail=str(error))]
+    if not found:
+        return record
+    result = max(record["result"], verdict, key=_BEST_FIRST.index)
+    return dict(record, result=result, **{kind: record[kind] + found})
 
 
 def run_requests(scene, states, requests, *, workers=WORKERS, timeout=TIMEOUT):
@@ -87,4 +105,7 @@ def _fingerprint(states, request):
         return None
     asked = (states[request["state"]], tuple(request["group"]), request["limit_mm3"],
              bool(request.get("every_path")), tuple(request["paths"]), sorted(bodies.items()))
+    if "screw" in request:
+        screw, part = request["screw"]
+        asked += (replace(screw, shape=None), part.geometry)
     return sha256(repr(asked).encode()).hexdigest()[:16]

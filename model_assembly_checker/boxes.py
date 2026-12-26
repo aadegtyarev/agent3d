@@ -24,6 +24,12 @@ def parse_axis(axis):
     return 2 * "XYZ".index(axis[1]), 1 if axis[0] == "+" else -1
 
 
+def opposite(axis):
+    """The other way along the same axis."""
+    i, sign = parse_axis(axis)
+    return ("-" if sign > 0 else "+") + axis[1]
+
+
 def validate_box(bounds):
     """Validate six finite bounds in xmin, xmax, ymin, ymax, zmin, zmax order."""
     if not isinstance(bounds, tuple) or len(bounds) != 6:

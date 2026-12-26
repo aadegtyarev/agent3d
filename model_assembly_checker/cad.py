@@ -20,6 +20,17 @@ def box(x0, x1, y0, y1, z0, z1):
             * cad.Box(x1 - x0, y1 - y0, z1 - z0))
 
 
+def cylinder(diameter, z0, z1):
+    """A cylinder on the Z axis between two heights."""
+    return cad.Pos(0, 0, (z0 + z1) / 2) * cad.Cylinder(diameter / 2, z1 - z0)
+
+
+def placed(shape, at, axis):
+    """A solid drawn around Z with its foot down, turned so that its -Z points
+    along the signed axis, its origin at the point."""
+    return shape.moved(cad.Plane(origin=at, z_dir=along(axis, -1.0)).location)
+
+
 def bounds(shape):
     bb = shape.bounding_box()
     return tuple(v for pair in zip(bb.min, bb.max) for v in pair)

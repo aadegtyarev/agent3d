@@ -19,6 +19,9 @@ def apply(scene, edits):
     unknown = set(by_id) - {part.id for part in scene.instances}
     if unknown:
         raise ValueError(f"no such instance in the scene: {sorted(unknown)}")
+    screwed = set(by_id) & {screw.id for screw in scene.screws}
+    if screwed:  # its access would stay where the record says
+        raise ValueError(f"a variant cannot edit a screw: {sorted(screwed)}")
     return replace(scene, instances=tuple(
         change(part, by_id[part.id]) if part.id in by_id else part
         for part in scene.instances))

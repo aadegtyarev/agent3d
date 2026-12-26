@@ -12,7 +12,7 @@ can free: no other order would free more.
 from itertools import product
 from math import ceil, prod
 
-from model_assembly_checker.boxes import AXES, parse_axis, swept_box
+from model_assembly_checker.boxes import AXES, opposite, parse_axis, swept_box
 from model_assembly_checker.forking import WORKERS, forked
 from model_assembly_checker.operation import Operation, Step
 from .engine import AT_RISK, CLEAR, evaluate
@@ -85,7 +85,7 @@ def _mated(one, other, axis, stroke):
     is measured, so nothing between two poses is missed, and from both sides:
     what one body passes of the other, and the other way round.
     """
-    back = ("-" if axis[0] == "+" else "+") + axis[1]
+    back = opposite(axis)
     try:
         for moving, fixed, way in ((one, other, axis), (other, one, back)):
             rest, passed, inexact = _shared(moving, fixed, way, stroke)
