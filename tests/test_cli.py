@@ -411,6 +411,8 @@ class Help(unittest.TestCase):
                                  env={**os.environ, "COLUMNS": "400"})
             with self.subTest(command):
                 self.assertTrue(Path(out.stdout.split("answers: ")[1].strip()).is_file())
+                page = out.stdout.split("Page of this command: ")[1].splitlines()[0]
+                self.assertTrue(Path(page).is_file())
 
 
 class Exits(unittest.TestCase):

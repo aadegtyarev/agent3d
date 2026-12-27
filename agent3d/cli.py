@@ -75,12 +75,18 @@ class _Top(_Parser):
         return start()
 
 
+PAGES = {"list": "model3d", "view": "picture"}
+"""command -> its page of the guide, where the two names differ"""
+
+
 def _epilog(name):
     _, _, _, example, lines = COMMANDS[name]
     exits = EXITS + (", 3 not confirmed." if name == "challenge" else ".")
     return "\n".join([f"examples (in examples/{example} of the repository):",
                       *(f"  agent3d {name} {line}".rstrip() for line in lines),
-                      "", exits, project.GUIDE])
+                      "", exits,
+                      f"Page of this command: {project.PAGES / (PAGES.get(name, name) + '.md')}",
+                      project.GUIDE])
 
 
 def parser():

@@ -1,0 +1,125 @@
+# model3d.py: what a project must give
+
+[Guide](../project-guide.md)
+
+`load()` returns `(scene, states, requests)`. A [minimal file](../project-guide.md#a-minimal-model3dpy) runs as it is. The folder of the file goes into `sys.path`, so a model next to it is imported with an ordinary `import`. `agent3d list` shows what is declared: models, states, bodies, requests, sheets, variants, parameters, cases of loading.
+
+## Bodies
+
+- **All bodies, the bought ones too,** in one coordinate system, in millimetres.
+- **Stable IDs.** `Instance.id` does not change between revisions: reports are compared by it. `MODEL` is the product's name without a revision number, otherwise `--since` refuses to compare.
+- **The real shape.** Declare a CAD body with `cad.solid(id, shape, body)`: the bounding box and the version come from the shape. A box (`Instance` with `bounds` only) is fine where the part really is a box: a rounded battery given as a box catches on corners it does not have.
+- **What a body is made of:** `Body(material=..., made=...)`.
+
+| Field of `Body` | Meaning |
+|---|---|
+| `made` | `printed`, `bought`, `machined` or `virtual`; another value is rejected |
+| `material` | printed `petg`, `pla`, `abs`, `tpu`; bought `bought_generic`, `pouch_cell`, `cell_18650`, `pcb_fr4`; the full list is `agent3d/materials.json`. With an unknown material the answer is never `clear`, unless a machined part names its tolerance class |
+| `it_grade`, `iso2768` | for `machined`: an ISO 286 grade, or `f`, `m`, `c` of ISO 2768; without them and without numbers of the material the pair is `unknown` |
+| `material_data` | your own numbers, shaped like an entry of the reference (below) |
+| `hole` | for a printed body: `True` for contact by a hole, `False` by a surface |
+| `thread` | `True` for a thread |
+| `color` | `"#c8403c"`, the colour in [picture and view](picture.md); without it a palette colour that tells neighbours apart. Changing it recalculates nothing |
+| `mass_g`, `fill` | weighed or datasheet mass; without it `fill`, the share of the volume filled with material (0…1). Only [`rest`](rest.md) needs them |
+| `measured` | `False`: the size or position is not measured, so 1 mm (or your `unmeasured_mm`) is added to the required clearance |
+| `drawn_margin_mm` | the part of that allowance already drawn into the model, so it is not counted twice |
+
+`material_data` beats the reference, and what it lacks comes from the reference; if neither has it, the pair is `unknown`. The clearance reads the upper keys, strength reads `force`:
+
+```python
+material_data={"surface_mm": 0.1, "shrink_xy": 0.003, "force": {"youngs_mpa": 2000, "poisson": 0.38}}
+```
+
+## States
+
+A state speaks of every body of the scene, otherwise it is rejected:
+
+- `installed`: what is in place;
+- `absent`: what is not, and why: a lid taken off, a connector unplugged.
+
+A body that is in place but is no obstacle (a wire that leaves with its module) is also named in `excluded`, with the reason.
+
+Each state gets an [`assembled:` request](check.md#overlaps-as-assembled-and-mated) by itself. Bodies that overlap on purpose are named in [`mated`](check.md#overlaps-as-assembled-and-mated).
+
+## Requests
+
+A request is `dict(state, group, paths, limit_mm3)`: a state, the group that moves together, its paths, and the overlap volume that is not yet an obstacle (usually 0 or 1).
+
+- **Servicing:** paths in order of preference, one free path is enough.
+- **A connector:** one request with six paths and `every_path=True`; the answer lists the free sides in `free_paths`.
+
+A path is an `Operation(name, steps)`.
+
+- `Step("+Z", 30)` is a straight move of 30 mm.
+- `mode="shift"` only repositions the group. The shift itself is not checked, its end is checked by the next step, so a path cannot end with a shift.
+- A step with `angle_deg` [turns](check.md#paths-with-turning).
+
+## Screws
+
+Declare each screw once, as a [`Screw` record](check.md#screws) in `Scene.screws`.
+
+## Loads
+
+`joints`, `loads` and `limits` of `Scene` are for [strength](strength.md); `examples/beam/model3d.py` shows them.
+
+## Names
+
+**Names of module-level functions and constants are unique across the whole project:** `LID_WALL` and `TRAY_WALL`, not `WALL` in every file. The [cache](parts.md#the-cache-of-parts) finds a part's dependencies by name, so an edit of another `WALL` would rebuild this part for nothing. A part never goes stale because of such a match.
+
+## Variants, parameters, own scenes
+
+- **What-if variants:** `VARIANTS = {name: [edits]}`, run with `--variant name`. `grow_mm` grows a box, `move_mm` moves any body.
+- **Sizes as parameters:** `assemble(params)` together with `PARAMETERS = {name: description}`, run with [`--params`](cli.md#another-build---params).
+- **A request's own scene:** `scene` in the request, made of bodies with the same IDs.
+- **Sheets of pictures:** [`SHEETS`](picture.md#sheets-of-several-views).
+
+## Several models
+
+Variants of a product or concepts live in one `model3d.py`: instead of `load()`, a dictionary `MODELS` of functions without arguments, each returning `(scene, states, requests)`. `load()` together with `MODELS` is an error. The file runs as it is:
+
+```python
+"""Two enclosures: uv run agent3d check"""
+from functools import partial
+
+from agent3d import Body, Instance, Scene, State
+
+PETG = Body(material="petg", made="printed", hole=False)
+
+
+def assemble(name, board_x):
+    parts = (Instance("wall", (0, 2, 0, 20, 0, 10), body=PETG),
+             Instance("board", (board_x, board_x + 10, 0, 20, 0, 2), body=PETG))
+    return (Scene(f"box-{name}", parts),
+            {"closed": State("closed", installed=("wall", "board"))}, {})
+
+
+MODELS = {
+    "wide": partial(assemble, "wide", 5),
+    "tight": partial(assemble, "tight", 1),   # the board goes into the wall
+}
+```
+
+```sh
+uv run agent3d check --report reports       # all models in turn
+uv run agent3d check --since reports        # after an edit
+uv run agent3d check --model tight          # one model, the whole answer
+uv run agent3d check --model tight --request assembled:closed
+```
+
+Many models of one kind: `MODELS = {n: partial(assemble, {"concept": n}) for n in CONCEPTS}`. **Not a `lambda` in a loop:** `{n: lambda: assemble(n) for n in CONCEPTS}` reads the variable when called, so every name would check the last model; two entries with one function are rejected (code 2).
+
+- **Functions of `MODELS` do not change module variables:** the models are built in one process, and the change would reach the next ones.
+- A name in `MODELS` is the name of a report file, so names that differ only in case are rejected. Each model has its own `Scene.model`, which does not change between revisions.
+- **`--model NAME`** is in all commands. Without it only `check` and `strength` take all models; the other commands, and `--request`, `--case`, `--body` and `--variant` of these two, are refused (code 2) with the names in `models`. `list` without `--model` names the models.
+- **`--params` does not work with `MODELS`** (code 2): add the other build as a model.
+- **`--timeout`** is per model, not for the whole run.
+
+**The answer over all models:**
+
+- `summary` (counts over all), one table `problems` with a `model` column, `failed` (models that did not build; also in `problems` with `failed`), a table `models` (model, number of bodies, counts by verdict);
+- `changes` of all models with a `model` column (with `--report` or `--since`), `report` (the folder of reports), and `notes`: what not every model has (`recalculated_all`, `no_earlier_report`, `old_report`);
+- the evidence is in the model's report, or in the answer with `--model` and `--request`.
+
+**Reports:** `--report FOLDER` writes `NAME.json` per model, `--since FOLDER` reads them. The answer and report of one model name it in `model_name`. A new model has no report in the `--since` folder: it is computed whole, with `no_earlier_report` in `notes`. With `--model` it is a file as usual: `--model tight --report reports/tight.json`.
+
+**A model that did not build** does not stop the others: it is in `failed` and in `problems` with the reason, and the exit code is 2. Its report of the previous run in the `--report` folder is renamed to `NAME.json.old` (`old_report` in `notes`), so that it does not pass for a fresh one.
