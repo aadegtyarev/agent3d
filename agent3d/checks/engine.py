@@ -17,7 +17,7 @@ from math import isfinite, prod
 from agent3d import wires
 from agent3d.boxes import along, box_gap, peak_overlap, shifted, swept_box
 from agent3d.project import state_problem
-from . import clearance
+from . import clearance, mated
 
 BLOCKED = "blocked"
 UNKNOWN = "unknown"
@@ -25,9 +25,9 @@ AT_RISK = "at_risk"
 CLEAR = "clear"
 
 # Where the evidence of a pair goes in the answer. A free pair leaves none.
-# The last one, like a thread, changes no verdict; it is said only when found.
-WITNESS, RISK, UNRESOLVED, THREADED, SEATS = EVIDENCE = (
-    "witnesses", "risks", "unresolved", "threaded", "seats")
+# The last two, like a thread, change no verdict; they are said only when found.
+WITNESS, RISK, UNRESOLVED, THREADED, SEATS, MATED = EVIDENCE = (
+    "witnesses", "risks", "unresolved", "threaded", "seats", "mated")
 FREE = None
 
 THREAD_REASON = ("threaded connection: the margin rule does not apply to it, "
@@ -55,9 +55,9 @@ def evaluate(scene, state, group, operation, *, limit, probe=None):
     if operation.turns:
         found, not_judged, gaps = _turning().walk(moving, obstacles, operation, limit, probe)
     else:
-        found, not_judged = _walk(moving, obstacles, operation, limit, probe)
+        found, not_judged = _walk(moving, obstacles, operation, limit, probe, state.mated)
         gaps = None
-    found = {kind: rows for kind, rows in found.items() if rows or kind != SEATS}
+    found = {kind: rows for kind, rows in found.items() if rows or kind not in (SEATS, MATED)}
 
     result = (BLOCKED if found[WITNESS] else UNKNOWN if found[UNRESOLVED]
               else AT_RISK if found[RISK] else CLEAR)
@@ -78,16 +78,21 @@ def _said(index, step):
     return said
 
 
-def _walk(moving, obstacles, operation, limit, probe):
+def _walk(moving, obstacles, operation, limit, probe, mates):
     """(evidence, pairs not judged) along a path of straight steps."""
+    why = {frozenset(pair): reason for pair, reason in mates.items()}
     found = {kind: [] for kind in EVIDENCE}
     not_judged = 0
     for index, step, offset, distance in _sweeps(operation):
-        for part in _placed(moving, offset):
+        for drawn, part in zip(moving, _placed(moving, offset)):
             for fixed in obstacles:
-                kind, row = _judge(part, fixed, step, limit, probe, offset)
-                if kind is RISK and not distance:  # nothing has moved yet
-                    kind, row = _leaving(part, fixed, step, limit, probe, row)
+                reason = why.get(frozenset((part.id, fixed.id)))
+                if reason is not None:
+                    kind, row = _mate(drawn, part, fixed, step, limit, offset, reason)
+                else:
+                    kind, row = _judge(part, fixed, step, limit, probe, offset)
+                    if kind is RISK and not distance:  # nothing has moved yet
+                        kind, row = _leaving(part, fixed, step, limit, probe, row)
                 if kind is FREE:
                     not_judged += "required_mm" not in row
                     continue
@@ -97,6 +102,15 @@ def _walk(moving, obstacles, operation, limit, probe):
                     row["path_mm"] = distance + row["offset_mm"]
                 found[kind].append(row)
     return found, not_judged
+
+
+def _mate(drawn, part, fixed, step, limit, offset, why):
+    """A mated pair during one step: no clearance applies to it (mated.py)."""
+    pair = _pair(part, fixed, step)
+    if pair["gap"] > 0:
+        return FREE, _row(part, fixed, pair, pair["gap"])
+    kind, said = mated.judge(drawn, fixed, step, offset, limit)
+    return kind, dict(moving=part.id, obstacle=fixed.id, gap_mm=0.0, why=why, **said)
 
 
 def _leaving(part, fixed, step, limit, probe, row):

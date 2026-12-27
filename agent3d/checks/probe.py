@@ -73,19 +73,30 @@ def overlap(first, second, limit):
                 triangles_overlap_mm3=common.volume())
 
 
-def shared(moving, fixed, axis, stroke):
+def passed(placed, moving, fixed, axis, stroke, offset):
     """(volume the two share where they stand, volume of the fixed body in the
-    space the moving one passes, what the triangles may add to the latter)."""
+    space the moving one passes beyond that, what the triangles may add to the
+    latter). placed has its box at the offset, moving is as drawn."""
     body, slack = _mesh(moving)
     obstacle, more = _mesh(fixed)
     rest = body ^ obstacle
-    space, _ = _space(moving, axis, stroke, (0.0, 0.0, 0.0))
-    passed = space ^ obstacle
+    space, _ = _space(placed, axis, stroke, offset)
+    new = (space ^ obstacle) - rest
     # A new piece may be a skin the triangles made up, but only as thick as
     # they are inexact, over half of its surface.
     skin = sum(min(piece.volume(), (slack + more) * piece.surface_area() / 2)
-               for piece in (passed - rest).decompose())
-    return rest.volume(), passed.volume(), skin
+               for piece in new.decompose())
+    return rest.volume(), new.volume(), skin
+
+
+def shared_at(moving, fixed, ways):
+    """(volume the two share, what the triangles may add) with the moving body,
+    as drawn, shifted by each of the ways."""
+    body, slack = _mesh(moving)
+    obstacle, more = _mesh(fixed)
+    for way in ways:
+        common = body.translate(way) ^ obstacle
+        yield common.volume(), (slack + more) * common.surface_area() / 2
 
 
 def touching(one, other):

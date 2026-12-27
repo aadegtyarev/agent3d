@@ -162,9 +162,12 @@ def _along(scene, state, request, operation, out):
     """Walk every near pair of one path; return how near each one comes."""
     moving, obstacles = _bodies(scene, state, request["group"])
     nearest = []
+    mated = set(map(frozenset, state.mated))
     for index, step, offset in _sweeps(operation):
         for part in moving:
             for fixed in obstacles:
+                if frozenset((part.id, fixed.id)) in mated:
+                    continue  # they overlap by design, as at rest
                 row = dict(operation=operation.name, step=index,
                            moving=part.id, obstacle=fixed.id)
                 try:
@@ -274,7 +277,7 @@ def _plant(scene, state, request, operation, nearest, out):
             continue
         planted.add(fixed.id)
         out["faults"] += 1
-        said = [(kind, one) for kind in engine.EVIDENCE for one in answer[kind]
+        said = [(kind, one) for kind in engine.EVIDENCE for one in answer.get(kind, ())
                 if (one["moving"], one["obstacle"]) == (row["moving"], row["obstacle"])]
         if any(kind == engine.WITNESS for kind, _ in said):
             continue

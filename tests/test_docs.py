@@ -108,7 +108,7 @@ class Documents(unittest.TestCase):
         # The minimal file, the cart of the export, the two models, the box of
         # the chain, the beam, the lamp with its wires.
         expected = [{"clear": 3}, {"clear": 1}, {"clear": 1, "blocked": 1}, {"clear": 1},
-                    {"clear": 1}, {"clear": 1, "at_risk": 2, "blocked": 1}]
+                    {"clear": 1}, {"clear": 2, "at_risk": 1, "blocked": 1}]
         self.assertEqual(len(files), len(expected))
         for code, summary in zip(files, expected):
             with self.subTest(code.splitlines()[0]), tempfile.TemporaryDirectory() as folder:

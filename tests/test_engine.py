@@ -355,5 +355,49 @@ class Seats(unittest.TestCase):
         self.assertEqual(move(solids(cad.box(*self.ON), hook), ("+Z", 10))["result"], "blocked")
 
 
+class MatedMoves(unittest.TestCase):
+    """A mated pair on a straight path: apart, dragged through, or grown into."""
+    MATED = {("a", "b"): "a soft lip"}
+    PLUG = cad.box(4, 6, 4, 6, 0, 5)
+    BLOCK = cad.box(0, 10, 0, 10, 0, 10)
+
+    def test_a_plug_leaves_its_socket(self):
+        socket = cad.box(0, 10, 0, 10, 0, 5) - cad.box(4.1, 5.9, 4.1, 5.9, 0, 5)
+        out = move(solids(self.PLUG, socket, mated=self.MATED), ("+Z", 10))
+        self.assertEqual((out["result"], out["risks"]), ("clear", []))
+        row, = out["mated"]
+        self.assertEqual(row["why"], "a soft lip")
+        self.assertGreater(row["rest_mm3"], 0)
+
+    def test_a_plug_inside_a_solid_block_is_never_clear(self):
+        for axis in ("+Z", "+X", "-Y"):
+            out = move(solids(self.PLUG, self.BLOCK, mated=self.MATED), (axis, 20))
+            self.assertEqual(out["result"], "at_risk", axis)
+            self.assertIn("drags through", out["risks"][0]["reason"])
+
+    def test_boxes_are_judged_by_the_same_rule(self):
+        pair = boxes((4, 6, 4, 6, 1, 5), (0, 10, 0, 10, 0, 10), mated=self.MATED)
+        self.assertEqual(move(pair, ("+Z", 20))["result"], "at_risk")
+
+    def test_an_overlap_that_grows_is_blocked_with_its_largest_volume(self):
+        # A lip 1 mm into the body; midway a bump takes 2 mm, then it ends.
+        lip = cad.box(0, 2, 0, 2, 0, 2)
+        body = cad.box(1, 4, 0, 2, 0, 2) + cad.box(0, 4, 0, 2, 5, 7)
+        out = move(solids(lip, body, mated=self.MATED), ("+Z", 10))
+        self.assertEqual(out["result"], "blocked")
+        row, = out["witnesses"]
+        self.assertAlmostEqual(row["rest_mm3"], 4)
+        self.assertAlmostEqual(row["overlap_mm3"], 8)  # the whole bump: 2 x 2 x 2
+        self.assertGreater(row["offset_mm"], 0)
+
+    def test_a_later_step_does_not_spend_the_overlap_at_rest_elsewhere(self):
+        # Pulled out of a socket that holds 8 mm3 of it, then pushed 1 mm3 into
+        # another place of the same body: less than at rest, and yet new.
+        plug = cad.box(0, 2, 0, 2, 0, 2)
+        body = cad.box(0, 2, 0, 2, 0, 2) + cad.box(2.5, 3, 0, 2, 3, 6)
+        out = move(solids(plug, body, mated=self.MATED), ("+Z", 3), ("+X", 1.5))
+        self.assertNotEqual(out["result"], "clear")
+
+
 if __name__ == "__main__":
     unittest.main()

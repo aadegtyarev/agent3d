@@ -54,6 +54,7 @@ Then `checked`, `carried_over`, `changes` (if there was something to compare wit
 - `clearance_not_evaluated`: the number of pairs where one body has no `Body`: no clearance was applied, only geometry judged.
 - `threaded`: threaded pairs, counted neither as free nor as an obstacle.
 - `seats`: pairs that only touched at the start and are clear once the move has left them; only when there are any.
+- `mated`: pairs of [`mated`](#overlaps-as-assembled-and-mated) that a path takes apart, with `rest_mm3`, the overlap where they stand; only when there are any.
 
 ## Variants
 
@@ -71,7 +72,17 @@ State("closed", installed=("board", "plug"), mated={("plug", "board"): "the plug
 
 A thread drawn into its hole is an overlap too: name the screw and the part in `mated` (a [`Screw`](#screws) record does this itself). The answer shows the overlap volume of each such pair in `mated`: a sharp rise means that more than the thread went into the part.
 
-Bodies of `excluded` take no part in this check. A state used only by requests with their own `scene` is not checked, and the `assembled:` request of a state that does not name all bodies is `unknown`. `mated` does not act on movement.
+Bodies of `excluded` take no part in this check. A state used only by requests with their own `scene` is not checked, and the `assembled:` request of a state that does not name all bodies is `unknown`.
+
+**On a straight path** no clearance applies to a `mated` pair, and it is judged by how its overlap changes (turning paths know no `mated`: the overlap blocks them):
+
+| What the move does | Verdict of the pair |
+|---|---|
+| neither body passes through more of the other than they share at rest: they only come apart (tolerance: 1 % and a layer as thick as the accuracy of the triangles) | no finding, listed in `mated` |
+| it does, but in no pose do they share more than at rest (poses at most 0.25 mm apart) | `at_risk`: one body drags through the material of the other. Fine for a soft lip, not for a rigid part |
+| the overlap grows | `blocked`, with the largest `overlap_mm3`, its place and `rest_mm3` |
+
+A plug drawn inside a block without a hole shares no more in any pose, so it is `at_risk`, never `clear`. A growth that lasts less than 0.25 mm of travel may be said as `at_risk`. A contact longer than 500 mm is not looked at pose by pose: `unknown`, unless the pair comes apart.
 
 ## Paths with turning
 
@@ -131,7 +142,7 @@ The same request calls the seating `blocked`, with the reason in `witnesses`, wh
 A hole that is too narrow in `through` is found by `assembled:`.
 
 - **A countersunk screw.** In `bd_warehouse` z = 0 is the **top** plane of the head and the length includes the head: count `at` and the thicknesses of `through` from that plane, where it ends up when the cone of the head lies in the countersink (in a countersink wider than the head the screw sits below the surface; with more than 0.2 mm along the axis the answer says the head does not rest). The tool's standard shape has no countersunk head, so pass `shape`. The height in `head_mm` is then the height of the cone. Your shape must not go beyond `head_mm`, `thread_mm` and `length_mm`.
-- **Moving with screws.** A part leaves with its screws only in a state that names them in `absent`: otherwise the overlapping thread locks the move, even with the screw in `group`.
+- **Moving with screws.** The thread is a [`mated`](#overlaps-as-assembled-and-mated) pair. Along the screw's axis it does not hold on a straight path: a screw comes out of its thread, and a part that holds the thread comes off the screw. The head still locks what it holds down, and a move sideways is `blocked`. Name a screw that is already out in `absent` of the state.
 - **Variants and own scenes.** A variant that edits the screw itself is rejected. When a variant or an own `scene` moves parts, the screw stays where the record says, and `screw:ID` tells if it no longer sits. `screws` are declared only in the main scene: an own scene with another set is rejected.
 
 ## What to measure first

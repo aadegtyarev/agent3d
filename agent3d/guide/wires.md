@@ -60,7 +60,6 @@ problems:
   wire:led_lead      blocked  led_lead      on the way of 'lid up' of open its ends get 37.3 mm
                                             apart in a straight line, the wire has 8.6 mm (a
                                             lower bound: a routed wire needs more)
-  open               at_risk  lid, tray     gap_mm: 0, required_mm: 0.78
   wire:battery_lead  at_risk  battery_lead  the legs are too short for the bend: inside radius
                                             3.75 mm at (20, 15, 17); allowed 5 mm (assumed: ...)
 wires:
@@ -71,7 +70,6 @@ wires:
 
 - The LED lead is as long as the gap it spans: the lid cannot be lifted. Add `slack_mm=35` to it, and find room for the loop: the extra length is not drawn.
 - The battery lead rises 5 mm from the battery and turns: 2.5 mm wire does not turn that tightly. Start higher, or take a thinner wire, or give the radius your wire really has in `bend_mm`.
-- `open` is the lid lying on its box, as in any [`check`](check.md).
 
 ## The wire
 

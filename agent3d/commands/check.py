@@ -20,7 +20,7 @@ LIMITATION = ("The check covers the swept volume of the moving body against the 
               "assembly, and the numerical accuracy of the CAD kernel is not "
               "established.")
 DOUBT = ("Only overlaps are challenged: not the measured gaps, not the required margin, "
-         "not how a screw sits. The exact solids are placed along the free paths in "
+         "not how a screw sits, not mated pairs. The exact solids are placed along the free paths in "
          "steps of step_mm where they are close: an overlap that lasts for less of the "
          "way can be missed. At most three faults are planted per path, on the nearest "
          "obstacles; assembled: requests and pairs of two boxes get none, and a request "
