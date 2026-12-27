@@ -1,27 +1,32 @@
-"""The calculation of one group of bodies, in a process of its own.
+"""The adapter to NGSolve: the one file of the package that knows it.
 
-`python -m agent3d.strength.worker JOB OUT`: netgen meshes the solids, NGSolve
-solves them with quadratic tetrahedra, a rigid spot for every joint between
-bodies and a penalty contact for every stop. The process is separate because a
-mesher may hang or take the interpreter down, and because netgen must not be
-loaded before the CAD kernel of the parent.
+`python -m agent3d.strength.ngsolve_adapter JOB` takes bodies, materials,
+supports, joints and loads and writes to its stdout the stresses, the forces and
+the displacements: netgen meshes the solids, NGSolve solves them with quadratic
+tetrahedra, a rigid spot for every joint between bodies and a penalty contact
+for every stop. The process is separate because a mesher may hang or take the
+interpreter down, and because netgen must not be loaded before the CAD kernel
+of the parent. It dies with its parent.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import ctypes
 import multiprocessing
+import os
 import pickle
+import shutil
+import signal
 import sys
 from collections import namedtuple
+from itertools import combinations
 
 import manifold3d as mf
 import netgen.occ as occ
 import ngsolve as ng
 import numpy as np
 from ngsolve import CF, IfPos, InnerProduct, Sym, Grad, Trace, Variation, ds, dx, x, y, z
-from scipy.linalg import eigh
-from scipy.spatial import cKDTree
 
-from .nominal import nominal, singular_points
+from .nominal import read, singular_points
 
 STIFFNESS = 1e5
 """the penalty of a contact and of a rigid spot, N/mm3"""
@@ -32,7 +37,11 @@ HELD_SHARE = 1e-2
 OPPOSED = 0.5
 """faces touch whose normals are opposed within 60 degrees"""
 OVERLAP_MM = 0.05
-"""the overlap of two bodies, as drawn or as deformed, that is refused"""
+"""the overlap of two bodies that is refused: as drawn, or gained by bodies
+that have no stop"""
+MISSED_MM = 0.01
+"""the overlap gained at a stop that shows a contact was missed: found ones
+give 0.005 mm at most, missed ones 0.017 mm and more"""
 SLIVER_MM = 0.1
 """a strip of a spot narrower than this is left out"""
 LATERAL_MM = 0.5
@@ -44,6 +53,9 @@ SAME_WAY = np.cos(np.radians(20))
 BEARS = 1e-3
 """the share of the load below which a stop does not bear"""
 ITERATIONS = 60
+BYTES, UNKNOWNS = 2.5e9, 141_000
+"""the memory of the factorisation of so many unknowns of a compact solid; it
+grows as their power 4/3, a thin part takes less"""
 MESH_SECONDS = 90
 CROWDED, ENOUGH = 50, 60_000
 """a mesh with more than CROWDED times the tetrahedra that its volume and surface
@@ -56,7 +68,12 @@ P = CF((x, y, z))
 
 
 class Unsettled(Exception):
-    """The calculation gives no answer; the reason says why."""
+    """The calculation gives no answer; the reason says why. by_chance: on an
+    idle machine with more memory the same question might be answered."""
+
+    def __init__(self, reason, by_chance=False):
+        super().__init__(reason)
+        self.by_chance = by_chance
 
 
 Spot = namedtuple("Spot", "body faces reach")
@@ -124,7 +141,9 @@ def geometry(job):
             one.mat(f"m{b}")
         for key, faces in inside.items():
             if not faces:
-                raise ValueError(f"the {job['spots'][key][3]} holds no face")
+                raise ValueError(
+                    f"the {job['spots'][key][3]} holds no face: its point must lie on "
+                    f"the surface, and a spot under {SLIVER_MM} mm in radius is too small")
             point = occ.Vertex(occ.Pnt(*map(float, job["spots"][key][1][0])))
             reach = {n: solid.faces[n].Distance(point) for n in faces}
             spots[key] = Spot(name, {f"f{b}_{n}" for n in faces},
@@ -133,25 +152,40 @@ def geometry(job):
     return occ.OCCGeometry(occ.Compound(solids)), spots
 
 
+def _die_with_parent(sig):
+    ctypes.CDLL(None).prctl(1, sig)  # PR_SET_PDEATHSIG
+
+
 def _mesh_to(path, geo, size, settings):
-    """In a child: mesh, curve, check the volume and the count, pickle."""
+    """In a child: mesh and curve; pickle (the mesh, None) or (None, why not)."""
+    _die_with_parent(signal.SIGKILL)
     settings = dict(settings)
     if "minh" in settings:
         settings["minh"] *= size
-    mesh = ng.Mesh(geo.GenerateMesh(maxh=size, **settings))
-    mesh.Curve(2)
-    volume = sum(solid.mass for solid in geo.shape.solids)
-    if abs(ng.Integrate(CF(1), mesh) - volume) > 0.02 * volume:
-        sys.exit("strength: the mesh lost the volume of the body")
-    area = sum(face.mass for face in geo.shape.faces)
-    if mesh.ne > max(ENOUGH, CROWDED * (volume / size ** 3 + area / size ** 2)):
-        sys.exit(f"strength: {mesh.ne} tetrahedra are too many")
+    quiet = os.open(os.devnull, os.O_WRONLY)  # netgen reports failures at length
+    kept = os.dup(1), os.dup(2)
+    os.dup2(quiet, 1), os.dup2(quiet, 2)
+    try:
+        mesh, why = ng.Mesh(geo.GenerateMesh(maxh=size, **settings)), None
+        mesh.Curve(2)
+    except Exception as error:  # netgen has no narrower class
+        mesh, why = None, f"the mesher failed ({str(error).strip()[:80]})"
+    os.dup2(kept[0], 1), os.dup2(kept[1], 2)
+    if mesh:
+        volume = sum(solid.mass for solid in geo.shape.solids)
+        area = sum(face.mass for face in geo.shape.faces)
+        if abs(ng.Integrate(CF(1), mesh) - volume) > 0.02 * volume:
+            mesh, why = None, "the mesh lost the volume of the body"
+        elif mesh.ne > max(ENOUGH, CROWDED * (volume / size ** 3 + area / size ** 2)):
+            mesh, why = None, f"{mesh.ne} tetrahedra are too many"
     with open(path, "wb") as file:
-        pickle.dump(mesh, file)
+        pickle.dump((mesh, why), file)
 
 
 def meshed(geo, job, path):
-    """(the mesh, the number of the setting that gave it)."""
+    """(the mesh, the number of the setting that gave it, whether a setting ran
+    out of time)."""
+    failed, late = [], False
     for n, settings in enumerate(MESH_SETTINGS):
         say(f"meshing {', '.join(job['bodies'])} at {job['size']} mm, setting {n + 1}")
         child = multiprocessing.get_context("fork").Process(
@@ -161,12 +195,20 @@ def meshed(geo, job, path):
         if child.is_alive():
             child.kill()
             child.join()
-        elif child.exitcode == 0:
+            late, why = True, f"no mesh in {MESH_SECONDS} s"
+        elif child.exitcode < 0:
+            why = f"the mesher crashed, signal {-child.exitcode}"
+        elif child.exitcode:
+            raise RuntimeError(f"the meshing process ended with code {child.exitcode}")
+        else:
             with open(path, "rb") as file:
-                return pickle.load(file), n
-    raise Unsettled(f"no mesh of {', '.join(job['bodies'])} in {len(MESH_SETTINGS)} "
-                    f"settings of {MESH_SECONDS} s: simplify the small details of the "
-                    "solid or give another --mesh-mm")
+                mesh, why = pickle.load(file)
+            if mesh:
+                return mesh, n, late
+        failed.append(f"setting {n + 1}: {why}")
+    raise Unsettled(f"no mesh of {', '.join(job['bodies'])}: {'; '.join(failed)}; "
+                    "simplify the small details of the solid or give another --mesh-mm",
+                    late)
 
 
 # --- the surfaces ------------------------------------------------------------
@@ -205,25 +247,6 @@ def overlap_mm(mesh, one, other, U=None):
                 if part.surface_area() > 0), default=0.0)
 
 
-def _facing_area(mesh, one, other, size):
-    """The area of the faces of one body that have the other ahead of them."""
-    def triangles(names):
-        at = _surface(mesh, names)[0]
-        normal = np.cross(at[:, 1] - at[:, 0], at[:, 2] - at[:, 0])
-        length = np.linalg.norm(normal, axis=1)
-        return at[:, :3].mean(axis=1), normal / length[:, None], length / 2
-
-    (at, normal, area), (to, against, _) = triangles(one), triangles(other)
-    pick = cKDTree(to).query(at, k=min(16, len(to)), distance_upper_bound=REACH_MM)[1]
-    pick = pick.reshape(len(at), -1)
-    found, pick = pick < len(to), np.minimum(pick, len(to) - 1)
-    d = to[pick] - at[:, None]
-    ahead = np.einsum("ijk,ik->ij", d, normal)
-    beside = np.linalg.norm(d - ahead[..., None] * normal[:, None], axis=2)
-    opposed = np.einsum("ijk,ik->ij", against[pick], normal) < -OPPOSED
-    return area[(found & opposed & (ahead > -OVERLAP_MM) & (beside < size)).any(axis=1)].sum()
-
-
 # --- the system --------------------------------------------------------------
 
 class Model:
@@ -253,8 +276,10 @@ class Model:
                 self.fes = self.fes * ng.NumberSpace(mesh, definedon=where)
         self.gf = ng.GridFunction(self.fes)
         self.U = self.gf.components[0] if self.rigid else self.gf
+        trial = self.fes.TrialFunction()
+        self.u, self.q = (trial[0], trial[1:]) if self.rigid else (trial, [])
         self.a = ng.BilinearForm(self.fes, symmetric=True)
-        self.terms, self.pairs, self.kept = {}, {}, []
+        self.terms, self.pairs, self.normals, self.kept = {}, {}, {}, []
 
     def _share_faces(self):
         """A face that two rigid joints reach, as on the two sides of a thin
@@ -291,8 +316,7 @@ class Model:
 
     def build(self):
         """The energy of the elastic bodies, the loads, the joints and the stops."""
-        trial = self.fes.TrialFunction()
-        u = trial[0] if self.rigid else trial
+        u = self.u
         mu, lam = (self.mesh.MaterialCF({f"m{b}": self.constants(name)[i]
                                          for b, name in enumerate(self.names)})
                    for i in (0, 1))
@@ -302,7 +326,7 @@ class Model:
         for name, faces, _ in self.loads:
             self.a += Variation(-self.traction(name, faces) * u * ds(_any(faces)))
         for i, n in enumerate(self.rigid):
-            q = trial[1 + 6 * i:7 + 6 * i]
+            q = self.q[6 * i:6 * i + 6]
             moved = CF((q[0], q[1], q[2])) + ng.Cross(CF((q[3], q[4], q[5])),
                                                       P - self.point(n))
             d = u - moved
@@ -312,7 +336,8 @@ class Model:
             if joint.kind != "stop":
                 continue
             if joint.b is None:
-                g = u * self.outward(n) - (joint.gap_mm or 0.0)
+                self.normals[n] = self.outward(n)
+                g = u * CF(tuple(self.normals[n])) - (joint.gap_mm or 0.0)
                 self.terms[n] = Variation(IfPos(g, STIFFNESS / 2 * g * g, 0)
                                           * ds(_any(self.spots["stop", n].faces)))
             else:
@@ -373,25 +398,26 @@ class Model:
                             "that touches")
         kept = {face for face in spot.faces if direction(face) @ mean >= SAME_WAY}
         self.spots["stop", n] = spot._replace(faces=kept)
-        return CF(tuple(mean))
+        return mean
 
     def ordered(self, joint):
         """The two bodies of a contact, the smaller facing surface first."""
         one, other = joint.a, joint.b
-        drawn = overlap_mm(self.mesh, self.faces[one], self.faces[other])
+        drawn = self.overlap(one, other)
         if drawn > OVERLAP_MM:
             raise Unsettled(f"the bodies {one!r} and {other!r} overlap by {drawn:.2f} mm "
                             "as drawn: a stop needs bodies that only touch or stand apart")
-        first, second = (_facing_area(self.mesh, self.faces[i], self.faces[j],
-                                      self.job["size"])
-                         for i, j in ((one, other), (other, one)))
+        first, second = (ng.Integrate(CF(1), self.mesh,
+                                      definedon=self.region(self.faces[name]))
+                         for name in (one, other))
         return (other, one) if second < first else (one, other)
+
+    def overlap(self, one, other, U=None):
+        return overlap_mm(self.mesh, self.faces[one], self.faces[other], U)
 
     def penalty(self):
         """The energy of a contact; it holds only where the faces really meet."""
-        trial = self.fes.TrialFunction()
-        u = trial[0] if self.rigid else trial
-        n = ng.specialcf.normal(3)
+        u, n = self.u, ng.specialcf.normal(3)
         drawn = P - P.Other()
         g = (drawn + u - u.Other()) * n
         energy = IfPos(-(n * n.Other()) - OPPOSED, STIFFNESS / 2 * g * g, 0)
@@ -408,6 +434,7 @@ class Model:
         r, step, old = (self.gf.vec.CreateVector() for _ in range(3))
         say(f"solving {self.fes.ndof} unknowns, {self.mesh.ne} tetrahedra, "
             f"{len(self.pairs)} contact pairs")
+        self.fits()
         first = None
         for iteration in range(ITERATIONS):
             self.a.Apply(self.gf.vec, r)
@@ -427,6 +454,17 @@ class Model:
         raise Unsettled(f"the calculation did not converge in {iteration + 1} iterations: "
                         "check that every body is held, or change --mesh-mm")
 
+    def fits(self):
+        """Refused before the factorisation, if the memory would not hold it."""
+        need = BYTES * (self.fes.ndof / UNKNOWNS) ** (4 / 3)
+        have = available() / self.job["workers"]
+        if need > have:
+            size = np.ceil(10 * self.job["size"] * (need / have) ** 0.375) / 10
+            raise Unsettled(
+                f"the calculation of {self.fes.ndof} unknowns needs about "
+                f"{need / 1e9:.1f} GB of memory, {have / 1e9:.1f} GB is available: "
+                f"--mesh-mm {size:g} would fit", True)
+
     def descend(self, step, old):
         energy, share = self.a.Energy(self.gf.vec), 1.0
         old.data = self.gf.vec
@@ -437,7 +475,19 @@ class Model:
                 return
             share /= 2
 
-    # --- checks ---------------------------------------------------------------
+
+
+class Solved:
+    """What a solved model says: whether it can be believed, the forces of the
+    joints and the stresses and displacements of the bodies."""
+
+    def __init__(self, model):
+        self.model, self.job, self.mesh = model, model.job, model.mesh
+        self.gf, self.U, self.V = model.gf, model.U, model.V
+        self.carried = []  # the vertices that carry a contact
+
+    def material(self, name):
+        return self.mesh.Materials(f"m{self.model.names.index(name)}")
 
     def total_load(self):
         """The forces of the loads, and their moments as forces on a 10 mm arm."""
@@ -446,76 +496,46 @@ class Model:
                    for load in self.job["loads"].values() if load)
 
     def check(self):
-        """Every body is held, and no contact was missed."""
+        """Every body is held, and no body passed through another."""
         total = self.total_load()
-        loose = [name for b, name in enumerate(self.names)
+        loose = [name for name in self.model.names
                  if ng.Integrate(SPRING * ng.Norm(self.U), self.mesh,
-                                 definedon=self.mesh.Materials(f"m{b}"))
+                                 definedon=self.material(name))
                  > HELD_SHARE * total > 0]
         if loose:
             raise Unsettled(f"the load on the body {', '.join(map(repr, loose))} is not "
                             "held: the joints and the stops, which bear in compression "
                             "only, cannot balance it")
-        for one, other in self.pairs.values():
-            depth = overlap_mm(self.mesh, self.faces[one], self.faces[other], self.U)
-            if depth > OVERLAP_MM:
-                raise Unsettled(
-                    f"the bodies {one!r} and {other!r} pass through each other by "
-                    f"{depth:.2f} mm after the solve, so a contact was missed: faces that "
-                    f"meet at more than 60 degrees, or slide over {LATERAL_MM} mm along "
-                    "each other onto an edge, are not found")
+        stops = {frozenset(pair) for pair in self.model.pairs.values()}
+        for one, other in combinations(self.model.names, 2):
+            stop = frozenset((one, other)) in stops
+            drawn = self.model.overlap(one, other)
+            depth = self.model.overlap(one, other, self.U)
+            if depth <= drawn + (MISSED_MM if stop else OVERLAP_MM):
+                continue
+            raise Unsettled(
+                f"the bodies {one!r} and {other!r} pass through each other by "
+                f"{depth - drawn:.3f} mm after the solve, "
+                + (f"so a contact was missed: faces that meet at more than 60 degrees, "
+                   f"or slide over {LATERAL_MM} mm along each other onto an edge, are "
+                   "not found" if stop else "and no stop between them is declared"))
 
     def free(self):
-        """The bodies that something holds only by the spring: they may slide."""
-        loose = [name for name in self.names
-                 if not any(spot.body == name for key, spot in self.spots.items()
-                            if key[0] == "clamp")
-                 and not self.job["bodies"][name]["fixed"]]
-        if not loose:
-            return []
-        modes = []
-        for name in loose:
-            for mode in _rigid(np.zeros(3)):
-                vector = ng.GridFunction(self.fes)
-                (vector.components[0] if self.rigid else vector).Set(
-                    mode, definedon=self.mesh.Materials(f"m{self.names.index(name)}"))
-                modes.append(vector.vec.FV().NumPy().copy())
-        R = np.array(modes).T
-        count = self.fes.ndof - self.V.ndof  # the motions of the rigid joints
-        joints = np.zeros((self.fes.ndof, count))
-        joints[self.V.ndof:] = np.eye(count)
-        R = np.hstack([R, joints])
-        self.a.AssembleLinearization(self.gf.vec)
-        v, w = self.gf.vec.CreateVector(), self.gf.vec.CreateVector()
-        held, spring = np.zeros((R.shape[1],) * 2), np.zeros((R.shape[1],) * 2)
-        mass = ng.BilinearForm(self.fes)
-        u, t = self.fes.TnT()
-        mass += SPRING * (u[0] * t[0] if self.rigid else u * t) * dx
-        mass.Assemble()
-        for matrix, out in ((self.a.mat, held), (mass.mat, spring)):
-            for j, column in enumerate(R.T):
-                v.FV().NumPy()[:] = column
-                w.data = matrix * v
-                out[:, j] = R.T @ w.FV().NumPy()
-        spring[6 * len(loose):, 6 * len(loose):] += np.eye(joints.shape[1])
-        values, vectors = eigh((held + held.T) / 2, (spring + spring.T) / 2)
-        slack = vectors[:, values < 10]
-        return [name for i, name in enumerate(loose)
-                if np.linalg.norm(slack[6 * i:6 * i + 6]) > 1e-6 * np.linalg.norm(slack)]
-
-    # --- what the answer says ----------------------------------------------------
+        """The bodies with no rigid path to the ground: they may slide."""
+        held = {None, *(name for name, part in self.job["bodies"].items() if part["fixed"])}
+        rigid = [{joint.a, joint.b} for joint in self.job["joints"] if joint.kind != "stop"]
+        while found := set().union(*(ends for ends in rigid if ends & held)) - held:
+            held |= found
+        return [name for name in self.model.names if name not in held]
 
     def resultant(self, residual, name):
         """(force, moment about the origin) of a residual on one body."""
         found = []
-        for mode in _rigid((0, 0, 0)):
+        for mode in _rigid():
             vector = ng.GridFunction(self.V)
             vector.Set(mode, definedon=self.material(name))
             found.append(InnerProduct(residual, vector.vec))
         return np.array(found[:3]), np.array(found[3:])
-
-    def material(self, name):
-        return self.mesh.Materials(f"m{self.names.index(name)}")
 
     def reactions(self):
         """joint index -> what it does to its body a, as a residual on the
@@ -526,14 +546,15 @@ class Model:
         counted.Clear()
         for n in range(len(self.job["joints"])):
             part = r.Range(0, self.V.ndof).CreateVector()
-            if ("clamp", n) in self.spots:
-                self.a.Apply(self.gf.vec, r)
-                mine = self.V.GetDofs(self.region(self.spots["clamp", n].faces)) & ~counted
+            if ("clamp", n) in self.model.spots:
+                self.model.a.Apply(self.gf.vec, r)
+                faces = self.model.spots["clamp", n].faces
+                mine = self.V.GetDofs(self.model.region(faces)) & ~counted
                 counted |= mine
                 part.data = ng.Projector(mine, True) * r.Range(0, self.V.ndof)
             else:
-                form = ng.BilinearForm(self.fes)
-                self.bind(n, form)
+                form = ng.BilinearForm(self.model.fes)
+                self.model.bind(n, form)
                 form.Apply(self.gf.vec, r)
                 part.data = -r.Range(0, self.V.ndof)
             found[n] = part
@@ -550,108 +571,152 @@ class Model:
         return np.array(centre)
 
     def joints(self):
-        """body -> {joint index: (force, moment, bears, outward normal, point)},
-        and the vertices that carry a contact."""
-        found, carried = {name: {} for name in self.names}, []
+        """body -> {joint index: (force, moment, bears, outward normal, point)}."""
+        found = {name: {} for name in self.model.names}
         for n, part in self.reactions().items():
             joint = self.job["joints"][n]
             force, moment = self.resultant(part, joint.a)
-            if n not in self.pairs:
+            if n not in self.model.pairs:
                 moment = moment - np.cross(joint.at[0], force)
-            bears, normal, centre = True, None, None
+            bears, normal, centre = True, self.model.normals.get(n), None
             if joint.kind == "stop":
                 bears = np.linalg.norm(force) > BEARS * self.total_load()
                 if not bears:
                     force, moment = np.zeros(3), np.zeros(3)
-            if n in self.pairs and bears:
+                    self.within_reach(joint)
+            if n in self.model.pairs and bears:
                 centre = self.pressure_centre(part, joint.a, force)
                 moment = moment - np.cross(centre, force)
                 nodes = np.abs(part.FV().NumPy()).reshape(3, -1).max(axis=0)
-                carried.extend(np.flatnonzero(nodes[:self.mesh.nv] > BEARS * nodes.max()))
+                self.carried.extend(np.flatnonzero(nodes[:self.mesh.nv]
+                                                   > BEARS * nodes.max()))
                 normal = -force / np.linalg.norm(force)
-            elif joint.kind == "stop" and joint.b is None:
-                normal = np.array(self.outward(n)(self.mesh(*self.mesh.vertices[0].point)))
             for end, sign in ((joint.a, 1), (joint.b, -1)):
                 if end in found:
                     found[end][n] = (sign * force, sign * moment, bears,
                                      None if normal is None else sign * normal, centre)
-        return found, np.array(carried, int)
+        return found
 
-    def fields(self, name, carried):
-        """The largest principal stress of a body: the peak, and the nominal
-        read away from the singular places."""
-        b = self.names.index(name)
-        mu, lam = self.constants(name)
-        points = np.array([v.point for v in self.mesh.vertices])
-        elements = [el for el in self.mesh.Elements(ng.VOL) if el.mat == f"m{b}"]
-        tets = np.array([[v.nr for v in el.vertices] for el in elements])
-        rule = ng.IntegrationRule(ng.TET, 4)
-        at = self.mesh.MapToAllElements(rule, self.mesh.Materials(f"m{b}"))
+    def within_reach(self, joint):
+        """A stop between bodies that does not bear must have been seen."""
+        if joint.b and max(self.moved(joint.a), self.moved(joint.b)) > REACH_MM:
+            raise Unsettled(
+                f"the stop of {joint.a!r} and {joint.b!r} does not bear, but a body "
+                f"moves over {REACH_MM:g} mm, farther than a contact is looked for")
+
+    def corners(self, name):
+        """The four corners of every tetrahedron of a body, where the gradient
+        of a quadratic field has its extremes."""
+        rule = ng.IntegrationRule([(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)], [0] * 4)
+        return self.mesh.MapToAllElements(rule, self.material(name))
+
+    def moved(self, name):
+        """The largest displacement of a body, mm."""
+        moved = np.array(self.U(self.corners(name))).reshape(-1, 3)
+        return float(np.linalg.norm(moved, axis=1).max())
+
+    def stresses(self, name, at):
+        """The largest principal stress at mapped points."""
+        mu, lam = self.model.constants(name)
         strain = np.array(Sym(Grad(self.U))(at)).reshape(-1, 3, 3)
-        where = np.array(P(at)).reshape(-1, 3)
-        stress = np.linalg.eigvalsh(
+        return np.linalg.eigvalsh(
             lam * np.trace(strain, axis1=1, axis2=2)[:, None, None] * np.eye(3)
             + 2 * mu * strain)[:, -1]
-        held = set().union(*(spot.faces for spot in [*self.spots.values(), *self.loads]
+
+    def singular(self, name):
+        """The singular places of a body: its held and loaded faces, where its
+        contacts carry, and its re-entrant edges."""
+        b = self.model.names.index(name)
+        points = np.array([v.point for v in self.mesh.vertices])
+        tets = np.array([[v.nr for v in el.vertices]
+                         for el in self.mesh.Elements(ng.VOL) if el.mat == f"m{b}"])
+        held = set().union(*(spot.faces
+                             for spot in [*self.model.spots.values(), *self.model.loads]
                              if spot.body == name))
         triangles = []
         for el in self.mesh.Elements(ng.BND):
             vertices = [v.nr for v in el.vertices]
             if el.mat.startswith(f"f{b}_") and (el.mat in held
-                                                or np.isin(vertices, carried).any()):
+                                                or np.isin(vertices, self.carried).any()):
                 triangles.append(points[vertices])
-        singular = singular_points(points, tets, np.array(triangles).reshape(-1, 3, 3),
-                                   self.job["margin"])
-        moved = np.array(self.U(self.mesh.MapToAllElements(
-            ng.IntegrationRule([(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)], [0] * 4),
-            self.mesh.Materials(f"m{b}")))).reshape(-1, 3)
+        return singular_points(points, tets, np.array(triangles).reshape(-1, 3, 3),
+                               self.job["margin"])
+
+    def fields(self, name):
+        """The stress of a body: the peak, the nominal read away from the
+        singular places and the largest beside them; the displacement."""
+        at = self.corners(name)
+        stress, where = self.stresses(name, at), np.array(P(at)).reshape(-1, 3)
+        nominal, beside = read(stress, where, self.singular(name), self.job["margin"])
         worst = int(np.argmax(stress))
         return dict(max_principal_mpa=float(stress[worst]),
                     at=[round(float(value), 2) + 0.0 for value in where[worst]],
-                    nominal_mpa=nominal(stress, where, singular, self.job["margin"]),
+                    nominal_mpa=nominal, beside_mpa=beside,
                     nominal_margin_mm=float(self.job["margin"]),
-                    displacement_mm=float(np.linalg.norm(moved, axis=1).max()),
-                    solver="direct")
+                    displacement_mm=self.moved(name))
+
+
+def available():
+    """The memory that can be taken without swapping, bytes."""
+    with open("/proc/meminfo") as file:
+        return next(int(line.split()[1]) * 1024 for line in file
+                    if line.startswith("MemAvailable"))
 
 
 def _any(faces):
     return "|".join(sorted(faces))
 
 
-def _rigid(centre):
-    """The six rigid motions about a point."""
-    arm = P - CF(tuple(map(float, centre)))
+def _rigid():
+    """The six rigid motions."""
     axes = [CF(tuple(row)) for row in np.eye(3).tolist()]
-    return axes + [ng.Cross(axis, arm) for axis in axes]
+    return axes + [ng.Cross(axis, P) for axis in axes]
 
 
-def calculate(job, path):
+def calculate(job, folder):
+    """The stresses, forces and displacements; the folder of the job is
+    removed once the mesh is read."""
     geo, spots = geometry(job)
-    mesh, setting = meshed(geo, job, path)
+    mesh, setting, late = meshed(geo, job, os.path.join(folder, "mesh"))
+    shutil.rmtree(folder)
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)  # nothing is left to remove
     model = Model(job, mesh, spots)
     with ng.TaskManager():
         model.build()
         model.solve()
-        model.check()
-        joints, carried = model.joints()
-        results = {name: dict(model.fields(name, carried), joints=joints[name])
+        solved = Solved(model)
+        solved.check()
+        joints = solved.joints()
+        results = {name: dict(solved.fields(name), joints=joints[name])
                    for name, part in job["bodies"].items() if not part["fixed"]}
-        return dict(results=results, free=model.free(), setting=setting)
+        return dict(results=results, free=solved.free(), setting=setting, by_chance=late)
 
 
-def main(job_path, out_path):
+def main(job_path):
+    out = os.fdopen(os.dup(1), "wb")
+    os.dup2(2, 1)  # what the libraries print is not the answer
+    folder = os.path.dirname(job_path)
+
+    def orphaned(*_):
+        shutil.rmtree(folder, ignore_errors=True)
+        os._exit(1)
+
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    signal.signal(signal.SIGTERM, orphaned)
+    _die_with_parent(signal.SIGTERM)
     with open(job_path, "rb") as file:
         job = pickle.load(file)
+    if os.getppid() != job["parent"]:
+        orphaned()
     ng.ngsglobals.msg_level = 0
     ng.SetNumThreads(job["threads"])
     try:
-        out = calculate(job, f"{out_path}.mesh")
+        answer = calculate(job, folder)
     except Unsettled as why:
-        out = dict(unknown=str(why))
+        answer = dict(unknown=str(why), by_chance=why.by_chance)
     except ValueError as why:
-        out = dict(refused=str(why))
-    with open(out_path, "wb") as file:
-        pickle.dump(out, file)
+        answer = dict(refused=str(why))
+    pickle.dump(answer, out)
 
 
 if __name__ == "__main__":

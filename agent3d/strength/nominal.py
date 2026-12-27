@@ -19,14 +19,15 @@ def singular_points(points, tets, triangles, margin_mm):
                            _reentrant(points, tets, margin_mm)])
 
 
-def nominal(stress, at, singular, margin_mm):
-    """The largest principal tensile stress no closer than the margin to a
-    singular point, MPa; nothing, if no point of the field is that far.
+def read(stress, at, singular, margin_mm):
+    """(the nominal, the largest beside the singular points) of a field of
+    stress, MPa: the largest no closer than the margin to a singular point, and
+    the largest closer than it. Either is None, if no point is there.
     """
-    if not len(singular):
-        return float(stress.max())
-    far = cKDTree(singular).query(at)[0] >= margin_mm
-    return None if not far.any() else float(stress[far].max())
+    near = (cKDTree(singular).query(at)[0] < margin_mm if len(singular)
+            else np.zeros(len(stress), bool))
+    return tuple(float(part.max()) if len(part) else None
+                 for part in (stress[~near], stress[near]))
 
 
 def _samples(triangles, margin_mm):

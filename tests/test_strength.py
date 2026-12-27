@@ -76,7 +76,7 @@ def computed(sce, body, size_mm=5.0):
 def in_worker(code):
     """An answer computed with a changed constant of the calculation process."""
     script = ("import sys, pickle, ngsolve\n"
-              "from agent3d.strength import core, worker\n" + code)
+              "from agent3d.strength import core, ngsolve_adapter as worker\n" + code)
     done = subprocess.run([sys.executable, "-c", script], cwd=ROOT,
                           capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
@@ -136,7 +136,7 @@ class HoleTest(unittest.TestCase):
                     [end_load("plate", (100.0, 20.0, 1.5), (120.0, 0.0, 0.0))])
         answer = core.check(sce, "c", "plate", 2.5)
         # Peterson, d/W = 0.25: 2.42 on the net section of 1 MPa gross
-        self.assertAlmostEqual(answer["max_principal_mpa"], 2.42 / 0.75, delta=0.1)
+        self.assertAlmostEqual(answer["max_principal_mpa"], 2.42 / 0.75, delta=0.2)  # read at the rim of the hole
         self.assertAlmostEqual(answer["at"][0], 50.0, delta=1.5)
 
 
@@ -146,7 +146,7 @@ class AnswerTest(unittest.TestCase):
     def test_the_answer_repeats_the_conditions_of_the_calculation(self):
         answer = core.check(beam_scene, "steady", "beam", size_mm=6.0)
         self.assertEqual(set(answer), {"model", "state", "case", "body", "joint",
-                                       "limit_mpa", "mesh_mm", "solver", "status",
+                                       "limit_mpa", "mesh_mm", "status",
                                        "source", "joints", "max_principal_mpa", "at",
                                        "nominal_mpa", "nominal_margin_mm", "note"})
         self.assertEqual([answer[key] for key in ("model", "state", "case", "body", "joint",
@@ -192,16 +192,16 @@ class FailureTest(unittest.TestCase):
            "    for n, part in enumerate(job['bodies'].values()):\n"
            "        part['source'] = part.pop('instance').bounds\n"
            "    try:\n"
-           "        with tempfile.TemporaryDirectory() as folder:\n"
-           "            return worker.calculate(job, folder + '/mesh')\n"
+           "        return worker.calculate(job, tempfile.mkdtemp())\n"
            "    except worker.Unsettled as why:\n"
-           "        return dict(unknown=str(why))\n"
+           "        return dict(unknown=str(why), by_chance=why.by_chance)\n"
+           "worker.ng.SetNumThreads(1)\n"
            "core.compute = patched\n"
            "print(core.check(beam_scene, 'pull', 'beam', 6.0)['reason'])\n")
 
     def test_a_mesher_that_does_not_finish_is_named(self):
         out = in_worker("worker.MESH_SECONDS = 0\n" + self.JOB)
-        self.assertIn("no mesh of beam in 3 settings", out)
+        self.assertIn("no mesh of beam: setting 1: no mesh in 0 s", out)
 
     def test_a_solve_that_does_not_converge_is_named(self):
         out = in_worker("worker.np.isfinite = lambda value: False\n" + self.JOB)

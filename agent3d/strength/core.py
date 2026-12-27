@@ -42,8 +42,15 @@ _CAD = threading.Lock()  # the kernel writes one solid at a time
 
 WITHIN = "within_limit"
 """the largest principal tensile stress is within the limit"""
+AT_RISK = "at_risk"
+"""within the limit, but by less than the mesh may be wrong"""
 EXCEEDED = "exceeded"
 """the largest principal tensile stress is above the limit"""
+NEAR_LIMIT = 0.9
+"""the share of the limit above which a peak anywhere is at risk"""
+NEAR_SINGULAR = 0.5
+"""the same beside a joint, a contact, a load or a sharp edge, where the mesh
+may read the stress two or three times too low"""
 UNKNOWN = "unknown"
 """the answer is not known: the material, the joints or the limit do not give one"""
 
@@ -56,13 +63,14 @@ LIMITATION = (
     "large displacements, plasticity, creep and fatigue are not modelled.")
 
 
-def check(scene, case, body, size_mm=None, solved=None, threads=None):
+def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1):
     """The strength of one body in one case of loading.
 
     The answer repeats the conditions of the calculation and says what every
     joint does to the body. Bodies joined to each other and somewhere to the
     ground are computed together; solved keeps the groups already computed, for
-    the next body. The scene is one that project.read() has checked.
+    the next body, and gets "by_chance" when the same question might be answered
+    otherwise. workers calculations share the memory. The scene is one that project.read() has checked.
     """
     if _instance(scene, body) is None:
         raise Refusal(NOT_FOUND, f"no body {body!r} in the scene")
@@ -75,9 +83,12 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None):
     reason = (f"the case {case!r} has no limit for the body {body!r}" if limit is None
               else _unfit(scene, bodies))
     if not reason:
-        found, reason = _remembered(
-            {} if solved is None else solved, (case, tuple(bodies), size_mm),
-            lambda: _solve_group(scene, case, bodies, size_mm, threads or THREADS))
+        solved = {} if solved is None else solved
+        found, reason, by_chance = _remembered(
+            solved, (case, tuple(bodies), size_mm),
+            lambda: _solve_group(scene, case, bodies, size_mm, threads or THREADS, workers))
+        if by_chance:
+            solved["by_chance"] = True
     states = {one.state for one in loads}
     answer = dict(model=scene.model,
                   state=load.state if load else states.pop() if len(states) == 1 else None,
@@ -109,13 +120,29 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None):
     nominal = result["nominal_mpa"]
     answer.update(
         joint="+".join(dict.fromkeys(kinds)) or None, mesh_mm=size_mm,
-        solver=result["solver"],
-        status=WITHIN if result["max_principal_mpa"] <= limit else EXCEEDED,
         max_principal_mpa=round(result["max_principal_mpa"], 2), at=result["at"],
         nominal_mpa=None if nominal is None else round(nominal, 2),
         nominal_margin_mm=result["nominal_margin_mm"],
         joints=[record for _, record in records])
+    answer.update(_verdict(result, limit))
     return answer
+
+
+def _verdict(result, limit):
+    """The status, and for at_risk the rule that gave it and what to do."""
+    peak, beside = result["max_principal_mpa"], result["beside_mpa"]
+    if peak > limit:
+        return dict(status=EXCEEDED)
+    if peak > NEAR_LIMIT * limit:
+        rule = f"the peak {peak:.2f} MPa is above {NEAR_LIMIT} of the limit"
+    elif beside is not None and beside > NEAR_SINGULAR * limit:
+        rule = (f"{beside:.2f} MPa within {result['nominal_margin_mm']:g} mm of a joint, "
+                f"a contact, a load or a sharp edge is above {NEAR_SINGULAR} of the "
+                "limit, and the mesh may read it too low")
+    else:
+        return dict(status=WITHIN)
+    return dict(status=AT_RISK, risk=f"{rule}: compute with a finer --mesh-mm, add a "
+                "fillet or enlarge the spot, and compare with nominal_mpa")
 
 
 def together(scene, body):
@@ -220,8 +247,9 @@ def _remembered(solved, key, compute):
     return solved[key]
 
 
-def _solve_group(scene, case, bodies, size_mm, threads):
-    """(what the worker found, None), or (None, why there is no answer).
+def _solve_group(scene, case, bodies, size_mm, threads, workers):
+    """(what was found, None) or (None, why there is no answer), and whether
+    another run might differ.
 
     A rigid joint to a body outside the group goes to the ground, and the
     neighbour across a stop stands immovable: a body computed alone.
@@ -241,10 +269,14 @@ def _solve_group(scene, case, bodies, size_mm, threads):
                            or _elasticity(_instance(scene, bodies[0])))
                 for body in [*bodies, *sorted(fixed)]},
         joints=joints, spots=_spots(joints, loads), loads=loads,
-        size=size_mm, margin=NOMINAL_MM, threads=threads))
+        size=size_mm, margin=NOMINAL_MM, threads=threads, workers=workers,
+        parent=os.getpid()))
     if "refused" in found:
         raise ValueError(found["refused"])
-    return (None, found["unknown"]) if "unknown" in found else (found, None)
+    by_chance = found["by_chance"]
+    if "unknown" in found:
+        return None, found["unknown"], by_chance
+    return found, None, by_chance
 
 
 def _spots(joints, loads):
@@ -269,22 +301,22 @@ def _spots(joints, loads):
 
 
 def compute(job):
-    """The job computed by agent3d.strength.worker in a process of its own."""
+    """The job computed by the adapter in a process of its own."""
     with tempfile.TemporaryDirectory() as folder:
         for n, part in enumerate(job["bodies"].values()):
             part["source"] = _source(part.pop("instance"), f"{folder}/{n}.brep")
-        path, out = f"{folder}/job", f"{folder}/out"
+        path = f"{folder}/job"
         Path(path).write_bytes(pickle.dumps(job))
         env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, [
             str(Path(__file__).resolve().parents[2]), os.environ.get("PYTHONPATH")])))
         env.update(dict.fromkeys(("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"),
                                  str(job["threads"])))
-        done = subprocess.run(  # its stdout is not ours: ours carries the answer
-            [sys.executable, "-P", "-m", "agent3d.strength.worker", path, out],
-            env=env, stdout=2)
+        done = subprocess.run(  # its stdout carries what it found
+            [sys.executable, "-P", "-m", "agent3d.strength.ngsolve_adapter", path],
+            env=env, stdout=subprocess.PIPE)
         if done.returncode:
             raise RuntimeError(f"the calculation process ended with code {done.returncode}")
-        return pickle.loads(Path(out).read_bytes())
+        return pickle.loads(done.stdout)
 
 
 def _source(instance, path):

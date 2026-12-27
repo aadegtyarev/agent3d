@@ -69,14 +69,15 @@ def _computed(scene, size_mm, groups, workers):
     workers = max(1, min(workers, len(groups)))
     threads = max(1, min(core.THREADS, os.cpu_count() // workers))
     with ThreadPoolExecutor(workers) as pool:
-        done = pool.map(lambda group: _answers(scene, size_mm, group, threads), groups)
+        done = pool.map(lambda group: _answers(scene, size_mm, group, threads, workers),
+                        groups)
         return {name: answer for answers in done for name, answer in answers.items()}
 
 
-def _answers(scene, size_mm, group, threads):
+def _answers(scene, size_mm, group, threads, workers):
     """The answers of the pairs of one group, computed once for all of them."""
     solved = {}
-    return {name: _answer(scene, case, body, size_mm, solved, threads)
+    return {name: _answer(scene, case, body, size_mm, solved, threads, workers)
             for name, case, body in group}
 
 
@@ -91,13 +92,14 @@ def _fingerprint(scene, case, body, computed_with):
     return sha256(text.encode()).hexdigest()[:16]
 
 
-def _answer(scene, case, body, size_mm, solved, threads):
+def _answer(scene, case, body, size_mm, solved, threads, workers):
     """The answer of one pair, and whether the same question gives it again.
 
     A pair that cannot be checked is unknown and does not stop the others.
     """
     try:
-        return core.check(scene, case, body, size_mm, solved, threads), True
+        answer = core.check(scene, case, body, size_mm, solved, threads, workers)
+        return answer, not solved.get("by_chance")
     except Refusal as refusal:  # the scene has no such body or load
         reason, repeatable = str(refusal), True
     except Exception as error:  # whatever the kernel or the solver raises

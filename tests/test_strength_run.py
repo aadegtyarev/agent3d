@@ -69,9 +69,8 @@ def no_computing():
 def found(job):
     """What the calculation answers, with nothing computed."""
     nothing = [0.0, 0.0, 0.0]
-    return dict(free=[], setting=0, results={body: dict(
-        max_principal_mpa=1.0, at=nothing, nominal_mpa=1.0, nominal_margin_mm=1.0,
-        solver="direct",
+    return dict(free=[], setting=0, by_chance=False, results={body: dict(
+        max_principal_mpa=1.0, at=nothing, nominal_mpa=1.0, nominal_margin_mm=1.0, beside_mpa=None,
         joints={index: (nothing, nothing, True, (1.0, 0.0, 0.0), None)
                 for index, joint in enumerate(job["joints"]) if body in (joint.a, joint.b)})
         for body, part in job["bodies"].items() if not part["fixed"]})
