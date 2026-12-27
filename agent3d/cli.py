@@ -8,14 +8,14 @@ import sys
 from agent3d import project
 from agent3d.answer import BAD_REQUEST, PLATFORM, Refusal, emit, run_command
 from agent3d.commands import check, look, moves
-from agent3d.options import add, add_common, former
+from agent3d.options import GONE_COMMANDS, add, add_common, former
 from agent3d.strength import cli as strength
 
 ABOUT = "agent3d answers questions about a product from its 3D model (model3d.py)."
 GROUPS = {"Look": ("list", "picture", "view"),
           "Check": ("check", "disassemble", "rest"),
           "Calculate": ("strength",),
-          "Before printing": ("challenge", "sheets")}
+          "Before printing": ("challenge", "drawings")}
 EXITS = "Exit codes: 0 answered, 1 no such name in the project, 2 invalid command or project"
 
 # name: (function, what for, the options of its own, an example project, examples)
@@ -23,8 +23,9 @@ COMMANDS = {
     "list": (look.listing, "what the project holds: models, states, bodies, requests, cases",
              (), "cassette", ("", "--params '{\"tab_mm\": 8}'")),
     "picture": (look.picture, "draw a PNG of the model, a section or a found problem",
-                ("--state", "--body", "--hide", "--out", "--from", "--cut", "--problem"), "cassette",
-                ("", "--cut Y=3 --out cut.png", "--problem drawer+X_stop")),
+                ("--state", "--body", "--hide", "--out", "--from", "--cut", "--problem", "--sheet"),
+                "cassette", ("", "--cut Y=3 --out cut.png", "--from front --from top",
+                             "--problem drawer+X_stop")),
     "view": (look.view, "write one HTML file that turns, zooms and cuts the model",
              ("--state", "--body", "--hide", "--out"), "rounded",
              ("", "--state service --hide lid --out box.html")),
@@ -41,8 +42,8 @@ COMMANDS = {
                  ("", "--case steady --body beam", "--report strength.json")),
     "challenge": (check.challenge, "doubt the clear and at_risk answers by a second calculation",
                   ("--request",), "rounded", ("", "--request battery")),
-    "sheets": (look.sheets, "write a dimensioned SVG sheet of every printed body",
-               ("--body", "--out", "--page"), "rounded", ("", "--body lid --out drawings")),
+    "drawings": (look.drawings, "write a dimensioned SVG drawing of every printed body",
+               ("--body", "--out", "--page"), "rounded", ("", "--body lid --out lid")),
 }
 
 
@@ -120,6 +121,10 @@ def main(argv=None):
         return 0
     # Before parsing: a wrong command line is answered in the same way.
     _Parser.readable = "--text" in argv or "--json" not in argv and sys.stdout.isatty()
+    if argv[0] in GONE_COMMANDS:
+        new = GONE_COMMANDS[argv[0]]
+        _Parser(prog="agent3d").error(f"{argv[0]} is now {new}: write "
+                                      f"{' '.join(['agent3d', new, *argv[1:]])}")
     top = parser()
     args, unknown = top.parse_known_args(argv)
     if unknown:

@@ -404,7 +404,7 @@ def only_json(process):
 
 class Help(unittest.TestCase):
     def test_the_help_of_every_command_names_the_guide(self):
-        for command in ("check", "disassemble", "challenge", "rest", "sheets", "strength",
+        for command in ("check", "disassemble", "challenge", "rest", "drawings", "strength",
                         "list", "picture", "view"):
             out = subprocess.run([sys.executable, "-m", "agent3d.cli", command, "--help"],
                                  capture_output=True, text=True, cwd=ROOT,

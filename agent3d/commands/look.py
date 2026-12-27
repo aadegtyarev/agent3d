@@ -1,5 +1,5 @@
 """What is in a project and what it looks like: `agent3d list`, `picture`,
-`view` and `sheets`."""
+`view` and `drawings`."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import re
@@ -11,11 +11,12 @@ from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.checks import runner
 from agent3d.checks.engine import what_is_wrong
 from agent3d.common import build, command_line, select
+from agent3d.pictures import sheets_of
 from agent3d.commands.check import options
 from agent3d.commands.moves import state_of
 from agent3d.forking import forked
 
-NOT_A_DRAWING = ("Sheets to compare a print with: no tolerances, sections or title block, "
+NOT_FOR_MAKING = ("Sheets to compare a print with: no tolerances, sections or title block, "
                  "and not every size; each sheet and not_dimensioned say what is left out.")
 SEEN = ("To look at, not to judge: overlaps and gaps are answered by check. Curved "
         "surfaces are drawn by triangles.")
@@ -24,7 +25,8 @@ SEEN = ("To look at, not to judge: overlaps and gaps are answered by check. Curv
 def listing(args):
     """What the project holds: the names the other commands take."""
     module = project.open_project(args.project)
-    declared = dict(variants=sorted(getattr(module, "VARIANTS", {})),
+    declared = dict(sheets=sorted(sheets_of(module)),
+                    variants=sorted(getattr(module, "VARIANTS", {})),
                     parameters=getattr(module, "PARAMETERS", {}))
     models = sorted(getattr(module, "MODELS", {}))
     if models and args.model is None:
@@ -47,12 +49,12 @@ def _cases(scene):
             for case in sorted({*scene.limits, *(load.case for load in scene.loads)})]
 
 
-def _safe(name):
+def safe(name):
     """A name fit for a file."""
     return re.sub(r"[^\w.-]+", "_", name).strip("._-") or "model"
 
 
-def sheets(args):
+def drawings(args):
     module = project.open_project(args.project)
     scene, _, _ = build(module, args)
     ids = [part.id for part in scene.instances]
@@ -61,15 +63,15 @@ def sheets(args):
         if part.body is not None and part.body.made == "printed"}
     if not named:
         raise Refusal(BAD_REQUEST, 'no body is made="printed"; name one with --body')
-    from agent3d.sheets import sheet
-    folder = args.out or f"{_safe(scene.model)}-sheets"
+    from agent3d.drawings import sheet
+    folder = args.out or f"{safe(scene.model)}-drawings"
     written = sheet.write([part for part in scene.instances if part.id in named], folder,
                           args.page or "A4")
-    return {**project.head(args, scene), "folder": folder, "sheets": written,
-            "limitation": NOT_A_DRAWING}
+    return {**project.head(args, scene), "folder": folder, "drawings": written,
+            "limitation": NOT_FOR_MAKING}
 
 
-def _shown(args, command, scene, states):
+def shown(args, command, scene, states):
     """(state name, the bodies of --state): by default the only state, or every
     body when there are several."""
     if args.state is None and len(states) != 1:
@@ -78,19 +80,23 @@ def _shown(args, command, scene, states):
     return state.name, [part for part in scene.instances if part.id in state.installed]
 
 
-def _filtered(args, scene, parts, always=()):
+def filtered(args, scene, parts, always=()):
     """The bodies that --body and --hide leave of those shown."""
     ids = [part.id for part in scene.instances]
-    kept = set(select(ids, args.body, "body"))
-    if args.hide:
-        kept -= set(select(ids, args.hide, "body"))
+    try:
+        kept = set(select(ids, args.body, "body"))
+        if args.hide:
+            kept -= set(select(ids, args.hide, "body"))
+    except Refusal as refusal:
+        refusal.record["bodies"] = ids
+        raise
     kept.update(always)
     return [part for part in parts if part.id in kept]
 
 
 def _drawn(args, scene, parts, always=()):
     """(the bodies to draw, the IDs of those left out)."""
-    kept = _filtered(args, scene, parts, always)
+    kept = filtered(args, scene, parts, always)
     hidden = sorted({p.id for p in scene.instances} - {p.id for p in kept})
     if not kept:
         raise Refusal(BAD_REQUEST, "nothing is left to draw", hidden=hidden)
@@ -100,6 +106,14 @@ def _drawn(args, scene, parts, always=()):
 def picture(args):
     module = project.open_project(args.project)
     from agent3d.visual import model, picture as draw
+    if args.sheet or len(args.view) > 1:
+        from agent3d.commands import pictures  # it needs what is imported above
+        if args.sheet:
+            return pictures.named(module, args)
+        if args.problem:
+            raise Refusal(BAD_REQUEST, "--problem is one view: give one --from")
+        return pictures.views(module, args)
+    view = args.view[0] if args.view else "iso"
     scene, states, requests = build(module, args)
     told, pair, gap = {}, (), None
     if args.problem:
@@ -110,19 +124,19 @@ def picture(args):
         scene, name, parts, told, gap = _problem(args, scene, states, requests[args.problem])
         pair = tuple(told["problem"]["bodies"])
     else:
-        name, parts = _shown(args, "picture", scene, states)
+        name, parts = shown(args, "picture", scene, states)
     parts, hidden = _drawn(args, scene, parts, pair)
-    stem = _safe(scene.model) + (f"-{_safe(args.problem)}" if args.problem else "")
+    stem = safe(scene.model) + (f"-{safe(args.problem)}" if args.problem else "")
     out = args.out or stem
     out = out if Path(out).suffix else f"{out}.png"
-    drawn, cut_away = _apart(draw.write, out, parts, model.colours(scene.instances),
-                             view=args.view, cut=args.cut, pair=pair, gap_mm=gap)
+    drawn, cut_away = apart(draw.write, out, parts, model.colours(scene.instances),
+                            view=view, cut=args.cut, pair=pair, gap_mm=gap)
     return {**project.head(args, scene), "file": out, **told, "state": name,
-            "view": args.view, "cut": args.cut, "bodies": drawn, "cut_away": cut_away,
+            "view": view, "cut": args.cut, "bodies": drawn, "cut_away": cut_away,
             "hidden": hidden, "limitation": SEEN}
 
 
-def _apart(function, *args, **options):
+def apart(function, *args, **options):
     """Draw in a child process: without its libraries VTK dies, it does not raise."""
     try:
         return forked(lambda _: function(*args, **options), ["picture"], workers=1)["picture"]
@@ -153,10 +167,10 @@ def view(args):
     module = project.open_project(args.project)
     from agent3d.visual import model, page
     scene, states, _ = build(module, args)
-    name, parts = _shown(args, "view", scene, states)
+    name, parts = shown(args, "view", scene, states)
     parts, hidden = _drawn(args, scene, parts)
     colours = model.colours(scene.instances)
-    out = args.out or f"{_safe(scene.model)}.html"
+    out = args.out or f"{safe(scene.model)}.html"
     size = page.write(out, scene.model, parts, colours)
     return {**project.head(args, scene), "file": out, "state": name, "bytes": size,
             "bodies": {p.id: colours[p.id] for p in parts}, "hidden": hidden,

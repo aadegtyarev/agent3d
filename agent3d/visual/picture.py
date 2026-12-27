@@ -57,7 +57,7 @@ def plane(text):
         raise Refusal(BAD_REQUEST, f'--cut takes a plane such as "Y=0", not {text!r}') from None
 
 
-def _kept(shape, cut, direction):
+def kept(shape, cut, direction):
     """The half behind the plane, seen from the camera."""
     axis, value = cut
     bounds = [-1e5, 1e5] * 3
@@ -71,7 +71,7 @@ def _on_plane(face, cut):
     return all(abs(tuple(end)[axis] - value) < 1e-3 for end in (box.min, box.max))
 
 
-def _mesh(surfaces):
+def mesh(surfaces):
     corners, triangles, count = [], [], 0
     for _, points, faces in surfaces:
         corners.append(points)
@@ -80,7 +80,7 @@ def _mesh(surfaces):
     return pv.PolyData(np.vstack(corners), np.hstack(triangles))
 
 
-def _draw(plot, shape, colour, cut=None, opacity=1.0, edges="#222222"):
+def draw(plot, shape, colour, cut=None, opacity=1.0, edges="#222222"):
     """One body with its edges; the faces of a section darker and flat."""
     surfaces = list(model.faces(shape))
     if not surfaces:
@@ -88,14 +88,14 @@ def _draw(plot, shape, colour, cut=None, opacity=1.0, edges="#222222"):
     section = [one for one in surfaces if cut and _on_plane(one[0], cut)]
     rest = [one for one in surfaces if one not in section]
     if rest:
-        plot.add_mesh(_mesh(rest), color=colour, opacity=opacity, smooth_shading=True,
+        plot.add_mesh(mesh(rest), color=colour, opacity=opacity, smooth_shading=True,
                       split_sharp_edges=True, ambient=0.3, diffuse=0.7)
     if section:
         dark = [_CUT_SHADE * c for c in pv.Color(colour).float_rgb]
-        plot.add_mesh(_mesh(section), color=dark, opacity=opacity, lighting=False)
+        plot.add_mesh(mesh(section), color=dark, opacity=opacity, lighting=False)
     if edges:
-        outline = _mesh(surfaces).extract_feature_edges(25, non_manifold_edges=False)
-        plot.add_mesh(outline, color=edges, line_width=1.3 if opacity == 1 else 3)
+        outline = mesh(surfaces).extract_feature_edges(25, non_manifold_edges=False)
+        plot.add_mesh(outline, color=edges, line_width=1.3 if opacity else 3)
 
 
 def problem(record):
@@ -182,16 +182,16 @@ def _mark(plot, shapes, colours, gap_mm=None):
     above everything."""
     if len(shapes) < 2:  # an answer may name one body, after a CAD error
         for shape, colour in zip(shapes, colours):
-            _draw(plot, shape, colour)
+            draw(plot, shape, colour)
         return
     first, second = shapes
     common = first & second
     shared = common is not None and bool(common.faces())
     for shape, colour in zip(shapes, colours):
-        _draw(plot, shape - common if shared else shape, colour, opacity=0.2, edges=None)
-        _draw(plot, shape, colour, opacity=0, edges=colour)  # the whole outline
+        draw(plot, shape - common if shared else shape, colour, opacity=0.2, edges=None)
+        draw(plot, shape, colour, opacity=0, edges=colour)  # the whole outline
     if shared:
-        _draw(plot, common, OVERLAP)
+        draw(plot, common, OVERLAP)
         at, text = tuple(common.bounding_box().center()), f"overlap {common.volume:.3g} mm3"
     else:
         gap, a, b = first.distance_to_with_closest_points(second)
@@ -200,10 +200,16 @@ def _mark(plot, shapes, colours, gap_mm=None):
                           point_color="#ff00ff", text_color="black", shape_color="white")
 
 
-def _frame(plot, shapes, direction, up, aside=0.0):
-    """A parallel camera with these shapes filling the window."""
+def box_of(shapes):
+    """((x0, x1), (y0, y1), (z0, z1)) around the shapes."""
     ends = np.array([cad.bounds(shape) for shape in shapes]).T
-    corners = np.array(list(product(*((ends[i].min(), ends[i + 1].max()) for i in (0, 2, 4)))))
+    return tuple((ends[i].min(), ends[i + 1].max()) for i in (0, 2, 4))
+
+
+def frame(plot, box, direction, up, aside=0.0, margin=1.12):
+    """A parallel camera with this box filling the window; return the function
+    that says where a point of the model is in the picture, pixels."""
+    corners = np.array(list(product(*box)))
     centre = corners.mean(axis=0)
     wide, high = (np.abs((corners - centre) @ axis).max()
                   for axis in (np.cross(up, direction), up))
@@ -211,7 +217,7 @@ def _frame(plot, shapes, direction, up, aside=0.0):
     distance = 4 * np.linalg.norm(corners - centre, axis=1).max()
     plot.camera_position = [centre + distance * np.array(direction), centre, up]
     width, height = plot.window_size
-    scale = 1.12 * max(high, wide * height / (width * (1 - aside)))
+    scale = margin * max(high, wide * height / (width * (1 - aside)))
     plot.camera.parallel_scale = scale
     # The picture stands in the part of the window that the legend leaves.
     shift = -np.cross(up, direction) * aside * scale * width / height
@@ -219,6 +225,13 @@ def _frame(plot, shapes, direction, up, aside=0.0):
                             np.add(centre, shift), up]
     plot.camera.parallel_scale = scale
     plot.reset_camera_clipping_range()
+    right, middle, per_mm = np.cross(up, direction), centre + shift, height / 2 / scale
+
+    def pixel(point):
+        offset = np.subtract(point, middle)
+        return (float(width / 2 + offset @ right * per_mm),
+                float(height / 2 - offset @ np.array(up) * per_mm))
+    return pixel
 
 
 def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None):
@@ -230,7 +243,7 @@ def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None):
     plot.set_background("white")
     drawn, gone, shapes = {}, [], {}
     for part in parts:
-        shape = model.solid(part) if cut is None else _kept(model.solid(part), cut, direction)
+        shape = model.solid(part) if cut is None else kept(model.solid(part), cut, direction)
         strong = part.id in pair
         colour = colours[part.id] if not pair else PAIR[pair.index(part.id)] if strong else _GHOST
         if shape is None or not shape.faces():
@@ -238,7 +251,7 @@ def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None):
             continue
         drawn[part.id], shapes[part.id] = colour, shape
         if not strong:  # the pair is drawn by _mark
-            _draw(plot, shape, colour, cut, 0.07 if pair else 1.0,
+            draw(plot, shape, colour, cut, 0.07 if pair else 1.0,
                   None if pair else "#222222")
     if not drawn:
         raise Refusal(BAD_REQUEST, "nothing is left to draw", cut_away=gone)
@@ -252,8 +265,8 @@ def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None):
         _mark(plot, [shapes[key] for key in named], [drawn[key] for key in named], gap_mm)
     plot.enable_anti_aliasing("msaa", multi_samples=8)
     plot.add_axes(color="black")
-    _frame(plot, [shapes[key] for key in named] or list(shapes.values()), direction, up,
-           _LEGEND_WIDTH if legend else 0.0)
+    frame(plot, box_of([shapes[key] for key in named] or shapes.values()), direction, up,
+          _LEGEND_WIDTH if legend else 0.0)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     plot.screenshot(path)
     plot.close()

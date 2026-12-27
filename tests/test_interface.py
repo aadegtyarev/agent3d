@@ -106,7 +106,7 @@ class Options(unittest.TestCase):
                                ("strength --list", "agent3d list"),
                                ("rest empty", "--state empty"),
                                ("disassemble with_stop", "--state with_stop"),
-                               ("sheets out", "--out out"),
+                               ("drawings out", "--out out"),
                                ("view box.html", "--out box.html")):
             with self.subTest(line):
                 done = agent3d(folder, shlex.split(line))
@@ -145,7 +145,7 @@ class Examples(unittest.TestCase):
                               ("cassette", "check --request 'drawer*' --variant longer_tab"),
                               ("cassette", "disassemble --state with_stop"),
                               ("cassette", "check --run-all"),
-                              ("rounded", "rest"), ("rounded", "challenge"), ("rounded", "sheets"),
+                              ("rounded", "rest"), ("rounded", "challenge"), ("rounded", "drawings"),
                               ("rounded", "picture"), ("rounded", "view"),
                               # carried over: two solutions differ a little
                               ("beam", "strength --since s.json")):

@@ -7,8 +7,8 @@
 - **`disassemble`** — в каком порядке изделие разбирается;
 - **`challenge`** — перепроверка ответов перед печатью;
 - **`rest`** — как изделие ложится на пол;
-- **`sheets`** — [листы с размерами](agent3d/project-guide.md#чертежи-для-сверки), чтобы сверить напечатанные детали;
-- **`picture`** — [картинка модели](agent3d/project-guide.md#картинка): с любой стороны, в разрезе, с найденным пересечением; без экрана;
+- **`drawings`** — [листы с размерами](agent3d/project-guide.md#чертежи-для-сверки), чтобы сверить напечатанные детали;
+- **`picture`** — [картинка модели](agent3d/project-guide.md#картинка): с любой стороны, в разрезе, с найденным пересечением, листы из нескольких видов с подписями; без экрана;
 - **`view`** — [одна HTML-страница](agent3d/project-guide.md#просмотр-в-3d), где модель крутят, режут и прячут тела, без сети;
 - **`strength`** — выдержит ли деталь нагрузку: линейно-упругий расчёт наибольшего растягивающего напряжения против предела.
 
@@ -34,7 +34,7 @@ uv run agent3d check --project examples/cassette --request drawer_any_side
 uv run agent3d check --project examples/cassette --variant longer_tab
 uv run agent3d disassemble --project examples/cassette --state with_stop # порядок разборки
 uv run agent3d check --project examples/rounded                 # тела build123d и кэш деталей
-uv run agent3d sheets --project examples/rounded --out sheets   # листы с размерами печатных тел
+uv run agent3d drawings --project examples/rounded --out drawings   # листы с размерами печатных тел
 uv run agent3d rest --project examples/rounded                  # как ложится на пол
 uv run agent3d picture --project examples/rounded --cut Y=10 --out cut.png # картинка в разрезе
 uv run agent3d view --project examples/rounded --state service --out rounded.html # крутить в браузере

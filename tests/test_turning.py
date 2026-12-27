@@ -13,22 +13,14 @@ from agent3d.checks.engine import evaluate
 from agent3d.checks.runner import run
 from agent3d.project import read
 
-try:
-    import build123d as bd
-    from agent3d import cad
-    from agent3d.checks import challenge, turning
-    import numpy as np
-except ImportError:
-    bd = None
+import build123d as bd
+from agent3d import cad
+from agent3d.checks import challenge, turning
+import numpy as np
 
 PETG = Body(material="petg", made="printed", hole=False, measured=True)
 TIP = math.hypot(50, 2.5)
 """how far the corner of the bar gets from its axis"""
-
-
-def setUpModule():
-    if bd is None:
-        raise unittest.SkipTest("the cad extra (build123d) is not installed")
 
 
 def turn(deg, around="+Z", about=(0, 0, 0), **shift):
@@ -200,10 +192,7 @@ class Reports(unittest.TestCase):
         self.assertEqual((gone["carried_over"], gone["results"]["r"]["gaps"]), ([], []))
 
     def test_the_picture_poses_the_body_at_the_found_place(self):
-        try:
-            from agent3d.visual import picture
-        except ImportError:
-            self.skipTest("the picture extra is not installed")
+        from agent3d.visual import picture
         parts = (cad.solid("m", bar()), cad.solid("f", post(51)))
         operation = Operation("o", (turn(180),))
         row = dict(step=1, angle_deg=90.0, bodies=["m", "f"])

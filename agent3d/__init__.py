@@ -8,6 +8,8 @@ on their own, because they are heavier.
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from .operation import Operation, Step
+from .pictures import Label, Panel, Segment, Sheet
 from .scene import Body, Instance, Joint, Load, Scene, Screw, State
 
-__all__ = ["Body", "Instance", "Joint", "Load", "Operation", "Scene", "Screw", "State", "Step"]
+__all__ = ["Body", "Instance", "Joint", "Label", "Load", "Operation", "Panel", "Scene", "Screw",
+           "Segment", "Sheet", "State", "Step"]
