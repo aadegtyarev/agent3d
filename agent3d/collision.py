@@ -42,7 +42,7 @@ CONCAVITY = 0.05
 MOST_PIECES = 32
 SIMPLIFY_MM = 0.1
 """how far the triangles given to CoACD may leave those of the body"""
-TIMEOUT = 300.0
+TIMEOUT = 120.0
 """seconds for the decomposition of one body, without --timeout"""
 MEMORY = 3 * 1024 ** 3
 """bytes a decomposition may take over what the process holds"""

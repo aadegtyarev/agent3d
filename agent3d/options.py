@@ -6,8 +6,9 @@ from pathlib import Path
 REPEATED = dict(action="append", default=[])
 
 OPTIONS = {
-    "format": dict(choices=["mujoco"], metavar="FORMAT",
-                   help="what to write for: mujoco (MJCF and meshes)"),
+    "format": dict(choices=["3mf", "mujoco"], metavar="FORMAT",
+                   help="what to write for: 3mf (printed bodies for a slicer), "
+                        "mujoco (MJCF and meshes)"),
     "--project": dict(default=".", metavar="FOLDER", help="folder with model3d.py, or a .py file "
                                         "(default: the current folder)"),
     "--model": dict(metavar="NAME", help="one model of a project with MODELS"),
@@ -38,7 +39,7 @@ OPTIONS = {
                            "takes gigabytes); used by check, challenge, disassemble, strength"),
     "--timeout": dict(type=float, metavar="SECONDS",
                       help="how long a run may take (default 900); used by check, challenge, "
-                           "disassemble; export: each convex decomposition (default 300)"),
+                           "disassemble; export: each convex decomposition (default 120)"),
     "--from": dict(REPEATED, dest="view", metavar="VIEW",
                    help='front, back, left, right, top, bottom, iso (default) or '
                         '"elevation,azimuth"; repeated: one picture of all these views'),
