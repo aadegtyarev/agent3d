@@ -200,7 +200,7 @@ def _problem(args, scene, states, request):
     parts = [p for p in scene.instances if p.id in states[name].installed]
     operation = next((o for o in request.get("paths", ())
                       if o.name == record.get("operation")), None)
-    parts = draw.posed(parts, row, request.get("group", ()), operation)
+    parts = draw.posed(parts, row, record.get("group", ()), operation)
     told = dict(request=args.problem, result=row["result"], bodies=row["bodies"],
                 at=record.get("operation"), what=what_is_wrong(row), other_pairs=others)
     return scene, name, parts, dict(problem=told), row.get("gap_mm")

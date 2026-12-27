@@ -2,6 +2,7 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from collections import Counter
+from dataclasses import replace
 
 from agent3d import project
 from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
@@ -99,6 +100,7 @@ def stack(args):
 def _chain(args, chains, scene, states, chain):
     state = states[chain.state] if chain.state else state_of(args, "stack", scene, states)
     out = set(state.excluded) | {screw.id for screw in scene.screws}
+    out |= {part.id for part in scene.instances if part.wire}
     parts = {part.id: part for part in scene.instances
              if part.id in state.installed and part.id not in out}
     record, point = chains.answer(parts, chain)
@@ -125,7 +127,10 @@ def disassemble(args):
     state = state_of(args, "disassemble", scene, states)
     groups = {tuple(r["group"]) for r in requests.values()
               if "group" in r and "scene" not in r}
+    loose = sorted(p.id for p in scene.instances if p.wire and p.id in state.installed)
+    state = replace(state, excluded={**state.excluded, **dict.fromkeys(loose, "a wire")})
     steps, stuck = take_apart(scene, state, groups, **options(args))
     return {**project.head(args, scene), "state": state.name,
             "verdict": _verdict(state, stuck), "stuck": stuck, "steps": steps,
+            **({"wires_ignored": loose} if loose else {}),
             "limitation": STRAIGHT}

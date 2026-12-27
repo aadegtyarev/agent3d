@@ -5,7 +5,7 @@ import csv
 
 from build123d import Location
 
-from agent3d import cad, rest, screws
+from agent3d import cad, rest, screws, wires
 
 NOT_RECOGNISED = ("Identical means the same solid moved, or turned by a move of the CAD "
                   "model. Copies built apart in another turn, and mirrored parts, are "
@@ -68,21 +68,40 @@ def _screws(screws):
             for (thread, length, head, height), ids in found.items()]
 
 
+def _wires(parts, states):
+    """Wires of one section and length are one line: the length to buy, or to
+    cut with the slack and the reserve."""
+    found = {}
+    for part in parts:
+        one = part.wire
+        length = wires.buy_mm(one)
+        found.setdefault((one.kind, one.size_mm, length), []).append(part)
+    rows = []
+    for (kind, size, length), group in found.items():
+        made, state = counted(group, states) if states else (group, None)
+        section = "x".join(f"{v:g}" for v in size)
+        rows.append(dict(name=f"wire {section} mm, {length:g} mm long", count=len(made),
+                         material=kind, length_mm=length,
+                         bodies=[part.id for part in group], counted_in=state))
+    return rows
+
+
 def lists(scene, states, state=None):
     """{"print": rows, "buy": rows, "other": rows}, of one state or of all."""
     screwed = {one.id for one in scene.screws}
     there = set(states[state].installed) if state else None
     made = lambda part: part.body.made if part.body else None
-    kept = [part for part in scene.instances
-            if part.id not in screwed and made(part) != "virtual"
-            and (there is None or part.id in there)]
+    present = [part for part in scene.instances
+               if made(part) != "virtual" and (there is None or part.id in there)]
+    kept = [part for part in present if part.id not in screwed and not part.wire]
 
     def of(*kinds):
         groups = same([p for p in kept if made(p) in kinds])
         return [_row(*((group, None) if state else counted(group, states))) for group in groups]
 
     screws_of = [one for one in scene.screws if there is None or one.id in there]
-    return {"print": of("printed"), "buy": _screws(screws_of) + of("bought"),
+    laid = _wires([part for part in present if part.wire], None if state else states)
+    return {"print": of("printed"), "buy": _screws(screws_of) + of("bought") + laid,
             "other": [{**row, "made": made_of} for made_of in ("machined", None)
                       for row in of(made_of)]}
 

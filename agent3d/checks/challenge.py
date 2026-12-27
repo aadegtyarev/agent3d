@@ -21,7 +21,7 @@ from nanocct.GProp import GProp_GProps
 from nanocct.NCollection import NCollection_List
 from nanocct.TopoDS import TopoDS_Shape
 
-from agent3d import cad
+from agent3d import cad, wires
 from agent3d.forking import forked
 from . import engine, runner
 
@@ -128,6 +128,9 @@ def _at_rest(scene, state, out):
         if frozenset((one.id, other.id)) in mated or _box_gap(one.bounds, other.bounds) > 0:
             continue
         pair = dict(moving=one.id, obstacle=other.id)
+        one, other = wires.clear_of_ends(one, other)
+        if one is None or other is None:
+            continue
         try:
             out["poses"] += 1
             volume = _common(_solid(one), _solid(other))
@@ -140,6 +143,7 @@ def _at_rest(scene, state, out):
 
 def _bodies(scene, state, group):
     """The moving bodies and the obstacles; not taken from the engine."""
+    state, group = wires.follow(scene, state, group)
     return ([part for part in scene.instances if part.id in group],
             [part for part in scene.instances if part.id in state.installed
              and part.id not in group and part.id not in state.excluded])

@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: wires
+
+- New [`cad.wire`](wires.md): a tube through your points as a body of the assembly; `check` answers `wire:ID` about bend and length and lists the lengths in `wires`; `parts` buys them. If you drew wires as solids of your own, replace them and remove them from `excluded`: `disassemble` leaves them out by itself. Models without wires answer as before; the first `--since` after the update recalculates everything once.
+
 ## 27.12.2026: tolerance chains
 
 - New [`stack`](stack.md): whether the deviations of several parts add up to a lid that does not close or a battery that rattles. Declare `Scene(chains=(Chain(...),))`; `Body(size_tol_mm=…)` gives your own ± of a part. The project names the bodies of each loop in order. Existing answers and fingerprints of bodies do not change.

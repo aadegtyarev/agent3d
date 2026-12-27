@@ -16,7 +16,7 @@ How the product in this state comes apart by straight moves along the axes. Asse
 What to declare in the model:
 
 - The group comes from `group` of requests without their own `scene`: declare as a request what can only be taken off together.
-- **Wires and everything flexible** go into `excluded` of the state, otherwise they lock their neighbours.
+- **[Wires](wires.md) made by `cad.wire`** are left out by themselves (`wires_ignored`). Anything else flexible goes into `excluded` of the state, otherwise it locks its neighbours.
 - **What is drawn overlapping** (a screw in its hole, a plug in its socket) is named in `mated`: otherwise the pair locks both bodies. A direction is free for such a pair only if on the whole way they never share more volume than in place (tolerance: 1 % and a layer as thick as the accuracy of the triangles).
 
 Glue, solder and tightening are not modelled: the answer will "take off" a glued body.

@@ -34,6 +34,8 @@
 material_data={"surface_mm": 0.1, "shrink_xy": 0.003, "force": {"youngs_mpa": 2000, "poisson": 0.38}}
 ```
 
+A wire is a body too: [`cad.wire`](wires.md).
+
 ## States
 
 A state speaks of every body of the scene, otherwise it is rejected:

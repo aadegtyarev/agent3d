@@ -147,7 +147,7 @@ A hole that is too narrow in `through` is found by `assembled:`.
 
 ## What it does not prove
 
-- **Movement** is paths of declared steps: moves and [turns](#paths-with-turning) of the whole group as one rigid body. Several hinges at once, the order of the whole assembly (except the straight moves of [`disassemble`](disassemble.md)), a hand and flexible wires are not checked; of tools only the straight access of a screwdriver to [screws](#screws).
+- **Movement** is paths of declared steps: moves and [turns](#paths-with-turning) of the whole group as one rigid body. Several hinges at once, the order of the whole assembly (except the straight moves of [`disassemble`](disassemble.md)), a hand and the flexing of [wires](wires.md) are not checked; of tools only the straight access of a screwdriver to [screws](#screws).
 - **Completeness:** only what `model3d.py` declares is checked.
 - **Accuracy:** the clearances are typical, not your printer's; the accuracy of the CAD kernel is not established.
 - **Gaps** of bodies with curved surfaces are understated by the accuracy of the triangles, which grows with size. For spheres and cylinders up to 50 mm it is about 0.1 mm per pair, for splines and flattened bodies of that size up to 0.7 mm, for such bodies about a metre in size up to 5 mm. An extra `at_risk` of large curved bodies may come from this: check the distance in CAD. Gaps are measured up to 20 mm: `gap_mm` 20 means "20 or more".

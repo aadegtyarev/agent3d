@@ -122,6 +122,32 @@ class Enclosure:
 
 
 @dataclass(frozen=True)
+class Wire:
+    """What a wire is beside its solid: made by cad.wire, read by wires.py."""
+    ends: tuple
+    """the IDs of the bodies the first and the last point go into, or None"""
+    points: tuple
+    """the path without repeats and points on a straight line"""
+    size_mm: tuple
+    """(diameter,), or (width, thickness) of a ribbon"""
+    kind: str
+    bend_mm: float
+    """the smallest inside radius allowed"""
+    bend_source: str
+    radii_mm: tuple
+    """the inside radius of every corner as drawn, 0: a sharp one"""
+    straight: tuple
+    """the straight mm of every leg"""
+    length_mm: float
+    """of the drawn path"""
+    end_mm: float
+    straight_mm: float
+    slack_mm: float
+    reserve_mm: float
+    bought_mm: float = None
+
+
+@dataclass(frozen=True)
 class Instance:
     id: str
     bounds: tuple
@@ -132,6 +158,8 @@ class Instance:
     """what is known about how this body is made"""
     geometry: str = None
     """the version of the solid (see cad.version); a box needs none"""
+    wire: Wire = None
+    """set by cad.wire"""
 
 
 @dataclass(frozen=True)

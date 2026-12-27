@@ -8,7 +8,7 @@ forking.py).
 from dataclasses import replace
 from hashlib import sha256
 
-from agent3d import screws
+from agent3d import screws, wires
 from agent3d.part_key import installed
 from agent3d.project import state_problem
 from agent3d.forking import WORKERS, forked
@@ -27,6 +27,8 @@ def answer(scene, states, request):
     One free path is enough, so the search stops there, unless the request
     asks for every path: then free_paths lists all the ways that are free.
     """
+    if "wire" in request:
+        return wires.answer(scene, request)
     if "paths" not in request:
         return assembled(scene, states[request["state"]])
     scene = request.get("scene", scene)
@@ -112,6 +114,12 @@ def outdated(report, scene, states, requests):
 def _fingerprint(scene, states, request):
     """What a request asks, beside the bodies of the model; None when a scene
     of its own holds a solid without a version."""
+    if "wire" in request:
+        bodies = versions(scene)
+        ends = next(p.wire.ends for p in scene.instances if p.id == request["wire"])
+        asked = (states[request["state"]], request["moves"],
+                 [bodies.get(key) for key in (request["wire"], *ends)])
+        return sha256(repr(asked).encode()).hexdigest()[:16]
     if "paths" not in request:
         state = states[request["state"]]  # a body it forgets makes it unknown
         return sha256(repr((state, state_problem(scene, state))).encode()).hexdigest()[:16]

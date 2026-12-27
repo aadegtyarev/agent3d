@@ -14,6 +14,7 @@ from dataclasses import replace
 from itertools import combinations
 from math import isfinite, prod
 
+from agent3d import wires
 from agent3d.boxes import along, box_gap, peak_overlap, shifted, swept_box
 from agent3d.project import state_problem
 from . import clearance
@@ -45,6 +46,7 @@ def evaluate(scene, state, group, operation, *, limit, probe=None):
     """
     if not isfinite(limit) or limit < 0:
         raise ValueError("expected a nonnegative finite limit")
+    state, group = wires.follow(scene, state, group)
     moving, obstacles = _bodies(scene, state, group)
     if probe is None and any(part.shape is not None for part in moving + obstacles):
         probe = _cad_probe()
@@ -120,6 +122,9 @@ def assembled(scene, state, *, limit=0.0):
 
 def _overlap(first, second, limit):
     """The evidence of an overlap of two bodies at rest, or None."""
+    first, second = wires.clear_of_ends(first, second)
+    if first is None or second is None:  # a wire all inside its connector
+        return None
     a, b = first.bounds, second.bounds
     sides = [min(a[i + 1], b[i + 1]) - max(a[i], b[i]) for i in (0, 2, 4)]
     if min(sides) < 1e-6:  # they touch
@@ -163,6 +168,8 @@ def comparable(scene, states, request):
     """Is there a pair near enough for a second calculation to compare: bodies
     whose boxes meet where they stand, or an obstacle within reach of a way."""
     state = states[request["state"]]
+    if "wire" in request:
+        return False
     if "paths" not in request:
         parts = [part for part in scene.instances
                  if part.id in state.installed and part.id not in state.excluded]

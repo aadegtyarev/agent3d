@@ -32,6 +32,9 @@ def apply(scene, edits):
     screwed = set(by_id) & {screw.id for screw in scene.screws}
     if screwed:  # its access would stay where the record says
         raise ValueError(f"a variant cannot edit a screw: {sorted(screwed)}")
+    wired = sorted(part.id for part in scene.instances if part.wire and part.id in by_id)
+    if wired:  # its points would stay
+        raise ValueError(f"a variant cannot edit a wire: {wired}")
     return replace(scene, instances=tuple(
         change(part, by_id[part.id]) if part.id in by_id else part
         for part in scene.instances))

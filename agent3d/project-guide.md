@@ -31,7 +31,7 @@ Write down in two or three lines what the thing is, how big it is and what must 
 Both lead here:
 
 1. **Show.** [`agent3d picture` or `agent3d view`](guide/picture.md): the owner looks at the shape while changing it still costs nothing.
-2. **Lay out.** Shell and contents together: [`agent3d check`](guide/check.md) (does everything fit and go together), [`agent3d disassemble`](guide/disassemble.md) (can what gets replaced be taken out).
+2. **Lay out.** Shell and contents together: [`agent3d check`](guide/check.md) (does everything fit and go together), [`agent3d disassemble`](guide/disassemble.md) (can what gets replaced be taken out). Lay the [wires](guide/wires.md) too, or nobody has left room for them.
 3. **It does not fit: find a compromise.** Show the owner a picture of the place that is in the way (`agent3d picture --problem REQUEST`) and two or three ways out, each with its price: move parts, take another one, enlarge the enclosure by so many millimetres, change the shape here. The owner chooses. Then step 1 again.
 4. **Detail.** Real walls, fixings, screws; `check` after every edit. Loaded: [`agent3d strength`](guide/strength.md). Parts that stand one on another: [`agent3d stack`](guide/stack.md). Warm electronics: [`agent3d heat`](guide/heat.md). Can fall: [`agent3d rest`](guide/rest.md).
 5. **Before printing.** [`agent3d challenge`](guide/challenge.md); measure the parts in [`measure_first`](guide/check.md#what-to-measure-first); [`agent3d printing`](guide/printing.md) (which side down, what will not print), then `agent3d export 3mf` for the slicer and `agent3d parts` for what to buy; [`agent3d drawings`](guide/drawings.md) gives sheets to compare the print with.
@@ -139,7 +139,7 @@ uv run agent3d check --request plug      # one request, the whole answer
 | `agent3d export 3mf` | The file for the slicer | [printing](guide/printing.md#export-3mf) |
 | `agent3d parts` | What to print and what to buy? | [printing](guide/printing.md#parts) |
 
-`agent3d` alone prints where to start, `agent3d COMMAND --help` gives examples. The options shared by the commands: [command line](guide/cli.md). The file the commands read: [model3d.py](guide/model3d.md), [parts and the cache](guide/parts.md).
+`agent3d` alone prints where to start, `agent3d COMMAND --help` gives examples. The options shared by the commands: [command line](guide/cli.md). The file the commands read: [model3d.py](guide/model3d.md), [parts and the cache](guide/parts.md), [wires](guide/wires.md).
 
 ## Reading an answer
 

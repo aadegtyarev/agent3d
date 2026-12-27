@@ -34,7 +34,7 @@ MOST_TRIANGLES = 200000
 def write(scene, state, folder, cache=None, timeout=collision.TIMEOUT):
     """Write the folder; what the answer says about it."""
     parts = [p for p in scene.instances if p.id in state.installed
-             and not (p.body and p.body.made == "virtual")]
+             and not (p.body and p.body.made == "virtual") and not p.wire]
     masses = {p.id: rest.mass_of(p) for p in parts}
     unknown = {key: why for key, why in masses.items() if isinstance(why, str)}
     if unknown:  # as rest answers: a guessed mass would look like a known one
@@ -56,7 +56,9 @@ def write(scene, state, folder, cache=None, timeout=collision.TIMEOUT):
                 soft_as_rigid=sorted(p.id for p in parts if p.body.material == "tpu"),
                 start_overlaps=_overlaps(scene, state, groups, shapes),
                 excluded_contacts=_excluded(state, groups),
-                assumed_steel=[p.id for p in parts if p.body is rest.screws.BOUGHT])
+                assumed_steel=[p.id for p in parts if p.body is rest.screws.BOUGHT],
+                wires_left_out=sorted(p.id for p in scene.instances
+                                      if p.wire and p.id in state.installed))
 
 
 def _shapes(scene, groups, cut):

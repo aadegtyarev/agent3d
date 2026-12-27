@@ -28,6 +28,13 @@ DOUBT = ("Only overlaps are challenged: not the measured gaps, not the required 
          "model3d.py does not declare are not checked.")
 
 
+WIRES = (" In wires, buy_mm is the bought length, else length_mm with slack_mm and the "
+         "reserve_mm for the ends (30 by default); allowed_mm is an assumption unless the "
+         "model gives bend_mm. A wire is a stiff tube along the given points: no sag, no "
+         "routing is searched; "
+         "within end_mm of an end its contact with that end's body is not judged; a move "
+         "of one end body does not look at what the wire meets on the way.")
+
 ORDER = (BLOCKED, UNKNOWN, AT_RISK, CLEAR)
 
 
@@ -82,7 +89,12 @@ def _run_model(module, args):
                                encoding="utf-8")
         out["report"] = str(args.report)
     ready = _next(args, out["problems"], scene, states, chosen, current)
-    out.update(results=report.verdicts(current, "result"), limitation=LIMITATION,
+    wired = [record["wire"] for _, record in sorted(current["results"].items())
+             if "wire" in record]
+    if wired:
+        out["wires"] = wired
+    out.update(results=report.verdicts(current, "result"),
+               limitation=LIMITATION + (WIRES if wired else ""),
                **({"next": ready} if ready else {}))
     return out, len(scene.instances)
 
@@ -140,7 +152,7 @@ def _show(args, problems):
     """The commands about the first problem: its picture, and its whole
     evidence unless it was asked for."""
     ready = []
-    shown = next((row["request"] for row in problems if row["bodies"]), None)
+    shown = next((row["request"] for row in problems if len(row["bodies"]) > 1), None)
     if shown:
         ready.append(command_line(args, "picture", ("--problem", shown)))
     if problems and not args.request:
@@ -163,7 +175,8 @@ def challenge(args):
     module = project.open_project(args.project)
     from agent3d.checks import challenge as second
     scene, states, requests = build(module, args)
-    chosen = {name: requests[name] for name in select(requests, args.request, "request")}
+    chosen = {name: requests[name] for name in select(requests, args.request, "request")
+              if "wire" not in requests[name]}
     out = second.challenge(scene, states, chosen, **options(args))
     problems = _doubts(out)
     without = sorted(name for name, one in out["challenged"].items() if not one["faults"])

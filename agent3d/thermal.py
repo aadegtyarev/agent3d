@@ -188,7 +188,7 @@ def _record(part, spec, hull, others):
 def _bodies(scene, installed, spec, hull):
     """A record per installed body that is not virtual."""
     there = [p for p in scene.instances if p.id in installed
-             and not (p.body and p.body.made == "virtual")]
+             and not (p.body and p.body.made == "virtual") and not p.wire]
     return [_record(part, spec, hull, there) for part in there]
 
 

@@ -12,8 +12,9 @@ from nanocct.BRepGProp import BRepGProp
 from nanocct.GProp import GProp_GProps
 from nanocct.gp import gp_Trsf
 
-from .boxes import along, grown_box
-from .scene import Instance
+from . import wires
+from .boxes import along, grown_box, is_number
+from .scene import Body, Instance, Wire
 
 
 def box(x0, x1, y0, y1, z0, z1):
@@ -25,6 +26,14 @@ def box(x0, x1, y0, y1, z0, z1):
 def cylinder(diameter, z0, z1):
     """A cylinder on the Z axis between two heights."""
     return cad.Pos(0, 0, (z0 + z1) / 2) * cad.Cylinder(diameter / 2, z1 - z0)
+
+
+def ball(point, radius):
+    return cad.Pos(*point) * cad.Sphere(radius)
+
+
+def vertex(point):
+    return cad.Vertex(*point)
 
 
 def placed(shape, at, axis):
@@ -124,3 +133,62 @@ def grown(instance, axis, mm):
     if not is_box(instance):
         raise ValueError(f"{instance.id} is not a box: it can be moved, not grown")
     return reshaped(instance, box(*grown_box(instance.bounds, axis, mm)))
+
+
+def wire(id, points, ends, diameter_mm=None, *, ribbon_mm=None, across=None, kind="wire",
+         bend_mm=None, straight_mm=0.0, end_mm=5.0, slack_mm=0.0, reserve_mm=30.0,
+         bought_mm=None, g_per_m=None, body=None):
+    """The body of a wire through the points, from the end in ends[0] to the end
+    in ends[1]: guide/wires.md. Round: diameter_mm over the insulation; flat:
+    ribbon_mm=(width, thickness) and across, the direction of the width."""
+    size = tuple(ribbon_mm) if ribbon_mm else (diameter_mm,)
+    kind = "ffc" if ribbon_mm else kind
+    points = [tuple(point) for point in points]
+    _refuse_wire(id, points, ends, size, ribbon_mm, diameter_mm, across, kind)
+    points = [tuple(map(float, point)) for point in points]
+    thick = size[-1]
+    factor, what = wires.BEND[kind]
+    allowed, source = (factor * thick, f"assumed: {factor} x {thick:g} mm, {what}") \
+        if bend_mm is None else (bend_mm, "the project's")
+    kept, radii, straight, length = wires.route(points, allowed + thick / 2)
+    # A centreline tighter than half the section cannot be swept: a sharp corner.
+    radii = [r if r > 0.51 * thick else 0.0 for r in radii]
+    record = Wire(tuple(ends), tuple(kept), size, kind, allowed, source,
+                  tuple(max(r - thick / 2, 0.0) for r in radii), tuple(straight), length,
+                  end_mm, straight_mm, slack_mm, reserve_mm, bought_mm)
+    mass = None if g_per_m is None else g_per_m * length / 1000
+    shape = _swept(kept, radii, size, across)
+    if not shape.is_valid:
+        raise ValueError(f"wire {id!r}: it cannot be drawn: a leg of its path is shorter "
+                         "than the wire is thick; move or drop a point")
+    instance = solid(id, shape, body or Body(
+        material="bought_generic", made="bought", mass_g=mass))
+    both = sha256(repr((instance.geometry, record)).encode()).hexdigest()[:16]
+    return replace(instance, wire=record, geometry=both)
+
+
+def _refuse_wire(id, points, ends, size, ribbon_mm, diameter_mm, across, kind):
+    if bool(ribbon_mm) == (diameter_mm is not None) or len(size) != 1 + bool(ribbon_mm) \
+            or not all(is_number(v) and v > 0 for v in size):
+        raise ValueError(f"wire {id!r}: give diameter_mm, or ribbon_mm=(width, thickness)")
+    if len(ends) != 2 or kind not in wires.BEND or len(points) < 2 \
+            or not all(len(p) == 3 and all(map(is_number, p)) for p in points):
+        raise ValueError(f"wire {id!r}: points are (x, y, z), two or more; ends two IDs or "
+                         f"None; kind one of {sorted(wires.BEND)}")
+    if ribbon_mm and (across is None or any(
+            abs(sum(u * (b - a) for u, a, b in zip(along(across, 1.0), one, other))) > 1e-6
+            for one, other in zip(points, points[1:]))):
+        raise ValueError(f"wire {id!r}: a ribbon needs across=\"+Y\" or the like, and every "
+                         "leg of its path at right angles to it: it cannot bend sideways")
+
+
+def _swept(points, radii, size, across):
+    path = (cad.FilletPolyline(*points, radius=radii) if radii
+            else cad.Polyline(*points))
+    start = cad.Vector(*points[1]) - cad.Vector(*points[0])
+    if len(size) == 1:
+        section = cad.Plane(origin=points[0], z_dir=start) * cad.Circle(size[0] / 2)
+    else:
+        section = cad.Plane(origin=points[0], x_dir=along(across, 1.0), z_dir=start) \
+            * cad.Rectangle(*size)
+    return cad.sweep(section, path, transition=cad.Transition.RIGHT)

@@ -14,7 +14,7 @@ from contextlib import redirect_stdout
 from hashlib import sha256
 from pathlib import Path
 
-from . import screws
+from . import screws, wires
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal
 from .boxes import AXES, is_number, validate_box
 from .operation import is_axis, is_point
@@ -153,6 +153,7 @@ def read(module, params=None, model=None):
     with redirect_stdout(sys.stderr):
         scene, states, requests = build()
         scene, states, requests = screws.expand(scene, states, requests)
+        states, requests = wires.expand(scene, states, requests)
     for one in (scene, *(r["scene"] for r in requests.values() if "scene" in r)):
         _check_scene(one, states)
     for name, request in requests.items():
@@ -160,7 +161,8 @@ def read(module, params=None, model=None):
         if problem:
             raise ValueError(f"request {name!r}: {problem}")
         _check_paths(name, request["paths"])
-    return scene, states, {**requests, **_assembled(scene, states, requests)}
+    return scene, states, {**requests, **_assembled(scene, states, requests),
+                           **wires.requests(scene, states, requests)}
 
 
 def _check_paths(name, paths):

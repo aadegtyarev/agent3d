@@ -21,7 +21,7 @@ The mass of a body is `Body.mass_g`, otherwise density of the material × volume
 
 - Densities are known for `petg`, `pla`, `abs`, `tpu`; set your own with `material_data={"force": {"density_g_cm3": …}}`. This `force` replaces the reference's one whole: repeat the rest in it for strength.
 - While the mass of even one body is unknown, the answer is `unknown`, and `without_mass` names the bodies and why.
-- Add wires and other things not in the model as bodies with `mass_g`; `made="virtual"` is left out.
+- Add [wires](wires.md) with `g_per_m`, other things not in the model as bodies with `mass_g`; `made="virtual"` is left out.
 - A weighed screw: `Screw(..., body=Body(material="bought_generic", made="bought", thread=True, mass_g=0.5))`.
 
 ## The answer

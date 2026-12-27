@@ -57,7 +57,7 @@ def mass_of(part):
         return materials.nonnegative(body.mass_g, f"mass_g of {part.id!r}")
     fill = 1.0 if body.fill is None and body.made == "machined" else body.fill
     if fill is None:
-        return "needs mass_g or fill"
+        return "a wire: give g_per_m" if part.wire else "needs mass_g or fill"
     if not 0 < materials.nonnegative(fill, f"fill of {part.id!r}") <= 1:
         raise ValueError(f"fill of {part.id!r} is a share from 0 to 1: {fill!r}")
     density = ((materials.entry(body) or {}).get("force") or {}).get("density_g_cm3")
