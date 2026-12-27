@@ -123,6 +123,11 @@ class Body:
     `heat` only, as max_c"""
     max_c: float = field(default=None, repr=False, compare=False)
     """the highest temperature the body may reach, °C"""
+    sink: dict = field(default=None, repr=False, compare=False)
+    """{ID of a neighbour or a wall, or "air": K/W or (lowest, highest)}: where
+    its heat goes by touching; "air" replaces its own surface"""
+    surface_cm2: float = field(default=None, repr=False, compare=False)
+    """the wetted area of a finned heatsink, instead of that of its box"""
 
     @property
     def plastic(self):
@@ -173,6 +178,13 @@ class Cooling:
     """a fan that blows through the enclosure, its free-air rating"""
     stir: bool = False
     """a fan that only moves the air inside"""
+    slot_mm: tuple = None
+    """(width, gap, length along the flow) of the narrowest slit of the air's
+    way, in series with the openings"""
+    fan_pa: float = None
+    """the fan's maximum static pressure: its flow then falls with resistance"""
+    fan_w: float = 0.0
+    """the heat of the fan's motor, given off inside"""
 
 
 @dataclass(frozen=True)
@@ -468,6 +480,9 @@ class State:
     """instance ID -> the solid the body is in this state, in the coordinates of
     the scene, instead of the drawn one: a soft part squeezed, a part moved.
     Its Body stays. Not in the repr: a solid's has no lasting text."""
+    power_w: dict = field(default_factory=dict, repr=False)
+    """instance ID -> W or (typical, peak) in this state, over Body.power_w;
+    read by `heat` only"""
 
 
 def in_state(scene, state):

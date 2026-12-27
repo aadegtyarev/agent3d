@@ -6,6 +6,8 @@ from dataclasses import replace
 from io import StringIO
 from pathlib import Path
 
+from scipy.optimize import fsolve
+
 from agent3d import Body, Cooling, Enclosure, Instance, Scene, State, cad, heat, thermal
 from agent3d.answer import Refusal
 from agent3d.checks.incremental import versions
@@ -155,6 +157,201 @@ def model(**spec):
     return Scene("m", parts, heat=Enclosure(("box",), **spec)), State("s", installed=ids)
 
 
+def rows_of(answer, key):
+    return next(row for row in answer["temperatures_c"] if row["body"] == key)
+
+
+def chip_with(state_w=None, **fields):
+    """The model with more fields on the chip; state_w: State.power_w."""
+    scene, state = model()
+    chip = scene.instances[1]
+    parts = (scene.instances[0], replace(chip, body=replace(chip.body, **fields)),
+             *scene.instances[2:])
+    return thermal.answer(replace(scene, instances=parts),
+                          replace(state, power_w=state_w or {}))
+
+
+def metal(power_w=4, more=(), **fields):
+    """A 120 x 80 x 40 aluminium box and lid with a board `b` on its floor."""
+    wall = Body(material="bought_generic", made="bought", mass_g=200,
+                material_data={"thermal": {"conductivity_w_mk": 150, "emissivity": 0.9}})
+    parts = [cad.solid("box", cad.box(0, 120, 0, 80, 0, 38) - cad.box(2, 118, 2, 78, 2, 38), wall),
+             cad.solid("lid", cad.box(0, 120, 0, 80, 38, 40), wall)]
+    for name, bounds, said in [("b", (15, 65, 20, 60, 2, 6), dict(power_w=power_w, **fields)),
+                               *more]:
+        parts.append(Instance(name, bounds, body=Body(material="pcb_fr4", made="bought", **said)))
+    ids = tuple(p.id for p in parts)
+    scene = Scene("t", tuple(parts), heat=Enclosure(("box", "lid"), ambient_c=(25, 25)))
+    return thermal.answer(scene, State("s", installed=ids))
+
+
+class Paths(unittest.TestCase):
+    def test_a_spot_of_a_plastic_wall(self):
+        # 2 mm of 0.2 W/mK, h = 12 both faces, spot of r = 17 mm: m = sqrt(12/4e-4)
+        # = 173 1/m, m r = 2.94, K1/K0 = 1.16. Its faces 12·π·r² = 0.0109 W/K,
+        # the fin around it 2π·4e-4·2.94·1.16 = 0.0086 W/K: together 51 K/W.
+        self.assertAlmostEqual(1 / heat.spot_w_k(.017, 4e-4, 12), 51, delta=1)
+
+    def test_a_slot_of_2_mm_rubs(self):
+        # 200 x 2 mm, 50 mm long, two openings of 6 cm², 1.2 kg/m³, 1.85e-5 Pa s:
+        # Δp = 3.34e6·Q² (the orifices) + 12·µ·L·Q/(w·g³) = 6.9e3·Q. The rise
+        # 10 K over 298 K and 32 mm give 0.0126 Pa: Q = 1.8e-6 m³/s, not the
+        # 3.6e-5 of the openings without the slot.
+        shell = box(.2, .15, .04)
+        vents = Cooling(low_cm2=6, high_cm2=6, height_mm=32)
+        flows = [heat.air_w(shell, 10, 298.15, heat.HARSH, one) for one in
+                 (vents, replace(vents, slot_mm=(200, 2, 50)))]
+        watts = 1.184 * 1006 * 10  # per m³/s, mixed air
+        self.assertAlmostEqual(flows[1] / watts, 1.8e-6, delta=1e-7)
+        self.assertGreater(flows[0], 10 * flows[1])
+
+    def test_a_fan_against_two_small_openings(self):
+        # 10 m³/h and 20 Pa, 1 cm² in and out, Cd 0.6: one orifice of 0.707 cm²,
+        # Δp = 1.2/2 · (Q / 4.24e-5)² = 3.34e8 Q²; with 20 (1 - Q/2.78e-3):
+        # Q = 2.34e-4 m³/s, half of it (the harsh end's share): 0.42 m³/h.
+        cooling = Cooling(low_cm2=1, high_cm2=1, fan_m3_h=10, fan_pa=20)
+        harsh = heat.HARSH._replace(cd=0.6)
+        flow, pressure = heat.fan_m3_s(293.15, harsh, cooling)
+        self.assertAlmostEqual(flow * 3600, 0.42, delta=0.01)
+        self.assertAlmostEqual(pressure, 3.34e8 * flow ** 2, delta=0.02)
+        free = heat.fan_m3_s(293.15, harsh, replace(cooling, fan_pa=None))[0]
+        self.assertAlmostEqual(free * 3600, 5)
+
+    def test_a_heatsink_to_the_air_by_its_k_per_w(self):
+        # 2 W through 20 K/W and no other way: 40 K over the air, in every option.
+        answer = chip_with(sink={"air": 20})
+        air, chip = rows_of(answer, "air"), rows_of(answer, "chip")
+        for name in (row["option"] for row in answer["options"]):
+            for end in (0, 1):
+                self.assertAlmostEqual(chip[name][end] - air[name][end], 40, delta=1)
+
+    def test_heat_led_into_a_wall_does_not_warm_the_air_first(self):
+        bare, led = chip_with(), chip_with(sink={"box": (1, 3)})
+        for end in (0, 1):
+            self.assertLessEqual(led["options"][0]["air_c"][end], bare["options"][0]["air_c"][end])
+            self.assertLess(rows_of(led, "chip")["as_built"][end],
+                            rows_of(bare, "chip")["as_built"][end])
+        # through the walls and the air still leaves all that goes in
+        row = led["options"][0]
+        self.assertEqual(row["by_air_w"], [0, 0])
+        self.assertAlmostEqual(row["by_walls_w"][0], 2, delta=0.05)
+
+    def test_a_neighbour_takes_heat_and_warms(self):
+        bare, led = chip_with(), chip_with(sink={"plug": 10})
+        self.assertLess(rows_of(led, "chip")["as_built"][1], rows_of(bare, "chip")["as_built"][1])
+        nodes = (heat.Node(2.0, 1e-3, .03, True, 0.0, ((1, 0.1),), ()),
+                 heat.Node(0.0, 1e-3, .03, True, 0.0, ((0, 0.1),), ()))
+        (hot, warm), leak = heat.network(box(.2, .15, .1), nodes, 5, 20, heat.KIND, CLOSED)
+        self.assertAlmostEqual(leak, 0, places=6)
+        self.assertTrue(hot > warm > 25)
+        given = sum(heat.surface_w(t - 25, 1e-3, .03, 25, heat.KIND, False) for t in (hot, warm))
+        self.assertAlmostEqual(given, 2, places=6)
+
+    def test_needed_sizes_hold_the_limit_of_a_body_on_a_wall(self):
+        answer = chip_with(sink={"box": 30})
+        for row in answer["needed"]:
+            size = row["size"][1]
+            if isinstance(size, str) or row["way"] != "vents_cm2_each":
+                continue
+            scene, state = model(options={"that": Cooling(low_cm2=size, high_cm2=size)})
+            chip = scene.instances[1]
+            parts = (scene.instances[0], replace(chip, body=replace(chip.body, sink={"box": 30})),
+                     *scene.instances[2:])
+            checked = thermal.answer(replace(scene, instances=parts), state)["options"][1]
+            self.assertNotIn("chip", checked["over_at_typical"])
+
+    def test_a_metal_shell_by_its_own_balance(self):
+        # Three nodes: the board, the air, a metal shell of one temperature
+        # without its covered floor; 4 W, 5 K/W from the board to the shell.
+        cool = Cooling()
+        shell = heat.Box({"+X": .0032, "-X": .0032, "+Y": .0048, "-Y": .0048, "+Z": .0096,
+                          "-Z": 0.0}, .04, .024, .002, 150, .9)
+        area = sum(shell.area.values())
+        board = 2 * (50 * 40 + 50 * 4 + 40 * 4) * 1e-6
+        answer = metal(sink={"box": 5})
+        for e, end in enumerate((heat.KIND, heat.HARSH)):
+            def balance(x):
+                body, air, wall = x
+                inner = heat._inside(shell, abs(air - wall), 273.15 + wall, end, cool)
+                own = heat.surface_w(body - air, board, .04, air, end, False)
+                led, to_wall = (body - wall) / 5, inner * area * (air - wall)
+                return [4 - own - led, own - to_wall,
+                        led + to_wall - heat._outside(shell, wall - 25, 298.15, end)]
+
+            body, air, _ = fsolve(balance, [60, 40, 35])
+            self.assertAlmostEqual(rows_of(answer, "b")["as_built"][e], body, delta=2.5)
+            self.assertAlmostEqual(rows_of(answer, "air")["as_built"][e], air, delta=2.5)
+
+    def test_a_path_of_no_use_changes_nothing(self):
+        bare, far = metal(), metal(sink={"box": 1e6})
+        for row in bare["temperatures_c"]:
+            other = rows_of(far, row["body"])["as_built"]
+            self.assertLessEqual(max(abs(a - b) for a, b in zip(row["as_built"], other)), 1)
+
+    def test_two_boards_on_one_wall_warm_each_other(self):
+        second = (70, 115, 20, 60, 2, 6)
+        one = metal(power_w=8, sink={"box": 1})
+        two = metal(power_w=4, sink={"box": 1}, more=[("c", second, dict(power_w=4,
+                                                                         sink={"box": 1}))])
+        for end in (0, 1):
+            self.assertAlmostEqual(rows_of(two, "air")["as_built"][end],
+                                   rows_of(one, "air")["as_built"][end], delta=2)
+            self.assertAlmostEqual(rows_of(two, "b")["as_built"][end] + 4,
+                                   rows_of(one, "b")["as_built"][end], delta=2)
+
+    def test_both_ends_of_a_k_per_w(self):
+        cell = [("c", (70, 115, 20, 60, 2, 12), dict(max_c=45))]
+        low, high, both = (metal(power_w=2, sink={"c": k}, more=cell)
+                           for k in (2, 50, (2, 50)))
+        for key in ("b", "c"):
+            found = rows_of(both, key)["as_built"]
+            for end, pick in ((0, min), (1, max)):
+                self.assertEqual(found[end], pick(rows_of(low, key)["as_built"][end],
+                                                  rows_of(high, key)["as_built"][end]))
+
+    def test_heat_led_in_from_outside(self):
+        dock = [("dock", (125, 165, 20, 60, 2, 12), dict(power_w=4, sink={"b": 2}))]
+        idle = metal(power_w=0, more=dock)
+        self.assertGreater(rows_of(idle, "air")["as_built"][0], 27)
+
+    def test_a_spot_on_a_covered_plastic_floor_has_one_face(self):
+        side, floor = (chip_with(sink={"box": 5}), chip_with(sink={"box": 5}))
+        self.assertEqual(side, floor)
+        kt, inner = 4e-4, 10
+        self.assertLess(heat._outer_share(.055, .017, kt, inner), .01)
+        self.assertGreater(heat._outer_share(.055, .017, .3, inner), .7)
+
+    def test_fins(self):
+        bare, fins = chip_with(), chip_with(surface_cm2=200)
+        low, high = rows_of(bare, "chip")["as_built"], rows_of(fins, "chip")["as_built"]
+        self.assertLess(high[0], low[0])
+        self.assertLessEqual(abs(high[1] - low[1]), 1)  # choked fins: the box
+
+    def test_loads_of_a_state(self):
+        charging = chip_with(state_w={"chip": 0.5, "plug": (1, 2)})
+        self.assertEqual(charging["power_w"], {"typical": 1.5, "peak": 2.5})
+        self.assertEqual(charging["no_power"], [])
+        self.assertEqual(rows_of(charging, "chip")["power_w"], [0.5, 0.5])
+
+    def test_the_fan_gives_off_its_own_heat(self):
+        answer = chip_with()
+        scene, state = model(options={"fan": Cooling(low_cm2=4, high_cm2=4, fan_m3_h=5),
+                                      "motor": Cooling(low_cm2=4, high_cm2=4, fan_m3_h=5,
+                                                       fan_w=1)})
+        rows = thermal.answer(scene, state)["options"][1:]
+        self.assertGreater(rows[1]["air_c"][1], rows[0]["air_c"][1])
+        self.assertAlmostEqual(sum(row for row in (rows[1]["by_air_w"][0],
+                                                   rows[1]["by_walls_w"][0])), 3, delta=0.11)
+        self.assertNotIn("openings_pa", answer["options"][0])
+
+    def test_wrong_declarations_are_refused(self):
+        for fields in (dict(sink={"box": 1}, power_w=1, made="virtual"),
+                       dict(sink={"ghost": 1}), dict(sink={"box": 0}), dict(sink={"box": (3, 1)}),
+                       dict(surface_cm2=-1), dict(state_w={"ghost": 1})):
+            with self.subTest(fields), self.assertRaises(ValueError):
+                chip_with(**fields)
+
+
 class Answers(unittest.TestCase):
     def test_parts_outside_and_without_power(self):
         answer = thermal.answer(*model(max_air_c=50))
@@ -242,6 +439,14 @@ class Answers(unittest.TestCase):
                  for minutes in (1, 30, None)]
         typical = thermal.answer(scene, state)["options"][0]["air_c"][1]
         self.assertTrue(typical < peaks[0] < peaks[1] < peaks[2], (typical, peaks))
+        # Heat past the air: how fast is not known, so the peak is taken as lasting.
+        parts = tuple(replace(p, body=replace(p.body, sink={"box": 20})) if p.id == "chip" else p
+                      for p in scene.instances)
+        sunk = [thermal.answer(replace(scene, instances=parts,
+                                       heat=replace(scene.heat, peak_min=minutes)), state)
+                for minutes in (1, None)]
+        self.assertEqual(*[one["options"][0]["air_peak_c"] for one in sunk])
+        self.assertIn("Body.sink", sunk[0]["time_constant"]["reason"])
 
     def test_what_cannot_be_is_refused(self):
         for spec in (dict(vents=Cooling(fan_m3_h=5)),

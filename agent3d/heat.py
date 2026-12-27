@@ -13,7 +13,8 @@ from typing import NamedTuple
 
 import ht
 from fluids.atmosphere import ATMOSPHERE_1976 as AIR
-from scipy.optimize import brentq
+from scipy.optimize import brentq, root
+from scipy.special import k0e, k1e
 
 G = 9.80665
 CP_AIR = 1006.0
@@ -60,6 +61,23 @@ class Box(NamedTuple):
     """thickness"""
     k: float
     emissivity: float
+
+
+class Node(NamedTuple):
+    """A body joined to others by declared thermal paths, at one load and end."""
+    power: float
+    area: float
+    """m² of its own surface; 0: its path to "air" stands for it"""
+    length: float
+    inside: bool
+    air: float
+    """W/K of the declared paths to the air around it"""
+    links: tuple
+    """(index of another node, W/K)"""
+    walls: tuple
+    """(K/W to the spot it touches, radius m of the spot, k·thickness W/K of
+    that wall, radius m of the covered side the spot is on or None, m² of the
+    wall that is this spot's to use)"""
 
 
 def _air(t_k):
@@ -128,44 +146,146 @@ def walls_w(box, rise, t0_k, end, cooling):
     return _outside(box, surface_rise(box, rise, t0_k, end, cooling), t0_k, end)
 
 
+def _resistance(t_k, end, cooling):
+    """(a, b) of the pressure drop a·Q² + b·Q, Pa at Q m³/s, of all the air
+    passes in series: the openings and the slot as orifices, and the laminar
+    friction between the slot's two walls, 12·µ·L·Q / (width·gap³)."""
+    rho = _air(t_k)[3]
+    areas = [a * 1e-4 for a in (cooling.low_cm2, cooling.high_cm2) if a]
+    friction = 0.0
+    if cooling.slot_mm:
+        width, gap, length = (v / 1000 for v in cooling.slot_mm)
+        areas.append(width * gap)
+        friction = 12 * AIR.viscosity(t_k) * length / (width * gap ** 3)
+    return rho / 2 / end.cd ** 2 * sum(a ** -2 for a in areas), friction
+
+
+def _flow(pressure, a, b):
+    """Q with a·Q² + b·Q = pressure; 0 when nothing resists: no way at all."""
+    return 2 * pressure / (b + math.sqrt(b * b + 4 * a * pressure)) if pressure and a + b else 0.0
+
+
+def fan_m3_s(t0_k, end, cooling):
+    """(the flow of the fan, Pa the way takes at that flow). With fan_pa the
+    fan's curve is a straight line from (0, fan_pa) to (free-air flow, 0) and
+    meets the resistance of the way; end.fan cuts it further."""
+    free = cooling.fan_m3_h / 3600
+    a, b = _resistance(t0_k, end, cooling)
+    if free and a and cooling.fan_pa is not None:
+        free = _flow(cooling.fan_pa, a, b + cooling.fan_pa / free)
+    flow = end.fan * free
+    return flow, a * flow ** 2 + b * flow
+
+
 def air_w(box, rise, t0_k, end, cooling):
     """W carried out by the air through the openings (buoyancy: Linden, Annu.
     Rev. Fluid Mech. 31, 1999; two openings in series) or by the fan."""
-    flow = end.fan * cooling.fan_m3_h / 3600
-    low, high = cooling.low_cm2 * 1e-4, cooling.high_cm2 * 1e-4
-    if low and high:
+    flow = fan_m3_s(t0_k, end, cooling)[0] if cooling.fan_m3_h else 0.0
+    if cooling.low_cm2 and cooling.high_cm2:
         height = (cooling.height_mm / 1000 if cooling.height_mm is not None
                   else 0.8 * box.height)
-        pressure = G * height * rise / (t0_k + rise)  # per unit density
-        flow = max(flow, end.cd * math.sqrt(2 * pressure / (low ** -2 + high ** -2)))
+        pressure = _air(t0_k)[3] * G * height * rise / (t0_k + rise)
+        flow = max(flow, _flow(pressure, *_resistance(t0_k, end, cooling)))
     return _air(t0_k)[3] * CP_AIR * flow * end.outlet * rise
 
 
-def air_rise(box, power, t0_c, end, cooling):
-    """(rise of the mean air inside over the room in K, W of it through the walls)."""
-    if power <= 0:
-        return 0.0, 0.0
+def air_rise(box, power, t0_c, end, cooling, leak=lambda rise: 0.0):
+    """(rise of the mean air inside over the room in K, W through the walls).
+    `leak(rise)`: W of `power` that declared paths take out past the air."""
     t0 = t0_c + ZERO_C
 
     def surplus(rise):
-        return walls_w(box, rise, t0, end, cooling) + air_w(box, rise, t0, end, cooling) - power
+        return (walls_w(box, rise, t0, end, cooling) + air_w(box, rise, t0, end, cooling)
+                + leak(rise) - power)
 
-    rise = brentq(surplus, 1e-4, 2000.0, xtol=1e-4)
-    return rise, walls_w(box, rise, t0, end, cooling)
+    rise = brentq(surplus, 1e-4, 2000.0, xtol=1e-4) if surplus(1e-4) < 0 else 0.0
+    return rise, walls_w(box, rise, t0, end, cooling) + leak(rise) if rise else power
+
+
+def surface_w(rise, area, length, t_air_c, end, stirred):
+    """W a body `rise` above the air around it gives off by its own surface."""
+    t = t_air_c + ZERO_C
+    size = max(abs(rise), 1e-6)
+    h = (_convection(size, t, length, end, stirred)
+         + end.part_rad * _radiation(0.9, t, size))
+    return area * end.part_area * h * rise
 
 
 def part_rise(power, area, length, t_air_c, end, stirred):
     """K of a body above the air around it, by its own surface alone."""
     if power <= 0:
         return 0.0
-    t = t_air_c + ZERO_C
+    return brentq(lambda rise: surface_w(rise, area, length, t_air_c, end, stirred) - power,
+                  1e-6, 1e5, xtol=1e-4)
 
-    def surplus(rise):
-        h = (_convection(rise, t, length, end, stirred)
-             + end.part_rad * _radiation(0.9, t, rise))
-        return area * end.part_area * h * rise - power
 
-    return brentq(surplus, 1e-6, 1e5, xtol=1e-4)
+def spot_w_k(radius, kt, h):
+    """W/K from a warm round spot of a thin wall to what is around it, both faces
+    together giving h: the spot's own faces and an endless circular fin around
+    it, temperature ∝ K0(m·r) with m² = h / (k·thickness)."""
+    mr = math.sqrt(h / kt) * radius
+    return h * math.pi * radius ** 2 + 2 * math.pi * kt * mr * k1e(mr) / k0e(mr)
+
+
+def _wall_faces(box, rise, t0_k, end, cooling):
+    """(h inside, h outside) of the walls when the air inside is `rise`."""
+    rise = max(rise, 1e-3)
+    surface = surface_rise(box, rise, t0_k, end, cooling)
+    return (_inside(box, rise - surface, t0_k + surface, end, cooling),
+            _outside(box, surface, t0_k, end) / surface / sum(box.area.values()))
+
+
+def _outer_share(edge, radius, kt, inner):
+    """The share of a spot's fin that reaches beyond a covered side of radius
+    `edge` and so has an outer face: r·K1(m·r) there over that at the spot."""
+    if edge is None or edge <= radius:
+        return 1.0
+    m = math.sqrt(inner / kt)
+    return min(1.0, edge * k1e(m * edge) / (radius * k1e(m * radius))
+               * math.exp(-m * (edge - radius)))
+
+
+def _spot(wall, rise, room, inner, outer):
+    """(K/W to it, W/K from it, the share of that which goes to the air inside,
+    the temperature °C the wall has there without it)."""
+    given, radius, kt, edge, area = wall
+    h = inner + outer * _outer_share(edge, radius, kt, inner)
+    return given, min(spot_w_k(radius, kt, h), h * area), inner / h, room + rise * inner / h
+
+
+def network(box, nodes, rise, room, end, cooling):
+    """(temperature °C of every node, W of the inside nodes that does not reach
+    the air) when the air inside is `rise` above the room. A spot of a wall is
+    warmer than the wall around it; that excess goes to both faces in the ratio
+    of their h (what the wall passes without it is walls_w's)."""
+    stirred = bool(cooling.stir or cooling.fan_m3_h)
+    around = [room + rise if node.inside else room for node in nodes]
+    faces = _wall_faces(box, rise, room + ZERO_C, end, cooling)
+    walls = [[_spot(wall, rise, room, *faces) for wall in node.walls] for node in nodes]
+
+    def to_air(i, t):
+        node, over = nodes[i], t[i] - around[i]
+        return surface_w(over, node.area, node.length, around[i], end, stirred) + node.air * over
+
+    def to_wall(i, t):
+        """[(W into the spot, the share of it that reaches the air)]"""
+        return [((t[i] - between) / (given + 1 / g), share)
+                for given, g, share, between in walls[i]]
+
+    def surplus(t):
+        return [to_air(i, t) + sum(g * (t[i] - t[j]) for j, g in node.links)
+                + sum(q for q, _ in to_wall(i, t)) - node.power for i, node in enumerate(nodes)]
+
+    for method in ("hybr", "lm"):  # hybr stalls on conductances far apart
+        found = root(surplus, [a + 1.0 for a in around], method=method, tol=1e-10)
+        if max(map(abs, surplus(found.x))) <= 1e-4:
+            break
+    else:
+        raise ValueError(f"the balance of the declared heat paths was not solved: {found.message}")
+    t = [float(v) for v in found.x]
+    leak = sum((node.power - to_air(i, t) if node.inside else 0.0)
+               - sum(q * share for q, share in to_wall(i, t)) for i, node in enumerate(nodes))
+    return t, leak
 
 
 def smallest(excess, largest):

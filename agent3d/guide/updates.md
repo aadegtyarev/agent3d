@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: heat by states and by touching
+
+- [`heat`](heat.md) takes new declarations: [`State.power_w`](heat.md#loads-of-a-state), [`Body(sink=…)`](heat.md#heat-through-touching), `Body(surface_cm2=…)`, `Cooling(slot_mm=…, fan_pa=…, fan_w=…)`. Without them the temperatures are as before; options with a fan add `fan_flow_m3_h` and `openings_pa`: hold the pressure against the fan's curve.
+
 ## 27.12.2026: `check` asks whether every part is held
 
 - A full `check` may get a new list, [`not_held`](check.md#is-every-part-held): parts that leave the finished product with nothing taken off and that nothing declared holds. `good_to_print` is false meanwhile. Draw the fastening or declare the new `Pair(part, to, "held", why)`. No verdict changes.

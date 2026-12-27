@@ -3,9 +3,11 @@ the answer about them."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import math
+from collections import Counter
 from typing import NamedTuple
 
 import numpy as np
+from scipy.optimize import brentq
 
 from . import cad, heat, materials
 from .answer import BAD_REQUEST, Refusal
@@ -21,18 +23,21 @@ HULL_EXCESS = 1.3
 NO_POWER_W = 1e-3
 FAN_M3_H = 5.0
 """the default fan to compare with: a 30–40 mm one"""
+ENDS = (heat.KIND, heat.HARSH)
 MASS_J_PER_KG_K = (800, 1400)
 VERDICTS = ("exceeded", "at_risk", "unknown", "within_limit")
 """the worst first"""
 LIMITATION = ("Steady heat of one mixed volume of air, handbook coefficients, no flow "
-              "simulation; no sun, no heat through touching bodies or heatsinks. A range "
-              "is not a promise: measure the first print.")
+              "simulation; no sun; heat through touching bodies only by the K/W you declare "
+              "(Body.sink). A range is not a promise: measure the first print.")
 WHY = ["room temperature: ambient_c from its low to its high end",
        "convection: 0.85 to 1.6 of the textbook value outside, 0.8 to 1.55 inside",
        "radiation from hot parts straight to the walls: all of it or 30 %",
        "openings: discharge coefficient 0.6 to 0.75, warm air mixed or collected at the top",
        "a fan in openings delivers 50 to 80 % of its free-air rating",
-       "a body: 100 or 75 % of its surface, 100 or 50 % of its radiation"]
+       "a body: 100 or 75 % of its surface, 100 or 50 % of its radiation",
+       "Body.sink and surface_cm2: the two ends of a K/W; the fins' area or the box's; "
+       "heat into a wall spreads from the largest or the smallest face of the body"]
 
 
 class Load(NamedTuple):
@@ -44,11 +49,17 @@ class Load(NamedTuple):
     """how long the peak lasts; None: for good"""
     mass_kg: float
     """of the walls and what is inside; None: not known"""
+    ids: tuple = ()
+    """the IDs of the bodies of the declared heat paths"""
+    nodes: tuple = ()
+    """nodes[end][K/W][level]: their heat.Node list; a second K/W only when a
+    path is declared as a range"""
 
 
-def powers(body, key):
-    """(typical, peak) watts of a body, or None when it declares none."""
-    given = None if body is None else body.power_w
+def powers(body, key, state_w=None):
+    """(typical, peak) watts of a body, or None when neither the state (state_w:
+    State.power_w) nor the body declares any."""
+    given = (state_w or {}).get(key, None if body is None else body.power_w)
     if given is None:
         return None
     pair = given if isinstance(given, (tuple, list)) else (given, given)
@@ -57,10 +68,14 @@ def powers(body, key):
     return tuple(float(v) if v >= NO_POWER_W else 0.0 for v in pair)
 
 
-def _checked(scene, installed):
+def _checked(scene, state):
     """The Enclosure of the scene, refused when it says something impossible."""
     spec = scene.heat
     ids = {part.id for part in scene.instances}
+    installed = set(state.installed)
+    if set(state.power_w) - installed:
+        raise ValueError(f"State.power_w of bodies that are not installed in {state.name!r}: "
+                         f"{', '.join(sorted(set(state.power_w) - installed))}")
     if not spec.bodies or (set(spec.bodies) | set(spec.outside)) - ids:
         raise ValueError(f"Enclosure.bodies and .outside are IDs of the scene: "
                          f"{spec.bodies!r}, {spec.outside!r}")
@@ -82,13 +97,18 @@ def _checked(scene, installed):
 
 
 def _check_cooling(cooling):
-    for name in ("low_cm2", "high_cm2", "fan_m3_h", "height_mm"):
+    for name in ("low_cm2", "high_cm2", "fan_m3_h", "height_mm", "fan_w", "fan_pa"):
         value = getattr(cooling, name)
         if value is not None:
             materials.nonnegative(value, name)
     if cooling.fan_m3_h and not (cooling.low_cm2 or cooling.high_cm2):
         raise ValueError("Cooling(fan_m3_h=…) blows through openings: give low_cm2 and "
                          "high_cm2; a fan that only moves the air inside is stir=True")
+    slot = cooling.slot_mm
+    if slot is not None and not (len(slot) == 3 and all(is_number(v) and v > 0 for v in slot)):
+        raise ValueError(f"Cooling.slot_mm is (width, gap, length) in mm: {slot!r}")
+    if cooling.fan_pa is not None and not (cooling.fan_pa and cooling.fan_m3_h):
+        raise ValueError("Cooling(fan_pa=…) is above zero and goes with fan_m3_h")
 
 
 def _shape(part):
@@ -166,31 +186,160 @@ def _touching(part, others):
     return found
 
 
-def _record(part, spec, hull, others):
-    """A body: power, limit, place; for a heated one its size and neighbours."""
+def _paths(part, ids):
+    """{target: (lowest, highest) K/W} of Body.sink."""
+    given = (part.body and part.body.sink) or {}
+    paths = {}
+    for target, value in given.items():
+        pair = value if isinstance(value, (tuple, list)) else (value, value)
+        if target != "air" and target not in ids or target == part.id:
+            raise ValueError(f"sink of {part.id!r} leads to \"air\" or to another real body "
+                             f"of the scene: {target!r}")
+        if len(pair) != 2 or not all(is_number(v) and v > 0 for v in pair) or pair[0] > pair[1]:
+            raise ValueError(f"sink of {part.id!r}: K/W above zero or (lowest, highest): "
+                             f"{value!r}")
+        paths[target] = tuple(pair)
+    return paths
+
+
+def _size_of(part):
+    """What the balance needs of a body's size: its area by the two ends (that
+    of the fins, if declared, against that of the box), length, faces."""
+    dims = _sizes(part)
+    faces = dims * np.roll(dims, 1) * 1e-6
+    area = min(_shape(part).area * 1e-6, 2 * float(faces.sum()))  # a hollow body
+    fins = part.body.surface_cm2 if part.body else None
+    if fins is not None:
+        materials.nonnegative(fins, "surface_cm2")
+    areas = (area, area) if not fins else (max(area, fins * 1e-4), min(area, fins * 1e-4))
+    # a flat board is as long lying down as on edge
+    return dict(areas=areas, length=max(dims[2], sorted(dims)[1], 1.0) / 1000,
+                faces=(float(faces.max()), float(faces.min())))
+
+
+def _record(part, spec, hull, others, state_w, ids):
+    """A body: power, limit, place, declared heat paths; for a heated one its
+    size and neighbours."""
     body = part.body
-    watts = powers(body, part.id)
+    watts = powers(body, part.id, state_w)
     limit = None if body is None else body.max_c
     if limit is not None and not is_number(limit):
         raise ValueError(f"max_c of {part.id!r} is a temperature in °C: {limit!r}")
     wall = part.id in spec.bodies
     one = dict(id=part.id, power=watts, max_c=limit, wall=wall, part=part,
-               inside=wall or part.id not in spec.outside and _inside(part, hull))
-    if watts and watts[1] and not wall:
-        dims = _sizes(part)
-        box_area = 2 * float(dims @ np.roll(dims, 1))
-        one.update(area=min(_shape(part).area, box_area) * 1e-6,  # a hollow body
-                   # a flat board is as long lying down as on edge
-                   length=max(dims[2], sorted(dims)[1], 1.0) / 1000,
-                   touches=_touching(part, others))
+               inside=wall or part.id not in spec.outside and _inside(part, hull),
+               paths=_paths(part, ids))
+    if wall and one["paths"]:
+        raise ValueError(f"sink of {part.id!r}: a wall of the enclosure has no temperature "
+                         "of its own; declare the path on the body that touches it")
+    if not wall:
+        one.update(_size_of(part))
+        if watts and watts[1]:
+            one["touches"] = _touching(part, others)
     return one
 
 
-def _bodies(scene, installed, spec, hull):
-    """A record per installed body that is not virtual."""
-    there = [p for p in scene.instances if p.id in installed
-             and not (p.body and p.body.made == "virtual") and not p.wire]
-    return [_record(part, spec, hull, there) for part in there]
+def _virtual(part):
+    return bool(part.wire or part.body and part.body.made == "virtual")
+
+
+def _bodies(scene, state, spec, hull):
+    """A record per installed body that is neither virtual nor a wire."""
+    installed = [p for p in scene.instances if p.id in state.installed]
+    heated = [p.id for p in installed if _virtual(p) and (
+        p.id in state.power_w or p.body and (p.body.power_w is not None or p.body.sink))]
+    if heated:
+        raise ValueError(f"a virtual body or a wire gives off and passes no heat here: "
+                         f"{', '.join(heated)}; put power_w and sink on a real body")
+    there = [p for p in installed if not _virtual(p)]
+    ids = {part.id for part in scene.instances if not _virtual(part)}
+    return [_record(part, spec, hull, there, state.power_w, ids) for part in there]
+
+
+def _edges(bodies):
+    """(body, target ID or "air", K/W pair) of the paths that are there in this
+    state: a target that is not installed leads nowhere."""
+    there = {one["id"] for one in bodies} | {"air"}
+    found = [(one["id"], target, pair) for one in bodies
+             for target, pair in one["paths"].items() if target in there]
+    twice = Counter(frozenset(edge[:2]) for edge in found if edge[1] != "air")
+    if any(n > 1 for n in twice.values()):
+        raise ValueError("sink: one path, declared on both bodies: "
+                         + ", ".join(" - ".join(sorted(k)) for k, n in twice.items() if n > 1))
+    return found
+
+
+def _wall(part, walls_parts, spots):
+    """What the paths into one wall need of it."""
+    found = _walls([part])
+    if isinstance(found, str):
+        raise ValueError(f"sink: {found}")
+    thickness, k, _, surface = found
+    bounds = np.array([np.reshape(p.bounds, (3, 2)) for p in walls_parts])
+    return dict(kt=thickness * k, area=surface / 2 / spots, own=np.reshape(part.bounds, (3, 2)),
+                outer=np.stack([bounds[:, :, 0].min(axis=0), bounds[:, :, 1].max(axis=0)], 1))
+
+
+def _covered_edge(part, wall, covered):
+    """The radius m of the covered side the spot of `part` is on, or None. The
+    side: the nearest of those the wall reaches."""
+    body, outer = np.reshape(part.bounds, (3, 2)), wall["outer"]
+    away = {side: np.abs(body[i] - outer[i][end]).min()
+            for i, axis in enumerate("XYZ") for end, side in enumerate(("-" + axis, "+" + axis))
+            if abs(wall["own"][i][end] - outer[i][end]) <= TOUCH_MM}
+    near = [side for side, d in away.items()
+            if d <= min(away.values()) + TOUCH_MM and side in covered]
+    if not near:
+        return None
+    sizes = np.delete(np.diff(outer).ravel(), "XYZ".index(near[0][1])) / 1000
+    return math.sqrt(sizes[0] * sizes[1] / math.pi)
+
+
+def _node(one, ids, edges, walls, covered, level, e, kw):
+    """The heat.Node of one body at a load, by an end and a K/W."""
+    air, links, spots = 0.0, [], []
+    for source, target, pair in edges:
+        if one["id"] not in (source, target):
+            continue
+        other = target if source == one["id"] else source
+        if other == "air":
+            air += 1 / pair[kw]
+        elif other in walls:
+            wall = walls[other]
+            spots.append((pair[kw], math.sqrt(one["faces"][e] / math.pi), wall["kt"],
+                          _covered_edge(one["part"], wall, covered), wall["area"]))
+        else:
+            links.append((ids.index(other), 1 / pair[kw]))
+    own = 0.0 if "air" in one["paths"] else one["areas"][e]
+    return heat.Node(one["power"][level] if one["power"] else 0.0, own, one["length"],
+                     one["inside"], air, tuple(links), tuple(spots))
+
+
+def _network(bodies, spec, open_m2):
+    """(IDs, nodes[end][K/W][level]) of the bodies that declared heat paths
+    join; their records lose the joined bodies from `touches`: that contact is
+    counted. The paths into one wall share its area, never more than the open
+    area of the enclosure."""
+    edges = _edges(bodies)
+    records = {one["id"]: one for one in bodies}
+    shells = [one["part"] for one in bodies if one["wall"]]
+    spots = Counter(end for edge in edges for end in edge[:2]
+                    if end in records and records[end]["wall"])
+    walls = {key: _wall(records[key]["part"], shells, n) for key, n in spots.items()}
+    for key, wall in walls.items():
+        wall["area"] = min(wall["area"], open_m2 / spots[key])
+    joined = {end for source, target, _ in edges for end in (source, target)}
+    ids = tuple(one["id"] for one in bodies if one["id"] in joined and not one["wall"])
+    for source, target, _ in edges:
+        for a, b in ((source, target), (target, source)):
+            if a in records and b in records[a].get("touches", ()):
+                records[a]["touches"] = [c for c in records[a]["touches"] if c != b]
+    if not ids:
+        return (), ()
+    kws = range(1 + any(low != high for _, _, (low, high) in edges))
+    return ids, tuple(tuple(tuple(
+        [_node(records[i], ids, edges, walls, spec.covered, level, e, kw) for i in ids]
+        for level in (0, 1)) for kw in kws) for e in (0, 1))
 
 
 def _time_s(load, rise, power, c):
@@ -198,24 +347,55 @@ def _time_s(load, rise, power, c):
     return load.mass_kg * c * rise / power
 
 
-def _peak_rise(load, typical, peak, t0_k, end, cooling):
+def _kws(load):
+    return range(len(load.nodes[0]) if load.ids else 1)
+
+
+def _pick(end):
+    """Of the answers by both K/W: the lower for the kind end, the higher for the
+    harsh one."""
+    return (min, max)[ENDS.index(end)]
+
+
+def _solved(load, kw, level, rise, room, end, cooling):
+    """({id: °C}, W past the air) of the declared heat paths."""
+    if not load.ids:
+        return {}, 0.0
+    temperatures, leak = heat.network(load.box, load.nodes[ENDS.index(end)][kw][level], rise,
+                                      room, end, cooling)
+    return dict(zip(load.ids, temperatures)), leak
+
+
+def _air_rise(load, kw, level, room, end, cooling):
+    """(the air rise of a load that lasts, W through the walls)."""
+    return heat.air_rise(load.box, load.total[level], room, end, cooling,
+                         lambda rise: _solved(load, kw, level, rise, room, end, cooling)[1])
+
+
+def _peak_rise(load, kw, typical, peak, t0_k, end, cooling):
     """The air rise a peak of limited time reaches from the typical one: the
     drop from the air to the wall comes at once, the walls warm with their
     time constant (the shorter of the range)."""
     if load.peak_s is None or load.mass_kg is None or peak <= typical:
         return peak
     at_once = 1 - heat.surface_rise(load.box, peak, t0_k, end, cooling) / peak
-    kind = heat.air_rise(load.box, load.total[1], t0_k - heat.ZERO_C, heat.KIND, cooling)[0]
+    kind = _air_rise(load, kw, 1, t0_k - heat.ZERO_C, heat.KIND, cooling)[0]
     tau = _time_s(load, kind, load.total[1], MASS_J_PER_KG_K[0])
     share = at_once + (1 - at_once) * -math.expm1(-load.peak_s / tau)
     return typical + (peak - typical) * share
 
 
-def _air(load, cooling, end, room):
+def _with_fan(load, cooling):
+    """The load with the heat of the fan's motor."""
+    return load._replace(total=tuple(watts + cooling.fan_w for watts in load.total))
+
+
+def _air(load, kw, cooling, end, room):
     """((the air rise at typical, at peak load), W through the walls at each)."""
-    solved = [heat.air_rise(load.box, watts, room, end, cooling) for watts in load.total]
+    load = _with_fan(load, cooling)
+    solved = [_air_rise(load, kw, level, room, end, cooling) for level in (0, 1)]
     typical, peak = (rise for rise, _ in solved)
-    peak = _peak_rise(load, typical, peak, room + heat.ZERO_C, end, cooling)
+    peak = _peak_rise(load, kw, typical, peak, room + heat.ZERO_C, end, cooling)
     return (typical, peak), [walls for _, walls in solved]
 
 
@@ -224,24 +404,37 @@ def _temperature(one, level, t_air, room, end, stirred):
     watts = 0.0 if one["wall"] or not one["power"] else one["power"][level]
     if not watts:
         return around
-    return around + heat.part_rise(watts, one["area"], one["length"], around, end, stirred)
+    return around + heat.part_rise(
+        watts, one["areas"][ENDS.index(end)], one["length"], around, end, stirred)
+
+
+def _one_end(cooling, bodies, load, end, room, kw):
+    """({'air' or id: [°C at typical, at peak]}, W through the walls at typical)."""
+    stirred = bool(cooling.stir or cooling.fan_m3_h)
+    rises, walls = _air(load, kw, cooling, end, room)
+    air = [room + rise for rise in rises]
+    paths = [_solved(load, kw, level, rises[level], room, end, cooling)[0] for level in (0, 1)]
+    found = {"air": air}
+    for one in bodies:
+        key = one["id"]
+        if one["power"] and one["power"][1] or one["max_c"] is not None:
+            found[key] = [paths[level][key] if key in load.ids
+                          else _temperature(one, level, air[level], room, end, stirred)
+                          for level in (0, 1)]
+    return found, walls[0]
 
 
 def _rows(cooling, bodies, load, spec):
     """({id or 'air': [[low, high] at typical, [low, high] at peak]}, W through
     the walls at typical by both ends)."""
-    ends = ((heat.KIND, spec.ambient_c[0]), (heat.HARSH, spec.ambient_c[1]))
-    stirred = bool(cooling.stir or cooling.fan_m3_h)
-    solved = [_air(load, cooling, end, room) for end, room in ends]
-    air = [[room + rises[level] for (rises, _), (_, room) in zip(solved, ends)]
-           for level in (0, 1)]
-    rows = {"air": air}
-    for one in bodies:
-        if one["power"] and one["power"][1] or one["max_c"] is not None:
-            rows[one["id"]] = [
-                [_temperature(one, level, t_air, room, end, stirred)
-                 for (end, room), t_air in zip(ends, air[level])] for level in (0, 1)]
-    return rows, [walls[0] for _, walls in solved]
+    ends = []
+    for end, room in zip(ENDS, spec.ambient_c):
+        found = [_one_end(cooling, bodies, load, end, room, kw) for kw in _kws(load)]
+        rows = {key: [_pick(end)(one[key][level] for one, _ in found) for level in (0, 1)]
+                for key in found[0][0]}
+        ends.append((rows, _pick(end)(walls for _, walls in found)))
+    return ({key: [[rows[key][level] for rows, _ in ends] for level in (0, 1)]
+             for key in ends[0][0]}, [walls for _, walls in ends])
 
 
 def verdict(row, limit, touches=()):
@@ -264,61 +457,119 @@ def _opening_cm2(box):
     return max(1.0, round(sum(box.area.values()) * 1e4 / 50))
 
 
+def _fan(cooling, spec):
+    """The flow the balance counts and what the openings ask for it, by both
+    ends: to hold against the fan's curve."""
+    if not cooling.fan_m3_h:
+        return {}
+    found = [heat.fan_m3_s(room + heat.ZERO_C, end, cooling)
+             for end, room in zip(ENDS, spec.ambient_c)]
+    return dict(fan_flow_m3_h=[round(flow * 3600, 1) for flow, _ in found],
+                openings_pa=[round(pa, 1) for _, pa in found])
+
+
 def _options(spec, box):
     """{name: Cooling}: as built first, then what to compare it with."""
     other = spec.options
     if other is None:
         area = _opening_cm2(box)
-        opened = dict(low_cm2=area, high_cm2=area)
+        built = spec.vents or Cooling()
+        opened = dict(low_cm2=area, high_cm2=area, slot_mm=built.slot_mm)
+        # a declared pressure or motor is of the declared fan, with its flow
+        flow = built.fan_m3_h if built.fan_m3_h and (built.fan_pa or built.fan_w) else FAN_M3_H
         other = {"fan_inside": Cooling(stir=True),
                  f"vents_{area:g}cm2": Cooling(**opened),
-                 f"fan_{FAN_M3_H:g}m3h": Cooling(fan_m3_h=FAN_M3_H, **opened)}
+                 f"fan_{flow:g}m3h": Cooling(fan_m3_h=flow, fan_pa=built.fan_pa,
+                                             fan_w=built.fan_w, **opened)}
     if "as_built" in other or "air" in other:
         raise ValueError("Enclosure.options: \"as_built\" and \"air\" are the tool's names")
     return {"as_built": spec.vents or Cooling(), **other}
 
 
-def _limit(rows, limits, spec, level, e):
+def _air_at_limit(load, key, limit, level, room, end, cooling):
+    """The air °C at which a body of the declared paths reaches its limit: it
+    does not follow the air one to one. None: no air reaches it."""
+    def reaches(kw):
+        def excess(rise):
+            return _solved(load, kw, level, rise, room, end, cooling)[0][key] - limit
+
+        if excess(2000.0) <= 0:
+            return math.inf
+        return room + (brentq(excess, 0.0, 2000.0, xtol=0.05) if excess(0.0) < 0 else 0.0)
+
+    # the kind end has the lower temperature of both K/W, so the higher air
+    found = (max, min)[ENDS.index(end)](reaches(kw) for kw in _kws(load))
+    return None if found == math.inf else found
+
+
+def _limit(rows, limits, spec, level, e, through):
     """(the warmest the air may be, what sets it, the bodies that are over their
     limit even in air at room temperature) at one load by one end."""
     found, hopeless = [], []
-    allowed = [(limit - (rows[key][level][e] - rows["air"][level][e]), key)
+    allowed = [(through[key] if key in through
+                else limit - (rows[key][level][e] - rows["air"][level][e]), key)
                for key, limit in limits.items() if key != "air" and limit is not None]
     if spec.max_air_c is not None:
         allowed.append((spec.max_air_c, "max_air_c"))
     for air, key in allowed:
+        if air is None:
+            continue
         (found.append((air, key)) if air > spec.ambient_c[1] else hopeless.append(key))
     return (*min(found, default=(None, None)), hopeless)
 
 
-def _ways(box):
-    """way -> (Cooling of a size, the largest size tried)."""
-    area = _opening_cm2(box)
-    return {"vents_cm2_each": (lambda s: Cooling(low_cm2=s, high_cm2=s),
+def _ways(box, spec):
+    """way -> (Cooling of a size, the largest size tried). The slot of the
+    product stays, and for a fan its declared pressure and motor."""
+    area, built = _opening_cm2(box), spec.vents or Cooling()
+    return {"vents_cm2_each": (lambda s: Cooling(low_cm2=s, high_cm2=s, slot_mm=built.slot_mm),
                                sum(box.area.values()) * 1e3),  # a tenth of the area
-            "fan_m3_h": (lambda s: Cooling(low_cm2=area, high_cm2=area, fan_m3_h=s), 200.0)}
+            "fan_m3_h": (lambda s: Cooling(low_cm2=area, high_cm2=area, fan_m3_h=s,
+                                           slot_mm=built.slot_mm, fan_pa=built.fan_pa,
+                                           fan_w=built.fan_w), 200.0)}
 
 
 def _size(load, level, limit, room, end, cooling_of, largest):
     """The size that keeps the air at the load under `limit`, or why none."""
     if limit is None:
         return "none"
-    found = heat.smallest(
-        lambda s: _air(load, cooling_of(s), end, room)[0][level] - (limit - room), largest)
+
+    def excess(size):
+        rises = (_air(load, kw, cooling_of(size), end, room)[0][level] for kw in _kws(load))
+        return _pick(end)(rises) - (limit - room)
+
+    found = heat.smallest(excess, largest)
     return "too much" if found is None else found
+
+
+def _reference(way, cooling_of):
+    """The cooling at which the rises of the bodies over the air are taken."""
+    return cooling_of(FAN_M3_H if way == "fan_m3_h" else 1.0)
 
 
 def _need(load, level, way, rows, limits, spec):
     """One row of `needed`: by the kind end, then by the harsh one."""
-    cooling_of, largest = _ways(load.box)[way]
-    ends = [(end, _limit(rows, limits, spec, level, e))
-            for e, end in enumerate((heat.KIND, heat.HARSH))]
+    cooling_of, largest = _ways(load.box, spec)[way]
+    room, cooling = spec.ambient_c[1], _reference(way, cooling_of)
+    through = [{key: _air_at_limit(load, key, limits[key], level, room, end, cooling)
+                for key in load.ids if limits.get(key) is not None} for end in ENDS]
+    ends = [(end, _limit(rows, limits, spec, level, e, through[e]))
+            for e, end in enumerate(ENDS)]
+    sizes = [_size(load, level, air, room, end, cooling_of, largest) for end, (air, _, _) in ends]
     return dict(load=("typical", "peak")[level], way=way,
                 air_limit_c=[None if air is None else round(air) for _, (air, _, _) in ends],
-                set_by=[by for _, (_, by, _) in ends],
-                size=[_size(load, level, air, spec.ambient_c[1], end, cooling_of, largest)
-                      for end, (air, _, _) in ends],
-                not_helped=ends[1][1][2])
+                set_by=[by for _, (_, by, _) in ends], size=sizes,
+                not_helped=ends[1][1][2], **_fan_must_give(sizes, way, cooling_of, room))
+
+
+def _fan_must_give(sizes, way, cooling_of, room):
+    """The pressure a needed fan has to give at the flow counted for its size."""
+    if way != "fan_m3_h":
+        return {}
+    return dict(openings_pa=[
+        None if isinstance(size, str) else
+        round(heat.fan_m3_s(room + heat.ZERO_C, end, cooling_of(size))[1], 1)
+        for end, size in zip(ENDS, sizes)])
 
 
 def _needed(load, bodies, limits, spec):
@@ -327,15 +578,16 @@ def _needed(load, bodies, limits, spec):
     stirs the air around them."""
     if spec.max_air_c is None and all(v is None for v in limits.values()):
         return []
-    rows = {way: _rows(cooling_of(FAN_M3_H if way == "fan_m3_h" else 1.0),
-                       bodies, load, spec)[0]
-            for way, (cooling_of, _) in _ways(load.box).items()}
+    rows = {way: _rows(_reference(way, cooling_of), bodies, load, spec)[0]
+            for way, (cooling_of, _) in _ways(load.box, spec).items()}
     return [_need(load, level, way, rows[way], limits, spec)
             for level in range(1 + (load.total[1] > load.total[0])) for way in rows]
 
 
 def _mass(bodies):
     """(kg of the walls and what is inside, None) or (None, why not known)."""
+    if any(one["part"].body and one["part"].body.sink for one in bodies):
+        return None, "heat goes past the air through Body.sink, which the time does not know"
     masses = {one["id"]: mass_of(one["part"]) for one in bodies if one["inside"]}
     unknown = [f"{key}: {why}" for key, why in masses.items() if isinstance(why, str)]
     if unknown:
@@ -360,7 +612,7 @@ def _peak_note(load):
         return ("the peak is taken as lasting for good; Enclosure.peak_min says how long "
                 "it lasts")
     if load.mass_kg is None:
-        return "peak_min is not used, the peak is taken as lasting: masses are not known"
+        return "peak_min is not used, the peak is taken as lasting: see time_constant"
     return (f"air_peak_c: what a peak of {load.peak_s / 60:g} min reaches from the typical "
             "state; a body's own rise over the air is taken in full")
 
@@ -368,6 +620,10 @@ def _peak_note(load):
 def _notes(spec, bodies, load, over_built, doubtful_hull):
     built = spec.vents or Cooling()
     notes = [_peak_note(load)]
+    if built.fan_m3_h and built.fan_pa is None:
+        notes.append("the fan's flow does not fall with the resistance of the openings: "
+                     "hold openings_pa of the options against its curve, and give fan_pa "
+                     "or the flow at that pressure as fan_m3_h")
     if spec.vents is None:
         notes.append("as_built is closed: openings are not looked for in the geometry, "
                      "declare them in Enclosure.vents")
@@ -386,7 +642,8 @@ def _notes(spec, bodies, load, over_built, doubtful_hull):
                 if one.get("touches") and one["max_c"] is not None]
     if touching:
         notes.append("heat given to touched bodies is not counted, so these may be cooler "
-                     "than said and are never `exceeded` (body (what it touches)): "
+                     "than said (an upper estimate, by how much is not known without "
+                     "Body.sink) and are never `exceeded` (body (what it touches)): "
                      + "; ".join(touching))
     outside = [one["id"] for one in bodies if not one["inside"]]
     if outside:
@@ -397,13 +654,12 @@ def _notes(spec, bodies, load, over_built, doubtful_hull):
 def answer(scene, state):
     """The whole answer about the enclosure of the scene in one state."""
     scene = in_state(scene, state)
-    installed = set(state.installed)
-    spec = _checked(scene, installed)
+    spec = _checked(scene, state)
     walls = [p for p in scene.instances if p.id in spec.bodies]
     box, facts, hull, doubtful = enclosure(walls, spec.covered)
     if isinstance(box, str):
         return dict(result="unknown", reason=box)
-    bodies = _bodies(scene, installed, spec, hull)
+    bodies = _bodies(scene, state, spec, hull)
     no_power = [one["id"] for one in bodies
                 if one["power"] is None and not one["wall"] and one["part"].body is not None
                 and one["part"].body.made == "bought" and not one["part"].body.thread]
@@ -416,7 +672,8 @@ def answer(scene, state):
     facts["free_air_cm3"] = round(max(facts.pop("hull_cm3") - solids / 1000, 0))
     mass, why = _mass(bodies)
     peak_s = None if spec.peak_min is None else spec.peak_min * 60
-    return _answer(spec, Load(box, total, peak_s, mass), bodies, why, doubtful,
+    load = Load(box, total, peak_s, mass, *_network(bodies, spec, sum(box.area.values())))
+    return _answer(spec, load, bodies, why, doubtful,
                    dict(enclosure=facts, no_power=no_power,
                         **fill.note([one["part"] for one in bodies if one["inside"]])))
 
@@ -445,7 +702,7 @@ def _compared(name, rows, by_walls, judged, total):
     """The row of one option."""
     states = [verdict(rows[key], limit, touches) for key, (limit, touches) in judged.items()]
     return dict(option=name, air_c=_shown(rows["air"][0]), air_peak_c=_shown(rows["air"][1]),
-                by_walls_w=[round(v, 1) for v in by_walls],
+                by_walls_w=[round(v, 1) + 0.0 for v in by_walls],
                 by_air_w=[round(max(total[0] - v, 0), 1) for v in by_walls],
                 result=_worst(states), **_over(rows, judged))
 
@@ -458,20 +715,22 @@ def _problems(rows, judged):
 
 
 def _answer(spec, load, bodies, why_no_mass, doubtful, known):
-    solved = {name: _rows(one, bodies, load, spec)
-              for name, one in _options(spec, load.box).items()}
+    options = _options(spec, load.box)
+    solved = {name: _rows(one, bodies, load, spec) for name, one in options.items()}
     built = solved["as_built"][0]
     limits = _limits(spec, bodies, built)
     judged = {k: v for k, v in limits.items() if k != "air" or v[0] is not None}
-    compared = [_compared(name, *one, judged, load.total) for name, one in solved.items()]
+    compared = [{**_compared(name, *one, judged, _with_fan(load, options[name]).total),
+                 **_fan(options[name], spec)} for name, one in solved.items()]
     over = compared[0]["over_at_typical"] or compared[0]["over_only_at_peak"]
+    load_built = _with_fan(load, options["as_built"])
     return dict(
         result=compared[0]["result"],
         power_w=dict(typical=round(load.total[0], 2), peak=round(load.total[1], 2)),
         ambient_c=list(spec.ambient_c), problems=_problems(built, judged), options=compared,
         temperatures_c=_table(bodies, limits, solved, load.total[1] > load.total[0]),
         needed=_needed(load, bodies, {k: v[0] for k, v in limits.items()}, spec),
-        time_constant=_minutes(load, built, why_no_mass, spec.ambient_c), **known, why_ranges=WHY,
+        time_constant=_minutes(load_built, built, why_no_mass, spec.ambient_c), **known, why_ranges=WHY,
         notes=_notes(spec, bodies, load, over, doubtful), limitation=LIMITATION)
 
 

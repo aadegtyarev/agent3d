@@ -1,10 +1,12 @@
 """sight, stack, rest, disassemble, heat, strength, printing."""
 import math
+from dataclasses import replace
 
 from build123d import Polyline, Pos, extrude, make_face
 
-from agent3d import Body, Chain, Enclosure, Joint, Load, PrintSettings, Scene, Sight, State
+from agent3d import Body, Chain, Cooling, Enclosure, Joint, Load, PrintSettings, Scene, Sight, State
 from agent3d.scene import Pair
+
 from fault_base import BOUGHT, Case, PRINTED, UP, box, cad, hit, move, product, solid
 
 
@@ -102,6 +104,22 @@ def warm(watts, cell=False):
 
 def warm_cell(watts):
     return warm(watts, cell=True)
+
+
+def on_heatsink(k_w):
+    """The 2 W chip of warm() given `k_w` K/W to the air by a heatsink."""
+    scene, states, requests = warm(2)
+    shell, chip = scene.instances
+    chip = replace(chip, body=replace(chip.body, sink={"air": k_w}))
+    return replace(scene, instances=(shell, chip)), states, requests
+
+
+def behind_slit(gap):
+    """The 2 W chip on a heatsink, the box open by two holes of 40 cm² behind a
+    slit 200 mm wide, `gap` mm open and 30 mm long."""
+    scene, states, requests = on_heatsink(20)
+    vents = Cooling(low_cm2=40, high_cm2=40, slot_mm=(200, gap, 30))
+    return replace(scene, heat=replace(scene.heat, vents=vents)), states, requests
 
 
 def beam(force, height=10):
@@ -332,6 +350,8 @@ CASES = [
     Case("eye_inside_body", "sight", eye_in_window, 60, -0.5, ("cam", "cover")),
     Case("lid_drawn_floating", "stack", floating_lid, 0.4, 0.6, ("lid", "unknown")),
     Case("chip_hot_at_peak", "heat", peak_load, 0.5, 12, ("chip", "at_risk")),
+    Case("chip_without_way_out", "heat", on_heatsink, 5, 200, ("chip", "exceeded")),
+    Case("vents_into_a_slit", "heat", behind_slit, 20, 0.5, ("chip", "at_risk")),
     Case("robot_head_more_walls", "rest", filled_head, 1, 10, ("tips",)),
     Case("slope_near_45", "printing", slope, 46, 49, ("part", "overhang")),
 ]
