@@ -16,6 +16,21 @@ Linux on x86-64 only (ARM is not supported), [uv](https://docs.astral.sh/uv/) an
 uv add --dev "agent3d @ git+https://github.com/aadegtyarev/agent3d"
 ```
 
+### The skill for agents
+
+It tells an agent when to call agent3d instead of writing its own script; the rules stay in the guide of the installed version. Once per computer:
+
+```sh
+# Claude Code
+claude plugin marketplace add aadegtyarev/agent3d && claude plugin install agent3d@agent3d
+# Codex
+codex plugin marketplace add aadegtyarev/agent3d && codex plugin add agent3d@agent3d
+# Others (Cursor, Gemini CLI, OpenCode, …), into the current project; needs Node.js
+npx skills add aadegtyarev/agent3d
+```
+
+By hand: copy [`skills/agent3d`](skills/agent3d/SKILL.md) to where your agent looks for skills.
+
 ## First commands
 
 After writing a [`model3d.py`](agent3d/project-guide.md#a-minimal-model3dpy):
