@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: falls
+
+- New [`drop`](drop.md): is there enough soft travel before anything hard meets the floor, whichever way it falls, and what g that gives. Declare `Scene(drop=Drop(..., soft=(Soft(...),)))`. It replaces reading the soft layer off sections by eye. Existing answers and fingerprints of bodies do not change.
+
 ## 27.12.2026: the masses in `rest`
 
 - [`rest`](rest.md) lists `bodies`: mass, share, centre of mass and source of every body, also when some masses are unknown. A script of your own that prints them is no longer needed. Nothing else changes.

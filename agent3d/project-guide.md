@@ -10,7 +10,7 @@ agent3d answers only about what `model3d.py` declares, and every answer says wha
 flowchart TD
     M["model3d.py of the project<br/>bodies, states, requests, cases of loading<br/>solids by build123d"] --> R["reading the project<br/>parts made by build() cached in .cache/"]
     R --> L["Look: list, picture (PyVista),<br/>view (three-cad-viewer)"]
-    R --> C["Check: check, sight, stack, disassemble, rest<br/>(build123d solids, Manifold)"]
+    R --> C["Check: check, sight, stack, disassemble, rest, drop<br/>(build123d solids, Manifold)"]
     R --> S["Calculate: strength (NGSolve),<br/>heat (ht, fluids)"]
     R --> P["Before printing:<br/>challenge, drawings, printing,<br/>parts, export 3mf<br/>(build123d, Manifold, lib3mf)"]
     L --> A["answer: JSON or text,<br/>PNG, HTML, SVG, report files"]
@@ -33,7 +33,7 @@ Both lead here:
 1. **Show.** [`agent3d picture` or `agent3d view`](guide/picture.md): the owner looks at the shape while changing it still costs nothing.
 2. **Lay out.** Shell and contents together: [`agent3d check`](guide/check.md) (does everything fit and go together), [`agent3d disassemble`](guide/disassemble.md) (can what gets replaced be taken out). Lay the [wires](guide/wires.md) too, or nobody has left room for them.
 3. **It does not fit: find a compromise.** Show the owner a picture of the place that is in the way (`agent3d picture --problem REQUEST`) and two or three ways out, each with its price: move parts, take another one, enlarge the enclosure by so many millimetres, change the shape here. The owner chooses. Then step 1 again.
-4. **Detail.** Real walls, fixings, screws; `check` after every edit. Loaded: [`agent3d strength`](guide/strength.md). A camera or sensors: [`agent3d sight`](guide/sight.md). Parts that stand one on another: [`agent3d stack`](guide/stack.md). Warm electronics: [`agent3d heat`](guide/heat.md). Can fall: [`agent3d rest`](guide/rest.md).
+4. **Detail.** Real walls, fixings, screws; `check` after every edit. Loaded: [`agent3d strength`](guide/strength.md). A camera or sensors: [`agent3d sight`](guide/sight.md). Parts that stand one on another: [`agent3d stack`](guide/stack.md). Warm electronics: [`agent3d heat`](guide/heat.md). Can fall: [`agent3d rest`](guide/rest.md) and [`agent3d drop`](guide/drop.md).
 5. **Before printing.** [`agent3d challenge`](guide/challenge.md); measure the parts in [`measure_first`](guide/check.md#what-to-measure-first); [`agent3d printing`](guide/printing.md) (which side down, what will not print), then `agent3d export 3mf` for the slicer and `agent3d parts` for what to buy; [`agent3d drawings`](guide/drawings.md) gives sheets to compare the print with.
 
 Do not change the outer look silently to make the layout work: that is the owner's decision. Skip the steps you do not need: a stand needs no calculation of falling.
@@ -128,6 +128,7 @@ uv run agent3d check --request plug      # one request, the whole answer
 | `agent3d view` | A page where a person turns, cuts and takes the model apart, with stress maps and findings | [picture](guide/picture.md#view-in-3d) |
 | `agent3d check` | Can it be assembled and serviced? | [check](guide/check.md) |
 | `agent3d sight` | Is a field of view free, and where does its spot lie on the floor? | [sight](guide/sight.md) |
+| `agent3d drop` | Is there enough soft travel before anything hard, whichever way it falls? | [drop](guide/drop.md) |
 | `agent3d stack` | Do the deviations of a named loop of parts add up to a jam or a rattle? | [stack](guide/stack.md) |
 | `agent3d disassemble` | In what order does it come apart? | [disassemble](guide/disassemble.md) |
 | `agent3d rest` | How does it lie on a floor after a fall? | [rest](guide/rest.md) |

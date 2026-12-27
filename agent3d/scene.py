@@ -294,6 +294,39 @@ class Sight:
 
 
 @dataclass(frozen=True)
+class Soft:
+    """Bodies that give way in a fall, for `drop`."""
+    bodies: tuple
+    """the IDs: each is squashed by itself; with axis they give way as one"""
+    force: tuple = None
+    """((mm, N), …): the force against how far it has given way"""
+    axis: str | tuple = None
+    """the way rigid bodies move when they give: a signed axis or a vector"""
+    travel_mm: float = None
+    """how far they give, then they are hard; None: the last mm of force,
+    else squashed to nothing"""
+    wall_mm: float = 0.0
+    """of a squashed body: the thickness that does not squeeze away, such as
+    the wall of a hollow TPU shell"""
+
+
+@dataclass(frozen=True)
+class Drop:
+    """A fall onto a flat hard floor, for `drop`: Scene(drop=Drop(...))."""
+    height_mm: float
+    travel_mm: float
+    """the soft travel asked for before anything hard"""
+    soft: tuple = ()
+    """the Softs; every other body is hard"""
+    limit_g: float = None
+    """the largest g allowed; None: only the travel is judged"""
+    efficiency: float = None
+    """without force: the peak g is taken as height / (efficiency × travel)"""
+    state: str = None
+    """the state whose bodies are in place; None: the only one, or --state"""
+
+
+@dataclass(frozen=True)
 class Scene:
     model: str
     instances: tuple = ()
@@ -313,6 +346,8 @@ class Scene:
     """the Chains that `stack` answers about"""
     sights: tuple = ()
     """the Sights that `sight` answers about"""
+    drop: Drop = None
+    """the fall that `drop` answers about"""
 
 
 @dataclass(frozen=True)

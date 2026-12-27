@@ -1,0 +1,300 @@
+"""The soft travel of a fall onto a flat floor without rotation (R-DROP).
+
+For a direction "down" d, h(X, d) = max p·d over the points of X. The floor
+first meets the outermost point of the assembly and may go on to the first
+point that does not give way: travel(d) = h(all) - level(d), level(d) the
+largest h over the hard things, each set back by what it gives.
+
+The least travel over all directions is exact for the triangles: for a hard
+point q inside the hull of the assembly h(all, d) - q·d has no minimum inside
+a region of directions where one corner of the hull is the lowest, so it is at
+a normal of a face of the hull, or on the edge of the cone of a sprung group.
+A wall that does not squeeze away (wall_mm) breaks this: its travel is taken at
+the same directions and a grid, and is not exact between them.
+"""
+# Copyright (C) 2026 the agent3d authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import math
+from typing import NamedTuple
+
+import numpy as np
+
+from . import rest
+from .sight import vector
+
+YIELD_DEG = 45
+"""the widest angle between the floor's push and the axis of a sprung group at which it gives way"""
+GRAVITY = 9.81
+GRID = 20000  # directions for the share that is short, and for the force curves
+_CIRCLE = 18000  # directions on the edge of the cone of a sprung group
+_APART_DEG, _SAME_BODY_DEG, _ROWS = 10, 45, 10
+
+
+class Spring(NamedTuple):
+    ids: tuple
+    """the soft bodies that give way as one"""
+    travel: float
+    """how far they give; None: squashed to nothing"""
+    axis: np.ndarray
+    """of a sprung group, else None"""
+    curve: np.ndarray
+    """rows (mm, N) from 0 mm, or None"""
+    wall: float
+    """its thickness that never squeezes away"""
+
+
+def springs(drop):
+    """One Spring per sprung group and per squashed body."""
+    found = []
+    for soft in drop.soft:
+        curve = travel = None
+        if soft.force is not None:
+            curve = np.array(soft.force, float)
+            if curve[0, 0] > 0:
+                curve = np.vstack([[0, 0], curve])
+            travel = curve[-1, 0]
+        if soft.travel_mm is not None:
+            travel = soft.travel_mm
+        if soft.axis is not None:
+            found.append(Spring(tuple(soft.bodies), travel, vector(soft.axis), curve, 0))
+        else:
+            found += [Spring((one,), travel, None, curve, soft.wall_mm) for one in soft.bodies]
+    return found
+
+
+def _supports(cloud, directions):
+    return np.concatenate([(chunk @ cloud.T).max(axis=1)
+                           for chunk in np.array_split(directions, len(directions) // 2000 + 1)])
+
+
+def _angle_cos(spring, directions):
+    """cos of the angle between the floor's push and the axis; 0 where it does
+    not give way."""
+    if spring.axis is None:
+        return np.ones(len(directions))
+    cos = -directions @ spring.axis
+    return np.where(cos >= math.cos(math.radians(YIELD_DEG)), cos, 0.0)
+
+
+class Fall:
+    """The bodies of a state in the directions asked about."""
+
+    def __init__(self, clouds, errors, drop, directions):
+        self.clouds, self.directions = clouds, directions
+        h = {key: _supports(cloud, directions) for key, cloud in clouds.items()}
+        self.all = np.max(list(h.values()), axis=0)
+        self.springs = [s._replace(ids=ids) for s in springs(drop)
+                        if (ids := tuple(k for k in s.ids if k in clouds))]
+        self.soft = [(spring, _angle_cos(spring, directions),  # spring, cos, h
+                      np.max([h[key] for key in spring.ids], axis=0)) for spring in self.springs]
+        soft = {key for spring in self.springs for key in spring.ids}
+        self.names, levels = [], []
+        for key in sorted(clouds.keys() - soft):
+            self.names.append((key,))
+            levels.append(self._behind_walls(h[key] + errors[key]))
+        for spring, cos, _ in self.soft:
+            if spring.travel is None:
+                continue
+            level = np.max([h[k] + errors[k] for k in spring.ids], axis=0) - spring.travel * cos
+            self.names.append(spring.ids)
+            levels.append(level if spring.axis is None else self._behind_walls(level))
+        if not levels:
+            raise ValueError("drop: every body is soft without travel_mm: nothing ends the fall")
+        self.levels = np.array(levels)
+        self.level = self.levels.max(axis=0)
+        self.travel = np.clip(self.all - self.level, 0, None)
+
+    def _behind_walls(self, level):
+        """A hard thing is met sooner by what the walls in front of it keep."""
+        kept = [np.clip(own - level, 0, spring.wall) for spring, _, own in self.soft if spring.wall]
+        return level + np.max(kept, axis=0) if kept else level
+
+    def end(self, i):
+        """(the body that ends the travel, its point)."""
+        ids = self.names[int(self.levels[:, i].argmax())]
+        key = max(ids, key=lambda k: (self.clouds[k] @ self.directions[i]).max())
+        return key, self.clouds[key][(self.clouds[key] @ self.directions[i]).argmax()]
+
+    def touched(self, i):
+        """The springs the floor reaches before it stops, first first: (spring, cos, gap)."""
+        found = [(spring, float(cos[i]), float(self.all[i] - own[i]))
+                 for spring, cos, own in self.soft if own[i] > self.level[i] + 1e-6]
+        return sorted(found, key=lambda one: one[2])
+
+
+def peak_force(mass_g, height, travel, pushing):
+    """The largest force on the floor, N, until the energy of the fall is used
+    up; None when it is not within the travel. pushing: (gap, cos, curve)."""
+    weight = mass_g / 1000 * GRAVITY
+
+    def force(at):
+        return sum(np.interp((at - gap) / cos, *curve.T) / cos
+                   for gap, cos, curve in pushing if at > gap)
+
+    edges = {0.0, float(travel)}
+    for gap, cos, curve in pushing:
+        edges |= {float(e) for e in (gap, *(gap + cos * curve[:, 0])) if 0 < e < travel}
+    edges = sorted(edges)
+    energy, peak = -weight * height, 0.0  # what the springs took less what fell, N·mm
+    for a, b in zip(edges, edges[1:]):
+        u = b - a  # the force is a straight line from a to b
+        low, high = force(a + u / 4), force(a + 3 * u / 4)
+        slope = (high - low) / (u / 2)
+        start = low - slope * u / 4
+        roots = [r.real for r in np.roots([slope / 2, start - weight, energy])
+                 if abs(r.imag) < 1e-9 and 0 <= r.real <= u + 1e-9]
+        if roots:
+            return max(peak, start, start + slope * min(roots))
+        peak = max(peak, start, start + slope * u)
+        energy += (start - weight) * u + slope * u * u / 2
+    return None
+
+
+def estimate(fall, i, drop, mass_g):
+    """What is known of the g of the fall in one direction."""
+    travel = float(fall.travel[i])
+    if travel < rest.TOUCH_MM:
+        return dict(g_from="bare hard contact")
+    pushing = fall.touched(i)
+    if mass_g and pushing and all(s.curve is not None for s, _, _ in pushing):
+        force = peak_force(mass_g, drop.height_mm, travel,
+                           [(gap, cos, s.curve) for s, cos, gap in pushing])
+        if force is None:
+            return dict(bottoms_out=True, g_from="force curves")
+        return dict(g=float(force / (mass_g / 1000 * GRAVITY)), g_from="force curves")
+    least = dict(g_at_least=drop.height_mm / travel, g_from="travel alone")
+    if drop.efficiency:
+        return dict(least, g=drop.height_mm / (drop.efficiency * travel),
+                    g_from=f"assumed efficiency {drop.efficiency:g}")
+    return least
+
+
+def judge(travel, known, drop):
+    """(result, how bad: above 1 is short)."""
+    bad = drop.travel_mm / travel if travel > 0 else math.inf
+    g = known.get("g", known.get("g_at_least"))
+    if drop.limit_g and g:
+        bad = max(bad, g / drop.limit_g)
+    if known.get("bottoms_out"):
+        bad = max(bad, 1 + 1e-3)
+    if bad > 1 + 1e-6:
+        return "short", bad
+    return ("unknown" if drop.limit_g and "g" not in known else "enough"), bad
+
+
+def side(down):
+    """The axes a direction is near, the nearest first: "-Z", "-X+Z"."""
+    near = sorted((i for i in range(3) if abs(down[i]) > 0.38), key=lambda i: -abs(down[i]))
+    return "".join(("+" if down[i] > 0 else "-") + "XYZ"[i] for i in near)
+
+
+def _round(values, digits=3):
+    return [round(float(v), digits) + 0.0 for v in values]
+
+
+def row(fall, i, drop, known):
+    down = fall.directions[i]
+    travel = float(fall.travel[i])
+    body, point = fall.end(i)
+    pushing = fall.touched(i) if travel >= rest.TOUCH_MM else []
+    return dict(side=side(down), down=_round(down), travel_mm=round(travel, 2),
+                result=judge(travel, known, drop)[0],
+                first_soft=pushing[0][0].ids[0] if pushing else None,
+                ends_on=body, at_mm=_round(point, 1),
+                **{k: round(v, 1) if isinstance(v, float) else v for k, v in known.items()})
+
+
+def _grid(n):
+    i = np.arange(n) + 0.5
+    z, turn = 1 - 2 * i / n, math.pi * (1 + 5 ** 0.5) * i
+    r = np.sqrt(1 - z * z)
+    return np.c_[r * np.cos(turn), r * np.sin(turn), z]
+
+
+def _rim(axis):
+    """Directions on both sides of the edge of the cone of a sprung group."""
+    u = np.cross(axis, np.eye(3)[np.abs(axis).argmin()])
+    u /= np.linalg.norm(u)
+    turn = np.linspace(0, 2 * math.pi, _CIRCLE, endpoint=False)[:, None]
+    across = np.cos(turn) * u + np.sin(turn) * np.cross(axis, u)
+    return np.vstack([-(math.cos(a) * axis + math.sin(a) * across)
+                      for a in np.radians([YIELD_DEG - 1e-4, YIELD_DEG + 1e-4])])
+
+
+def _critical(clouds, drop):
+    """The directions among which the least travel is, and the six axes."""
+    normals = rest._hull(np.vstack(list(clouds.values())))[2]
+    normals = np.unique(normals[np.isfinite(normals).all(axis=1)].round(9), axis=0)
+    normals /= np.linalg.norm(normals, axis=1, keepdims=True)
+    rims = [_rim(s.axis) for s in springs(drop) if s.axis is not None]
+    return np.vstack([np.eye(3), -np.eye(3), normals, *rims])
+
+
+def _worst(fall, order):
+    """Numbers of directions in order, but not twenty neighbours of one place."""
+    picked = []
+    for i in order:
+        near = fall.directions[picked] @ fall.directions[i] if picked else np.empty(0)
+        if (near > math.cos(math.radians(_APART_DEG))).any():
+            continue
+        same = near > math.cos(math.radians(_SAME_BODY_DEG))
+        if any(fall.end(picked[n])[0] == fall.end(i)[0] for n in np.flatnonzero(same)):
+            continue
+        picked.append(i)
+        if len(picked) == _ROWS:
+            break
+    return picked
+
+
+def _shallow(fall, need):
+    """{a hard body: the least travel before it}, of those under what is asked for."""
+    least = {}
+    for names, level in zip(fall.names, fall.levels):
+        travel = float(np.clip(fall.all - level, 0, None).min())
+        if travel < need - 1e-6:
+            least[", ".join(names)] = round(travel, 2)
+    return dict(sorted(least.items(), key=lambda one: (one[1], one[0])))
+
+
+def _weigh(parts):
+    """(grams of all the bodies, None) or (None, why they are not known)."""
+    masses = {p.id: rest.mass_of(p) for p in parts}
+    unknown = [key for key, mass in masses.items() if isinstance(mass, str)]
+    if unknown:
+        return None, f"no mass of {', '.join(unknown)}: see agent3d rest"
+    return sum(masses.values()), None
+
+
+def answer(parts, drop):
+    """The answer about the bodies [Instance] in place."""
+    mass, why = _weigh(parts)
+    positions = rest.rest(parts)["positions"] if mass else []
+    meshes, errors = rest._clouds(parts)
+    clouds = {key: rest._hull(cloud)[0] for key, cloud in meshes.items()}
+    critical = _critical(clouds, drop)
+    downs = np.array([p["down"] for p in positions]).reshape(-1, 3)
+    downs /= np.linalg.norm(downs, axis=1, keepdims=True)
+    directions = np.vstack([downs, critical, _grid(GRID)])
+    fall = Fall(clouds, errors, drop, directions)
+    known = [estimate(fall, i, drop, mass) for i in range(len(directions))]
+    judged = [judge(float(t), one, drop) for t, one in zip(fall.travel, known)]
+    results = np.array([result for result, _ in judged])
+    order = sorted(range(len(directions)),
+                   key=lambda i: (("short", "unknown", "enough").index(results[i]), -judged[i][1]))
+    record = dict(
+        result=str(results[order[0]]), height_mm=drop.height_mm, need_mm=drop.travel_mm,
+        limit_g=drop.limit_g, least_travel_mm=round(float(fall.travel.min()), 2),
+        short_pct=round(float((results[-GRID:] == "short").mean() * 100), 1),
+        worst=[row(fall, i, drop, known[i]) for i in _worst(fall, order)],
+        resting=[dict(position=n, **row(fall, n, drop, known[n])) for n in range(len(downs))],
+        shallow=_shallow(fall, drop.travel_mm))
+    if mass:
+        record["mass_g"] = round(mass, 2)
+    if why:
+        record["not_known"] = why
+    if record["result"] == "unknown":
+        record["why"] = ("the travel is enough, but g is not known: give force to every soft "
+                         "body and the masses, or efficiency")
+    if off := max(errors.values()):
+        record["curved_mm"] = round(off, 3)
+    return record

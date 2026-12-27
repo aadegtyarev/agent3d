@@ -39,6 +39,7 @@ uv run agent3d strength --project examples/beam                  # cases of load
 uv run agent3d heat --project examples/warm-box                  # how warm it gets inside
 uv run agent3d sight --project examples/rounded                  # is a field of view free
 uv run agent3d stack --project examples/warm-box                 # do the deviations of the parts add up
+uv run agent3d rest --project examples/rounded                   # how it lies on a floor; soft travel in a fall: drop
 ```
 
 The case `steady` of `examples/beam` answers `exceeded` on purpose: the beam is thin and the load large.

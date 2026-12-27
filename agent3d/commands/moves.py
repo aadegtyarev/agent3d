@@ -1,4 +1,4 @@
-"""`agent3d disassemble`, `rest`, `heat`, `stack` and `sight`: the commands about one state."""
+"""`agent3d disassemble`, `rest`, `drop`, `heat`, `stack` and `sight`: the commands about one state."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from collections import Counter
@@ -156,6 +156,29 @@ def _sight(args, fields, scene, states, one):
         raise Refusal(BAD_REQUEST, f"sight {one.name!r} names bodies that are absent in the "
                                    f"state {state.name!r}: {', '.join(gone)}")
     return {**fields.answer(parts, one), "state": state.name}
+
+
+FELL = ("A flat hard floor without rotation: not a table edge, a step or a pebble, which "
+        "reach deeper; not a second hit or the strength of parts. Soft bodies squash without "
+        "spreading or pushing back what is behind them, sprung ones give without friction; "
+        "a soft body's own thickness counts as travel unless its travel_mm or wall_mm says "
+        "otherwise. The g is of one mass that stops at once: no rate effects of the material.")
+NO_DROP = ('this model declares no fall. In model3d.py: Scene(…, drop=Drop(height_mm=700, '
+           'travel_mm=7, soft=(Soft(("tyre_l", "tyre_r"), travel_mm=9),))); '
+           f"see {project.PAGES / 'drop.md'}")
+
+
+def drop(args):
+    module = project.open_project(args.project)
+    from agent3d import drop as fall
+    scene, states, _ = build(module, args)
+    if scene.drop is None:
+        raise Refusal(BAD_REQUEST, NO_DROP)
+    state = state_of(args, "drop", scene, states, scene.drop.state)
+    parts = [part for part in scene.instances if part.id in state.installed
+             and not (part.body and part.body.made == "virtual")]
+    return {**project.head(args, scene), "state": state.name,
+            **fall.answer(parts, scene.drop), "limitation": FELL}
 
 
 def _verdict(state, stuck):

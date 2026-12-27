@@ -215,6 +215,8 @@ def _check_scene(scene, states):
     _check_hinges(scene.hinges, ids)
     _check_named("chain", scene.chains, _chain_problem, ids, states)
     _check_named("sight", scene.sights, _sight_problem, ids, states)
+    if scene.drop is not None and (wrong := _drop_problem(scene.drop, ids, states)):
+        raise ValueError(f"drop: {wrong}")
     for load in scene.loads:
         _allowed(f"state of a load of the case {load.case!r}", load.state, (None, *states))
 
@@ -245,6 +247,55 @@ def _chain_problem(chain, ids, states):
         return "give at_least_mm, at_most_mm or both, the first not above the second"
     if chain.state not in (None, *states):
         return f"no state {chain.state!r}"
+    return None
+
+
+def _drop_problem(drop, ids, states):
+    for name in ("height_mm", "travel_mm", "limit_g", "efficiency"):
+        value = getattr(drop, name)
+        if (value is None and name in ("height_mm", "travel_mm")) or (
+                value is not None and not (is_number(value) and value > 0)):
+            return f"{name} is a number above 0: {value!r}"
+    if (drop.efficiency or 0) > 1:
+        return f"efficiency is at most 1: {drop.efficiency!r}"
+    if not isinstance(drop.soft, (tuple, list)):
+        return "soft is a tuple: write soft=(Soft(…),), with the comma"
+    named = []
+    for soft in drop.soft:
+        if not isinstance(soft.bodies, (tuple, list)) or not soft.bodies or set(soft.bodies) - ids:
+            return f"bodies of a Soft is a tuple of IDs of the scene: {soft.bodies!r}"
+        named += soft.bodies
+        if wrong := _soft_problem(soft):
+            return f"Soft of {', '.join(soft.bodies)}: {wrong}"
+    if len(set(named)) < len(named):
+        return "a body is named in one Soft only, once"
+    if drop.state not in (None, *states):
+        return f"no state {drop.state!r}"
+    return None
+
+
+def _soft_problem(soft):
+    travel, force = soft.travel_mm, soft.force
+    if travel is not None and not (is_number(travel) and travel > 0):
+        return f"travel_mm is above 0: {travel!r}"
+    if not (is_number(soft.wall_mm) and soft.wall_mm >= 0):
+        return f"wall_mm is 0 or more: {soft.wall_mm!r}"
+    if soft.wall_mm and soft.axis is not None:
+        return "wall_mm is of a squashed body, not of one that gives along an axis"
+    if soft.axis is not None and not is_axis(soft.axis):
+        return f"axis is '+Z' or a vector: {soft.axis!r}"
+    if force is not None:
+        if not (isinstance(force, (tuple, list)) and force and all(
+                isinstance(p, (tuple, list)) and len(p) == 2
+                and all(is_number(v) and v >= 0 for v in p) for p in force)):
+            return f"force is ((mm, N), …), nothing negative: {force!r}"
+        mm = [p[0] for p in force]
+        if any(a >= b for a, b in zip(mm, mm[1:])) or not mm[-1] > 0:
+            return f"the mm of force grow from point to point: {force!r}"
+        if travel is not None and travel > mm[-1]:
+            return f"force ends at {mm[-1]:g} mm, short of travel_mm {travel:g}"
+    if soft.axis is not None and travel is None and force is None:
+        return "bodies that give along an axis need travel_mm or force"
     return None
 
 

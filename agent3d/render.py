@@ -8,11 +8,11 @@ from typing import NamedTuple
 
 LIMIT = 20
 """how many items of a list are shown; the rest is counted"""
-PASSED = ("clear", "within_limit")
+PASSED = ("clear", "within_limit", "enough")
 COLOURS = {**dict.fromkeys(PASSED, 32),
            "no_disagreement": 32,
            **dict.fromkeys(("at_risk", "unknown", "nothing_challenged"), 33),
-           **dict.fromkeys(("blocked", "exceeded", "failed", "disagreement", "missed_fault",
+           **dict.fromkeys(("blocked", "short", "exceeded", "failed", "disagreement", "missed_fault",
                             "not_verified", "not_confirmed"), 31)}
 DIGITS = 4
 """significant digits of a number, more when two of one unit would look equal"""

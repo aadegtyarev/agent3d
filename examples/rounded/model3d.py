@@ -8,7 +8,7 @@ root of the repository: agent3d check --project examples/rounded
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import build123d
 
-from agent3d import Body, Operation, Scene, Sight, State, Step
+from agent3d import Body, Drop, Operation, Scene, Sight, State, Step
 from agent3d import cad
 from agent3d.build import build
 
@@ -47,7 +47,9 @@ def load():
         cad.solid(name, shape, MADE[name]) for name, shape in build(PARTS).items()),
         # A sensor beside the box, looking down and in: see agent3d sight.
         sights=(Sight("eye", at=(70, 10, 30), axis=(-1, 0, -1), cone_deg=30, reach_mm=80,
-                      floor_mm=0.0, state="service"),))
+                      floor_mm=0.0, state="service"),),
+        # A fall with nothing soft: agent3d drop answers short.
+        drop=Drop(height_mm=500, travel_mm=3))
     states = {"service": State("service", installed=("battery", "rib"),
                                absent={"lid": "taken off before the battery"})}
     requests = {"battery": dict(state="service", group=("battery",), limit_mm3=0.0,

@@ -79,7 +79,7 @@ Declare each screw once, as a [`Screw` record](check.md#screws) in `Scene.screws
 
 ## Fields of view
 
-`Scene(sights=(Sight(...),))`, for cameras and range sensors: [sight](sight.md). It changes nothing other commands answer.
+`Scene(drop=Drop(...))`, for what may be dropped: [drop](drop.md). `Scene(sights=(Sight(...),))`, for cameras and range sensors: [sight](sight.md). It changes nothing other commands answer.
 
 ## Heat
 
