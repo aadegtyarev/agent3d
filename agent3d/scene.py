@@ -108,6 +108,13 @@ class Body:
     color: str = field(default=None, repr=False, compare=False)
     """"#rrggbb" in pictures and the viewer; no answer depends on it, so a
     change of it recalculates nothing"""
+    print_color: str = field(default=None, repr=False, compare=False)
+    """"#rrggbb" of the plastic where `color` is only for showing: plates, the
+    3MF files and `parts` go by it"""
+    base_mm: dict = None
+    """{ID of the other body: (mm, why)}: the length over which shrinkage and
+    thermal growth act on the gap of that pair, shorter than the whole body.
+    The project's claim, not checked; `check` repeats it in `declared_bases`"""
     print_down: object = field(default=None, repr=False, compare=False)
     """the side of a printed body that goes on the bed: "-Z", "+X"… or three
     numbers, in the axes of the scene; None: the tool proposes one"""
@@ -117,7 +124,18 @@ class Body:
     max_c: float = field(default=None, repr=False, compare=False)
     """the highest temperature the body may reach, °C"""
 
+    @property
+    def plastic(self):
+        """The colour of the plastic, or None."""
+        return (self.print_color or self.color or "").lower() or None
+
     def __post_init__(self):
+        if not isinstance(self.base_mm, (dict, type(None))):
+            raise ValueError(f"Body.base_mm is not {{ID: (mm, why)}}: {self.base_mm!r}")
+        for other, base in (self.base_mm or {}).items():
+            if not (isinstance(base, (tuple, list)) and len(base) == 2 and is_number(base[0])
+                    and base[0] > 0 and isinstance(base[1], str) and base[1].strip()):
+                raise ValueError(f"Body.base_mm[{other!r}] is not (mm above zero, why): {base!r}")
         if self.print_settings is None:
             return
         if not isinstance(self.print_settings, PrintSettings):

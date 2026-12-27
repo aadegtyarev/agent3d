@@ -18,6 +18,7 @@ from PIL import Image
 from agent3d import Body, Instance, Scene
 from agent3d.checks.incremental import versions
 from agent3d.cli import main
+from agent3d.visual import picture
 
 # A 3 mm hexagon on a wheel disc, between two marks that hold the frame; a
 # hollow box; two bars that overlap by 1 mm.
@@ -50,6 +51,13 @@ def red(image):
     mask = (r > 60) & (g < 30) & (b < 30)
     mask[:400, :450] = False
     return mask
+
+
+class CutSeen(unittest.TestCase):
+    def test_the_answer_names_the_side_and_the_half(self):
+        said = lambda cut, view: picture.seen(picture.plane(cut), picture.camera(view)[0])
+        self.assertEqual(said("Y=0", "front"), "seen from -Y, kept y > 0")
+        self.assertEqual(said("Z=2.5", "iso"), "seen from +X -Y +Z, kept z < 2.5")
 
 
 class Seen(unittest.TestCase):

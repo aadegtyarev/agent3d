@@ -152,7 +152,9 @@ def picture(args):
                            marks=told.get("problem", {}).get("marked", ()),
                            sights=[one for one in scene.sights if one.name in lit])
     return {**project.head(args, scene), "file": out, **told, "state": name,
-            "view": view, "cut": args.cut, "bodies": drawn, "cut_away": cut_away,
+            "view": view, "cut": args.cut,
+            **({"cut_seen": draw.seen(draw.plane(args.cut), draw.camera(view)[0])} if args.cut else {}),
+            "bodies": drawn, "cut_away": cut_away,
             "hidden": hidden, "limitation": SEEN}
 
 

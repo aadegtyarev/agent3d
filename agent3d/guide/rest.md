@@ -26,7 +26,7 @@ The mass of a body is `Body.mass_g`, otherwise density of the material × volume
 
 ## The answer
 
-With `result: "found"`, `mass_g` and `com_mm` are the mass and the centre of mass.
+With `result: "found"`, `mass_g` and `com_mm` are the mass and the centre of mass, `by_material_g` the mass of each material (`undeclared`: a body without one).
 
 `bodies`, heaviest first, is where they come from, a row per body: `mass_g`, `share_pct` of the total, `com_mm` (the centroid of its volume) and `mass_from` (`mass_g`, `volume × fill`, `print_settings` or `assumed steel`). The text shows the 20 heaviest, `--json` all.
 

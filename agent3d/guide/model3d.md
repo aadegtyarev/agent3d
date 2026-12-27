@@ -25,6 +25,8 @@
 | `print_down` | the side of a printed body that goes on the bed: `"-Z"`, `"+X"`… or three numbers; see [printing](printing.md) |
 | `power_w`, `max_c` | heat given off and the highest temperature allowed, for [`heat`](heat.md) only; changing them recalculates nothing else |
 | `color` | `"#c8403c"`, the colour in [picture and view](picture.md); without it a palette colour that tells neighbours apart. Changing it recalculates nothing |
+| `print_color` | `"#f4f4f2"`, the colour of the plastic where `color` only tells bodies apart in pictures; without it `color`. [Plates](printing.md#export-3mf) and `parts` go by it |
+| `base_mm` | `{ID: (mm, why)}`: [a shorter length for shrinkage in one pair](check.md#a-base-for-one-pair) |
 | `mass_g`, `fill` | weighed or datasheet mass; without it `fill`, the share of the volume filled with material (0…1), or `print_settings`. Needed for masses only, as in [`rest`](rest.md) |
 | `print_settings` | walls, solid layers and infill of a printed body, instead of `fill`: [printing](printing.md#print-settings-of-a-body) |
 | `measured` | `False`: the size or position is not measured, so 1 mm (or your `unmeasured_mm`) is added to the required clearance |

@@ -65,6 +65,15 @@ def kept(shape, cut, direction):
     return shape & cad.box(*bounds)
 
 
+def seen(cut, direction):
+    """Where one looks from and which half `kept` leaves, in words."""
+    axis, value = cut
+    name = "xyz"[axis]
+    sides = " ".join(("+" if d > 0 else "-") + one
+                     for d, one in zip(direction, "XYZ") if abs(d) > 1e-6)
+    return f"seen from {sides}, kept {name} {'<' if direction[axis] >= 0 else '>'} {value:g}"
+
+
 def _on_plane(face, cut):
     box = face.bounding_box()
     axis, value = cut

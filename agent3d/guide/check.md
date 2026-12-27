@@ -26,12 +26,22 @@ flowchart TD
 
 A path takes the worst of its pairs: `blocked`, then `unknown`, then `at_risk`, then `clear`. A request with several paths takes the best path, and each path is in `paths`. What the verdicts ask of you: [reading an answer](../project-guide.md#reading-an-answer).
 
-The required clearance depends on [what the bodies are made of](model3d.md#bodies): `required_mm` is the sum over the two bodies of the accuracy of the surface (of the hole, for `hole=True`; `tol_mm` instead, if given), for a printed body also shrinkage and thermal expansion over its largest dimension, `warpage_mm` and, when `measured=False`, 1 mm, less `drawn_margin_mm`.
+The required clearance depends on [what the bodies are made of](model3d.md#bodies): `required_mm` is the sum over the two bodies of the accuracy of the surface (of the hole, for `hole=True`; `tol_mm` instead, if given), for a printed body also shrinkage and thermal expansion over its largest dimension (or [the declared base of the pair](#a-base-for-one-pair)), `warpage_mm` and, when `measured=False`, 1 mm, less `drawn_margin_mm`.
 
 - **A body without `Body`** has no required clearance: `clear` then judges only overlap, and `clearance_not_evaluated` counts such pairs.
 - **`at_risk` with `gap_mm: 0`** is touching: the bodies meet without an overlap, such as a part that slides along its support. Accept it on purpose and write that down.
 - **A seat the move leaves** is not a shortage (straight paths, before anything has moved). A pair that touches where it stands, with no volume shared (none within `limit_mm3` either), is measured again over the rest of the step after ½, 1, 1½ and 2 × `required_mm` of travel. Off a seat alone the gap grows in proportion to the travel, at the rate of its first moment: the exact distance after `required_mm` / 20, and the four gaps where they show more. So each gap must be `required_mm` or at least 0.9 of its part of the travel, and the last one `required_mm`; a lip or a rib beside the seat holds the gap back. All hold: no finding, the pair is listed in `seats` with `gap_mm` and `after_mm`. Else `at_risk`, and `gap_mm` and `after_mm` say the smallest gap that fell short and after how far. A step no longer than 2 × `required_mm`, a later step of the path and a path with turning keep `gap_mm` 0.
 - **What `seats` does not see** (from a scan of ribs; r = `required_mm`). One rib beside a flat seat is not seen if it rises above it no more than 0.1 r and stands up to 0.2 r aside, 0.3 r up to r / 2, 0.75 r up to 0.85 r, or 1.5 r farther. Beside a seat slanted 45–58°, counted above its upper edge: 0.2 r up to 0.1 r aside, 0.5 r up to 0.25 r, 0.9 r up to r / 2, 1.2 r up to 0.7 r, or 1.85 r farther. Ribs on two sides of a flat seat, each 0.05 r aside or more, hid nothing that each did not hide alone; but a flush ledge of 0.2 r or lower hides the first moment, and a second rib beside it can then go unseen (beside a 0.2 r ledge: a rib 0.55 r aside, 0.8 r high). None of this is a shortage in the answer; an overlap on the way is still `blocked`.
+
+## A base for one pair
+
+Shrinkage and thermal expansion are counted over the largest dimension of a body, wherever the gap is: a short place of contact on a long part asks for a gap that may show. The tool cannot tell by itself over what length they act on a gap. When you can, because something beside the gap holds the two parts in place (a rib, a slide, a screw), say so on either body:
+
+```python
+Body("petg", "printed", base_mm={"cup_strip": (32, "the strip holds the rear in place, 32 mm long")})
+```
+
+For that pair the two bodies count shrinkage and expansion over no more than 32 mm; the rest of `required_mm` stays. It holds for every gap between the two, in every state and along the whole way, also after the part has left what held it: if that is not true, do not declare it. It is your claim and nothing proves it: a base shorter than the truth gives `clear` to a gap that closes in the print. So every answer of `check` and `disassemble` repeats it in `declared_bases`, and `position_why` of a row says which length was taken. Copies need their own names in `base_mm`; a name the scene does not have is an error.
 
 ## The answer
 

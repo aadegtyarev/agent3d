@@ -6,6 +6,7 @@ from dataclasses import replace
 
 from agent3d import project, screws, wires
 from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
+from agent3d.checks.clearance import declared_bases
 from agent3d.checks.disassemble import disassemble as take_apart
 from agent3d.common import build, command_line, select
 from agent3d.commands.check import options
@@ -208,4 +209,5 @@ def disassemble(args):
     return {**project.head(args, scene), "state": state.name,
             "verdict": _verdict(state, stuck), "stuck": stuck, "steps": steps,
             **({"wires_ignored": loose} if loose else {}),
+            **({"declared_bases": bases} if (bases := declared_bases(scene)) else {}),
             "limitation": STRAIGHT}

@@ -56,10 +56,16 @@ def _check(report, scene, states, requests, drawn):
         if request and "paths" in request and "scene" not in request:
             paths += _ways(name, tag, record, states[request["state"]], request, drawn)
     said = [f"{len(old)} answers of check are {OLD}"] if old else []
-    said += _excluded(report, states, requests, drawn)
+    said += _excluded(report, states, requests, drawn) + _based(report)
     said += _reshaped({requests[name]["state"] for name in report["results"] if name in requests},
                       states)
     return findings, paths, said
+
+
+def _based(report):
+    """The project's own claims that made a gap enough."""
+    return [f"{' and '.join(row['bodies'])}: the needed gap is counted over {row['base_mm']:g} mm, "
+            f"declared by the project: {row['why']}" for row in report.get("declared_bases", ())]
 
 
 def _reshaped(names, states):
@@ -148,7 +154,7 @@ def _steps(report, scene, states, requests, drawn):
     path = dict(title=f"disassemble, {report['state']}: {report['verdict']}", moves=moves,
                 hide=hide)
     said = ["a disassemble answer keeps no version of the model: make it again after an edit"]
-    return [], [path] if moves else [], said + _reshaped({report["state"]}, states)
+    return [], [path] if moves else [], said + _based(report) + _reshaped({report["state"]}, states)
 
 
 def _heat(report, scene, states, requests, drawn):

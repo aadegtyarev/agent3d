@@ -117,10 +117,11 @@ def _items(scene, jobs, printer):
         done = in_child(lambda: analysed(job, printer), first)
         tolerance = max(tolerance, done["error"])
         material = first.body.material if first.body else None
+        plastic = first.body.plastic if first.body else None
         items.append(dict(name=first.id, vertices=done["vertices"], faces=done["faces"],
-                          material=material, color=colours[first.id], count=len(job["copies"]),
+                          material=material, color=plastic or colours[first.id], count=len(job["copies"]),
                           settings=first.body.print_settings if first.body else None,
-                          declared=first.body.color if first.body else None))
+                          declared=plastic))
         best = done["orientations"][0]
         rows.append(dict(bodies=[part.id for part in job["copies"]], copies=len(job["copies"]),
                          material=material, down=best["down"], size_mm=best["size_mm"],

@@ -27,7 +27,7 @@ def same(instances):
     found = {}
     for part in instances:
         body = part.body
-        made = (body.made, body.material, body.color, body.mass_g, body.fill,
+        made = (body.made, body.material, body.plastic, body.mass_g, body.fill,
                 body.print_settings) if body else None
         found.setdefault((cad.version(_own(part)), made), []).append(part)
     return list(found.values())

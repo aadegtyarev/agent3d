@@ -188,6 +188,34 @@ def load():
         self.assertEqual(noise, "")
 
 
+class OwnScene(_Project):
+    """A claim of the project is in the answer, whichever scene makes it."""
+    source = """
+from agent3d import *
+
+def scene(**more):
+    long = Body("petg", "printed", hole=False, **more)
+    return Scene("own", (Instance("a", (0, 100, 0, 10, 0, 5), body=long),
+                         Instance("b", (40, 60, 10.6, 20, 0, 5), body=Body("petg", "printed", hole=False))))
+
+def load():
+    states = {"s": State("s", ("a", "b"))}
+    off = dict(state="s", group=("b",), limit_mm3=0, paths=[Operation("up", (Step("+Z", 20),))],
+               scene=scene(base_mm={"b": (10, "the rib holds them")}))
+    return scene(), states, {"off": off}
+"""
+
+    def test_a_base_in_a_scene_of_a_request_is_listed(self):
+        _, out = self.run_command()
+        self.assertEqual(out["results"]["off"], "clear")
+        self.assertEqual([row["why"] for row in out["declared_bases"]], ["the rib holds them"])
+
+    def test_a_cut_says_what_is_seen(self):
+        _, out = self.run_command("--cut", "Y=5", "--from", "front", "--out",
+                                  str(self.folder / "p.png"), command="picture")
+        self.assertEqual(out["cut_seen"], "seen from -Y, kept y > 5")
+
+
 class SeveralModels(_Project):
     """Issue 5: MODELS in place of load()."""
     source = MODELS

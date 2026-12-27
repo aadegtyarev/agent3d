@@ -4,6 +4,15 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: a base for one pair
+
+- New [`Body(base_mm={ID: (mm, why)})`](check.md#a-base-for-one-pair): where a long part touches another over a short place, the pair may count shrinkage over the length you name. Without it answers do not change. `check` and `disassemble` list the bases in `declared_bases`.
+
+## 27.12.2026: the colour of the plastic
+
+- New [`Body(print_color=...)`](model3d.md#bodies): where `color` only tells bodies apart in pictures, give the plastic's own, and `export 3mf` stops making a plate for every shade. `parts` counts by it.
+- `rest` gives `by_material_g`; [`picture --cut`](picture.md) answers `cut_seen`.
+
 ## 27.12.2026: take the initiative
 
 - The guide says what an agent offers the person and when, without waiting to be asked ([Take the initiative](initiative.md)). Copy the new line of [the block](../project-guide.md#the-block-for-a-projects-agentsmd) into the project's `AGENTS.md`.

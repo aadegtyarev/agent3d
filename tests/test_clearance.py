@@ -5,7 +5,7 @@ import unittest
 
 from agent3d.checks import clearance
 from agent3d import materials
-from agent3d.scene import Body
+from agent3d.scene import Body, Instance, Scene
 
 
 class Reference(unittest.TestCase):
@@ -215,6 +215,43 @@ class PartialMaterialData(unittest.TestCase):
                                            material_data=self.FORCE), self.BOX)
                     self.assertIsNone(out["total_mm"])
                     self.assertIn("has no", out["why"])
+
+
+class DeclaredBase(unittest.TestCase):
+    LONG, SHORT = (0, 100, 0, 10, 0, 5), (0, 20, 0, 10, 0, 5)
+    BODY = Body("petg", "printed", hole=False)
+
+    def need(self, *bases):
+        """A long body "a" and a short one "b"; bases as each of them declares."""
+        a, b = (Body("petg", "printed", hole=False, base_mm={key: (mm, "why")} if mm else None)
+                for key, mm in zip("ba", bases))
+        base = clearance.declared_base("a", a, "b", b)
+        return clearance.required((a, self.LONG), (b, self.SHORT), base)
+
+    def test_the_base_shortens_shrinkage_and_nothing_else(self):
+        need, left, right = self.need(10, None)
+        self.assertAlmostEqual(need, 2 * (0.15 + 0.04))
+        self.assertIn("10.0 mm, the declared base of the pair: why (the body: 100.0 mm)",
+                      left["position_why"])
+        self.assertAlmostEqual(self.need(None, None)[0], 0.3 + 0.4 + 0.08)
+
+    def test_a_base_never_lengthens_and_the_longer_of_two_counts(self):
+        self.assertAlmostEqual(self.need(500, None)[0], self.need(None, None)[0])
+        self.assertAlmostEqual(self.need(10, 15)[0], 2 * (0.15 + 0.06))
+
+    def test_a_base_without_a_number_or_a_reason_is_refused(self):
+        for base in ((0, "why"), (10, " "), 10, (10,)):
+            with self.subTest(base=base), self.assertRaises(ValueError):
+                Body("petg", base_mm={"b": base})
+        with self.assertRaisesRegex(ValueError, "base_mm is not"):
+            Body("petg", base_mm=32)
+
+    def test_every_base_of_a_scene_is_listed(self):
+        body = Body("petg", base_mm={"b": (10, "why")})
+        scene = Scene("m", (Instance("a", self.LONG, body=body),
+                            Instance("b", self.SHORT, body=self.BODY)))
+        self.assertEqual(clearance.declared_bases(scene, scene),
+                         [dict(bodies=["a", "b"], base_mm=10, why="why")])
 
 
 if __name__ == "__main__":

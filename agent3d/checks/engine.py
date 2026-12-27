@@ -370,8 +370,9 @@ def _pair(part, fixed, step):
 
 def _needs(part, fixed):
     """What the materials say about a pair, however it moves."""
-    need, left, right = clearance.required((part.body, part.bounds),
-                                           (fixed.body, fixed.bounds))
+    need, left, right = clearance.required(
+        (part.body, part.bounds), (fixed.body, fixed.bounds),
+        clearance.declared_base(part.id, part.body, fixed.id, fixed.body))
     return dict(need=need, left=left, right=right,
                 missing=clearance.undecided(left, right),
                 threaded=clearance.is_threaded(part.body, fixed.body))

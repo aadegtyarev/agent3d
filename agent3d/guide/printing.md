@@ -89,9 +89,9 @@ An empty `problems` is not a promise: slice and look.
 
 ## export 3mf
 
-Named meshes in millimetres, watertight, in the side `printing` puts first; the name of the material and the colour of `Body` (or of [picture](picture.md)) are in the file. `tolerance_mm` is how far the triangles may be from the solids. `at_risk` names the parts that `printing` does not pass. `--body PATTERN` takes one part or a few.
+Named meshes in millimetres, watertight, in the side `printing` puts first; the name of the material and the colour of the plastic (`Body.print_color`, else the colour in [picture](picture.md)) are in the file. `tolerance_mm` is how far the triangles may be from the solids. `at_risk` names the parts that `printing` does not pass. `--body PATTERN` takes one part or a few.
 
-**Plates.** `--out` a folder (default `<model>-3mf`) gets a file per plate, each of one `material` and `Body.color` (`petg-1.3mf`, `tpu-ff0000-1.3mf`): the parts lie on the bed of `Printer` without overlap, 5 mm apart, and `plates` says how many files there are. They are packed by their boxes and not turned on the bed, so the slicer may manage with fewer. A part too large for the bed has a plate of its own; `at_risk` names it. The next export into the folder removes its own plates first; a folder with any other 3MF file (also a plate that a slicer has saved again) is refused.
+**Plates.** `--out` a folder (default `<model>-3mf`) gets a file per plate, each of one `material` and colour of the plastic (`Body.print_color`, else `color`) (`petg-1.3mf`, `tpu-ff0000-1.3mf`): the parts lie on the bed of `Printer` without overlap, 5 mm apart, and `plates` says how many files there are. They are packed by their boxes and not turned on the bed, so the slicer may manage with fewer. A part too large for the bed has a plate of its own; `at_risk` names it. The next export into the folder removes its own plates first; a folder with any other 3MF file (also a plate that a slicer has saved again) is refused.
 
 **One file.** `--out name.3mf` holds everything asked for, copies in one row from the front left corner: arrange them on plates in the slicer.
 

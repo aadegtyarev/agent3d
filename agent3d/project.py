@@ -222,13 +222,18 @@ def _check_scene(scene, states):
             _allowed(f"made of {part.id!r}", part.body.made, (None, *MADE))
             _allowed(f"process of {part.id!r}", part.body.process, PROCESSES,
                      "; a solid part made another way: made=\"machined\" with tol_mm and size_tol_mm")
-            if not re.fullmatch("#[0-9a-fA-F]{6}", part.body.color or "#000000"):
-                raise ValueError(f"the color of {part.id!r} is not \"#rrggbb\": "
-                                 f"{part.body.color!r}")
+            for key in ("color", "print_color"):
+                value = getattr(part.body, key)
+                if value is not None and not re.fullmatch("#[0-9a-fA-F]{6}", value):
+                    raise ValueError(f"the {key} of {part.id!r} is not \"#rrggbb\": {value!r}")
         if part.shape is not None:
             _contained(part)
     for joint in scene.joints:
         _allowed(f"kind of a joint of {joint.a!r}", joint.kind, KINDS)
+    for part in scene.instances:
+        if unknown := set(part.body and part.body.base_mm or ()) - ids:
+            raise ValueError(f"base_mm of {part.id!r} names what the scene does not have: "
+                             f"{sorted(unknown)}")
     _check_hinges(scene.hinges, ids)
     _check_named("chain", scene.chains, _chain_problem, ids, states)
     _check_named("sight", scene.sights, _sight_problem, ids, states)

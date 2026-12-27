@@ -117,7 +117,7 @@ def is_threaded(left, right):
     return bool((left.thread and right.hole) or (right.thread and left.hole))
 
 
-def _position_mm(body, bounds):
+def _position_mm(body, bounds, base=None):
     """How far the body can shift against the other one, from its position."""
     if body.material is None:
         return 0.0, "no material declared"
@@ -136,10 +136,14 @@ def _position_mm(body, bounds):
         return 0.0, "print compensated, no service temperature difference"
     # The largest dimension: the farthest feature of the body shrinks the most.
     length = _largest(bounds)
-    return (shrink + thermal) * length, f"shrink {shrink:.4f} + thermal {thermal:.6f} over {length:.1f} mm"
+    over = f"{length:.1f} mm"
+    if base and base[0] < length:
+        over = f"{base[0]:.1f} mm, the declared base of the pair: {base[1]} (the body: {over})"
+        length = float(base[0])
+    return (shrink + thermal) * length, f"shrink {shrink:.4f} + thermal {thermal:.6f} over {over}"
 
 
-def uncertainty(body, bounds):
+def uncertainty(body, bounds, base=None):
     """The uncertainty of one body, and where it comes from.
 
     Returns None when the model says nothing about the body at all: the
@@ -155,7 +159,7 @@ def uncertainty(body, bounds):
     form, form_why = _form_mm(body, bounds)
     if form is None:
         return dict(total_mm=None, why=form_why)
-    position, position_why = _position_mm(body, bounds)
+    position, position_why = _position_mm(body, bounds, base)
     if position is None:
         return dict(total_mm=None, why=position_why)
     warpage = float(body.warpage_mm or 0.0)
@@ -172,12 +176,28 @@ def uncertainty(body, bounds):
     )
 
 
-def required(a, b):
+def declared_base(one, one_body, other, other_body):
+    """(mm, why) that either body declares for the pair (Body.base_mm), the
+    longer if both do; None without one."""
+    said = [body.base_mm[key] for body, key in ((one_body, other), (other_body, one))
+            if body and body.base_mm and key in body.base_mm]
+    return max(said, key=lambda base: base[0], default=None)
+
+
+def declared_bases(*scenes):
+    """Every declared base of these scenes, once, for the answer: a pair that it
+    makes free leaves no other trace."""
+    found = {(part.id, other, *base): None for scene in scenes for part in scene.instances
+             if part.body and part.body.base_mm for other, base in part.body.base_mm.items()}
+    return [dict(bodies=[one, other], base_mm=mm, why=why) for one, other, mm, why in found]
+
+
+def required(a, b, base=None):
     """The clearance a pair needs, or None if it cannot be said.
 
-    Each side is (body, bounds).
+    Each side is (body, bounds); base is what declared_base gave.
     """
-    left, right = uncertainty(*a), uncertainty(*b)
+    left, right = uncertainty(*a, base), uncertainty(*b, base)
     if left is None or right is None:
         return None, left, right
     if left.get("total_mm") is None or right.get("total_mm") is None:

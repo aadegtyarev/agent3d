@@ -6,6 +6,8 @@ floor. The minima of h over all directions are faces of the convex hull.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+from collections import Counter
+
 import manifold3d
 import numpy as np
 from build123d import CenterOf
@@ -43,7 +45,8 @@ def rest(instances):
     clouds, errors = _clouds(parts)  # refuses a shape without a volume
     centre = sum(masses[p.id] * centroid_of(p) for p in parts) / total
     accuracy = _accuracy(clouds, errors)
-    return dict(result="found", mass_g=round(total, 2), com_mm=_round(centre),
+    return dict(result="found", mass_g=round(total, 2), by_material_g=_by_material(parts, masses),
+                com_mm=_round(centre),
                 assumed_steel=[p.id for p in parts if p.body is screws.BOUGHT],
                 accuracy_mm=round(accuracy, 4), bodies=_listed(parts, masses, total),
                 **printed.note(parts), **_rests(clouds, centre, accuracy))
@@ -58,6 +61,15 @@ def _listed(parts, masses, total=None):
                  com_mm=_round(centroid_of(p)),
                  mass_from=_source(p.body))
             for p in known]
+
+
+def _by_material(parts, masses):
+    """{material: grams} of all the bodies."""
+    found = Counter()
+    for part in parts:
+        name = "steel" if part.body is screws.BOUGHT else part.body.material or "undeclared"
+        found[name] += masses[part.id]
+    return {name: round(float(grams), 2) for name, grams in found.most_common()}
 
 
 def _source(body):

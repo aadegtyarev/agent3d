@@ -135,6 +135,7 @@ class Rests(unittest.TestCase):
                     Instance("b", cube, body=Body("abs", "machined")),
                     Instance("keep_out", (0, 90, 0, 90, 0, 90), body=Body(made="virtual"))])
         self.assertAlmostEqual(out["mass_g"], 1.27 / 2 + 1.04, 2)
+        self.assertEqual(out["by_material_g"], {"abs": 1.04, "petg": 0.64})
         self.assertEqual(out["bodies"], [
             dict(body="b", mass_g=1.04, share_pct=62.1, com_mm=[5, 5, 5], mass_from="volume × fill"),
             dict(body="a", mass_g=0.64, share_pct=37.9, com_mm=[5, 5, 5], mass_from="volume × fill")])

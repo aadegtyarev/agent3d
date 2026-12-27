@@ -7,6 +7,7 @@ from agent3d import project, report
 from agent3d.answer import ANSWERED, DOUBTED
 from agent3d.checks import runner, variants
 from agent3d.checks.challenge import never_installed
+from agent3d.checks.clearance import declared_bases
 from agent3d.checks.engine import (AT_RISK, BLOCKED, CLEAR, UNKNOWN, bad_pairs,
                                    comparable, what_is_wrong)
 from agent3d.checks.measure import measure_first
@@ -96,6 +97,8 @@ def _run_model(module, args):
     current.update(project.head(args, scene), params=args.params)
     current["measure_first"] = measure_first(current["results"], scene.instances)
     current["never_installed"] = never_installed(scene, states)
+    current["declared_bases"] = declared_bases(
+        scene, *(request["scene"] for request in chosen.values() if "scene" in request))
     out = {**_answer(args, scene, current, earlier), **recalculated}
     if args.report:
         args.report.write_text(json.dumps(current, ensure_ascii=False, indent=2),
@@ -131,6 +134,8 @@ def _answer(args, scene, current, earlier):
             "problems": _problems(current["results"]),
             **({"never_installed": current["never_installed"]}
                if current["never_installed"] else {}),
+            **({"declared_bases": current["declared_bases"]}
+               if current["declared_bases"] else {}),
             **_details(args, current["results"]),
             **report.counts(current),
             **({"changes": report.diff(earlier, current)} if earlier else {}),

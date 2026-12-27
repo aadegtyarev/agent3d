@@ -5,7 +5,7 @@ from build123d import Polyline, Pos, extrude, make_face
 
 from agent3d import Body, Chain, Enclosure, Joint, Load, PrintSettings, Scene, Sight, State
 
-from fault_base import BOUGHT, Case, PRINTED, box, cad, product, solid
+from fault_base import BOUGHT, Case, PRINTED, UP, box, cad, hit, move, product, solid
 
 
 def camera(window, **sight):
@@ -256,11 +256,22 @@ def floating_lid(above):
     return Scene(scene.model, (*others, lid), chains=scene.chains), states, requests
 
 
+def short_contact(gap):
+    """A part 100 long leaves beside a strip of 20, `gap` mm across. Over their
+    own sizes they need 0.15 + 0.4 + 0.15 + 0.08 = 0.78; with the declared base
+    of 20 mm 0.46."""
+    long = Body("petg", "printed", hole=False, base_mm={"strip": (20, "located by the strip")})
+    parts = [box("rear", 0, 10, 0, 100, 0, 5, long),
+             box("strip", -2 - gap, -gap, 40, 60, 0, 5, PRINTED)]
+    return product(parts, move("off", ["rear"], UP))
+
+
 def peak_load(watts):
     return warm((0.5, watts))
 
 
 CASES = [
+    Case("declared_base_too_close", "check", short_contact, 0.5, 0.42, hit("off", "at_risk", "rear", "strip")),
     # The window must reach 11 * tan(30) = 6.35 (and 11 * tan(20) = 4.0 upwards).
     Case("camera_sees_housing", "sight", lambda r: camera(r, cone_deg=60), 6.55, 6.15,
          ("cam", "wall")),

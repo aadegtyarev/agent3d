@@ -176,6 +176,15 @@ class Parts(unittest.TestCase):
         self.assertEqual([[p.id for p in group] for group in parts.same(copies)],
                          [["a", "b", "c"], ["d"]])
 
+    def test_the_plastic_counts_not_the_colour_of_the_picture(self):
+        def clip(name, x, **colours):
+            return solids.solid(name, box(x, x + 5, 0, 5, 0, 2), Body("petg", "printed", **colours))
+        copies = [clip("a", 0, color="#ffffff"),
+                  clip("b", 10, color="#999999", print_color="#ffffff"),
+                  clip("c", 20, color="#ffffff", print_color="#ff0000")]
+        self.assertEqual([[p.id for p in group] for group in parts.same(copies)],
+                         [["a", "b"], ["c"]])
+
 
     def test_a_side_declared_on_any_copy_holds_in_the_frame_of_the_part(self):
         angle = box(0, 30, 0, 10, 0, 3) + box(0, 3, 0, 10, 0, 20)

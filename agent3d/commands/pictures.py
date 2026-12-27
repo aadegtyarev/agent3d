@@ -120,7 +120,10 @@ def _panel(module, args, panel, builds):
     bodies = list(dict.fromkeys(key for key, *_ in shapes))
     drawn = dict(caption=panel.caption, shapes=shapes, view=panel.view, cut=cut, frame=frame,
                  marks=[_mark(mark, bodies) for mark in panel.marks])
-    return drawn, _record(panel, assemblies, shapes, cut_away)
+    record = _record(panel, assemblies, shapes, cut_away)
+    if cut:
+        record["cut_seen"] = picture.seen(cut, direction)
+    return drawn, record
 
 
 def _shapes(assemblies, cut, direction):
