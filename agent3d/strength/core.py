@@ -49,12 +49,13 @@ EXCEEDED = "exceeded"
 """the largest principal tensile stress is above the limit"""
 NEAR_LIMIT = 0.9
 """the share of the limit above which a peak anywhere is at risk"""
-NEAR_SINGULAR = 0.5
+NEAR_SINGULAR = 0.3
 """the same beside a joint, a contact, a load or a sharp edge, where the mesh
-may read the stress two or three times too low"""
+usually reads the stress two or three times too low"""
 FEW_SMOOTH = 0.85
 """the share of a body away from the singular places below which its nominal is
-at risk from NEAR_SINGULAR too: in bodies this small it read up to 45% low"""
+at risk from SMALL_BODY of the limit: there it read up to 45% low"""
+SMALL_BODY = 0.5
 UNKNOWN = "unknown"
 """the answer is not known: the material, the joints or the limit do not give one"""
 
@@ -159,9 +160,9 @@ def _verdict(result, limit):
     elif beside is not None and beside > NEAR_SINGULAR * limit:
         rule = (f"{beside:.2f} MPa {near} is above {NEAR_SINGULAR} of the limit, and "
                 "the mesh may read it too low")
-    elif share < FEW_SMOOTH and nominal is not None and nominal > NEAR_SINGULAR * limit:
+    elif share < FEW_SMOOTH and nominal is not None and nominal > SMALL_BODY * limit:
         rule = (f"only {share:.0%} of the body is away from joints, loads and sharp "
-                f"edges, so the nominal {nominal:.2f} MPa, above {NEAR_SINGULAR} of the "
+                f"edges, so the nominal {nominal:.2f} MPa, above {SMALL_BODY} of the "
                 "limit, may read up to half too low")
     else:
         return dict(status=WITHIN)

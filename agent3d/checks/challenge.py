@@ -60,6 +60,8 @@ def challenge(scene, states, requests, **options):
 def _why_not(one):
     if "poses" not in one:
         return f"the answer is {one['result']}"
+    if one.get("turning"):
+        return "no pose was compared: a path with a turning step is not challenged"
     return f"no pose was compared: nothing within {REACH_MM:g} mm, or see not_verified"
 
 
@@ -72,6 +74,8 @@ def not_checked(scene, states, requests):
     shifts = {name: [path.name for path in request["paths"]
                      if any(step.mode == "shift" for step in path.steps)]
               for name, request in requests.items() if "paths" in request}
+    turned = {name: [path.name for path in request["paths"] if path.turns]
+              for name, request in requests.items() if "paths" in request}
     excluded = (((body, why), name) for name, state in states.items()
                 for body, why in state.excluded.items())
     mated = (((tuple(sorted(pair)), why), name) for name, state in states.items()
@@ -79,6 +83,7 @@ def not_checked(scene, states, requests):
     return dict(
         never_moved=sorted(ids - moved), never_installed=sorted(ids - installed),
         shifted={name: paths for name, paths in shifts.items() if paths},
+        turning={name: paths for name, paths in turned.items() if paths},
         excluded=[dict(body=body, why=why, states=names)
                   for (body, why), names in _grouped(excluded)],
         mated=[dict(bodies=list(pair), why=why, states=names)
@@ -106,7 +111,9 @@ def _request(scene, states, request):
         return out
     scene = request.get("scene", scene)
     for path, operation in zip(record["paths"], request["paths"]):
-        if path["result"] in CHALLENGED:
+        if operation.turns:
+            out["turning"] = True
+        elif path["result"] in CHALLENGED:
             nearest = _along(scene, state, request, operation, out)
             _plant(scene, state, request, operation, nearest, out)
     return out

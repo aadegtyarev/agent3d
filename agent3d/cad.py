@@ -9,6 +9,7 @@ from dataclasses import replace
 from hashlib import sha256
 
 import build123d as cad
+from nanocct.gp import gp_Trsf
 
 from .boxes import along, grown_box
 from .scene import Instance
@@ -29,6 +30,13 @@ def placed(shape, at, axis):
     """A solid drawn around Z with its foot down, turned so that its -Z points
     along the signed axis, its origin at the point."""
     return shape.moved(cad.Plane(origin=at, z_dir=along(axis, -1.0)).location)
+
+
+def posed(shape, pose):
+    """The solid moved by a rigid 4 × 4 matrix."""
+    trsf = gp_Trsf()
+    trsf.SetValues(*(float(value) for value in pose[:3].ravel()))
+    return shape.moved(cad.Location(trsf))
 
 
 def bounds(shape):

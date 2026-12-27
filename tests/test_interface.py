@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import chdir, redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -30,6 +30,19 @@ def agent3d(folder, words):
     return subprocess.run([sys.executable, "-m", "agent3d.cli", *words], capture_output=True,
                           text=True, cwd=folder, timeout=600,
                           env=dict(os.environ, PYTHONPATH=str(ROOT), COLUMNS="80"))
+
+
+def run(folder, words):
+    """The same run inside this process: the libraries are imported once, not
+    by every command."""
+    out, err = io.StringIO(), io.StringIO()
+    with (chdir(folder), redirect_stdout(out), redirect_stderr(err),
+          patch.dict(os.environ, COLUMNS="80")):
+        try:
+            code = cli.main(list(words))
+        except SystemExit as error:  # a wrong command line
+            code = error.code
+    return subprocess.CompletedProcess(words, code, out.getvalue(), err.getvalue())
 
 
 def copy_of(case, example):
@@ -102,6 +115,11 @@ class Options(unittest.TestCase):
 
 
 class Start(unittest.TestCase):
+    def test_a_check_in_a_fresh_process_answers(self):
+        done = agent3d(copy_of(self, "cassette"), ["check"])
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("summary", json.loads(done.stdout))
+
     def test_alone_and_help_print_the_start(self):
         for words in ([], ["--help"]):
             done = agent3d(ROOT, words)
@@ -117,7 +135,9 @@ class Examples(unittest.TestCase):
             folder = copy_of(self, example)
             for line in lines:
                 with self.subTest(command=name, line=line):
-                    done = agent3d(folder, [name, *shlex.split(line)])
+                    # a coarse mesh: the line is the subject, not the stresses
+                    coarse = ["--mesh-mm", "6"] if name == "strength" else []
+                    done = run(folder, [name, *shlex.split(line), *coarse])
                     self.assertIn(done.returncode, (0, 3), done.stdout + done.stderr)
 
     def test_the_text_shows_every_scalar_of_the_json(self):
@@ -132,11 +152,11 @@ class Examples(unittest.TestCase):
             folder = copy_of(self, example)
             with self.subTest(line):
                 if "--since" in line:
-                    agent3d(folder, ["strength", "--mesh-mm", "6", "--report", "s.json"])
+                    run(folder, ["strength", "--mesh-mm", "6", "--report", "s.json"])
                     line += " --mesh-mm 6"
-                agent3d(folder, shlex.split(line))  # so that both runs meet the same files
-                plain = agent3d(folder, shlex.split(line))
-                text = agent3d(folder, [*shlex.split(line), "--text"])
+                run(folder, shlex.split(line))  # so that both runs meet the same files
+                plain = run(folder, shlex.split(line))
+                text = run(folder, [*shlex.split(line), "--text"])
                 self.assertEqual(text.returncode, plain.returncode, text.stderr)
                 shown = text.stdout or text.stderr[text.stderr.index("status:"):]
                 record = json.loads(plain.stdout)
@@ -144,19 +164,19 @@ class Examples(unittest.TestCase):
                 self.assertNotIn("\x1b", shown)
 
     def test_the_answer_of_the_cassette_fits_a_screen(self):
-        done = agent3d(copy_of(self, "cassette"), ["check", "--text"])
+        done = run(copy_of(self, "cassette"), ["check", "--text"])
         self.assertLessEqual(len(done.stdout.splitlines()), 24)
 
     def test_what_next_suggests_runs(self):
         folder = copy_of(self, "cassette")
         tried = []
         for line in ("check", "check --params '{\"tab_mm\": 8}'", "rest"):
-            record = json.loads(agent3d(folder, shlex.split(line)).stdout)
+            record = json.loads(run(folder, shlex.split(line)).stdout)
             self.assertLessEqual(len(record["next"]), 3)
             for command in record["next"]:
                 words = shlex.split(command)
                 self.assertEqual(words[0], "agent3d")
-                done = agent3d(folder, words[1:])
+                done = run(folder, words[1:])
                 self.assertIn(done.returncode, (0, 3), command + done.stdout + done.stderr)
                 tried.append(words[1])
         self.assertEqual(sorted(set(tried)), ["check", "picture", "rest"])
@@ -187,7 +207,7 @@ def project(case, text=SLIDE):
 
 
 def answer(folder, line):
-    done = agent3d(folder, shlex.split(line))
+    done = run(folder, shlex.split(line))
     return done.returncode, json.loads(done.stdout)
 
 
@@ -242,7 +262,7 @@ class Answers(unittest.TestCase):
         self.assertTrue(ready and all("--variant near" in one for one in ready), ready)
         self.assertIn("--problem=-slide", ready[0])
         for one in ready:
-            self.assertEqual(agent3d(folder, shlex.split(one)[1:]).returncode, 0, one)
+            self.assertEqual(run(folder, shlex.split(one)[1:]).returncode, 0, one)
 
     def test_no_declared_case_is_said_and_every_load_is_listed(self):
         self.assertIn("no case", answer(project(self), "strength")[1]["note"])

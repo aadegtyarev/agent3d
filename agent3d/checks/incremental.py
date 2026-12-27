@@ -35,7 +35,7 @@ def dependencies(record):
     """The bodies an answer names: its group and the evidence of every path."""
     bodies = set(record.get("group") or ())
     for path in (record, *record.get("paths", ())):
-        for kind in EVIDENCE:
+        for kind in (*EVIDENCE, "gaps"):
             for row in path.get(kind) or ():
                 bodies.update(row.get("bodies") or (row["moving"], row["obstacle"]))
     return bodies

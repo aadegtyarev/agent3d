@@ -29,8 +29,8 @@ class VerdictTest(unittest.TestCase):
     def test_a_peak_near_the_limit_is_at_risk_anywhere(self):
         self.check(result(9.1, 9.1), "at_risk", "0.9 of the limit", "--mesh-mm")
 
-    def test_beside_a_singular_place_half_the_limit_is_enough(self):
-        self.check(result(5.1, 2.0, beside=5.1), "at_risk", "0.5 of the limit")
+    def test_beside_a_singular_place_a_third_of_the_limit_is_enough(self):
+        self.check(result(3.1, 2.0, beside=3.1), "at_risk", "0.3 of the limit")
 
     def test_above_the_limit_only_at_an_edge_is_at_risk_with_both_numbers(self):
         self.check(result(14.0, 6.0, beside=14.0), "at_risk", "14.00", "6.00",
