@@ -1,0 +1,7 @@
+{
+  "name": "agent3d",
+  "private": true,
+  "description": "The agent3d skill as a Pi package; the tool itself is a Python package, see README.md",
+  "keywords": ["pi-package"],
+  "pi": { "skills": ["./skills/agent3d"] }
+}

@@ -167,6 +167,11 @@ class Documents(unittest.TestCase):
             with self.subTest(page.name):
                 self.assertIn(f"(guide/{page.name}", text)
 
+    def test_the_skill_names_every_command(self):
+        text = (ROOT / "skills/agent3d/SKILL.md").read_text(encoding="utf-8")
+        named = {word.split()[0] for word in re.findall(r"`([^`]+)`", text)}
+        self.assertEqual(set(cli.COMMANDS) - named - {"list"}, set())
+
     def test_the_package_carries_every_file_of_its_own(self):
         listed = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         patterns = listed["tool"]["setuptools"]["package-data"]["agent3d"]

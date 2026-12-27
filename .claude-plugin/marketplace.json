@@ -1,0 +1,14 @@
+{
+  "name": "agent3d",
+  "owner": {
+    "name": "aadegtyarev"
+  },
+  "description": "Checks a product from its 3D model before it is made: fit, assembly, wires, strength, heat, sensors, printing.",
+  "plugins": [
+    {
+      "name": "agent3d",
+      "source": "./",
+      "description": "Checks a product from its 3D model before it is made: fit, assembly, wires, strength, heat, sensors, printing."
+    }
+  ]
+}
