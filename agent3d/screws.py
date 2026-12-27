@@ -58,10 +58,7 @@ def expand(scene, states, requests):
 
 
 def _cad():
-    try:
-        from . import cad
-    except ImportError as error:
-        raise ValueError(f"a body with a CAD shape needs the extra [cad]: {error}")
+    from . import cad
     return cad
 
 

@@ -2,7 +2,7 @@
 
 Sizes are edges between coordinates of one axis. Coordinates closer than 0.05 mm
 are one, and an edge that would close a loop is dropped, so no dimension repeats
-or follows from the others. Needs the extra [cad].
+or follows from the others.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).

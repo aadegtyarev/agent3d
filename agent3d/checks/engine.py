@@ -117,6 +117,49 @@ def _overlap(first, second, limit):
         return dict(reason="CAD error", detail=str(error))
 
 
+REACH_MM = 5.0
+"""obstacles this near to a way are walked by challenge, and may get a fault"""
+
+
+def bad_pairs(record):
+    """(result, bodies, row) of every bad pair of an answer, each by its worst
+    evidence, the worst first: overlaps by their volume, then what is unknown,
+    then gaps from the smallest. A thread is no problem: it changes no verdict."""
+    found = {}
+    for kind, result in ((WITNESS, BLOCKED), (UNRESOLVED, UNKNOWN), (RISK, AT_RISK)):
+        for row in sorted(record.get(kind) or (), key=lambda row: (
+                -row.get("overlap_mm3", 0), row.get("gap_mm", 0))):
+            bodies = list(row.get("bodies") or (row["moving"], row["obstacle"]))
+            found.setdefault(tuple(bodies), (result, bodies, row))
+    return list(found.values())
+
+
+def what_is_wrong(row):
+    """A row of evidence in short: the overlap, the reason or the two gaps."""
+    for keys in (("overlap_mm3",), ("reason",), ("gap_mm", "required_mm")):
+        if keys[0] in row:
+            return {key: row[key] for key in keys if key in row}
+    return {}
+
+
+def comparable(scene, states, request):
+    """Is there a pair near enough for a second calculation to compare: bodies
+    whose boxes meet where they stand, or an obstacle within reach of a way."""
+    state = states[request["state"]]
+    if "paths" not in request:
+        parts = [part for part in scene.instances
+                 if part.id in state.installed and part.id not in state.excluded]
+        mated = set(map(frozenset, state.mated))
+        return any(box_gap(one.bounds, other.bounds) <= 0
+                   and frozenset((one.id, other.id)) not in mated
+                   for one, other in combinations(parts, 2))
+    moving, obstacles = _bodies(request.get("scene", scene), state, request["group"])
+    return any(box_gap(swept_box(part.bounds, step.axis, step.stroke), fixed.bounds) <= REACH_MM
+               for operation in request["paths"]
+               for _, step, offset, _ in _sweeps(operation)
+               for part in _placed(moving, offset) for fixed in obstacles)
+
+
 def within_reach(scene, state, group, operation, touched):
     """True when one of the touched bodies is not free by its box alone.
 

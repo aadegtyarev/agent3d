@@ -30,8 +30,9 @@ def measure_first(results, instances):
                     overlaps.setdefault(body, set()).add(request)
     rows = [_entry(body, held.get(body, []), overlaps.get(body, set()))
             for body in set(held) | set(overlaps)]
-    rows.sort(key=lambda row: (-len({*row["requests"], *row.get("overlap_as_modelled", ())}),
-                               row.get("spare_mm", inf), row["body"]))
+    rows.sort(key=lambda row: (
+        -len({*row["helps_requests"], *row.get("already_overlaps_in", ())}),
+        row.get("may_grow_mm", inf), row["body"]))
     return rows, sorted(unmeasured - named)
 
 
@@ -66,15 +67,15 @@ def _need(sides, *measured):
 
 
 def _entry(body, held, overlaps):
-    entry = dict(body=body, requests=sorted({request for *_, request in held}))
+    entry = dict(body=body, helps_requests=sorted({request for *_, request in held}))
     if held:
         spare, alone, towards, _ = min(held)  # of equals, the shared one
-        entry.update(spare_mm=round(spare, 3), towards=towards)
+        entry.update(may_grow_mm=round(spare, 3), towards_body=towards)
         if not alone:
-            entry["spare_of_both"] = True
+            entry["shared_with_other"] = True
     also = sorted({towards for _, alone, towards, _ in held if not alone})
     if also:
         entry["also_measure"] = also
     if overlaps:
-        entry["overlap_as_modelled"] = sorted(overlaps)
+        entry["already_overlaps_in"] = sorted(overlaps)
     return entry

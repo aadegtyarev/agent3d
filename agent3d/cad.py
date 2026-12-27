@@ -1,5 +1,5 @@
 """Solids for a project's model3d.py: a box, the instance of a shape, its
-bounds, volume and version, and edits of a solid. Needs the extra [cad].
+bounds, volume and version, and edits of a solid.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).

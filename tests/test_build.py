@@ -256,6 +256,14 @@ class Cache(unittest.TestCase):
                 for seed in ("0", "7", "11")}
         self.assertEqual(len(keys), 1)
 
+    def test_the_first_build_returns_what_the_file_holds(self):
+        """A later run reads the file, and a solid's version must not differ."""
+        made = ["built"]
+        with tempfile.TemporaryDirectory() as temp:
+            first = build({"p": lambda: made}, cache=temp)["p"]
+        self.assertEqual(first, made)
+        self.assertIsNot(first, made)
+
     def test_two_parts_never_share_a_file(self):
         build({"a-b": self.module(PART).part, "a_b": self.module(PART).helper},
               cache=self.root / "cache", workers=1)

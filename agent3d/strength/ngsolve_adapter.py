@@ -643,17 +643,26 @@ class Solved:
                                self.job["margin"])
 
     def fields(self, name):
-        """The stress of a body: the peak, the nominal read away from the
-        singular places and the largest beside them; the displacement."""
-        at = self.corners(name)
-        stress, where = self.stresses(name, at), np.array(P(at)).reshape(-1, 3)
-        nominal, beside = read(stress, where, self.singular(name), self.job["margin"])
+        """The stress of a body: the peak and the largest beside the singular
+        places, read at the corners; the nominal, read away from them inside
+        the tetrahedra, where one badly shaped corner does not speak; the
+        displacement."""
+        singular, margin = self.singular(name), self.job["margin"]
+        inside = self.mesh.MapToAllElements(ng.IntegrationRule(ng.TET, 4),
+                                            self.material(name))
+        stress, where = self.sample(name, self.corners(name))
+        nominal, _ = read(*self.sample(name, inside), singular, margin)
+        _, beside = read(stress, where, singular, margin)
         worst = int(np.argmax(stress))
         return dict(max_principal_mpa=float(stress[worst]),
                     at=[round(float(value), 2) + 0.0 for value in where[worst]],
                     nominal_mpa=nominal, beside_mpa=beside,
-                    nominal_margin_mm=float(self.job["margin"]),
+                    nominal_margin_mm=float(margin),
                     displacement_mm=self.moved(name))
+
+    def sample(self, name, at):
+        """(the largest principal stress, the point) at mapped points."""
+        return self.stresses(name, at), np.array(P(at)).reshape(-1, 3)
 
 
 def available():

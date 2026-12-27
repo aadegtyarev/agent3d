@@ -1,8 +1,4 @@
-"""The strength check of one body: known answers, the answer and its refusals.
-
-What computes needs the optional extra of the strength check and is skipped
-without it.
-"""
+"""The strength check of one body: known answers, the answer and its refusals."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
@@ -20,17 +16,10 @@ ROOT = Path(__file__).resolve().parents[1]
 beam = open_project(ROOT / "examples/beam")
 beam_scene = read(beam)[0]
 
-try:
-    from agent3d.strength import core
-except ImportError:
-    core = None
+from agent3d.strength import core
 
-NEEDS_FEM = unittest.skipUnless(core, "the strength extra is not installed")
 
-try:
-    from agent3d import cad
-except ImportError:
-    cad = None
+from agent3d import cad
 
 E, NU = 2000.0, 0.35
 PLASTIC = Body(material_data={"force": {"youngs_mpa": E, "poisson": NU}})
@@ -83,7 +72,6 @@ def in_worker(code):
     return done.stdout
 
 
-@NEEDS_FEM
 class BarTest(unittest.TestCase):
     """A bar 100 x 10 x 10 held by one end face: the textbook answers."""
 
@@ -125,8 +113,6 @@ class BarTest(unittest.TestCase):
         self.assertIn("window", answer)
 
 
-@NEEDS_FEM
-@unittest.skipUnless(cad, "the cad extra (build123d) is not installed")
 class HoleTest(unittest.TestCase):
 
     def test_a_plate_with_a_hole_concentrates_as_the_handbook_says(self):
@@ -140,7 +126,6 @@ class HoleTest(unittest.TestCase):
         self.assertAlmostEqual(answer["at"][0], 50.0, delta=1.5)
 
 
-@NEEDS_FEM
 class AnswerTest(unittest.TestCase):
 
     def test_the_answer_repeats_the_conditions_of_the_calculation(self):
@@ -181,7 +166,6 @@ class AnswerTest(unittest.TestCase):
             core.check(replace(sce, loads=sce.loads * 2), "c", "beam")
 
 
-@NEEDS_FEM
 class FailureTest(unittest.TestCase):
     """No mesh or no convergence is `unknown` with a reason."""
 
@@ -211,40 +195,49 @@ class FailureTest(unittest.TestCase):
 class CommandLineTest(unittest.TestCase):
     """What the command says when it cannot answer: JSON and an exit code."""
 
-    def run_cli(self, *args, without=()):
-        code = (f"import sys; sys.modules.update(dict.fromkeys({without!r})); "
-                "from agent3d.cli import main; "
+    def run_cli(self, *args):
+        code = ("import sys; from agent3d.cli import main; "
                 "sys.exit(main(['strength', *sys.argv[1:]]))")
         done = subprocess.run([sys.executable, "-c", code, *args],
                               capture_output=True, text=True, cwd=ROOT)
         return done.returncode, json.loads(done.stdout or "null"), done.stderr
 
-    def test_without_the_extra_the_list_works_and_a_check_names_it(self):
-        without = ("numpy", "ngsolve")
-        code, out, err = self.run_cli("--project", "examples/beam", "--list", without=without)
-        self.assertEqual((code, out["model"]), (0, "beam"), err)
-        code, out, err = self.run_cli("--project", "examples/beam", "--case", "steady",
-                                      "--body", "beam", without=without)
-        self.assertEqual((code, out["status"]), (2, "invalid_request"), err)
-        self.assertIn("[strength]", out["reason"])
-
-    @NEEDS_FEM
     def test_the_answer_alone_is_on_the_standard_output(self):
         code, out, err = self.run_cli("--project", "examples/beam", "--case", "pull",
                                       "--body", "beam", "--mesh-mm", "6")
-        self.assertEqual((code, out["status"]), (0, "within_limit"), err)
+        self.assertEqual((code, out["summary"]), (0, {"within_limit": 1}), err)
         self.assertIn("unknowns", err)
 
-    @NEEDS_FEM
     def test_an_unknown_body_is_not_found(self):
         code, out, _ = self.run_cli("--project", "examples/beam", "--case", "steady",
                                     "--body", "ghost")
         self.assertEqual((code, out["status"]), (1, "not_found"))
 
     def test_a_folder_without_checks_is_an_invalid_request(self):
-        code, out, _ = self.run_cli("--list")
+        code, out, _ = self.run_cli()
         self.assertEqual((code, out["status"]), (2, "invalid_request"))
         self.assertIn("model3d.py", out["reason"])
+
+    def test_a_load_that_holds_no_face_is_unknown(self):
+        import tempfile
+        checks = """
+from dataclasses import replace
+from agent3d.project import open_project
+
+beam = open_project("examples/beam")
+
+
+def load():
+    scene, states, requests = beam.load()
+    nowhere = replace(scene.loads[0], at=((100.0, 5.0, 50.0), 1.0))
+    return replace(scene, loads=(nowhere,)), states, requests
+"""
+        with tempfile.TemporaryDirectory() as temp:
+            (Path(temp) / "model3d.py").write_text(checks)
+            code, out, err = self.run_cli("--project", temp, "--case", "steady",
+                                          "--body", "beam", "--mesh-mm", "6")
+        self.assertEqual((code, out["problems"][0]["status"]), (0, "unknown"), err)
+        self.assertIn("spot", out["problems"][0]["reason"])
 
 
 class DependenciesTest(unittest.TestCase):
@@ -263,7 +256,6 @@ class DependenciesTest(unittest.TestCase):
     def test_the_assembly_check_does_not_import_the_fem_libraries(self):
         self.run_python("import agent3d.cli; assert 'ngsolve' not in sys.modules")
 
-    @NEEDS_FEM
     def test_the_solver_and_the_cad_kernel_are_not_in_this_process(self):
         self.run_python("import agent3d.strength.core; "
                         "heavy = {'build123d', 'ngsolve', 'netgen'} & set(sys.modules); "

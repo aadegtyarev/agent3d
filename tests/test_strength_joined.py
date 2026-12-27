@@ -6,7 +6,7 @@ from dataclasses import replace
 from unittest import mock
 
 from agent3d.scene import Instance, Joint, Load, Scene, Screw, State
-from tests.test_strength import (NEEDS_FEM, PLASTIC, bar, cad, core, end_load,
+from tests.test_strength import (PLASTIC, bar, core, end_load,
                                  face, scene)
 
 if core:
@@ -30,7 +30,6 @@ def halves(ground=True):
                  [end_load("right", (200.0, 5.0, 5.0), (0.0, 0.0, -10.0))])
 
 
-@NEEDS_FEM
 class JointsTest(unittest.TestCase):
 
     def test_the_joint_of_two_halves_carries_what_statics_says(self):
@@ -79,7 +78,6 @@ class JointsTest(unittest.TestCase):
                 self.assertEqual(answer["status"], "unknown")
                 self.assertIn("the same area of the body 'left'", answer["reason"])
 
-    @unittest.skipUnless(cad, "the cad extra (build123d) is not installed")
     def test_screws_through_two_thin_layers_are_answered(self):
         layers = [Instance(key, (0.0, 30.0, 0.0, 20.0, z0, z1), body=PLASTIC)
                   for key, z0, z1 in (("box", 4.0, 8.0), ("lid2", 8.0, 10.0),
@@ -100,7 +98,6 @@ class JointsTest(unittest.TestCase):
                                        if joint["with"] == other), total, delta=0.1)
 
 
-@NEEDS_FEM
 class JoinedRunTest(unittest.TestCase):
 
     def test_a_neighbour_changes_the_question_of_a_body(self):

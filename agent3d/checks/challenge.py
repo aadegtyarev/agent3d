@@ -29,8 +29,7 @@ STEP_MM = 0.5
 """the step between two poses of one pair"""
 POSES_MAX = 100
 """a longer way of one pair is walked with a longer step"""
-REACH_MM = 5.0
-"""obstacles this near to the way are walked, and may get a fault"""
+REACH_MM = engine.REACH_MM
 FAULT_MOVES_MM = (0.2, 1.0, 2.5, 5.0)
 """how far an obstacle is moved into the way, the shortest first"""
 FAULTS = 3
@@ -48,7 +47,7 @@ def challenge(scene, states, requests, **options):
     """Challenge the requests: what was done for each and what was found. A
     request with nothing to compare is not challenged."""
     done = forked(lambda name: _request(scene, states, requests[name]), sorted(requests),
-                  **options) if requests else {}
+                  what="requests challenged", **options) if requests else {}
     found = {kind: [dict(request=name, **row) for name, one in done.items()
                     for row in one.pop(kind, ())]
              for kind in ("disagreements", "missed_faults", "not_verified")}

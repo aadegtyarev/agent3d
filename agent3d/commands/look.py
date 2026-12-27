@@ -1,0 +1,163 @@
+"""What is in a project and what it looks like: `agent3d list`, `picture`,
+`view` and `sheets`."""
+# Copyright (C) 2026 the agent3d authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import re
+from concurrent.futures.process import BrokenProcessPool
+from pathlib import Path
+
+from agent3d import project
+from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
+from agent3d.checks import runner
+from agent3d.checks.engine import what_is_wrong
+from agent3d.common import build, command_line, select
+from agent3d.commands.check import options
+from agent3d.commands.moves import state_of
+from agent3d.forking import forked
+
+NOT_A_DRAWING = ("Sheets to compare a print with: no tolerances, sections or title block, "
+                 "and not every size; each sheet and not_dimensioned say what is left out.")
+SEEN = ("To look at, not to judge: overlaps and gaps are answered by check. Curved "
+        "surfaces are drawn by triangles.")
+
+
+def listing(args):
+    """What the project holds: the names the other commands take."""
+    module = project.open_project(args.project)
+    declared = dict(variants=sorted(getattr(module, "VARIANTS", {})),
+                    parameters=getattr(module, "PARAMETERS", {}))
+    models = sorted(getattr(module, "MODELS", {}))
+    if models and args.model is None:
+        project.refuse_params(args.params)
+        return {"project": args.project, "models": models, **declared,
+                "next": [command_line(args, "list", ("--model", models[0]))]}
+    scene, states, requests = build(module, args)
+    return {**project.head(args, scene), **({"models": models} if models else {}),
+            "states": {name: sorted(state.installed) for name, state in states.items()},
+            "bodies": [part.id for part in scene.instances],
+            "requests": sorted(requests), **declared, "cases": _cases(scene)}
+
+
+def _cases(scene):
+    """Every case of loading that has a limit or a load."""
+    return [{"case": case,
+             "limit_mpa": scene.limits[case][0] if case in scene.limits else None,
+             "bodies": list(scene.limits[case][1]) if case in scene.limits else [],
+             "loaded": sorted({load.on for load in scene.loads if load.case == case})}
+            for case in sorted({*scene.limits, *(load.case for load in scene.loads)})]
+
+
+def _safe(name):
+    """A name fit for a file."""
+    return re.sub(r"[^\w.-]+", "_", name).strip("._-") or "model"
+
+
+def sheets(args):
+    module = project.open_project(args.project)
+    scene, _, _ = build(module, args)
+    ids = [part.id for part in scene.instances]
+    named = set(select(ids, args.body, "body")) if args.body else {
+        part.id for part in scene.instances
+        if part.body is not None and part.body.made == "printed"}
+    if not named:
+        raise Refusal(BAD_REQUEST, 'no body is made="printed"; name one with --body')
+    from agent3d.sheets import sheet
+    folder = args.out or f"{_safe(scene.model)}-sheets"
+    written = sheet.write([part for part in scene.instances if part.id in named], folder,
+                          args.page or "A4")
+    return {**project.head(args, scene), "folder": folder, "sheets": written,
+            "limitation": NOT_A_DRAWING}
+
+
+def _shown(args, command, scene, states):
+    """(state name, the bodies of --state): by default the only state, or every
+    body when there are several."""
+    if args.state is None and len(states) != 1:
+        return None, list(scene.instances)
+    state = state_of(args, command, scene, states)
+    return state.name, [part for part in scene.instances if part.id in state.installed]
+
+
+def _filtered(args, scene, parts, always=()):
+    """The bodies that --body and --hide leave of those shown."""
+    ids = [part.id for part in scene.instances]
+    kept = set(select(ids, args.body, "body"))
+    if args.hide:
+        kept -= set(select(ids, args.hide, "body"))
+    kept.update(always)
+    return [part for part in parts if part.id in kept]
+
+
+def _drawn(args, scene, parts, always=()):
+    """(the bodies to draw, the IDs of those left out)."""
+    kept = _filtered(args, scene, parts, always)
+    hidden = sorted({p.id for p in scene.instances} - {p.id for p in kept})
+    if not kept:
+        raise Refusal(BAD_REQUEST, "nothing is left to draw", hidden=hidden)
+    return kept, hidden
+
+
+def picture(args):
+    module = project.open_project(args.project)
+    from agent3d.visual import model, picture as draw
+    scene, states, requests = build(module, args)
+    told, pair, gap = {}, (), None
+    if args.problem:
+        if args.state:
+            raise Refusal(BAD_REQUEST, "--problem shows the state of its request: drop --state")
+        if args.problem not in requests:
+            raise Refusal(NOT_FOUND, "no such request for this project", request=args.problem)
+        scene, name, parts, told, gap = _problem(args, scene, states, requests[args.problem])
+        pair = tuple(told["problem"]["bodies"])
+    else:
+        name, parts = _shown(args, "picture", scene, states)
+    parts, hidden = _drawn(args, scene, parts, pair)
+    stem = _safe(scene.model) + (f"-{_safe(args.problem)}" if args.problem else "")
+    out = args.out or stem
+    out = out if Path(out).suffix else f"{out}.png"
+    drawn, cut_away = _apart(draw.write, out, parts, model.colours(scene.instances),
+                             view=args.view, cut=args.cut, pair=pair, gap_mm=gap)
+    return {**project.head(args, scene), "file": out, **told, "state": name,
+            "view": args.view, "cut": args.cut, "bodies": drawn, "cut_away": cut_away,
+            "hidden": hidden, "limitation": SEEN}
+
+
+def _apart(function, *args, **options):
+    """Draw in a child process: without its libraries VTK dies, it does not raise."""
+    try:
+        return forked(lambda _: function(*args, **options), ["picture"], workers=1)["picture"]
+    except BrokenProcessPool:
+        raise Refusal(BAD_REQUEST, "the drawing process died: to draw without a screen VTK "
+                                   "needs libEGL.so.1 (package libegl1) or libOSMesa "
+                                   "(libosmesa6)") from None
+
+
+def _problem(args, scene, states, request):
+    """(scene, state name, the bodies posed, what to say, the gap to label) of
+    the worst pair of a request."""
+    from agent3d.visual import picture as draw
+    record = runner.run_requests(scene, states, {args.problem: request},
+                                 **options(args))[args.problem]
+    row, others = draw.problem(record)
+    scene, name = request.get("scene", scene), request["state"]
+    parts = [p for p in scene.instances if p.id in states[name].installed]
+    operation = next((o for o in request.get("paths", ())
+                      if o.name == record.get("operation")), None)
+    parts = draw.posed(parts, row, request.get("group", ()), operation)
+    told = dict(request=args.problem, result=row["result"], bodies=row["bodies"],
+                at=record.get("operation"), what=what_is_wrong(row), other_pairs=others)
+    return scene, name, parts, dict(problem=told), row.get("gap_mm")
+
+
+def view(args):
+    module = project.open_project(args.project)
+    from agent3d.visual import model, page
+    scene, states, _ = build(module, args)
+    name, parts = _shown(args, "view", scene, states)
+    parts, hidden = _drawn(args, scene, parts)
+    colours = model.colours(scene.instances)
+    out = args.out or f"{_safe(scene.model)}.html"
+    size = page.write(out, scene.model, parts, colours)
+    return {**project.head(args, scene), "file": out, "state": name, "bytes": size,
+            "bodies": {p.id: colours[p.id] for p in parts}, "hidden": hidden,
+            "limitation": SEEN}

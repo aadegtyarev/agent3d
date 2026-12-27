@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def only(done):
     """The record of the only request that was answered."""
-    record, = json.loads(done.stdout)["answers"].values()
+    out = json.loads(done.stdout)
+    record, = out["details"].values()
     return record
 
 
@@ -31,28 +32,40 @@ class CommandLine(unittest.TestCase):
         answer = only(error)
         self.assertEqual(answer["result"], "blocked")
         self.assertEqual(answer["group"], ["body", "tab"])
-        self.assertEqual(answer["model"], "cassette")
         self.assertEqual(answer["limit_mm3"], 0.0)
         self.assertEqual(answer["witnesses"][0]["obstacle"], "stop")
 
     def test_several_requests_are_answered_in_one_object(self):
-        out = json.loads(run("--pattern", "drawer+X*").stdout)
-        self.assertEqual((out["model"], sorted(out["answers"])),
-                         ("cassette", ["drawer+X", "drawer+X_stop"]))
+        out = json.loads(run("--request", "drawer+X*").stdout)
+        self.assertEqual((out["model"], sorted(out["results"]), sorted(out["details"])),
+                         ("cassette", ["drawer+X", "drawer+X_stop"],
+                          ["drawer+X", "drawer+X_stop"]))
+
+    def test_without_a_selection_the_answer_is_short(self):
+        out = json.loads(run().stdout)
+        self.assertNotIn("details", out)
+        self.assertNotIn("measure_not_needed", out)
+        self.assertNotIn("params", out)
+        self.assertEqual([(row["result"], row["bodies"], row["what"]) for row in out["problems"]],
+                         [("blocked", ["tab", "stop"], {"overlap_mm3": 4.0}),
+                          ("at_risk", ["body", "stop"],
+                           {"gap_mm": 1.0, "required_mm": 1.666})])
+        self.assertEqual(list(out)[-3:], ["results", "limitation", "next"])
+        self.assertIn("agent3d check --project examples/cassette --request drawer+X_stop",
+                      out["next"])
         self.assertIn("limitation", out)
 
     def test_a_state_is_taken_apart_and_an_unknown_one_is_reported(self):
-        out = json.loads(run("with_stop", command="disassemble").stdout)
+        out = json.loads(run("--state", "with_stop", command="disassemble").stdout)
         self.assertEqual([step["bodies"] for step in out["steps"]], [["stop"], ["body"]])
-        unknown = run("NOPE", command="disassemble")
+        unknown = run("--state", "NOPE", command="disassemble")
         self.assertEqual((unknown.returncode, json.loads(unknown.stdout)["status"]),
                          (1, "not_found"))
-        self.assertEqual(run("empty", "--run-all", command="disassemble").returncode, 2)
 
     def test_a_run_says_what_to_measure_first(self):
-        out = json.loads(run("--run-all").stdout)
+        out = json.loads(run().stdout)
         self.assertEqual([row["body"] for row in out["measure_first"]], ["stop"])
-        self.assertEqual(out["measure_not_needed"], [])
+        self.assertNotIn("measure_not_needed", out)
 
     def test_an_unknown_request_is_reported(self):
         error = run("--request", "NOPE")
@@ -60,27 +73,27 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(json.loads(error.stdout)["status"], "not_found")
 
     def test_an_unknown_request_is_reported_in_a_run(self):
-        error = run("--run-all", "--request", "drawer+X", "--request", "NOPE")
+        error = run("--request", "drawer+X", "--request", "NOPE")
         self.assertEqual(error.returncode, 1)
         self.assertEqual(json.loads(error.stdout)["status"], "not_found")
 
     def test_a_pattern_selects_the_requests(self):
-        error = run("--run-all", "--pattern", "drawer*_stop")
+        error = run("--request", "drawer*_stop")
         self.assertEqual(error.returncode, 0, error.stderr)
         self.assertEqual(json.loads(error.stdout)["checked"], 1)
 
     def test_a_run_writes_a_report_and_shows_the_change(self):
         with tempfile.TemporaryDirectory() as temp:
             report = Path(temp) / "run.json"
-            first = run("--run-all", "--report", str(report))
+            first = run("--report", str(report))
             self.assertEqual(first.returncode, 0, first.stderr)
             self.assertTrue(report.exists())
-            self.assertEqual(json.loads(first.stdout)["changes"]["count"], 6)
-            second = run("--run-all", "--report", str(report))
+            self.assertNotIn("changes", json.loads(first.stdout))  # nothing to compare with
+            second = run("--report", str(report))
             self.assertEqual(json.loads(second.stdout)["changes"]["count"], 0)
 
     def test_a_variant_is_compared_with_the_base_run(self):
-        error = run("--run-all", "--variant", "longer_tab")
+        error = run("--variant", "longer_tab")
         self.assertEqual(error.returncode, 0, error.stderr)
         out = json.loads(error.stdout)
         self.assertEqual(out["variant"]["name"], "longer_tab")
@@ -89,7 +102,7 @@ class CommandLine(unittest.TestCase):
                          ["drawer+X_stop", "drawer_any_side"])
 
     def test_an_unknown_variant_is_reported(self):
-        error = run("--run-all", "--variant", "NOPE")
+        error = run("--variant", "NOPE")
         self.assertEqual(error.returncode, 1)
         self.assertEqual(json.loads(error.stdout)["status"], "not_found")
 
@@ -101,7 +114,7 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(json.loads(error.stdout)["status"], "invalid_request")
 
     def test_the_list_shows_the_requests_and_the_variants(self):
-        error = run("--list")
+        error = run(command="list")
         self.assertEqual(error.returncode, 0, error.stderr)
         out = json.loads(error.stdout)
         self.assertEqual(out["requests"], ["assembled:empty", "assembled:with_stop", "drawer+X",
@@ -111,15 +124,15 @@ class CommandLine(unittest.TestCase):
     def test_a_report_carries_the_version_of_every_body(self):
         with tempfile.TemporaryDirectory() as temp:
             report = Path(temp) / "run.json"
-            run("--run-all", "--report", str(report))
+            run("--report", str(report))
             data = json.loads(report.read_text())
             self.assertEqual(sorted(data["geometry"]), ["body", "stop", "tab"])
 
     def test_nothing_is_run_again_when_nothing_changed(self):
         with tempfile.TemporaryDirectory() as temp:
             report = Path(temp) / "run.json"
-            run("--run-all", "--report", str(report))
-            second = run("--run-all", "--since", str(report))
+            run("--report", str(report))
+            second = run("--since", str(report))
             self.assertEqual(second.returncode, 0, second.stderr)
             out = json.loads(second.stdout)
             self.assertEqual(out["checked"], 0)
@@ -129,17 +142,17 @@ class CommandLine(unittest.TestCase):
     def test_only_the_checks_of_the_changed_body_are_run_again(self):
         with tempfile.TemporaryDirectory() as temp:
             report = Path(temp) / "run.json"
-            run("--run-all", "--report", str(report))
+            run("--report", str(report))
             data = json.loads(report.read_text())
             data["geometry"]["stop"] = "another-version"
             report.write_text(json.dumps(data))
-            second = run("--run-all", "--since", str(report))
+            second = run("--since", str(report))
             out = json.loads(second.stdout)
             self.assertEqual(out["checked"], 3)
             self.assertEqual(out["carried_over"], 3)
 
     def test_a_variant_and_the_parameters_keep_the_selection(self):
-        out = json.loads(run("--run-all", "--pattern", "drawer+X_stop", "--variant",
+        out = json.loads(run("--request", "drawer+X_stop", "--variant",
                              "longer_tab", "--params", '{"tab_mm": 8}').stdout)
         for part in (out, out["variant"]):
             self.assertEqual(list(part["results"]), ["drawer+X_stop"])
@@ -147,14 +160,14 @@ class CommandLine(unittest.TestCase):
     def test_a_variant_keeps_the_count_of_the_run_it_is_compared_with(self):
         with tempfile.TemporaryDirectory() as temp:
             report = Path(temp) / "run.json"
-            run("--run-all", "--report", str(report))
-            out = json.loads(run("--run-all", "--since", str(report),
+            run("--report", str(report))
+            out = json.loads(run("--since", str(report),
                                  "--variant", "longer_tab").stdout)
             self.assertEqual((out["checked"], out["carried_over"]), (0, 6))
             self.assertGreater(out["variant"]["checked"], 0)
 
     def test_the_current_folder_is_the_default_project(self):
-        done = subprocess.run([sys.executable, "-m", "agent3d.cli", "check", "--run-all"],
+        done = subprocess.run([sys.executable, "-m", "agent3d.cli", "check"],
                               capture_output=True, text=True,
                               cwd=ROOT / "examples/cassette",
                               env=dict(os.environ, PYTHONPATH=str(ROOT)))
@@ -164,24 +177,24 @@ class CommandLine(unittest.TestCase):
     def test_a_report_of_another_model_is_refused(self):
         with tempfile.TemporaryDirectory() as temp:
             report = Path(temp) / "run.json"
-            run("--run-all", "--report", str(report))
+            run("--report", str(report))
             data = json.loads(report.read_text())
             data["model"] = "another"
             report.write_text(json.dumps(data))
-            second = run("--run-all", "--since", str(report))
+            second = run("--since", str(report))
             self.assertEqual(second.returncode, 2)
             self.assertEqual(json.loads(second.stdout)["status"], "invalid_request")
 
     def test_an_explicit_request_is_run_even_with_since(self):
         with tempfile.TemporaryDirectory() as temp:
             report = Path(temp) / "run.json"
-            run("--run-all", "--report", str(report))
-            second = run("--run-all", "--since", str(report), "--request", "drawer+X")
+            run("--report", str(report))
+            second = run("--since", str(report), "--request", "drawer+X")
             out = json.loads(second.stdout)
             self.assertEqual(out["checked"], 1)
 
     def test_the_list_shows_the_parameters(self):
-        error = run("--list")
+        error = run(command="list")
         out = json.loads(error.stdout)
         self.assertIn("tab_mm", out["parameters"])
 
@@ -229,12 +242,12 @@ DRAWING = 'BOXES = {"part": (0, 1, 0, 1, 0, 1), "wall": (30, 31, 0, 1, 0, 1)}\n'
 class ProjectOfItsOwn(unittest.TestCase):
     """A project keeps its model3d.py in its own repository, next to its model."""
 
-    def run_checks(self, checks, *args):
+    def run_checks(self, checks, *args, command="check"):
         with tempfile.TemporaryDirectory() as temp:
             (Path(temp) / "drawing.py").write_text(DRAWING)
             (Path(temp) / "model3d.py").write_text(checks)
             done = subprocess.run(
-                [sys.executable, "-m", "agent3d.cli", "check", "--project", temp, *args],
+                [sys.executable, "-m", "agent3d.cli", command, "--project", temp, *args],
                 capture_output=True, text=True, cwd=ROOT)
         return done.returncode, json.loads(done.stdout or "null")
 
@@ -242,18 +255,18 @@ class ProjectOfItsOwn(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             (Path(temp) / "checks.py").write_text(CHECKS)
             done = subprocess.run(
-                [sys.executable, "-m", "agent3d.cli", "check", "--project", temp, "--list"],
+                [sys.executable, "-m", "agent3d.cli", "list", "--project", temp],
                 capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(done.returncode, 2)
         self.assertRegex(json.loads(done.stdout)["reason"], r"git mv \S+checks\.py \S+model3d\.py")
 
     def test_the_checks_import_the_model_beside_them(self):
-        code, out = self.run_checks(CHECKS, "--run-all", "--variant", "wall_closer")
+        code, out = self.run_checks(CHECKS, "--variant", "wall_closer")
         self.assertEqual((code, out["summary"]), (0, {"clear": 1}))
         # The variant reaches the request that carries a scene of its own.
         self.assertEqual(out["results"], {"out": "clear"})
         self.assertEqual(out["variant"]["results"], {"out": "blocked"})
-        self.assertEqual(out["variant"]["not_clear"]["out"]["witnesses"][0]["obstacle"], "wall")
+        self.assertEqual(out["variant"]["problems"][0]["bodies"], ["part", "wall"])
 
     def since(self, checks, edited, *args):
         """A run of the checks, then --since it with the edited ones."""
@@ -262,7 +275,7 @@ class ProjectOfItsOwn(unittest.TestCase):
             report = Path(temp) / "run.json"
             # -B: an edit of the same size within a second would meet the old .pyc.
             command = [sys.executable, "-B", "-m", "agent3d.cli",
-                       "check", "--project", temp, "--run-all"]
+                       "check", "--project", temp]
             (Path(temp) / "model3d.py").write_text(checks)
             subprocess.run(command + ["--report", str(report)], capture_output=True, cwd=ROOT)
             if callable(edited):
@@ -304,17 +317,17 @@ class ProjectOfItsOwn(unittest.TestCase):
 
     def test_an_empty_variant_is_reported(self):
         code, out = self.run_checks(CHECKS.replace('[dict(instance="wall", axis="-X", move_mm=20.0)]', "[]"),
-                                    "--run-all", "--variant", "wall_closer")
+                                    "--variant", "wall_closer")
         self.assertEqual((code, out["variant"]["results"]), (0, {"out": "clear"}))
 
     def test_what_the_checks_print_does_not_break_the_answer(self):
         noisy = "print('hello')\n" + CHECKS.replace("def load():", "def load():\n    print('loading')")
-        code, out = self.run_checks(noisy, "--run-all")
+        code, out = self.run_checks(noisy)
         self.assertEqual((code, out["results"]), (0, {"out": "clear"}))
 
     def test_any_failure_of_the_checks_is_an_answer(self):
         code, out = self.run_checks(
-            CHECKS.replace("def load():", "def load():\n    {}['nope']"), "--list")
+            CHECKS.replace("def load():", "def load():\n    {}['nope']"), command="list")
         self.assertEqual((code, out["status"], out["reason"]),
                          (2, "invalid_request", "KeyError: 'nope'"))
 
@@ -337,7 +350,7 @@ class ProjectOfItsOwn(unittest.TestCase):
                     'Scene(model="own", loads=(Load("c", "part", (), (), state="open"),),'))):
             with self.subTest(reason=reason):
                 checks = "from agent3d import Body, Joint, Load\n" + checks
-                code, out = self.run_checks(checks, "--list")
+                code, out = self.run_checks(checks, command="list")
                 self.assertEqual((code, out["status"]), (2, "invalid_request"))
                 self.assertIn(reason, out["reason"])
 
@@ -364,24 +377,24 @@ def load():
                  folder, *args], capture_output=True, text=True, cwd=ROOT))
 
     def test_a_run_checks_every_state_and_prints_what_is_not_clear(self):
-        out = self.run_all("--run-all")
+        out = self.run_all()
         self.assertEqual(out["results"], {"assembled:whole": "blocked", "b": "blocked"})
-        self.assertEqual(out["not_clear"]["assembled:whole"]["witnesses"][0]["bodies"], ["a", "b"])
-        self.assertEqual(out["not_clear"]["b"]["witnesses"][0]["obstacle"], "a")
+        self.assertEqual([(row["request"], row["bodies"]) for row in out["problems"]],
+                         [("assembled:whole", ["a", "b"]), ("b", ["b", "a"])])
 
     def test_a_found_overlap_is_carried_over_and_checked_again_after_an_edit(self):
         with tempfile.TemporaryDirectory() as temp:
             path = str(Path(temp, "r.json"))
-            first = self.run_all("--run-all", "--report", path)
-            again = self.run_all("--run-all", "--since", path)
-        self.assertEqual((again["checked"], again["not_clear"]), (0, first["not_clear"]))
+            first = self.run_all("--report", path)
+            again = self.run_all("--since", path)
+        self.assertEqual((again["checked"], again["problems"]), (0, first["problems"]))
 
     def test_the_state_can_be_asked_alone(self):
         out = self.run_all("--request", "assembled:whole")
-        self.assertEqual(out["answers"]["assembled:whole"]["result"], "blocked")
+        self.assertEqual(out["details"]["assembled:whole"]["result"], "blocked")
 
     def test_parameters_may_name_another_model(self):
-        out = self.run_all("--run-all", "--params", '{"x": 12}')
+        out = self.run_all("--params", '{"x": 12}')
         self.assertEqual((out["model"], out["summary"]), ("thing-12", {"clear": 2}))
 
 
@@ -391,7 +404,8 @@ def only_json(process):
 
 class Help(unittest.TestCase):
     def test_the_help_of_every_command_names_the_guide(self):
-        for command in ("check", "disassemble", "challenge", "rest", "sheets", "strength"):
+        for command in ("check", "disassemble", "challenge", "rest", "sheets", "strength",
+                        "list", "picture", "view"):
             out = subprocess.run([sys.executable, "-m", "agent3d.cli", command, "--help"],
                                  capture_output=True, text=True, cwd=ROOT,
                                  env={**os.environ, "COLUMNS": "400"})
@@ -404,8 +418,8 @@ class Exits(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             file = Path(folder, "model3d.py")
             file.write_text("import sys\ndef load(): sys.exit(0)\n")
-            out = subprocess.run([sys.executable, "-m", "agent3d.cli", "check",
-                                  "--project", str(file), "--list"],
+            out = subprocess.run([sys.executable, "-m", "agent3d.cli", "list",
+                                  "--project", str(file)],
                                  capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(out.returncode, 2)
         self.assertEqual(json.loads(out.stdout)["status"], "invalid_request")

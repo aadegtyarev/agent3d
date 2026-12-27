@@ -9,11 +9,11 @@ the other answers are carried over and named in the report.
 import json
 import os
 import traceback
-from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from importlib import metadata
 
 from agent3d.answer import Refusal
+from agent3d.forking import forked, progress
 from agent3d.part_key import tool_hash
 from agent3d.report import same_model, summary
 from . import core
@@ -36,14 +36,17 @@ def pairs(scene):
     return named
 
 
-def run(scene, size_mm=None, base=None, workers=1):
-    """The report of the whole project; base is an earlier report."""
+def run(scene, size_mm=None, base=None, workers=1, only=None):
+    """The report of the whole project, or of the pairs named in only; base is
+    an earlier report."""
     if base:
         same_model(base, dict(model=scene.model))
     size_mm = core.MESH_MM if size_mm is None else size_mm
     computed_with = [tool_hash(), size_mm, *map(metadata.version, SOLVING)]
     known = base.get("fingerprints", {}) if base else {}
     declared = pairs(scene)
+    if only is not None:
+        declared = {name: declared[name] for name in only}
     results, prints, carried, groups = {}, {}, [], {}
     for name, (case, body) in declared.items():
         prints[name] = _fingerprint(scene, case, body, computed_with)
@@ -64,14 +67,22 @@ def run(scene, size_mm=None, base=None, workers=1):
 
 
 def _computed(scene, size_mm, groups, workers):
-    """{name: (answer, repeatable)} of every pair of the groups; each worker
-    waits for a calculation process, which gets its share of the threads."""
+    """{name: (answer, repeatable)} of every pair of the groups. With more than
+    one worker the groups are computed in forked processes, and each calculation
+    gets its share of the threads."""
     workers = max(1, min(workers, len(groups)))
     threads = max(1, min(core.THREADS, os.cpu_count() // workers))
-    with ThreadPoolExecutor(workers) as pool:
-        done = pool.map(lambda group: _answers(scene, size_mm, group, threads, workers),
-                        groups)
-        return {name: answer for answers in done for name, answer in answers.items()}
+    if workers == 1:
+        done = []
+        for group in groups:
+            progress(len(done), len(groups), "solutions")
+            done.append(_answers(scene, size_mm, group, threads, workers))
+        if groups:
+            progress(len(done), len(groups), "solutions")
+    else:
+        done = forked(lambda index: _answers(scene, size_mm, groups[index], threads, workers),
+                      range(len(groups)), workers=workers, what="solutions").values()
+    return {name: answer for answers in done for name, answer in answers.items()}
 
 
 def _answers(scene, size_mm, group, threads, workers):

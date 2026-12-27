@@ -1,11 +1,9 @@
 """Tests for the engine: a group, a state and an operation."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
-import sys
 import unittest
 from dataclasses import replace
 from types import SimpleNamespace
-from unittest import mock
 
 from agent3d.checks.engine import assembled, evaluate
 from agent3d.operation import Operation, Step
@@ -134,15 +132,6 @@ class Refused(unittest.TestCase):
         self.refused("duplicate instance ID", one=scene(STOP, STOP))
         self.refused("minimum must be below",
                      one=scene(Instance("stop", (3, 2, 5, 6, 0, 4))))
-
-    def test_a_solid_needs_the_cad_extra(self):
-        solid = Instance("stop", (2, 3, 5, 6, 0, 4), object())
-        # An import finds the module on the package once a test has loaded it.
-        package = sys.modules["agent3d"]
-        with mock.patch.dict(sys.modules, {"agent3d.cad": None}), \
-                mock.patch.dict(vars(package)):
-            vars(package).pop("cad", None)
-            self.refused(r"\[cad\]", one=scene(solid))
 
 
 class Assembled(unittest.TestCase):

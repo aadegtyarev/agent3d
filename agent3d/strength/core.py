@@ -29,7 +29,7 @@ from agent3d import materials
 from agent3d.boxes import box_gap
 from .nominal import NOMINAL_MM
 
-if find_spec("ngsolve") is None:
+if find_spec("ngsolve") is None:  # not installed on an unsupported platform
     raise ImportError("No module named 'ngsolve'")
 
 MESH_MM = 2.0
@@ -323,7 +323,7 @@ def _source(instance, path):
     """The BREP file of the solid of a body, or the bounds of its box."""
     if instance.shape is None:
         return instance.bounds
-    from build123d import export_brep  # the strength of a box needs no [cad]
+    from build123d import export_brep  # a box needs no CAD kernel
     with _CAD:
         export_brep(instance.shape, path)
     return path

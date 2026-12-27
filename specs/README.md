@@ -7,7 +7,7 @@
 Проверка метаданных и карты:
 
 ```sh
-uv run --all-extras python tools/sdd/check_specs.py
+uv run python tools/sdd/check_specs.py
 ```
 
 Проверка не подтверждает качество требований и не публикует документы.

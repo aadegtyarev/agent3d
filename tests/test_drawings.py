@@ -11,13 +11,10 @@ from collections import Counter
 from pathlib import Path
 from xml.etree import ElementTree
 
-try:
-    import build123d as cad
-    from agent3d import cad as solids
-    from agent3d.sheets import sheet
-    from agent3d.sheets.dimensions import Plan
-except ImportError:
-    cad = None
+import build123d as cad
+from agent3d import cad as solids
+from agent3d.sheets import sheet
+from agent3d.sheets.dimensions import Plan
 
 ROOT = Path(__file__).resolve().parents[1]
 SVG = "{http://www.w3.org/2000/svg}"
@@ -102,7 +99,6 @@ def texts(svg):
     return out
 
 
-@unittest.skipIf(cad is None, "needs the extra [cad]")
 class Dimensions(unittest.TestCase):
     def test_a_plate_is_dimensioned_from_one_base(self):
         plan = Plan(drilled())
@@ -185,7 +181,6 @@ class Dimensions(unittest.TestCase):
         self.assertIn(("наклонные грани", "наклонных граней", 1, 1), plan.missing())
 
 
-@unittest.skipIf(cad is None, "needs the extra [cad]")
 class Sheets(unittest.TestCase):
     def test_no_text_is_on_another_or_off_the_page(self):
         for name, part in parts().items():
@@ -229,17 +224,16 @@ def load():
                     capture_output=True, text=True, cwd=ROOT)
                 return done.returncode, json.loads(done.stdout)
 
-            code, out = run(f"{folder}/out")
+            code, out = run("--out", f"{folder}/out")
             self.assertEqual(code, 0, out)
             self.assertEqual([(Path(s["file"]).name, s["bodies"]) for s in out["sheets"]],
                              [("clip_left.svg", ["clip/left", "clip/right"])])
             self.assertEqual(out["sheets"][0]["not_dimensioned"], [])
             self.assertTrue(re.match(r"<svg [^>]*width=\"\d+mm\"", Path(out["sheets"][0]["file"]).read_text()))
-            self.assertEqual(run(f"{folder}/one", "--body", "cell")[1]["sheets"][0]["bodies"],
+            self.assertEqual(run("--out", f"{folder}/one", "--body", "c?ll")[1]["sheets"][0]["bodies"],
                              ["cell"])
-            self.assertEqual(run(f"{folder}/one", "--body", "NOPE")[0], 1)
+            self.assertEqual(run("--out", f"{folder}/one", "--body", "NOPE")[0], 1)
             self.assertEqual(run("--body", "cell", command="check")[0], 2)
-            self.assertEqual(run(f"{folder}/one", "--run-all")[0], 2)
-            self.assertEqual(run("")[0], 2)
-            code, out = run(f"{folder}/big", "--page", "A3")
+            self.assertEqual(run(f"{folder}/one")[0], 2)  # the folder is named by --out
+            code, out = run("--out", f"{folder}/big", "--page", "A3")
             self.assertEqual((code, out["sheets"][0]["page"]), (0, "A3"))

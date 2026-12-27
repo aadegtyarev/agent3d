@@ -1,5 +1,5 @@
 """Sheets for checking printed parts: three first-angle views with dimensions and
-an isometric view, one SVG page per part, sizes in mm. Needs the extra [cad].
+an isometric view, one SVG page per part, sizes in mm.
 
 Not a manufacturing drawing: no tolerances, sections, frame or title block.
 """

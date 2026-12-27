@@ -8,6 +8,7 @@ function} in place of load(). The projects in examples/ show how.
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import importlib.util
+import re
 import sys
 from contextlib import redirect_stdout
 from hashlib import sha256
@@ -34,12 +35,13 @@ def open_project(path="."):
     file = Path(path).resolve()
     if file.is_dir():
         if not (file / FILE).is_file() and (file / _FORMER).is_file():
-            raise ValueError(f"{file / _FORMER}: the file of a project is now {FILE}; "
-                             f"rename it: git mv {file / _FORMER} {file / FILE}")
+            raise Refusal(BAD_REQUEST, f"{file / _FORMER}: the file of a project is now "
+                                       f"{FILE}; rename it: git mv {file / _FORMER} "
+                                       f"{file / FILE}")
         file = file / FILE
     if file.suffix != ".py" or not file.is_file():
-        raise ValueError(f"no project at {path}: expected a folder with {FILE} "
-                         "or a .py file")
+        raise Refusal(BAD_REQUEST, f"no project at {path}: expected a folder with {FILE} "
+                                   "or a .py file")
     # Python's bytecode cache misses an edit made within the same second.
     sys.dont_write_bytecode = True
     # The project imports the model that lies next to it.
@@ -70,12 +72,39 @@ def _entry_problem(module):
             isinstance(name, str) and name and Path(name).name == name and callable(build)
             for name, build in models.items())):
         return "MODELS must be {name: function}, each name fit to be a file name"
+    if len({name.casefold() for name in models}) < len(models):
+        return "MODELS has names that differ only by case: their reports would share a file"
+    return _twins(models)
+
+
+def _twins(models):
+    """Two names of one build would be one model checked under both, silently."""
+    known = {}
+    for name, build in models.items():
+        first = known.setdefault(_identity(build), name)
+        if first != name:
+            return (f"MODELS: {first!r} and {name!r} are the same function (a lambda in a "
+                    "loop takes the last value of its variable); write "
+                    "{n: partial(assemble, {\"concept\": n}) for n in CONCEPTS}")
     return None
 
 
-def several(module, model):
-    """Whether a run has to take all the models of the project."""
-    return model is None and hasattr(module, "MODELS")
+def _identity(build):
+    """What makes two functions the same: the code and the very objects it holds."""
+    code = getattr(build, "__code__", None)
+    if code is None:
+        return id(build)
+    held = (*(build.__closure__ or ()), *(build.__defaults__ or ()),
+            *(build.__kwdefaults__ or {}).values(),
+            *filter(None, [getattr(build, "__self__", None)]))
+    return id(code), *map(id, held)
+
+
+def head(args, scene):
+    """What every answer and report says it is about."""
+    given = (("model_name", args.model), ("variant", args.variant), ("params", args.params))
+    return dict(project=args.project, model=scene.model,
+                **{key: value for key, value in given if value})
 
 
 def _builder(module, params, model):
@@ -87,9 +116,9 @@ def _builder(module, params, model):
         if not params:
             return module.load
         if not hasattr(module, "assemble"):
-            raise ValueError("this project cannot be assembled with other parameters: "
-                             "it has no assemble()")
-        return lambda: module.assemble(params)
+            raise Refusal(BAD_REQUEST, "this project cannot be assembled with other "
+                                       "parameters: it has no assemble()")
+        return lambda: _assemble(module, params)
     refuse_params(params)
     if model is None:
         raise Refusal(BAD_REQUEST, "this project has several models: name one with --model",
@@ -98,6 +127,15 @@ def _builder(module, params, model):
         raise Refusal(NOT_FOUND, "no such model of this project", model=model,
                       models=sorted(models))
     return models[model]
+
+
+def _assemble(module, params):
+    """A ValueError is how a project says that the parameters are wrong: the
+    reason is the answer, without a traceback."""
+    try:
+        return module.assemble(params)
+    except ValueError as error:
+        raise Refusal(BAD_REQUEST, f"--params: ValueError: {error}") from None
 
 
 def refuse_params(params):
@@ -150,6 +188,9 @@ def _check_scene(scene, states):
         validate_box(part.bounds)
         if part.body:
             _allowed(f"made of {part.id!r}", part.body.made, (None, *MADE))
+            if not re.fullmatch("#[0-9a-fA-F]{6}", part.body.color or "#000000"):
+                raise ValueError(f"the color of {part.id!r} is not \"#rrggbb\": "
+                                 f"{part.body.color!r}")
         if part.shape is not None:
             _contained(part)
     for joint in scene.joints:
@@ -165,10 +206,7 @@ def _allowed(what, value, allowed):
 
 def _contained(part):
     """The bounds of a solid must hold it: pairs are first judged by them."""
-    try:
-        from . import cad
-    except ImportError as error:
-        raise ValueError(f"a body with a CAD shape needs the extra [cad]: {error}")
+    from . import cad
     real = cad.bounds(part.shape)
     if any(part.bounds[i] > real[i] + 1e-4 or part.bounds[i + 1] < real[i + 1] - 1e-4
            for i in (0, 2, 4)):

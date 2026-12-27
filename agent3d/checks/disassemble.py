@@ -28,7 +28,7 @@ def disassemble(scene, state, groups, *, workers=WORKERS, timeout=None):
     candidates = _candidates(order, groups)
     jobs = [(group, axis) for group in candidates for axis in AXES]
     ways = forked(lambda job: _way(scene, state, order, *job), jobs,
-                  workers=workers, timeout=timeout)
+                  workers=workers, timeout=timeout, what="ways tried")
     left, steps = set(order), []
     while len(left) > 1:
         moves = list(_free(candidates, ways, left))

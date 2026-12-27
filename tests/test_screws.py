@@ -9,10 +9,7 @@ from agent3d import Joint, Load, Operation, Scene, Screw, State, Step, project
 from agent3d.checks import runner
 from agent3d.checks.disassemble import disassemble
 
-try:
-    from agent3d import cad
-except ImportError:
-    cad = None
+from agent3d import cad
 
 SCREW = Screw("s", thread_mm=3, length_mm=8, head_mm=(5.5, 3), at=(10, 5, 12), axis="-Z",
               through={"lid": 2}, into="box", tool_mm=(6, 40), state="open")
@@ -41,7 +38,6 @@ def results(module):
     return {name: record["result"] for name, record in run["results"].items()}
 
 
-@unittest.skipIf(cad is None, "the cad extra (build123d) is not installed")
 class Screws(unittest.TestCase):
     def test_one_record_gives_the_body_the_states_the_thread_the_request_and_the_joint(self):
         loads = (Load("push", "lid", ((1, 1, 12), 2), (0, 0, -1)),)

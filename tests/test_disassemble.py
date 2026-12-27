@@ -7,10 +7,7 @@ from agent3d import Body, Instance, Scene, State
 from agent3d.checks.disassemble import _way, disassemble
 from agent3d.boxes import AXES
 
-try:
-    from agent3d import cad
-except ImportError:
-    cad = None
+from agent3d import cad
 
 
 def scene_of(parts, **state):
@@ -53,7 +50,6 @@ class Boxes(unittest.TestCase):
         self.assertEqual(stuck, {})
 
 
-@unittest.skipIf(cad is None, "the cad extra (build123d) is not installed")
 class Solids(unittest.TestCase):
     def test_a_part_comes_out_only_after_the_lid_over_it(self):
         box = cad.box

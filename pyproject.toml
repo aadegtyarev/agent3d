@@ -9,22 +9,17 @@ description = "Tasks of an agent on a product from its 3D model: assembly, stren
 readme = "README.md"
 requires-python = ">=3.12"
 license = "AGPL-3.0-or-later"
-# The boxes and the reference need nothing; everything heavier is an extra.
-dependencies = []
-
-[project.optional-dependencies]
-# Bodies that are not boxes: the CAD kernel, and triangles for the space a
-# moving body passes through.
-cad = ["build123d>=0.15", "manifold3d>=4.0"]
-# The strength check: the mesh and the linear-elastic calculation with contact
-# (NGSolve, LGPL), and the overlap of the deformed bodies (manifold3d).
-strength = [
-  "ngsolve>=6.2.2608",
+# One install: the CAD kernel, the solver and the renderer come together, so
+# that no command finds a part missing. NGSolve (LGPL) has wheels for Linux on
+# x86-64, the only supported platform.
+dependencies = [
+  "build123d>=0.15",
+  "manifold3d>=4.0",
+  "ngsolve>=6.2.2608; sys_platform == 'linux' and platform_machine == 'x86_64'",
   "numpy>=1.26",
   "scipy>=1.11",
-  "manifold3d>=4.0",
+  "pyvista>=0.45",
 ]
-all = ["agent3d[cad,strength]"]
 
 [dependency-groups]
 # tools/sdd/check_specs.py reads YAML.
@@ -37,4 +32,5 @@ agent3d = "agent3d.cli:main"
 include = ["agent3d*"]
 
 [tool.setuptools.package-data]
-agent3d = ["materials.json", "project-guide.md"]
+agent3d = ["materials.json", "project-guide.md",
+           "visual/page.html", "visual/vendor/*"]

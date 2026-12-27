@@ -1,5 +1,5 @@
 """How the installed bodies of a state, moving as one rigid thing, lie on a
-flat floor. Needs the extra [cad].
+flat floor.
 
 For a direction "down" d the centre of mass c is h(d) = max p·d - c·d above the
 floor. The minima of h over all directions are faces of the convex hull.
@@ -210,7 +210,7 @@ def _rests(clouds, centre, merge):
             if other == number:
                 other = order.index(rests[far])
         positions.append(dict(
-            down=_round(down), com_height_mm=round(height, 2),
+            position=number, down=_round(down), com_height_mm=round(height, 2),
             touches=sorted(key for key, cloud in clouds.items()
                            if (cloud @ down).max() >= floor - max(merge, TOUCH_MM)),
             barrier_mm=barrier, tilt_deg=tilt, next=other,

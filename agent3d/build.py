@@ -45,7 +45,7 @@ def build(parts, *, cache=None, workers=None):
     for name, result in _run(todo, workers or WORKERS).items():
         results[name] = result
         if name in files:
-            _store(files[name], result)
+            results[name] = _store(files[name], result)
     return {name: results[name] for name in parts}
 
 
@@ -59,15 +59,18 @@ def _run(parts, workers):
     """Call every part: in forked workers when that can help."""
     if min(workers, len(parts)) < 2 or multiprocessing.parent_process() is not None:
         return {name: function() for name, function in parts.items()}
-    return forked(lambda name: parts[name](), list(parts), workers=workers)
+    return forked(lambda name: parts[name](), list(parts), workers=workers, what="parts built")
 
 
 def _store(file, result):
-    """Write the cache file whole or not at all; drop the older ones."""
+    """Write the cache file whole or not at all; drop the older ones. Return the
+    result as a later run will read it: a solid fresh from the kernel may not
+    have the version that the same solid has from the file."""
     file.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=file.parent, delete=False) as temporary:
-        temporary.write(pickle.dumps(result))
+        temporary.write(data := pickle.dumps(result))
     os.replace(temporary.name, file)
     for old in file.parent.glob(f"{file.name.split('.')[0]}.*.pkl"):
         if old != file:
             old.unlink(missing_ok=True)
+    return pickle.loads(data)

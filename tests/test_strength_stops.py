@@ -7,7 +7,7 @@ import unittest
 from dataclasses import replace
 
 from agent3d.scene import Joint
-from tests.test_strength import NEEDS_FEM, PLASTIC, bar, cad, core, end_load, face, scene
+from tests.test_strength import PLASTIC, bar, cad, core, end_load, face, scene
 from tests.test_strength_joined import down
 
 
@@ -27,7 +27,6 @@ def stops(answer):
     return [joint for joint in answer["joints"] if joint["kind"] == "stop"]
 
 
-@NEEDS_FEM
 class FlatStopTest(unittest.TestCase):
     """A stop without a point: the numbers of CalculiX, within 3 percent."""
 
@@ -82,8 +81,6 @@ class FlatStopTest(unittest.TestCase):
                 self.assertIn("0.2 mm", answer["reason"])
 
 
-@NEEDS_FEM
-@unittest.skipUnless(cad, "the cad extra (build123d) is not installed")
 class ShapedStopTest(unittest.TestCase):
 
     def check(self, post, foot, load=-5.0, height=6.0, beam=None, swap=False):
@@ -120,7 +117,6 @@ class ShapedStopTest(unittest.TestCase):
         self.assertEqual(found[1]["force_n"], found[0]["force_n"])
 
 
-@NEEDS_FEM
 class FreeBodyTest(unittest.TestCase):
 
     def lid(self, force, x=30.0):
@@ -145,7 +141,6 @@ class FreeBodyTest(unittest.TestCase):
                     self.assertIn("'lid' is not held", answer["reason"])
 
 
-@NEEDS_FEM
 class MissedContactTest(unittest.TestCase):
 
     def test_bodies_that_overlap_as_drawn_are_unknown(self):

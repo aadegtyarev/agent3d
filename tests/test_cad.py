@@ -16,19 +16,11 @@ from agent3d.part_key import part_key
 from agent3d.project import open_project, read
 from agent3d.scene import Instance
 
-try:
-    import build123d as bd
-    import numpy as np
-    from agent3d import cad
-    from agent3d.checks.probe import probe
-    from agent3d.checks.triangles import mesh
-except ImportError:
-    bd = None
-
-
-def setUpModule():
-    if bd is None:
-        raise unittest.SkipTest("the cad extra (build123d) is not installed")
+import build123d as bd
+import numpy as np
+from agent3d import cad
+from agent3d.checks.probe import probe
+from agent3d.checks.triangles import mesh
 
 
 BOUNDS = (0, 40, 0, 20, 0, 10)
