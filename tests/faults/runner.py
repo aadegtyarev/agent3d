@@ -1,0 +1,118 @@
+"""Deliberately broken products: each must be named, and its sound twin passed.
+
+A new command or a changed rule comes with its pair (AGENTS.md). The cases are
+in fault_*.py, their form in fault_base.py; `agent3d` is run as a project runs
+it, on tests/faults/model3d.py.
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+FOLDER = Path(__file__).parent
+sys.path.insert(0, str(FOLDER))
+
+
+def findings(command, answer):
+    """What the answer holds against the product."""
+    problems = answer.get("problems", [])
+    if command == "check":
+        return {(r["request"], r["result"], frozenset(r.get("bodies", ()))) for r in problems}
+    if command == "stack":
+        return {(r["chain"], r["result"]) for r in problems}
+    if command == "sight":
+        late = {(s["sight"], "late") for s in answer["sights"]
+                for edge in s.get("edge", ()) if edge["first_mm"] < 0}
+        inside = {(s["sight"], body) for s in answer["sights"] for body in s.get("inside", ())}
+        return late | inside | {(r["sight"], body) for r in problems for body in r["bodies"]}
+    if command == "rest":
+        assert answer["result"] == "found", answer
+        down = answer["positions"][answer["from"]["-Z"]]["down"]
+        return set() if down[2] < -0.999 else {("tips",)}
+    if command == "disassemble":
+        found = {("stuck", body) for body in answer["stuck"]}
+        for step in answer["steps"]:
+            if step["at_risk"]:  # the pair, whichever of the two is moved
+                found |= {("at_risk", body) for body in [*step["bodies"], *step["at_risk"]]}
+            if not step["after"]:
+                found |= {("loose", body) for body in step["bodies"] }
+        return found
+    if command == "heat":
+        return {(r["body"], r["status"]) for r in problems}
+    if command == "strength":
+        return {(r["pair"], r["status"]) for r in problems}
+    if command == "printing":
+        return {(r["body"], r["kind"]) for r in problems if r["kind"] != "small_overhangs"}
+    raise ValueError(command)
+
+
+def ask(case, side, *more):
+    command = [sys.executable, "-c", "from agent3d.cli import main; raise SystemExit(main())", case.command,
+               "--project", str(FOLDER), "--model", f"{case.name}.{side}", "--json", *case.args,
+               *more]
+    if case.command in ("check", "disassemble", "strength"):
+        command += ["--workers", "1"]
+    run = subprocess.run(command, capture_output=True, text=True, timeout=300,
+                         env={**os.environ, "OMP_NUM_THREADS": "1"})
+    if run.returncode:
+        raise AssertionError(f"exit {run.returncode}: {run.stdout[-2000:]}{run.stderr[-2000:]}")
+    return findings(case.command, json.loads(run.stdout))
+
+
+class Pairs(unittest.TestCase):
+    """One test per pair; all the answers are asked at once, a few at a time."""
+    cases = ()
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pool = ThreadPoolExecutor(8)
+        cls.folder = tempfile.TemporaryDirectory()
+        cls.answers, cls.since = {}, {}
+        for case in cls.cases:
+            report = str(Path(cls.folder.name) / f"{case.name}.json")
+            keep = ("--report", report) if case.command == "check" else ()
+            cls.answers[case.name, "good"] = cls.pool.submit(ask, case, "good", *keep)
+            cls.answers[case.name, "bad"] = cls.pool.submit(ask, case, "bad")
+            if case.command == "check":
+                cls.since[case.name] = cls.pool.submit(cls.ask_since, case, report)
+
+    @classmethod
+    def ask_since(cls, case, report):
+        """The broken one by `--since` the sound one: nothing stale may stay."""
+        cls.answers[case.name, "good"].result()  # submitted earlier: no deadlock
+        return ask(case, "bad", "--since", report)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.pool.shutdown(cancel_futures=True)
+        cls.folder.cleanup()
+
+    def judge(self, case):
+        if case.command == "check":
+            self.assertEqual(self.since[case.name].result(), self.answers[case.name, "bad"].result(),
+                             "--since answers otherwise than a full run")
+        good = self.answers[case.name, "good"].result()
+        bad = self.answers[case.name, "bad"].result()
+        # Something comes off first in any product: only the body the case names counts.
+        good, bad = ({f for f in found if f[0] != "loose" or f == case.fault}
+                     for found in (good, bad))
+        self.assertEqual(good, set(), "a false alarm on the sound twin")
+        if case.fault is None:
+            self.assertEqual(bad, set(), "a documented limit has changed: see the guide")
+        else:
+            self.assertIn(case.fault, bad, f"the fault is not named; answered {bad or 'nothing'}")
+
+
+def suite(cases):
+    """The test class of these cases; a test_*.py of this folder names it Faults."""
+    made = type("Faults", (Pairs,), {"cases": cases, "__module__": "tests.faults"})
+    for case in cases:
+        def test(self, case=case):
+            self.judge(case)
+        test.__doc__ = case.wrong or None
+        setattr(made, f"test_{case.name}", unittest.expectedFailure(test) if case.wrong else test)
+    return made
