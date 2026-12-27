@@ -9,7 +9,9 @@
 @THIRD_PARTY@
 -->
 <style>@CSS@</style>
-<style>body { margin: 0; overflow: hidden; font: 13px sans-serif; }
+<style>/* The list over the model must read without a touch: a phone has no hover. */
+[data-theme="light"] { --tcv-bg-overlay-color: #fffc; --tcv-bg-overlay-rest-color: #fffc; }
+body { margin: 0; overflow: hidden; font: 13px sans-serif; }
 #over { position: fixed; right: 8px; bottom: 8px; width: 300px; max-width: calc(100% - 16px);
   max-height: 60%; overflow: auto; background: #fffffff0; border: 1px solid #bbb;
   border-radius: 6px; padding: 6px 8px; z-index: 1000; box-sizing: border-box; }

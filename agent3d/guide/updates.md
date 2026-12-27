@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: the list over the model on a phone
+
+- [`view`](picture.md): on a narrow screen the list of bodies has a light background at once, not only after a touch. Make the page again to get it.
+
 ## 27.12.2026: falls
 
 - New [`drop`](drop.md): is there enough soft travel before anything hard meets the floor, whichever way it falls, and what g that gives. Declare `Scene(drop=Drop(..., soft=(Soft(...),)))`. It replaces reading the soft layer off sections by eye. Existing answers and fingerprints of bodies do not change.
