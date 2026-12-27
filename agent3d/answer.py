@@ -12,8 +12,12 @@ import shutil
 import sys
 import traceback
 from functools import partial
+from pathlib import Path
 
 from . import render
+
+_PACKAGE = str(Path(__file__).parent)
+_NOT_OF_PROJECT = (_PACKAGE, sys.prefix, sys.base_prefix, "<frozen")
 
 ANSWERED = 0
 """the request was answered"""
@@ -70,9 +74,22 @@ def emit(record, *, readable, refused=False, full=False):
         print(f"error: {record['reason']}", file=sys.stderr)
 
 
+def trace(error):
+    """To stderr, what the reason does not say: the lines of the project that led to
+    the error. A refusal by agent3d itself says it all; anything else is shown whole."""
+    while error.__cause__:
+        error = error.__cause__
+    frames = traceback.extract_tb(error.__traceback__)
+    own = [frame for frame in frames if not frame.filename.startswith(_NOT_OF_PROJECT)]
+    if own:
+        print("".join(traceback.format_list(own)), end="", file=sys.stderr)
+    elif not (isinstance(error, ValueError) and frames[-1].filename.startswith(_PACKAGE)):
+        traceback.print_exception(error)
+
+
 def run_command(command, args, *, readable):
     """The exit code of a command. Whatever goes wrong, there is an answer:
-    a failure says so, its traceback goes to stderr."""
+    a failure says so, and stderr says where."""
     try:
         out = command(args)
     except Refusal as refusal:
@@ -83,7 +100,7 @@ def run_command(command, args, *, readable):
         emit(unloadable(error).record, readable=readable, refused=True)
         return BAD_REQUEST
     except (Exception, SystemExit) as error:
-        traceback.print_exc()
+        trace(error)
         emit(dict(status=_STATUS[BAD_REQUEST], reason=f"{type(error).__name__}: {error}"),
              readable=readable, refused=True)
         return BAD_REQUEST

@@ -30,27 +30,26 @@ MOVER = (0, 10, 0, 10, 0, 10)
 
 class MeasureFirst(unittest.TestCase):
     def test_a_guess_that_holds_a_gap_back_is_named_with_the_room_left(self):
-        rows, not_needed = run(("mover", MOVER, MEASURED), ("near", beside(10.4), GUESSED),
+        rows = run(("mover", MOVER, MEASURED), ("near", beside(10.4), GUESSED),
                                ("far", beside(-5), GUESSED),
                                ("touching", (0, 10, 0, 10, 10, 12), GUESSED))
         self.assertEqual(rows, [dict(body="near", helps_requests=["r"], may_grow_mm=0.4,
                                      towards_body="mover")])
-        self.assertEqual(not_needed, ["far"])  # touching is named by a row, so it is not
 
     def test_two_guesses_on_one_gap_are_to_be_measured_together(self):
-        rows, _ = run(("mover", MOVER, GUESSED), ("near", beside(10.5), GUESSED))
+        rows = run(("mover", MOVER, GUESSED), ("near", beside(10.5), GUESSED))
         self.assertEqual([(row["body"], row["also_measure"], row["towards_body"], row["may_grow_mm"],
                            row["shared_with_other"]) for row in rows],
                          [("mover", ["near"], "near", 0.5, True),
                           ("near", ["mover"], "mover", 0.5, True)])
 
-    def test_a_body_of_an_undecided_pair_is_in_neither_list(self):
+    def test_a_body_of_an_undecided_pair_is_not_in_the_list(self):
         unknown = Body(material="nonesuch", made="printed")
-        rows, not_needed = run(("mover", MOVER, unknown), ("near", beside(10.2), GUESSED))
-        self.assertEqual((rows, not_needed), ([], []))
+        rows = run(("mover", MOVER, unknown), ("near", beside(10.2), GUESSED))
+        self.assertEqual(rows, [])
 
     def test_an_overlap_is_named_as_one_of_the_modelled_size(self):
-        rows, _ = run(("mover", MOVER, MEASURED), ("wall", beside(5), GUESSED))
+        rows = run(("mover", MOVER, MEASURED), ("wall", beside(5), GUESSED))
         self.assertEqual(rows, [dict(body="wall", helps_requests=[], already_overlaps_in=["r"])])
 
 

@@ -97,7 +97,9 @@ def load():
     plug = Instance("plug", (16, 24, 14, 22, 9, 14),
                     body=Body(material="bought_generic", made="bought"))
     scene = Scene(model=MODEL, instances=(*solids, plug))
-    states = {"open": State("open", installed=("tray", "board", "plug"),
+    # Every body belongs to some state: what no state holds is not checked.
+    states = {"closed": State("closed", installed=("tray", "board", "plug", "lid")),
+              "open": State("open", installed=("tray", "board", "plug"),
                             absent={"lid": "the lid is off"})}
     up = Step("+Z", 30)
     requests = {

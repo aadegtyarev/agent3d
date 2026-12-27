@@ -6,6 +6,7 @@ import json
 from agent3d import project, report
 from agent3d.answer import ANSWERED, DOUBTED
 from agent3d.checks import runner, variants
+from agent3d.checks.challenge import never_installed
 from agent3d.checks.engine import (AT_RISK, BLOCKED, CLEAR, UNKNOWN, bad_pairs,
                                    comparable, what_is_wrong)
 from agent3d.checks.measure import measure_first
@@ -93,8 +94,8 @@ def _run_model(module, args):
         current = runner.run(args.project, scene, states, chosen, base=earlier,
                              **options(args))
     current.update(project.head(args, scene), params=args.params)
-    current["measure_first"], current["measure_not_needed"] = measure_first(
-        current["results"], scene.instances)
+    current["measure_first"] = measure_first(current["results"], scene.instances)
+    current["never_installed"] = never_installed(scene, states)
     out = {**_answer(args, scene, current, earlier), **recalculated}
     if args.report:
         args.report.write_text(json.dumps(current, ensure_ascii=False, indent=2),
@@ -128,12 +129,13 @@ def _answer(args, scene, current, earlier):
     for by --request."""
     return {**project.head(args, scene), "summary": current["summary"],
             "problems": _problems(current["results"]),
+            **({"never_installed": current["never_installed"]}
+               if current["never_installed"] else {}),
             **_details(args, current["results"]),
             **report.counts(current),
             **({"changes": report.diff(earlier, current)} if earlier else {}),
             **report.other_build(earlier, args),
-            "measure_first": current["measure_first"],
-            **({"measure_not_needed": current["measure_not_needed"]} if args.request else {})}
+            "measure_first": current["measure_first"]}
 
 
 def _details(args, records):

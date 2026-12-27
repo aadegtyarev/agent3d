@@ -11,17 +11,13 @@ SIDES = ("moving", "obstacle")
 
 
 def measure_first(results, instances):
-    """(the bodies to measure, the most useful first; the unmeasured bodies
-    that hold nothing back)."""
+    """The bodies to measure, the most useful first."""
     unmeasured = {part.id for part in instances if part.body and not part.body.measured}
-    held, overlaps, named = {}, {}, set()
+    held, overlaps = {}, {}
     for request, record in results.items():
         if record["result"] == CLEAR:  # one free path is enough
             continue
         for path in record.get("paths", (record,)):
-            for kind in ("risks", "witnesses", "unresolved"):
-                for row in path.get(kind, ()):
-                    named.update(_bodies(row))
             for row in path.get("risks", ()):
                 for body, spare, towards, both in _held(row):
                     held.setdefault(body, []).append((spare, not both, towards, request))
@@ -33,7 +29,7 @@ def measure_first(results, instances):
     rows.sort(key=lambda row: (
         -len({*row["helps_requests"], *row.get("already_overlaps_in", ())}),
         row.get("may_grow_mm", inf), row["body"]))
-    return rows, sorted(unmeasured - named)
+    return rows
 
 
 def _bodies(row):

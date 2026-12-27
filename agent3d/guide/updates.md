@@ -4,6 +4,13 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: what a newcomer stumbled over
+
+- `check` names the bodies that no state holds in `never_installed`: a lid left out of every state is no longer passed over in silence. The minimal `model3d.py` has a state with the lid on.
+- `measure_not_needed` is gone from the answer and the report: it called a guessed body 0.2 mm from a wall "not needed".
+- An error in `model3d.py` prints to stderr only the project's own lines that led to it; a refusal by agent3d prints the reason alone.
+- `rest` and `export mujoco` ask for `mass_g` alone where a body is not printed.
+
 ## 27.12.2026: a model lost by the CAD kernel
 
 - A full run no longer fails when the CAD kernel loses a shape (`Null TopoDS_Shape`), which it does now and then without a fault of the model: the model is built once more, and stderr says so. Volumes were the same in every build that went through.

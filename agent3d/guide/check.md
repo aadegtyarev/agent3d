@@ -45,9 +45,11 @@ The answer is short: `summary`, then `problems`, one row per bad pair of the req
 | `at` | the path where the pair was found (`assembled:` has none), and at which millimetre of it, when the pose is known |
 | `what` | `overlap_mm3`, or `gap_mm` and `required_mm` (and `after_mm`, for a seat), or `reason` |
 
+`never_installed` (only if there are any) names the bodies that no state holds: nothing was checked against them, whatever `summary` says.
+
 Then `checked`, `carried_over`, `changes` (if there was something to compare with), `measure_first` and `results` (name → verdict, for programs; the text gives only the count).
 
-**All the evidence** (the terms of the required clearance, the steps, all paths) is only about requests named in `--request` (a name or a pattern): it is in `details`, bad ones first (`paths` only when there are several), with `measure_not_needed`. The tool suggests this command in `next`. The `--report` file has everything.
+**All the evidence** (the terms of the required clearance, the steps, all paths) is only about requests named in `--request` (a name or a pattern): it is in `details`, bad ones first (`paths` only when there are several). The tool suggests this command in `next`. The `--report` file has everything.
 
 - One function picks the bad pairs for `problems` and for the picture: overlaps first (by volume), then the undecided, then the gaps from the smallest; a threaded pair is not among them.
 - `witnesses`, `risks`, `unresolved`, `paths` and the fields below come from `details` (`--request`) and from the report.
@@ -161,7 +163,7 @@ A hole that is too narrow in `through` is found by `assembled:`.
 | `also_measure` | bodies without whose measurement some pairs cannot be decided |
 | `already_overlaps_in` | requests where the body overlaps already at the size in the model |
 
-`measure_not_needed` (in an answer with `--request` and in the report) lists unmeasured bodies named in no pair (`risks`, `witnesses`, `unresolved`) of the requests that are not `clear`: these checks do not need them measured. Bodies that are neither here nor in `measure_first` are named in some pair that one measurement does not settle (touching, unknown material, too little gap even without the allowance): these lists say nothing about them.
+A body that is not in the list may still need measuring: `assembled:` sees only overlaps, so a gap of 0.2 mm beside a body of a guessed size is `clear` there. Declare the move that puts the body in, and the gap is judged with the allowance.
 
 ## What it does not prove
 

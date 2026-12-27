@@ -7,10 +7,9 @@ verdict of a record stands under a key that each command names.
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
-import traceback
 from copy import copy
 
-from .answer import ANSWERED, BAD_REQUEST, Refusal
+from .answer import ANSWERED, BAD_REQUEST, Refusal, trace
 from .project import refuse_params
 
 
@@ -91,7 +90,7 @@ def _one_model(module, args, run):
     try:
         out, bodies = run(module, args)
     except (Exception, SystemExit) as error:
-        traceback.print_exc()
+        trace(error)
         return dict(failed=f"{type(error).__name__}: {error}", note=_set_aside(args.report))
     note = {key: out[key] for key in _NOTES if key in out}
     if args.no_earlier:
@@ -107,7 +106,7 @@ def _model_row(name, one, verdicts):
                 **{verdict: one["out"]["summary"].get(verdict, 0) for verdict in verdicts})
 
 
-_NOTES = ("note", "not_judged", "recalculated_all", "compared_with_params", "compared_with_variant")
+_NOTES = ("note", "never_installed", "not_judged", "recalculated_all", "compared_with_params", "compared_with_variant")
 
 
 def _of_model(args, name):

@@ -147,6 +147,36 @@ def load():
             self.assertEqual((code, why in out["reason"]), (2, True))
 
 
+class Newcomer(_Project):
+    """What a first model gets wrong is said, and said shortly."""
+    source = """
+from agent3d import *
+
+def load():
+    parts = (Instance("a", (0, 1, 0, 1, 0, 1)), Instance("lid", (0, 1, 0, 1, 5, 6)))
+    return Scene("first", parts), {"s": State("s", ("a",))}, {}
+"""
+
+    def said(self, source):
+        (self.folder / "model3d.py").write_text(source)
+        done = subprocess.run([sys.executable, "-B", "-m", "agent3d.cli", "check", "--project",
+                               str(self.folder)], capture_output=True, text=True, cwd=ROOT)
+        return json.loads(done.stdout), done.stderr
+
+    def test_a_body_in_no_state_is_named(self):
+        self.assertEqual(self.said(self.source)[0]["never_installed"], ["lid"])
+        self.assertNotIn("never_installed", self.said(self.source.replace('("a",)', '("a", "lid")'))[0])
+
+    def test_stderr_shows_the_line_of_the_project_and_nothing_of_the_tool(self):
+        out, noise = self.said(self.source.replace("    parts =", "    1 / 0\n    parts ="))
+        self.assertIn("ZeroDivisionError", out["reason"])
+        self.assertIn("1 / 0", noise)
+        self.assertNotIn("commands/check.py", noise)
+        out, noise = self.said(self.source.replace("5, 6)", '5, 6), body=Body(made="print")'))
+        self.assertIn("'print'", out["reason"])
+        self.assertEqual(noise, "")
+
+
 class SeveralModels(_Project):
     """Issue 5: MODELS in place of load()."""
     source = MODELS

@@ -44,7 +44,6 @@ class CommandLine(unittest.TestCase):
     def test_without_a_selection_the_answer_is_short(self):
         out = json.loads(run().stdout)
         self.assertNotIn("details", out)
-        self.assertNotIn("measure_not_needed", out)
         self.assertNotIn("params", out)
         self.assertEqual([(row["result"], row["bodies"], row["what"]) for row in out["problems"]],
                          [("blocked", ["tab", "stop"], {"overlap_mm3": 4.0}),
@@ -65,7 +64,6 @@ class CommandLine(unittest.TestCase):
     def test_a_run_says_what_to_measure_first(self):
         out = json.loads(run().stdout)
         self.assertEqual([row["body"] for row in out["measure_first"]], ["stop"])
-        self.assertNotIn("measure_not_needed", out)
 
     def test_an_unknown_request_is_reported(self):
         error = run("--request", "NOPE")

@@ -66,12 +66,17 @@ def _why_not(one):
     return f"no pose was compared: nothing within {REACH_MM:g} mm, or see not_verified"
 
 
+def never_installed(scene, states):
+    """The bodies that no state holds: nothing is ever checked against them."""
+    installed = {key for state in states.values() for key in state.installed}
+    return sorted({part.id for part in scene.instances} - installed)
+
+
 def not_checked(scene, states, requests):
     """What no answer of the project covers. None of this is an error."""
     ids = {part.id for part in scene.instances}
     moved = {key for request in requests.values() for key in request.get("group", ())}
     moved |= {request["screw"][0].id for request in requests.values() if "screw" in request}
-    installed = {key for state in states.values() for key in state.installed}
     shifts = {name: [path.name for path in request["paths"]
                      if any(step.mode == "shift" for step in path.steps)]
               for name, request in requests.items() if "paths" in request}
@@ -82,7 +87,7 @@ def not_checked(scene, states, requests):
     mated = (((tuple(sorted(pair)), why), name) for name, state in states.items()
              for pair, why in state.mated.items())
     return dict(
-        never_moved=sorted(ids - moved), never_installed=sorted(ids - installed),
+        never_moved=sorted(ids - moved), never_installed=never_installed(scene, states),
         shifted={name: paths for name, paths in shifts.items() if paths},
         turning={name: paths for name, paths in turned.items() if paths},
         excluded=[dict(body=body, why=why, states=names)
