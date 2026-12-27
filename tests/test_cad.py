@@ -73,6 +73,13 @@ class Version(unittest.TestCase):
                   bd.fillet(block.edges()[1:2], 1), bd.chamfer(block.edges()[:1], 1))
         self.assertEqual(len({cad.version(shape) for shape in shapes}), len(shapes))
 
+    def test_a_bulge_that_balances_itself_out_gives_another_version(self):
+        def wavy(height):  # the edge, the area and the moments do not tell the sign
+            wave = [[(x == y) * 2 - 1 if x % 2 and y % 2 else 0 for y in range(5)] for x in range(5)]
+            return bd.Face.make_bezier_surface([[bd.Vector(5 * x, 5 * y, height * wave[x][y])
+                                                 for y in range(5)] for x in range(5)])
+        self.assertNotEqual(cad.version(wavy(3)), cad.version(wavy(-3)))
+
 
 class CachedSolids(unittest.TestCase):
     def test_a_solid_from_the_cache_is_the_same_body(self):

@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: the version of a body no longer changes by itself
+
+- `geometry` in reports is now taken from the measured faces, edges and corners (to 0.00001 mm): the same model gives the same reports in every run, and `--since` carries its answers over. The first run after the update recalculates everything once; commit the reports after it.
+
 ## 27.12.2026: answers that could be read as a pass
 
 - **`check --variant NAME` answers about the edited build,** as the other commands do: `summary`, `problems`, `results`, `measure_first` at the top, `variant` is the name, `changes` is against the ordinary build. Before, the top was about the ordinary build. A script that read `variant.summary`, `variant.problems` or `variant.results` reads them at the top now. A `--report` of a variant holds the edited build; `--since` carries nothing out of it.

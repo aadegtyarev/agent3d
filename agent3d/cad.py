@@ -54,6 +54,8 @@ def volume(shape):
 
 VERSION_DIGITS = 5
 """the digits after the point (mm) that count as another geometry"""
+_BY_EDGES = {cad.GeomType.PLANE, cad.GeomType.CYLINDER, cad.GeomType.CONE,
+             cad.GeomType.SPHERE, cad.GeomType.TORUS}
 
 
 def _measured(measure, shape):
@@ -70,6 +72,15 @@ def _rounded(*values):
     return tuple(round(value, VERSION_DIGITS) + 0.0 for value in values)  # no -0.0
 
 
+def _inside(face):
+    """Points on a free-form face: a bulge that balances itself out changes
+    neither its measures nor its edges. Other kinds are given by those."""
+    if face.geom_type in _BY_EDGES:
+        return ()
+    return tuple(number for u in (.21, .57) for v in (.33, .79)
+                 for number in _rounded(*face.position_at(u, v)))
+
+
 def version(shape):
     """The version of the geometry of a solid, the same in every process: the
     hash of its measured solids, faces, edges and corners. The BREP itself will
@@ -79,6 +90,7 @@ def version(shape):
              ("edge", shape.edges(), BRepGProp.LinearProperties_s))
     rows = [(kind, str(item.geom_type), *_measured(measure, item))
             for kind, items, measure in kinds for item in items]
+    rows += [("inside", *_inside(face)) for face in shape.faces()]
     rows += [("corner", *_rounded(*corner)) for corner in shape.vertices()]
     return sha256(repr(sorted(rows)).encode()).hexdigest()[:16]
 
