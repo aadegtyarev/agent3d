@@ -1,0 +1,41 @@
+---
+name: agent3d
+description: Checks a product from its 3D model before it is made, with one command instead of scripts and hand calculations. Use when designing or changing an enclosure, a robot or any assembly of parts modelled in build123d or loaded from STEP, and whenever the question is whether parts fit and go together, collide, can be taken apart or reached with a screwdriver, whether wires have room, tolerances add up, a sensor or camera sees past the housing, a part holds its load, electronics overheat, the thing tips over or survives a fall, or a part will print; also for pictures, dimensioned drawings, a 3MF for the slicer, a parts list or a MuJoCo model of it.
+---
+
+# agent3d
+
+Do not write a script or calculate by hand what a command below answers. It measures the solids themselves and says what it does not prove.
+
+## Start
+
+1. Look for `model3d.py` in the project. If it is there, follow the project's `AGENTS.md`, then `uv run agent3d list`: models, states, bodies, requests.
+2. If agent3d is not installed (Linux x86-64, [uv](https://docs.astral.sh/uv/), Python 3.12+): `uv add --dev "agent3d @ git+https://github.com/aadegtyarev/agent3d"`, after `uv init --bare` where there is no `pyproject.toml`. It adds a dependency to the project: tell the person.
+3. **Read the guide before the first edit of `model3d.py`.** `uv run agent3d check --help` prints its path; it has a minimal `model3d.py`, the order of work and a block for the project's `AGENTS.md`. The guide belongs to the installed version, so trust it over this page and over your memory. Of the pages in `guide/`, read only that of the command you are about to use.
+
+## Which command answers
+
+| Question | Command |
+|---|---|
+| Does everything fit, go together, come out; can the screws be reached; have the wires room | `check` |
+| In what order does it come apart | `disassemble` |
+| Do deviations of the parts add up to a jam or a rattle | `stack` |
+| What does a camera or sensor see, will it notice a table edge | `sight` |
+| How does it lie on the floor, does it stand up again, mass and centre of mass | `rest` |
+| Does a part hold its load | `strength` |
+| When it falls, does something hard hit the floor, how many g | `drop` |
+| How warm does it get, vents or a fan | `heat` |
+| Can it be printed, which side down | `printing` |
+| Files and lists: slicer, simulator, what to buy | `export 3mf`, `export mujoco`, `parts` |
+| Look at it: PNG, a turnable HTML page, a dimensioned drawing | `picture`, `view`, `drawings` |
+| Is a `clear` really clear | `challenge` |
+
+`uv run agent3d COMMAND --help` lists the options. `--json` gives JSON in a terminal too; to a pipe it is JSON anyway.
+
+## Reading the answer
+
+- Only `clear`, `within_limit` and the like are a pass. `at_risk`, `unknown`, `blocked`, `exceeded` are not: fix the model, or write down why the owner accepts it. Never change the model only to silence a finding.
+- It answers about what `model3d.py` declares. A body, a state or a move nobody declared is not checked, and the answer does not know it is missing.
+- Pass on `limitation` and assumed values when you report a result: the person decides on them.
+- A picture proves nothing about gaps and overlaps; `check` does.
+- Something is missing, wrong or crashes: do not work around it with your own script silently. Tell the person and offer to report it at https://github.com/aadegtyarev/agent3d/issues with the command, the input, the answer and what you expected.

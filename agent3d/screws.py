@@ -58,6 +58,11 @@ def expand(scene, states, requests):
     return full, states, requests
 
 
+def declared(states):
+    """The states the project declares: without those that ask about a screw."""
+    return {name: state for name, state in states.items() if not name.startswith(SCREW)}
+
+
 def _cad():
     from . import cad
     return cad

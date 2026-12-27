@@ -1,0 +1,18 @@
+{
+  "name": "agent3d",
+  "description": "Checks a product from its 3D model before it is made: fit, assembly, wires, strength, heat, sensors, printing.",
+  "author": {
+    "name": "aadegtyarev",
+    "url": "https://github.com/aadegtyarev"
+  },
+  "repository": "https://github.com/aadegtyarev/agent3d",
+  "license": "AGPL-3.0-or-later",
+  "keywords": [
+    "cad",
+    "build123d",
+    "assembly",
+    "3d-printing",
+    "robotics"
+  ],
+  "skills": "./skills/"
+}

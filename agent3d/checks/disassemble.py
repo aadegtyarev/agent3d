@@ -18,7 +18,7 @@ from agent3d.forking import WORKERS, forked
 from agent3d.operation import Operation, Step
 from agent3d.scene import in_state
 from . import mated
-from .engine import AT_RISK, CLEAR, evaluate
+from .engine import AT_RISK, CLEAR, evaluate, _mates
 
 # What the geometry cannot tell of a pair; any other doubt is only a risk.
 UNTOLD = ("no_pose_witness", "CAD error")
@@ -66,7 +66,7 @@ def _way(scene, state, order, group, axis):
     for row in answer["unresolved"]:
         (blocked if row["reason"] in UNTOLD else risked)[_pair(row)] = row["reason"]
     parts = {part.id: part for part in scene.instances}
-    pairs = set(map(frozenset, state.mated))
+    pairs = _mates(scene, state, group)  # a thread holds here as in `check`
     for one, other in product(group, order):
         if other in group or frozenset((one, other)) not in pairs:
             continue

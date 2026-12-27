@@ -1,0 +1,301 @@
+"""check: lids, ribs, turning, what stands assembled, connectors, state shapes."""
+from build123d import Pos
+
+from agent3d import Body
+
+from fault_base import (BOUGHT, Case, PRINTED, Step, UP, box, cad, hit, move, product,
+                        solid)
+
+
+def lipped(gap, lip=3.0):
+    """A lid on a 60 x 40 box with a lip `gap` inside its walls. Printed pair:
+    2 * (0.15 + 0.004 * 60) = 0.78 mm."""
+    tray = cad.box(0, 60, 0, 40, 0, 20) - cad.box(2, 58, 2, 38, 2, 21)
+    ring = cad.box(2 + gap, 58 - gap, 2 + gap, 38 - gap, 20 - lip, 20)
+    ring -= cad.box(4, 56, 4, 36, 10, 21)
+    lid = cad.box(0, 60, 0, 40, 20, 22) + ring
+    return product([solid("tray", tray), solid("lid", lid)], move("open", ("lid",), UP))
+
+
+def rib_beside_seat(high):
+    """A part lifts off a floor; a rib of the floor `gap` beside it, `high` above. Bought: 1 mm."""
+    def scene(gap):
+        seat = cad.box(0, 14, 0, 10, 0, 1) + cad.box(10 + gap, 14, 0, 10, 1, 1 + high)
+        return product([solid("seat", seat, BOUGHT), box("part", 0, 10, 0, 10, 1, 3)],
+                       move("up", ("part",), UP))
+    return scene
+
+
+def ribs_beside_seat(*ribs):
+    """A part lifts off a floor; ribs (side, aside, high) of the floor beside it, each
+    `aside` + `back` away: with `back` = 0 one is nearer than the 1 mm needed."""
+    def scene(back):
+        seat = cad.box(-6, 16, 0, 10, 0, 1)
+        for side, aside, high in ribs:
+            x = (10 + aside + back, 16) if side > 0 else (-6, -aside - back)
+            seat += cad.box(*x, 0, 10, 1, 1 + high)
+        return product([solid("seat", seat, BOUGHT), box("part", 0, 10, 0, 10, 1, 3)],
+                       move("up", ("part",), UP))
+    return scene
+
+
+def lid_in_stepped_rim(back):
+    """A 60 x 40 printed lid in a rim of two steps, `back` farther out; 0.78 mm needed."""
+    tray = cad.box(-5, 65, -5, 45, 0, 20)
+    for aside, high in ((0.2, 0.47), (0.43, 0.78)):
+        a = aside + back
+        tray += (cad.box(-5, 65, -5, 45, 20, 20 + high)
+                 - cad.box(-a, 60 + a, -a, 40 + a, 20, 20 + high))
+    return product([solid("tray", tray), solid("lid", cad.box(0, 60, 0, 40, 20, 22))],
+                   move("open", ("lid",), UP))
+
+
+def rib_on_the_way(gap):
+    """A board slides 40 mm out; half way a rib `gap` above it. Bought: 1 mm."""
+    return product([box("board", 0, 20, 0, 20, 0, 2),
+                    box("rib", 30, 32, 0, 20, 2 + gap, 8)],
+                   move("out", ("board",), Step("+X", 40)))
+
+
+def thin_rib(into):
+    """A 0.05 mm sheet in the middle of a 100 mm stroke; `into` > 0 is in the way."""
+    return product([box("board", 0, 2, 0, 20, 0, 2),
+                    box("sheet", 51.3, 51.35, 0, 20, 2 - into, 8)],
+                   move("out", ("board",), Step("+X", 100)))
+
+
+def hinged(gap):
+    """A lid turns up about its back edge under a shelf. Its far lower corner
+    rises to 22 + hypot(40, 2) = 62.05 mm. Bought: 1 mm."""
+    swing = Step(angle_deg=-110, about=(0, 0, 22), turn_axis="+Y")
+    top = 62.05 + gap
+    return product([box("lid", 0, 40, 0, 20, 20, 22),
+                    box("shelf", -10, 20, 0, 20, top, top + 5)],
+                   move("open", ("lid",), swing))
+
+
+def pin_by_the_arc(radius):
+    """A pin 0.5 mm thick at 45 degrees beside the arc of that corner (40.05)."""
+    at = radius * 0.7071
+    return product([box("lid", 0, 40, 0, 20, 20, 22),
+                    box("pin", at - 0.25, at + 0.25, 5, 6, 22 + at - 0.25, 22 + at + 0.25)],
+                   move("open", ("lid",), Step(angle_deg=-90, about=(0, 0, 22),
+                                               turn_axis="+Y")))
+
+
+def battery_under_lid(gap, measured=True):
+    """A battery under a lid that lifts off; `gap` is left above it."""
+    cell = BOUGHT if measured else BOUGHT.__class__(
+        material="bought_generic", made="bought", measured=False)
+    return product([box("battery", 5, 25, 5, 15, 0, 20 - gap, cell),
+                    box("lid", 0, 30, 0, 20, 20, 22)], move("open", ("lid",), UP))
+
+
+def unmeasured_battery(gap):
+    return battery_under_lid(gap, measured=False)
+
+
+def taller_in_own_scene(gap):
+    """The request brings its own scene with another battery."""
+    scene, states, requests = battery_under_lid(5)
+    requests["open"]["scene"] = battery_under_lid(gap)[0]
+    return scene, states, requests
+
+
+def grown_by_variant(grow):
+    scene, states, requests = battery_under_lid(1.05)
+    return scene, states, requests
+
+
+def plug_before_wall(room):
+    """A plug is pulled 10 mm towards a wall `room` away. Bought: 1 mm."""
+    return product([box("plug", 0, 8, 0, 6, 0, 6),
+                    box("wall", 8 + room, 10 + room, -5, 10, -5, 10)],
+                   move("pull", ("plug",), Step("+X", 10)))
+
+
+def plug_in_socket(hook):
+    """A plug pressed 3 mm into a block (mated) is pulled out; `hook` is the
+    length of a catch of the socket that hangs in its way."""
+    socket = cad.box(0, 5, 0, 10, 0, 10)
+    if hook:
+        socket += cad.box(0, 13 + hook, 0, 10, 11, 12)
+        socket += cad.box(13, 13 + hook, 0, 10, 2 if hook > 2 else 6, 11)
+    plug = cad.box(2, 12, 2, 8, 2, 8)
+    return product([solid("socket", socket), solid("plug", plug)],
+                   move("pull", ("plug",), Step("+X", 20)),
+                   mated={("plug", "socket"): "pressed in"})
+
+
+def clip_in_wall(depth):
+    """A clip of the lid drawn `depth` into the wall: 1 x 1 mm of contact."""
+    lid = cad.box(0, 20, 0, 20, 10, 12) + cad.box(2 - depth, 3, 5, 6, 9, 10)
+    wall = cad.box(0, 2, 0, 20, 0, 10)
+    return product([solid("wall", wall), solid("lid", lid)])
+
+
+def cushion(room):
+    """A soft cushion 16 wide bulges to 19.6 when squeezed; walls `room` beside it."""
+    drawn = cad.box(-8, 8, -8, 8, 0, 10)
+    buckled = cad.box(-9.8, 9.8, -8, 8, 0, 4)
+    walls = (cad.box(-12, -9.8 - room, -8, 8, 0, 3) + cad.box(9.8 + room, 12, -8, 8, 0, 3)
+             + cad.box(-12, 12, -8, 8, -2, 0))
+    return product([solid("walls", walls), solid("cushion", drawn)],
+                   shapes={"cushion": buckled})
+
+
+def pressed_button(gap):
+    """A sprung button stands 2 mm lower in the state and is pulled out past a
+    rail `gap` beside it. Bought: 1 mm."""
+    low = Pos(0, 0, -2) * cad.box(0, 6, 0, 6, 4, 8)
+    return product([solid("button", cad.box(0, 6, 0, 6, 4, 8), BOUGHT),
+                    box("rail", 6 + gap, 9 + gap, 0, 6, -1, 2.5)],
+                   move("out", ("button",), Step("+Y", 10)), shapes={"button": low})
+
+
+def shifted_through_wall(shift):
+    """A shift is not checked, only its end: here it jumps over a wall."""
+    return product([box("part", 0, 5, 0, 5, 0, 5), box("wall", 10, 12, -5, 10, -5, 10)],
+                   move("jump", ("part",), [Step("+X", shift, mode="shift"),
+                                            Step("+Z", 30)]))
+
+
+def block_over_crumb(radius):
+    """A solid block turns over a crumb of 0.1 mm: inside its sweep, or beyond it
+    (the far corner is at 40.05)."""
+    at = radius * 0.7071
+    return product([box("block", 0, 40, -10, 10, 20, 22),
+                    box("crumb", at, at + 0.1, 0, 0.1, 22 + at, 22 + at + 0.1)],
+                   move("open", ("block",), Step(angle_deg=-90, about=(0, 0, 22),
+                                                 turn_axis="+Y")))
+
+
+def second_leg(post):
+    """Up 10, then 30 along X past a post whose face is `post` above the lid."""
+    return product([box("lid", 0, 10, 0, 10, 0, 2),
+                    box("post", 25, 27, 0, 10, 12 + post, 20)],
+                   move("off", ("lid",), [Step("+Z", 10), Step("+X", 30)]))
+
+
+def slid_or_lifted(slide):
+    """A board that stands on its support, lifted (sound) or dragged along it."""
+    return product([box("board", 0, 20, 0, 20, 2, 4), box("shelf", -5, 60, -5, 25, 0, 2)],
+                   move("out", ("board",), Step("+X" if slide else "+Z", 10)))
+
+
+def long_rail(gap):
+    """A printed rail of 200 mm: 0.15 + 0.004 * 200 + 0.5 bought = 1.45 mm."""
+    return product([box("slider", 0, 10, 0, 10, 0, 5),
+                    box("rail", -50, 150, 10 + gap, 14 + gap, 0, 5, PRINTED)],
+                   move("out", ("slider",), Step("+X", 40)))
+
+
+def of_material(name):
+    body = Body(material=name, made="printed", hole=False)
+    return product([box("lid", 0, 20, 0, 20, 10, 12, body), box("wall", 25, 27, 0, 20, 0, 20)],
+                   move("open", ("lid",), UP))
+
+
+def lip(height):
+    return lambda gap: lipped(gap, height)
+
+
+def shifted_into_wall(shift):
+    """A shift is not checked, but its end is, by the step that follows."""
+    return product([box("part", 0, 5, 0, 5, 0, 5), box("wall", 10, 12, -5, 10, -5, 10)],
+                   move("jump", ("part",), [Step("+X", shift, mode="shift"), Step("+Z", 30)]))
+
+
+def lift_then_turn(gap):
+    """The hinge rides up 10 mm before the lid turns: the corner reaches 72.05."""
+    swing = Step(angle_deg=-110, about=(0, 0, 32), turn_axis="+Y")
+    return product([box("lid", 0, 40, 0, 20, 20, 22),
+                    box("shelf", -10, 20, 0, 20, 72.05 + gap, 80)],
+                   move("open", ("lid",), [Step("+Z", 10), swing]))
+
+
+def plug_through_web(web):
+    """A web of the socket, `web` mm thick, across the way of a mated plug."""
+    socket = cad.box(0, 5, 0, 10, 0, 10)
+    if web:
+        socket += cad.box(0, 14, 0, 10, 11, 12) + cad.box(13, 13 + web, 0, 10, 6, 11)
+    plug = cad.box(2, 12, 2, 8, 2, 8)
+    return product([solid("socket", socket), solid("plug", plug)],
+                   move("pull", ("plug",), Step("+X", 20)), mated={("plug", "socket"): "pressed"})
+
+
+OPEN = hit("open", "at_risk", "lid", "tray")
+SHUT = "assembled:closed"
+CASES = [
+    # 0.78 mm needed: 0.05 to both sides.
+    Case("lip_tight", "check", lipped, 0.83, 0.73, OPEN),
+    Case("lip_into_wall", "check", lipped, 0.83, -0.2, hit(SHUT, "blocked", "lid", "tray")),
+    # A lip of 0.5 mm with 0.1 aside: after 0.39 mm of travel the gap there is still 0.1.
+    Case("lip_low", "check", lambda g: lipped(g, 0.5), 0.83, 0.1, OPEN),
+    # Guide, "What seats does not see": flush, no higher than 0.1 * required_mm = 0.078.
+    Case("limit_lip_lower_than_seats", "check", lambda g: lipped(g, 0.05), 0.83, 0.0, None),
+    Case("rib_close", "check", rib_on_the_way, 1.05, 0.95, hit("out", "at_risk", "board", "rib")),
+    Case("rib_in_way", "check", rib_on_the_way, 1.05, -0.05, hit("out", "blocked", "board", "rib")),
+    Case("thin_rib_mid_stroke", "check", thin_rib, -1.05, 0.05,
+         hit("out", "blocked", "board", "sheet")),
+    Case("turning_lid_close", "check", hinged, 1.1, 0.95, hit("open", "at_risk", "lid", "shelf")),
+    Case("turning_lid_hits", "check", hinged, 1.1, -0.1, hit("open", "blocked", "lid", "shelf")),
+    Case("turning_lid_thin_pin", "check", pin_by_the_arc, 41.6, 39.5,
+         hit("open", "blocked", "lid", "pin")),
+    Case("battery_close", "check", battery_under_lid, 1.05, 0.95,
+         hit("open", "at_risk", "battery", "lid")),
+    Case("battery_too_tall", "check", battery_under_lid, 1.05, -0.05,
+         hit(SHUT, "blocked", "battery", "lid")),
+    Case("battery_unmeasured", "check", unmeasured_battery, 2.05, 1.95,
+         hit("open", "at_risk", "battery", "lid")),
+    Case("own_scene_battery", "check", taller_in_own_scene, 1.05, -0.05,
+         hit("open", "blocked", "battery", "lid")),
+    Case("plug_no_room", "check", plug_before_wall, 11.05, 10.95,
+         hit("pull", "at_risk", "plug", "wall")),
+    Case("plug_catch_drags", "check", plug_in_socket, 0, 1,
+         hit("pull", "at_risk", "plug", "socket")),
+    Case("plug_catch_locks", "check", plug_in_socket, 0, 4,
+         hit("pull", "blocked", "plug", "socket")),
+    # 0.05 mm3 of overlap.
+    Case("clip_in_wall", "check", clip_in_wall, 0.0, 0.05, hit(SHUT, "blocked", "lid", "wall")),
+    Case("cushion_bulges", "check", cushion, 0.05, -0.05,
+         hit(SHUT, "blocked", "cushion", "walls")),
+    Case("button_down_rail", "check", pressed_button, 1.05, 0.95,
+         hit("out", "at_risk", "button", "rail")),
+    Case("limit_shift_unchecked", "check", shifted_through_wall, 1, 20, None),
+    Case("turning_over_crumb", "check", block_over_crumb, 41.5, 30,
+         hit("open", "blocked", "block", "crumb")),
+    Case("second_leg_into_post", "check", second_leg, 1.05, -0.05,
+         hit("off", "blocked", "lid", "post")),
+    Case("second_leg_close", "check", second_leg, 1.05, 0.95, hit("off", "at_risk", "lid", "post")),
+    Case("dragged_on_support", "check", slid_or_lifted, False, True,
+         hit("out", "at_risk", "board", "shelf")),
+    Case("long_printed_rail", "check", long_rail, 1.5, 1.4, hit("out", "at_risk", "slider", "rail")),
+    Case("unknown_material", "check", of_material, "petg", "nylon",
+         hit("open", "unknown", "lid", "wall")),
+    # 0.25 high and 0.7 high: both above what the guide says seats does not see.
+    Case("lip_0_25_no_gap", "check", lip(0.25), 0.83, 0.0, OPEN),
+    Case("lip_0_7_gap_0_15", "check", lip(0.7), 0.83, 0.15, OPEN),
+    Case("battery_taller_variant", "check", battery_under_lid, 2.15, 2.05,
+         hit("open", "at_risk", "battery", "lid"), args=("--variant", "taller")),
+    Case("shifted_into_wall", "check", shifted_into_wall, 1, 8,
+         hit("jump", "blocked", "part", "wall")),
+    Case("hinge_after_lift", "check", lift_then_turn, 1.1, -0.1,
+         hit("open", "blocked", "lid", "shelf")),
+    Case("plug_thin_web", "check", plug_through_web, 0, 0.05,
+         hit("pull", "at_risk", "plug", "socket")),
+    # 0.78 needed. A lip 1.0 high with 0.55 aside stands higher than the seat rule passes.
+    Case("lip_under_required", "check", lip(1.0), 0.83, 0.55, OPEN),
+    # 1.0 needed. Both left the seat by measurements at 2 and at 0.5 of the clearance.
+    Case("rib_high_near_required", "check", rib_beside_seat(1.5), 1.05, 0.9,
+         hit("up", "at_risk", "part", "seat")),
+    # Each rib alone was named; together they hid each other: the rate was theirs.
+    Case("two_ribs", "check", ribs_beside_seat((1, 0.25, 0.6), (-1, 0.55, 1.0)), 1.0, 0.0,
+         hit("up", "at_risk", "part", "seat")),
+    Case("stair_beside_seat", "check",
+         ribs_beside_seat((1, 0.25, 0.6), (1, 0.5, 1.05), (1, 0.75, 1.3)), 1.0, 0.0,
+         hit("up", "at_risk", "part", "seat")),
+    Case("lid_in_stepped_rim", "check", lid_in_stepped_rim, 1.0, 0.0, OPEN),
+    Case("rib_low_half_aside", "check", rib_beside_seat(1.1), 1.05, 0.5,
+         hit("up", "at_risk", "part", "seat")),
+]

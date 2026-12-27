@@ -1,0 +1,303 @@
+"""sight, stack, rest, disassemble, heat, strength, printing."""
+import math
+
+from build123d import Polyline, Pos, extrude, make_face
+
+from agent3d import Body, Chain, Enclosure, Joint, Load, Scene, Sight, State
+
+from fault_base import BOUGHT, Case, PRINTED, box, cad, product, solid
+
+
+def camera(window, **sight):
+    """An eye at z = 0 behind a wall up to z = 11 with a window of this half size."""
+    wall = cad.box(-20, 20, -20, 20, 10, 11)
+    if sight.get("cone_deg"):
+        wall -= cad.cylinder(2 * window, 9, 12)
+    else:
+        wall -= cad.box(-window, window, -4.2, 4.2, 9, 12)
+    view = Sight("cam", at=(0, 0, 0), axis="+Z", reach_mm=50, up="+Y", **sight)
+    return product([solid("wall", wall)], sights=(view,))
+
+
+def cable_in_view(x):
+    """A 2 mm cable 10 mm before a lens of 40 degrees: its field ends at x = 3.64."""
+    cable = cad.wire("lead", [(x, -10, 10), (x, 10, 10)], (None, None), diameter_mm=2)
+    view = Sight("cam", at=(0, 0, 0), axis="+Z", cone_deg=40, reach_mm=50, up="+Y")
+    return product([box("board", -5, 5, -5, 5, -3, -1), cable], sights=(view,))
+
+
+def cliff(nose):
+    """A sensor 30 mm over the floor looks down, 10 degrees: a spot of radius 2.62.
+    Wheels of radius 15 at x = 0, outer faces at y = +-22. With the edge at 60
+    degrees the margin is nose / 2 + 2.62 - 22 * 0.866: nothing at nose = 32.86."""
+    def wheel(y):
+        return cad.cad.Pos(0, y, 15) * cad.cad.Rot(90, 0, 0) * cad.cad.Cylinder(15, 4)
+    eye = Sight("cliff", at=(nose, 0, 30), axis="-Z", cone_deg=10, reach_mm=100,
+                ignore=("sensor",), floor_mm=0, wheels=("left", "right"), forward="+X")
+    return product([solid("left", wheel(20)), solid("right", wheel(-20)),
+                    box("sensor", nose - 2, nose + 2, -3, 3, 30, 34)], sights=(eye,))
+
+
+def cell_box(inside, at_least=0.5, at_most=None, measured=None):
+    """A 10 mm pouch cell (+-0.5) on the floor of a printed box, a flat lid on the
+    rim `inside` above the floor (+-0.2, shrinks by 0.4 %). Lowest gap:
+    0.996 * inside - 10 - 0.7, highest + 1.4."""
+    top = 2 + inside
+    tray = cad.box(0, 60, 0, 40, 0, top) - cad.box(2, 58, 2, 38, 2, top + 1)
+    pouch = Body(material="pouch_cell", made="bought")
+    chain = Chain("lid", ("cell", "box", "lid"), axis="+Z", at_least_mm=at_least,
+                  at_most_mm=at_most, measured_mm=measured or {})
+    return product([solid("box", tray), box("cell", 10, 50, 8, 32, 2, 12, pouch),
+                    solid("lid", cad.box(0, 60, 0, 40, top, top + 2))], chains=(chain,))
+
+
+def robot(reach, head_g=100):
+    """A base 40 x 40 of 100 g and a head `reach` to the side: over the edge when
+    the centre of mass, reach * head / (100 + head), is beyond x = 20."""
+    def heavy(grams):
+        return Body(material="bought_generic", made="bought", mass_g=grams)
+    return product([box("base", -20, 20, -20, 20, 0, 10, heavy(100)),
+                    box("head", reach - 5, reach + 5, -5, 5, 100, 110, heavy(head_g))])
+
+
+def shelf_over_board(over):
+    """A tray with a shelf on its wall; `over` mm of it hang above the board."""
+    tray = cad.box(0, 44, 0, 30, 0, 15) - cad.box(2, 42, 2, 28, 2, 16)
+    tray += cad.box(2, 8 + over, 2, 28, 10, 12)
+    return product([solid("tray", tray), box("board", 8, 30, 5, 25, 2, 4)])
+
+
+def open_side(gap):
+    """A battery in a box with a lid; `gap` mm of the side wall are cut away
+    beside it (0: none, the battery leaves only after the lid)."""
+    tray = cad.box(0, 30, 0, 20, 0, 15) - cad.box(2, 28, 2, 18, 2, 16)
+    if gap:
+        tray -= cad.box(27, 31, 2, 18, 2, 16)
+    return product([solid("tray", tray), box("battery", 6, 24, 5, 15, 2, 10),
+                    solid("lid", cad.box(0, 30, 0, 20, 15, 17))])
+
+
+def warm(watts, cell=False):
+    """A closed 100 x 80 x 40 box, a chip in the middle. About 0.02 m2 of wall."""
+    shell = cad.box(0, 100, 0, 80, 0, 40) - cad.box(2, 98, 2, 78, 2, 38)
+    chip = Body(material="pcb_fr4", made="bought", power_w=watts, max_c=85 if not cell else 150)
+    inside = [box("chip", 30, 60, 25, 55, 10, 13, chip)]
+    if cell:
+        inside.append(box("cell", 70, 90, 20, 60, 10, 20,
+                          Body(material="pouch_cell", made="bought", max_c=45)))
+    return product([solid("shell", shell), *inside],
+                   heat=Enclosure(bodies=("shell",), ambient_c=(20, 30)))
+
+
+def warm_cell(watts):
+    return warm(watts, cell=True)
+
+
+def beam(force, height=10):
+    """A cantilever 100 x 10 x height with `force` on its end: the stress at the
+    root is 6 * force * 100 / (10 * height^2), limit 12 MPa."""
+    scene = Scene("fault", (box("beam", 0, 100, 0, 10, 0, height, PRINTED),),
+                  joints=(Joint(a="beam", kind="support", at=((0, 5, height / 2), 9)),),
+                  loads=(Load(case="push", on="beam", at=((100, 5, height / 2), 8),
+                              force_n=(0, 0, -force), state="closed", source="case"),),
+                  limits={"push": (12.0, ("beam",))})
+    return scene, {"closed": State("closed", installed=("beam",))}, {}
+
+
+def thinner_beam(height):
+    return beam(5, height)
+
+
+def printed(shape, **printer):
+    return product([solid("part", shape, Body(material="petg", made="printed",
+                                              print_down="-Z"))]), printer
+
+
+def thin_wall(width):
+    """Two nozzles of 0.4: 0.8 mm."""
+    return printed(cad.box(0, 20, 0, 20, 0, 1) + cad.box(0, width, 0, 20, 1, 8))[0]
+
+
+def narrow_slot(width):
+    """gap_mm 0.3."""
+    return printed(cad.box(0, 20, 0, 20, 0, 8) - cad.box(10, 10 + width, -1, 21, 2, 9))[0]
+
+
+def ledge(reach):
+    """A flat ledge; 2.5 mm and less are small_overhangs."""
+    return printed(cad.box(0, 4, 0, 20, 0, 20) + cad.box(4, 4 + reach, 0, 20, 14, 18))[0]
+
+
+def slope(degrees):
+    """A side leaning out by this angle from the vertical; 45 + 2.5 allowed."""
+    out = 10 * math.tan(math.radians(degrees))
+    face = make_face(Polyline((0, 0, 0), (10, 0, 0), (10 + out, 0, 10), (0, 0, 10), close=True))
+    return printed(extrude(face, amount=10, dir=(0, 1, 0)))[0]
+
+
+def hanging_tooth(short):
+    """A tooth under a bridge starts in the air when it is short of the floor."""
+    frame = (cad.box(0, 20, 0, 10, 0, 1) + cad.box(0, 2, 0, 10, 1, 12)
+             + cad.box(18, 20, 0, 10, 1, 12) + cad.box(0, 20, 0, 10, 12, 14))
+    return printed(frame + cad.box(9, 11, 0, 10, 1 + short, 12))[0]
+
+
+def big(size):
+    """A cube on a bed of 50 x 50 x 50."""
+    scene, states, requests = printed(cad.box(0, size, 0, size, 0, size))[0]
+    return Scene(scene.model, scene.instances), states, requests
+
+
+def wall_at_reach(distance):
+    wall = box("wall", -20, 20, -20, 20, distance, distance + 1)
+    view = Sight("cam", at=(0, 0, 0), axis="+Z", cone_deg=30, reach_mm=50)
+    return product([wall], sights=(view,))
+
+
+def fisheye(degrees):
+    """A post at this angle off the axis; the frame reaches 64 along X."""
+    x, z = 30 * math.sin(math.radians(degrees)), 30 * math.cos(math.radians(degrees))
+    view = Sight("cam", at=(0, 0, 0), axis="+Z", fov_deg=(128, 96), lens="fisheye",
+                 reach_mm=50, up="+Y")
+    return product([box("post", x, x + 0.5, -0.5, 0.5, z - 0.5, z)], sights=(view,))
+
+
+def flap_in_state(window):
+    """A soft flap is drawn clear of the lens and sags into the field in the state."""
+    view = Sight("cam", at=(0, 0, 0), axis="+Z", cone_deg=40, reach_mm=50)
+    flap = cad.box(6, 12, -3, 3, 10, 11)
+    low = Pos(-window, 0, 0) * flap
+    return product([solid("flap", flap, BOUGHT)], shapes={"flap": low}, sights=(view,))
+
+
+def swollen_cell(swell):
+    scene, states, requests = cell_box(11.3)
+    cell = cad.box(10, 50, 8, 32, 2, 12 + swell)
+    state = states["closed"]
+    scene = Scene(scene.model, tuple(solid("cell", cad.box(10, 50, 8, 32, 2, 12), i.body)
+                                     if i.id == "cell" else i for i in scene.instances),
+                  chains=scene.chains)
+    if swell:
+        state = State("closed", installed=state.installed, shapes={"cell": cell})
+    return scene, {"closed": state}, requests
+
+
+def rib_in_cell(height):
+    """A rib on the floor digs into the cell: the floor is no longer what it lies on."""
+    scene, states, requests = cell_box(11.3)
+    if not height:
+        return scene, states, requests
+    tray = cad.box(0, 60, 0, 40, 0, 13.3) - cad.box(2, 58, 2, 38, 2, 14.3)
+    tray += cad.box(20, 22, 2, 38, 2, 2 + height)
+    others = tuple(i for i in scene.instances if i.id != "box")
+    return (Scene(scene.model, (solid("box", tray), *others), chains=scene.chains),
+            states, requests)
+
+
+def tripod(x):
+    """Three feet at (-20, -20), (20, -20), (-20, 20): the edge is x + y = 0. The
+    centre of mass at (x, x) is outside it for x > 0, though inside the square."""
+    heavy = Body(material="bought_generic", made="bought", mass_g=100)
+    light = Body(material="bought_generic", made="bought", mass_g=0.01)
+    feet = [box(f"foot{i}", a - 1, a + 1, b - 1, b + 1, 0, 2, light)
+            for i, (a, b) in enumerate(((-20, -20), (20, -20), (-20, 20)))]
+    return product([*feet, box("body", x - 5, x + 5, x - 5, x + 5, 30, 40, heavy)])
+
+
+def loose_support(far):
+    scene, states, requests = beam(4)
+    scene = Scene(scene.model, scene.instances, loads=scene.loads, limits=scene.limits,
+                  joints=(Joint(a="beam", kind="support", at=((-far, 5, 5), 9)),))
+    return scene, states, requests
+
+
+def post(side):
+    """A post 30 high: its base is too small under 0.05 * 30^2 = 45 mm2."""
+    return printed(cad.box(0, side, 0, side, 0, 30))[0]
+
+
+def bridged(span):
+    """Flat spans of 10 mm and more are a bridge."""
+    return printed(cad.box(0, 2, 0, 10, 0, 10) + cad.box(2 + span, 4 + span, 0, 10, 0, 10)
+                   + cad.box(0, 4 + span, 0, 10, 10, 12))[0]
+
+
+def crumb_in_air(crumb):
+    """A speck 0.3 mm wide under a bridge, 1 mm short of the floor."""
+    frame = (cad.box(0, 12, 0, 10, 0, 1) + cad.box(0, 2, 0, 10, 1, 12)
+             + cad.box(10, 12, 0, 10, 1, 12) + cad.box(0, 12, 0, 10, 12, 14))
+    if crumb:
+        frame += cad.box(5.85, 6.15, 4, 6, 2, 12)
+    return printed(frame)[0]
+
+
+def eye_in_window(front):
+    """The lens under a cover drawn from z = `front`."""
+    view = Sight("cam", at=(0, 0, 0), axis="+Z", cone_deg=30, reach_mm=50)
+    return product([box("cover", -30, 30, -30, 30, front, front + 1),
+                    box("board", -5, 5, -5, 5, -3, -2)], sights=(view,))
+
+
+def floating_lid(above):
+    """The lid is drawn `above` the rim: up to 0.5 mm is closed, more is no loop."""
+    scene, states, requests = cell_box(11.3)
+    lid = solid("lid", cad.box(0, 60, 0, 40, 13.3 + above, 15.3 + above))
+    others = tuple(i for i in scene.instances if i.id != "lid")
+    return Scene(scene.model, (*others, lid), chains=scene.chains), states, requests
+
+
+def peak_load(watts):
+    return warm((0.5, watts))
+
+
+CASES = [
+    # The window must reach 11 * tan(30) = 6.35 (and 11 * tan(20) = 4.0 upwards).
+    Case("camera_sees_housing", "sight", lambda r: camera(r, cone_deg=60), 6.55, 6.15,
+         ("cam", "wall")),
+    Case("lens_sees_housing", "sight", lambda r: camera(r, fov_deg=(60, 40)), 6.45, 6.25,
+         ("cam", "wall")),
+    Case("cable_before_lens", "sight", cable_in_view, 4.9, 4.4, ("cam", "lead")),
+    Case("cliff_seen_late", "sight", cliff, 34, 31.7, ("cliff", "late")),
+    # Lowest gap 0.5 at inside = 11.245.
+    Case("lid_over_cell", "stack", cell_box, 11.30, 11.20, ("lid", "at_risk")),
+    Case("cell_too_thick", "stack", cell_box, 11.30, 10.50, ("lid", "exceeded")),
+    # Highest gap 2.0 at inside = 11.345.
+    Case("cell_rattles", "stack", lambda h: cell_box(h, at_most=2.0), 11.30, 11.40,
+         ("lid", "at_risk")),
+    # Measured +-0.05: lowest 0.996 * 11.5 - m - 0.25 >= 0.5 while m <= 10.70.
+    Case("measured_cell_thicker", "stack", lambda m: cell_box(11.5, measured={"cell": m}),
+         10.6, 10.9, ("lid", "at_risk")),
+    # Centre of mass at x = 19 and 21.
+    Case("robot_head_far", "rest", robot, 38, 42, ("tips",)),
+    Case("robot_head_heavy", "rest", lambda g: robot(50, g), 60, 80, ("tips",)),
+    Case("board_under_shelf", "disassemble", shelf_over_board, -1.05, 0.5, ("stuck", "board")),
+    Case("board_close_to_shelf", "disassemble", shelf_over_board, -1.05, -0.3,
+         ("at_risk", "board")),
+    Case("battery_not_held", "disassemble", open_side, 0, 1, ("loose", "battery")),
+    Case("chip_overheats", "heat", warm, 0.5, 12, ("chip", "exceeded")),
+    Case("cell_cooked", "heat", warm_cell, 0.3, 12, ("cell", "exceeded")),
+    Case("beam_overloaded", "strength", beam, 4, 30, ("push/beam", "exceeded")),
+    Case("beam_too_thin", "strength", thinner_beam, 10, 4, ("push/beam", "exceeded")),
+    Case("thin_wall", "printing", thin_wall, 0.9, 0.7, ("part", "thin_wall")),
+    Case("narrow_slot", "printing", narrow_slot, 0.38, 0.22, ("part", "narrow_gap")),
+    Case("ledge_overhang", "printing", ledge, 2.3, 2.7, ("part", "overhang")),
+    Case("steep_slope", "printing", slope, 42, 55, ("part", "overhang")),
+    Case("tooth_in_air", "printing", hanging_tooth, 0, 1, ("part", "in_air")),
+    Case("does_not_fit_bed", "printing", big, 49.9, 50.1, ("part", "too_big")),
+    Case("beyond_reach", "sight", wall_at_reach, 50.1, 49.9, ("cam", "wall")),
+    Case("fisheye_post", "sight", fisheye, 66, 62, ("cam", "post")),
+    Case("flap_sags_into_view", "sight", flap_in_state, 0, 4, ("cam", "flap")),
+    Case("cell_swells", "stack", swollen_cell, 0, 1, ("lid", "exceeded")),
+    Case("rib_under_cell", "stack", rib_in_cell, 0, 1, ("lid", "unknown")),
+    Case("tripod_tips", "rest", tripod, -1, 1, ("tips",)),
+    Case("beam_near_limit", "strength", beam, 4, 10, ("push/beam", "at_risk")),
+    Case("beam_held_by_nothing", "strength", loose_support, 0, 50, ("push/beam", "unknown")),
+    Case("post_small_base", "printing", post, 6.8, 6.6, ("part", "small_base")),
+    Case("long_bridge", "printing", bridged, 9.5, 10.5, ("part", "bridge")),
+    Case("crumb_in_air", "printing", crumb_in_air, False, True, ("part", "in_air")),
+    Case("eye_under_cover", "sight", eye_in_window, 60, 20, ("cam", "cover")),
+    Case("eye_inside_body", "sight", eye_in_window, 60, -0.5, ("cam", "cover")),
+    Case("lid_drawn_floating", "stack", floating_lid, 0.4, 0.6, ("lid", "unknown")),
+    Case("chip_hot_at_peak", "heat", peak_load, 0.5, 12, ("chip", "at_risk")),
+    Case("slope_near_45", "printing", slope, 46, 49, ("part", "overhang")),
+]
