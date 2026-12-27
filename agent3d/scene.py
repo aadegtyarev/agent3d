@@ -80,9 +80,10 @@ class Joint:
     kind: str = "rigid"
     """rigid, stop or support; a support and a rigid joint hold alike"""
     at: tuple = None
-    """((x, y, z), r): the faces of a and b within r mm of the point"""
-    gap_mm: float = 0.0
-    """a stop: the gap before it touches; it works in compression only"""
+    """((x, y, z), r): the faces of a and b within r mm of the point; a stop
+    between two bodies needs none, its contact comes from their geometry"""
+    gap_mm: float = None
+    """a stop against the ground: the gap before it touches"""
 
 
 @dataclass(frozen=True)

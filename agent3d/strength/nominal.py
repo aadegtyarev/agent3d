@@ -12,32 +12,32 @@ from scipy.spatial import cKDTree
 NOMINAL_MM = 1.0
 """how far the nominal stress reads from a singular point, mm"""
 
-def singular_points(mesh, facet_sets, margin_mm):
-    """The singular places as points: the faces of the held boundary and of
-    the load, and the re-entrant edges and corners of the body."""
-    return np.concatenate(
-        [_samples(mesh, facets, margin_mm) for facets in facet_sets]
-        + [_reentrant(mesh, margin_mm)])
+def singular_points(points, tets, triangles, margin_mm):
+    """The singular places as points: the triangles of the held boundary, of
+    the load and of the contacts, and the re-entrant edges and corners."""
+    return np.concatenate([_samples(triangles, margin_mm),
+                           _reentrant(points, tets, margin_mm)])
 
 
-def nominal(result, margin_mm):
+def nominal(stress, at, singular, margin_mm):
     """The largest principal tensile stress no closer than the margin to a
     singular point, MPa; nothing, if no point of the field is that far.
     """
-    far = cKDTree(result["singular"]).query(result["at"])[0] >= margin_mm
-    return None if not far.any() else float(result["stress"][far].max())
+    if not len(singular):
+        return float(stress.max())
+    far = cKDTree(singular).query(at)[0] >= margin_mm
+    return None if not far.any() else float(stress[far].max())
 
 
-def _samples(mesh, facets, margin_mm):
-    """The faces as points, so a distance to the set can be asked.
+def _samples(triangles, margin_mm):
+    """The triangles as points, so a distance to the set can be asked.
 
-    Every face is subdivided until an edge is half the margin: any point of
+    Every triangle is subdivided until an edge is half the margin: any point of
     the boundary is then no farther than that from a sample, and a point the
     margin away from the samples is close to the margin away from the set.
     """
-    if not len(facets):
+    if not len(triangles):
         return np.zeros((0, 3))
-    triangles = np.transpose(mesh.p[:, mesh.facets[:, facets]], (2, 1, 0))
     edges = np.linalg.norm(triangles[:, [1, 2, 0]] - triangles, axis=2)
     for _ in range(int(np.ceil(np.log2(edges.max() / (margin_mm / 2))))):
         middle = (triangles + np.roll(triangles, -1, axis=1)) / 2
@@ -49,7 +49,7 @@ def _samples(mesh, facets, margin_mm):
     return np.unique(triangles.reshape(-1, 3), axis=0)
 
 
-def _reentrant(mesh, margin_mm):
+def _reentrant(points, t, margin_mm):
     """The re-entrant edges and corners of the body, as points.
 
     A vertex of the boundary is singular when the material's solid angle round
@@ -58,7 +58,7 @@ def _reentrant(mesh, margin_mm):
     a quarter of the margin, so a point near the middle of such an edge is
     near a sample too.
     """
-    points, t = mesh.p.T, mesh.t
+    t = t.T
     omega = np.zeros(len(points))
     for k in range(4):
         at = points[t[k]]

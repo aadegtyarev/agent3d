@@ -49,12 +49,14 @@ uv run --all-extras python -m unittest discover -s tests -t .
 uv run --all-extras python tools/sdd/check_specs.py
 ```
 
-Без дополнений `cad` (build123d) и `strength` (gmsh, scikit-fem и решатель) тесты, которым они нужны, пропускаются.
+Без дополнений `cad` (build123d) и `strength` (NGSolve) тесты, которым они нужны, пропускаются.
 
 ## Документы
 
 Требования и решения — [specs/](specs/README.md), устройство — [architecture/overview.md](specs/architecture/overview.md), состояние и дальнейшие шаги — [state.md](specs/state.md) и [plan.md](specs/plan.md).
 
+Сверка расчёта прочности с CalculiX (вне пакета): `uv run python -m tools.strength_reference.compare`.
+
 ## Лицензия
 
-AGPL-3.0-or-later, текст — [LICENSE](LICENSE). Зависимости с ней совместимы: gmsh объявляет AGPLv3+, остальные — разрешительные лицензии, а ядро OpenCASCADE — LGPL-2.1 с исключением.
+AGPL-3.0-or-later, текст — [LICENSE](LICENSE). Зависимости с ней совместимы: NGSolve и Netgen — LGPL-2.1, ядро OpenCASCADE — LGPL-2.1 с исключением, остальные — разрешительные лицензии. Колёса NGSolve под Linux есть только для x86_64.

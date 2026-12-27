@@ -217,5 +217,6 @@ def _joints(scene):
 def _joined(joints, pair, point, radius):
     """Has the project joined the two here itself? Its joint then wins."""
     return any({joint.a, joint.b} == pair
-               and (joint.at is None or math.dist(joint.at[0], point) <= radius)
+               and (joint.kind != "stop" if joint.at is None
+                    else math.dist(joint.at[0], point) <= radius)
                for joint in joints)

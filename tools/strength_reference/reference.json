@@ -1,0 +1,276 @@
+{
+ "solver": "CalculiX ccx 2.21 (Ubuntu resolute/universe 2.21-1build1), C3D10, *RIGID BODY joints, surface-to-surface contact",
+ "mesh": "reference.json of the trial at 1.0 mm; the stop cases from the review at 1.0 mm",
+ "cases": {
+  "a_hole": {
+   "bodies": {
+    "a": {
+     "peak": 26.08,
+     "nominal": 24.5,
+     "umax": 2.337
+    }
+   },
+   "forces": {}
+  },
+  "b_ell": {
+   "bodies": {
+    "a": {
+     "peak": 11.23,
+     "nominal": 6.069,
+     "umax": 1.762
+    }
+   },
+   "forces": {}
+  },
+  "c_one": {
+   "bodies": {
+    "base": {
+     "peak": 37.83,
+     "nominal": 13.99,
+     "umax": 2.045
+    },
+    "arm": {
+     "peak": 6.035,
+     "nominal": 5.781,
+     "umax": 5.406
+    }
+   },
+   "forces": {
+    "arm+base/42": [
+     0,
+     0,
+     10.0
+    ]
+   }
+  },
+  "c_two": {
+   "bodies": {
+    "base": {
+     "peak": 36.86,
+     "nominal": 14.5,
+     "umax": 2.023
+    },
+    "arm": {
+     "peak": 10.03,
+     "nominal": 5.07,
+     "umax": 5.093
+    }
+   },
+   "forces": {
+    "arm+base/38": [
+     -54.22,
+     0.02938,
+     -20.86
+    ],
+    "arm+base/48": [
+     54.22,
+     -0.02938,
+     30.86
+    ]
+   }
+  },
+  "d_lid": {
+   "bodies": {
+    "base": {
+     "peak": 9.363,
+     "nominal": 3.196,
+     "umax": 0.09424
+    },
+    "lid": {
+     "peak": 16.33,
+     "nominal": 7.019,
+     "umax": 0.135
+    }
+   },
+   "forces": {
+    "lid+base/6,6": [
+     -2.57,
+     2.041,
+     10.7
+    ],
+    "lid+base/44,6": [
+     1.489,
+     0.02578,
+     3.115
+    ],
+    "lid+base/6,30": [
+     -5.621,
+     -0.6436,
+     4.6
+    ],
+    "lid+base/44,30": [
+     1.702,
+     -1.424,
+     1.589
+    ]
+   }
+  },
+  "e_narrow": {
+   "bodies": {
+    "beam": {
+     "peak": 0.804,
+     "nominal": 0.4616,
+     "umax": 0.2253
+    },
+    "post": {
+     "peak": 1.421,
+     "nominal": 0.2456,
+     "umax": 0.005848
+    }
+   },
+   "forces": {
+    "beam+post": [
+     0,
+     0,
+     4.892
+    ]
+   }
+  },
+  "e_wide": {
+   "bodies": {
+    "beam": {
+     "peak": 0.9788,
+     "nominal": 0.5532,
+     "umax": 0.2035
+    },
+    "post": {
+     "peak": 1.243,
+     "nominal": 0.2537,
+     "umax": 0.002193
+    }
+   },
+   "forces": {
+    "beam+post": [
+     0,
+     0,
+     4.574
+    ]
+   }
+  },
+  "ground_stop": {
+   "bodies": {
+    "beam": {
+     "peak": 1.201,
+     "nominal": 0.549,
+     "umax": 0.2018
+    }
+   },
+   "forces": {}
+  },
+  "plate_stud": {
+   "bodies": {
+    "beam": {
+     "peak": 8.496,
+     "nominal": 5.912,
+     "umax": 1.9474
+    },
+    "post": {
+     "peak": 23.498,
+     "nominal": 2.524,
+     "umax": 0.0674
+    }
+   },
+   "forces": {
+    "beam+post": [
+     0,
+     0,
+     22.02
+    ]
+   }
+  },
+  "round_top": {
+   "bodies": {
+    "beam": {
+     "peak": 0.818,
+     "nominal": 0.818,
+     "umax": 0.2746
+    },
+    "post": {
+     "peak": 0.353,
+     "nominal": 0.353,
+     "umax": 0.0008
+    }
+   },
+   "forces": {
+    "beam+post": [
+     0.0518,
+     0,
+     5.421
+    ]
+   }
+  },
+  "tilt30": {
+   "bodies": {
+    "beam": {
+     "peak": 4.271,
+     "nominal": 1.272,
+     "umax": 0.2666
+    },
+    "post": {
+     "peak": 1.658,
+     "nominal": 1.047,
+     "umax": 0.0036
+    }
+   },
+   "forces": {
+    "beam+post": [
+     -9.604,
+     0,
+     16.64
+    ]
+   }
+  },
+  "two_stops": {
+   "bodies": {
+    "beam": {
+     "peak": 3.755,
+     "nominal": 3.315,
+     "umax": 0.6138
+    },
+    "p1": {
+     "peak": 3.345,
+     "nominal": 0.38,
+     "umax": 0.008
+    },
+    "p2": {
+     "peak": 3.915,
+     "nominal": 0.649,
+     "umax": 0.0084
+    }
+   },
+   "forces": {
+    "beam+p1": [
+     0,
+     0,
+     11.98
+    ],
+    "beam+p2": [
+     0,
+     0,
+     14.29
+    ]
+   }
+  },
+  "wedge3": {
+   "bodies": {
+    "beam": {
+     "peak": 2.016,
+     "nominal": 2.007,
+     "umax": 0.5384
+    },
+    "post": {
+     "peak": 2.593,
+     "nominal": 0.401,
+     "umax": 0.0045
+    }
+   },
+   "forces": {
+    "beam+post": [
+     0.3687,
+     0,
+     7.035
+    ]
+   }
+  }
+ }
+}

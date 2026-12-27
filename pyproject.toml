@@ -16,15 +16,13 @@ dependencies = []
 # Bodies that are not boxes: the CAD kernel, and triangles for the space a
 # moving body passes through.
 cad = ["build123d>=0.15", "manifold3d>=4.0"]
-# The strength check: the mesh of the body, the linear-elastic calculation
-# and a permissive solver. No proprietary solver is required.
+# The strength check: the mesh and the linear-elastic calculation with contact
+# (NGSolve, LGPL), and the overlap of the deformed bodies (manifold3d).
 strength = [
-  "gmsh>=5.0",
-  "scikit-fem>=12.0",
+  "ngsolve>=6.2.2608",
   "numpy>=1.26",
   "scipy>=1.11",
-  "pyamg>=5.4",
-  "threadpoolctl>=3",
+  "manifold3d>=4.0",
 ]
 all = ["agent3d[cad,strength]"]
 

@@ -14,7 +14,7 @@ from agent3d.scene import Body, Instance, Joint, Load, Scene
 
 try:
     from agent3d import cli
-    from agent3d.strength import fem, group, runner
+    from agent3d.strength import core, runner
 except ImportError:
     runner = None
 
@@ -61,23 +61,20 @@ def changed_joint(index, **edits):
     return scene(joints=tuple(joints))
 
 
-@contextlib.contextmanager
 def no_computing():
-    """The mesh and the solver replaced: only what gets computed matters."""
-    with mock.patch.object(fem, "mesh", return_value=(None, None)), \
-            mock.patch.object(group, "solve", side_effect=found) as solve:
-        yield solve
+    """The calculation process replaced: only what gets computed matters."""
+    return mock.patch.object(core, "compute", side_effect=found)
 
 
-def found(meshes, joints, loads):
-    """What group.solve() answers, with nothing computed."""
+def found(job):
+    """What the calculation answers, with nothing computed."""
     nothing = [0.0, 0.0, 0.0]
-    return {body: dict(
+    return dict(free=[], setting=0, results={body: dict(
         max_principal_mpa=1.0, at=nothing, nominal_mpa=1.0, nominal_margin_mm=1.0,
         solver="direct",
-        joints={index: (nothing, nothing, True, (1.0, 0.0, 0.0))
-                for index, joint in enumerate(joints) if body in (joint.a, joint.b)})
-        for body in meshes}, []
+        joints={index: (nothing, nothing, True, (1.0, 0.0, 0.0), None)
+                for index, joint in enumerate(job["joints"]) if body in (joint.a, joint.b)})
+        for body, part in job["bodies"].items() if not part["fixed"]})
 
 
 @unittest.skipUnless(runner, "the strength extra is not installed")
@@ -104,7 +101,7 @@ class ChangedQuestionTest(unittest.TestCase):
         with no_computing():
             gaps = [runner.run(one)["results"]["one/a"]["joints"][1]["gap"]
                     for one in (scene(), turned)]
-        self.assertEqual(gaps[0]["measured_gap_mm"], 2.0)
+        self.assertEqual((gaps[0]["measured_gap_mm"], gaps[0]["status"]), (2.0, "match"))
         self.assertEqual(gaps[1], gaps[0])
 
     def test_a_second_run_computes_nothing(self):
@@ -168,10 +165,10 @@ class ChangedQuestionTest(unittest.TestCase):
                                 Joint(a="b", kind="support", at=((99.0, 0.0, 0.0), 1.0)),
                                 scene().joints[3]))
 
-        def solve(meshes, joints, loads):
-            if joints[0].at[0][0] == 99.0:
-                raise ValueError("the support holds no face of the mesh")
-            return found(meshes, joints, loads)
+        def solve(job):
+            if job["joints"][0].at[0][0] == 99.0:
+                raise ValueError("the support holds no face")
+            return found(job)
 
         for edited, name, reason in ((twice, "one/a", "2 loads"),
                                      (nowhere, "one/b", "holds no face")):
@@ -202,7 +199,7 @@ class WholeProjectCommandTest(unittest.TestCase):
             path = str(Path(temp) / "strength.json")
             code, first = self.run_all("--report", path)
             report = json.loads(Path(path).read_text(encoding="utf-8"))
-            with mock.patch.object(group, "solve") as stress:
+            with mock.patch.object(core, "compute") as stress:
                 again, second = self.run_all("--since", path)
         stress.assert_not_called()
         self.assertEqual((code, again), (0, 0))

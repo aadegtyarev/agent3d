@@ -1,5 +1,5 @@
-"""Every declared pair of case and body of a project, one after another or in
-forked workers.
+"""Every declared pair of case and body of a project, one after another or
+several at once.
 
 With an earlier report only the pairs are computed whose question changed;
 the other answers are carried over and named in the report.
@@ -9,18 +9,16 @@ the other answers are carried over and named in the report.
 import json
 import os
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from importlib import metadata
 
-from threadpoolctl import threadpool_limits
-
 from agent3d.answer import Refusal
-from agent3d.forking import forked
 from agent3d.part_key import tool_hash
 from agent3d.report import same_model, summary
-from . import core, fem
+from . import core
 
-SOLVING = ("gmsh", "scikit-fem", "numpy", "scipy", "pyamg")
+SOLVING = ("ngsolve", "netgen-mesher", "numpy", "scipy", "manifold3d")
 """the installed packages whose version an answer depends on"""
 
 
@@ -42,7 +40,7 @@ def run(scene, size_mm=None, base=None, workers=1):
     """The report of the whole project; base is an earlier report."""
     if base:
         same_model(base, dict(model=scene.model))
-    size_mm = fem.MESH_MM if size_mm is None else size_mm
+    size_mm = core.MESH_MM if size_mm is None else size_mm
     computed_with = [tool_hash(), size_mm, *map(metadata.version, SOLVING)]
     known = base.get("fingerprints", {}) if base else {}
     declared = pairs(scene)
@@ -66,25 +64,20 @@ def run(scene, size_mm=None, base=None, workers=1):
 
 
 def _computed(scene, size_mm, groups, workers):
-    """{name: (answer, repeatable)} of every pair of the groups."""
-    workers = min(workers, len(groups))
-    if workers <= 1:
-        done = [_answers(scene, size_mm, group) for group in groups]
-    else:
-        threads = max(1, min(fem.THREADS, os.cpu_count() // workers))
-        done = forked(lambda index: _answers(scene, size_mm, groups[index], threads),
-                      range(len(groups)), workers=workers).values()
-    return {name: answer for answers in done for name, answer in answers.items()}
+    """{name: (answer, repeatable)} of every pair of the groups; each worker
+    waits for a calculation process, which gets its share of the threads."""
+    workers = max(1, min(workers, len(groups)))
+    threads = max(1, min(core.THREADS, os.cpu_count() // workers))
+    with ThreadPoolExecutor(workers) as pool:
+        done = pool.map(lambda group: _answers(scene, size_mm, group, threads), groups)
+        return {name: answer for answers in done for name, answer in answers.items()}
 
 
-def _answers(scene, size_mm, group, threads=None):
-    """The answers of the pairs of one group; threads limits a forked worker,
-    so that the workers together do not take more than the machine has."""
-    if threads:
-        fem.THREADS = threads  # gmsh and the assembly
-        threadpool_limits(threads)  # BLAS
+def _answers(scene, size_mm, group, threads):
+    """The answers of the pairs of one group, computed once for all of them."""
     solved = {}
-    return {name: _answer(scene, case, body, size_mm, solved) for name, case, body in group}
+    return {name: _answer(scene, case, body, size_mm, solved, threads)
+            for name, case, body in group}
 
 
 def _fingerprint(scene, case, body, computed_with):
@@ -98,16 +91,16 @@ def _fingerprint(scene, case, body, computed_with):
     return sha256(text.encode()).hexdigest()[:16]
 
 
-def _answer(scene, case, body, size_mm, solved):
+def _answer(scene, case, body, size_mm, solved, threads):
     """The answer of one pair, and whether the same question gives it again.
 
     A pair that cannot be checked is unknown and does not stop the others.
     """
     try:
-        return core.check(scene, case, body, size_mm, solved), True
+        return core.check(scene, case, body, size_mm, solved, threads), True
     except Refusal as refusal:  # the scene has no such body or load
         reason, repeatable = str(refusal), True
-    except Exception as error:  # gmsh raises a bare Exception
+    except Exception as error:  # whatever the kernel or the solver raises
         traceback.print_exc()
         reason, repeatable = f"{type(error).__name__}: {error}", False
     return dict(model=scene.model, case=case, body=body, status=core.UNKNOWN,

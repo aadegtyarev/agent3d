@@ -12,14 +12,33 @@ is loaded comes from the scene.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import os
+import pickle
+import subprocess
+import sys
+import tempfile
+import threading
 from dataclasses import asdict, replace
+from importlib.util import find_spec
+from pathlib import Path
 
 import numpy as np
 
 from agent3d.answer import NOT_FOUND, Refusal
 from agent3d import materials
 from agent3d.boxes import box_gap
-from . import contact, fem, group
+from .nominal import NOMINAL_MM
+
+if find_spec("ngsolve") is None:
+    raise ImportError("No module named 'ngsolve'")
+
+MESH_MM = 2.0
+"""the default size of a tetrahedron, mm"""
+THREADS = int(os.environ.get("OMP_NUM_THREADS") or min(8, os.cpu_count() or 1))
+"""the threads of one calculation"""
+DECLARED_MM = 0.05
+"""how far a declared gap of a stop may lie from the drawn one"""
+_CAD = threading.Lock()  # the kernel writes one solid at a time
 
 WITHIN = "within_limit"
 """the largest principal tensile stress is within the limit"""
@@ -31,12 +50,13 @@ UNKNOWN = "unknown"
 LIMITATION = (
     "Linear-elastic solids. The spot of a joint between bodies moves as one rigid "
     "patch: the stress under and right beside a joint is not computed and may be "
-    "higher. A stop bears in compression only. The verdict compares the peak "
+    "higher. A stop bears in compression only, wherever its two bodies meet face "
+    "to face. The verdict compares the peak "
     "stress, which grows with the mesh, with the limit. Friction, bolt preload, "
     "large displacements, plasticity, creep and fatigue are not modelled.")
 
 
-def check(scene, case, body, size_mm=None, solved=None):
+def check(scene, case, body, size_mm=None, solved=None, threads=None):
     """The strength of one body in one case of loading.
 
     The answer repeats the conditions of the calculation and says what every
@@ -51,13 +71,13 @@ def check(scene, case, body, size_mm=None, solved=None):
     if not loads:
         raise Refusal(NOT_FOUND, f"no load of the case {case!r} on the body {body!r}")
     load, limit = _load(scene, case, body), _limit(scene, case, body)
-    size_mm = fem.MESH_MM if size_mm is None else size_mm
+    size_mm = MESH_MM if size_mm is None else size_mm
     reason = (f"the case {case!r} has no limit for the body {body!r}" if limit is None
               else _unfit(scene, bodies))
     if not reason:
         found, reason = _remembered(
             {} if solved is None else solved, (case, tuple(bodies), size_mm),
-            lambda: _solve_group(scene, case, bodies, size_mm))
+            lambda: _solve_group(scene, case, bodies, size_mm, threads or THREADS))
     states = {one.state for one in loads}
     answer = dict(model=scene.model,
                   state=load.state if load else states.pop() if len(states) == 1 else None,
@@ -73,13 +93,15 @@ def check(scene, case, body, size_mm=None, solved=None):
                            "neighbours immovable")
     if reason:
         answer["reason"] = reason
-        answer["joints"] = [_record(scene, joint, body) for joint in _joints(scene, body)]
+        answer["joints"] = [_record(scene, joint, body)
+                            for joint in _once(_joints(scene, body))]
         return answer
-    results, free = found
-    if free:
-        answer["free"] = free
-    result = results[body]
-    joints = _joints(scene, *bodies)
+    if found["free"]:
+        answer["free"] = found["free"]
+    if found["setting"]:
+        answer["meshing"] = f"the default mesh failed, setting {found['setting'] + 1} was used"
+    result = found["results"][body]
+    joints = _once(_joints(scene, *bodies))
     records = [(joints[index], _record(scene, joints[index], body, what))
                for index, what in result["joints"].items()]
     kinds = sorted((joint.kind for joint, record in records if record.get("bears", True)),
@@ -118,7 +140,11 @@ def question(scene, case, body):
     """
     bodies = together(scene, body)
     joints = _joints(scene, *bodies)
-    return dict(bodies=[_body_question(scene, one) for one in bodies],
+    across = sorted({end for joint in joints if joint.kind == "stop"
+                     for end in (joint.a, joint.b) if end and _instance(scene, end)}
+                    - set(bodies))  # a neighbour that stands immovable is meshed too
+    return dict(bodies=[_body_question(scene, one) for one in bodies]
+                + [_body_question(scene, one)[:3] for one in across],
                 joined=_connected(scene, body), limit=_limit(scene, case, body),
                 loads=[asdict(load) for load in _case_loads(scene, case, bodies)],
                 joints=[asdict(joint) for joint in joints],
@@ -164,12 +190,21 @@ def _unfit(scene, bodies):
         if not _joints(scene, body):
             return f"the body {body!r} is held by nothing: no joint is declared for it"
     for joint in _joints(scene, *bodies):
-        gap = _gap_finding(scene, joint) if joint.kind == "stop" else {}
+        if joint.at is None and (joint.kind != "stop" or joint.b is None):
+            return (f"the {joint.kind} joint of the body {joint.a!r} has no point and "
+                    "radius: only a stop between two bodies does without them")
+        if joint.kind != "stop":
+            continue
+        if joint.b is not None:
+            for body in (joint.a, joint.b):
+                if _instance(scene, body) is None:
+                    return f"the body {body!r} of a stop is not in the scene"
+        gap = _gap_finding(scene, joint)
         if gap.get("status") == "mismatch":
-            return (f"the stop of the body {joint.a!r} at {list(joint.at[0])} declares "
-                    f"a gap of {gap['declared_gap_mm']} mm, the geometry has "
-                    f"{gap['measured_gap_mm']} mm, and the gap decides what carries "
-                    "the load: make them agree")
+            return (f"the stop of the body {joint.a!r} declares a gap of "
+                    f"{gap['declared_gap_mm']} mm, the geometry has "
+                    f"{gap['measured_gap_mm']} mm: the contact is taken from the "
+                    "geometry, so make them agree or remove at and gap_mm")
     return None
 
 
@@ -178,47 +213,114 @@ def _remembered(solved, key, compute):
     if key not in solved:
         try:
             solved[key] = compute()
-        except Exception as error:  # gmsh raises a bare Exception
+        except Exception as error:  # whatever the kernel or the solver raises
             solved[key] = error
     if isinstance(solved[key], Exception):
         raise solved[key]
     return solved[key]
 
 
-def _solve_group(scene, case, bodies, size_mm):
-    """((the results by body, the free bodies), None), or (None, why not).
+def _solve_group(scene, case, bodies, size_mm, threads):
+    """(what the worker found, None), or (None, why there is no answer).
 
-    A joint to a body outside the group goes to the ground: the neighbour of
-    a body computed alone does not move.
+    A rigid joint to a body outside the group goes to the ground, and the
+    neighbour across a stop stands immovable: a body computed alone.
     """
-    joints = [joint if {joint.a, joint.b} <= {*bodies, None} else
-              replace(joint, a=joint.a if joint.a in bodies else joint.b, b=None)
-              for joint in _joints(scene, *bodies)]
-    meshes, loads = {}, {}
-    for body in bodies:
-        instance = _instance(scene, body)
-        meshes[body] = *_mesh(instance, size_mm), *_elasticity(instance)
-        loads[body] = _load(scene, case, body)
-    try:
-        return group.solve(meshes, joints, loads), None
-    except contact.Unsettled as why:
-        return None, str(why)
+    joints, fixed = [], set()
+    for joint in _once(_joints(scene, *bodies)):
+        outside = {joint.a, joint.b} - {*bodies, None}
+        if outside and joint.kind == "stop":
+            fixed |= outside
+        elif outside:
+            joint = replace(joint, a=joint.a if joint.a in bodies else joint.b, b=None)
+        joints.append(joint)
+    loads = {body: _load(scene, case, body) for body in bodies}
+    found = compute(dict(
+        bodies={body: dict(instance=_instance(scene, body), fixed=body in fixed,
+                           elasticity=_elasticity(_instance(scene, body))
+                           or _elasticity(_instance(scene, bodies[0])))
+                for body in [*bodies, *sorted(fixed)]},
+        joints=joints, spots=_spots(joints, loads), loads=loads,
+        size=size_mm, margin=NOMINAL_MM, threads=threads))
+    if "refused" in found:
+        raise ValueError(found["refused"])
+    return (None, found["unknown"]) if "unknown" in found else (found, None)
+
+
+def _spots(joints, loads):
+    """key -> (body, point and radius, window, name) of everything that takes
+    faces of a body."""
+    spots = {}
+    for n, joint in enumerate(joints):
+        if joint.kind == "stop" and joint.b is not None:
+            continue
+        sides = ([("a", joint.a), ("b", joint.b)] if joint.b is not None else
+                 [("stop" if joint.kind == "stop" else "clamp", joint.a)])
+        what = "support" if joint.kind == "support" else f"{joint.kind} joint"
+        for side, body in sides:
+            spots[side, n] = (body, joint.at, None,
+                              f"{what} of the body {body!r} at {list(joint.at[0])}")
+    for body, load in loads.items():
+        if load:
+            what = "spot" if load.window is None else "window"
+            spots["load", body] = (body, load.at, load.window,
+                                   f"{what} of the load on the body {body!r}")
+    return spots
+
+
+def compute(job):
+    """The job computed by agent3d.strength.worker in a process of its own."""
+    with tempfile.TemporaryDirectory() as folder:
+        for n, part in enumerate(job["bodies"].values()):
+            part["source"] = _source(part.pop("instance"), f"{folder}/{n}.brep")
+        path, out = f"{folder}/job", f"{folder}/out"
+        Path(path).write_bytes(pickle.dumps(job))
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, [
+            str(Path(__file__).resolve().parents[2]), os.environ.get("PYTHONPATH")])))
+        env.update(dict.fromkeys(("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"),
+                                 str(job["threads"])))
+        done = subprocess.run(  # its stdout is not ours: ours carries the answer
+            [sys.executable, "-P", "-m", "agent3d.strength.worker", path, out],
+            env=env, stdout=2)
+        if done.returncode:
+            raise RuntimeError(f"the calculation process ended with code {done.returncode}")
+        return pickle.loads(Path(out).read_bytes())
+
+
+def _source(instance, path):
+    """The BREP file of the solid of a body, or the bounds of its box."""
+    if instance.shape is None:
+        return instance.bounds
+    from build123d import export_brep  # the strength of a box needs no [cad]
+    with _CAD:
+        export_brep(instance.shape, path)
+    return path
 
 
 def _record(scene, joint, body, found=None):
     """A joint of a body, and what it does to it when that is found: the force
-    and the moment about its point."""
+    and the moment about its point. A stop between two bodies has its point
+    where they press on each other."""
     other = joint.b if joint.a == body else joint.a
-    record = {"with": "ground" if other is None else other, "kind": joint.kind,
-              "at": [float(value) for value in joint.at[0]]}
+    record = {"with": "ground" if other is None else other, "kind": joint.kind}
+    contact = joint.kind == "stop" and joint.b is not None
+    if not contact and joint.at is not None:
+        record["at"] = [float(value) for value in joint.at[0]]
     if joint.kind == "stop":
         record["gap"] = _gap_finding(scene, joint)
+        if contact and (joint.at is not None or joint.gap_mm is not None):
+            record["note"] = ("at and gap_mm of this stop are not used: the contact "
+                              "is taken from the geometry")
     if found:
-        force, moment, bears, normal = found
+        force, moment, bears, normal, centre = found
         record.update(force_n=_digits(force),
                       moment_n_mm=_digits(moment, float(np.abs(force).max())))
+        if centre is not None:
+            record["at"] = [round(float(value), 2) + 0.0 for value in centre]  # no -0.0
         if joint.kind == "stop":
-            record.update(bears=bears, direction=_direction(normal))
+            record["bears"] = bool(bears)
+            if normal is not None:
+                record["direction"] = _direction(normal)
     return record
 
 
@@ -233,7 +335,7 @@ def _direction(normal):
     axis = int(np.argmax(np.abs(normal)))
     if abs(normal[axis]) > 0.9999:
         return ("+" if normal[axis] > 0 else "-") + "xyz"[axis]
-    return [round(float(value), 3) for value in normal]
+    return [round(float(value), 3) + 0.0 for value in normal]
 
 
 def _load_conditions(load):
@@ -249,44 +351,39 @@ def _load_conditions(load):
 
 
 def _gap_finding(scene, stop):
-    """The declared gap of a stop next to the gap measured on the geometry.
-
-    A difference beyond the rounding of the reported numbers (0.01 mm) is a
-    mismatch.
-    """
-    finding = {"status": "not_measured", "declared_gap_mm": float(stop.gap_mm)}
+    """The distance between the two bodies of a stop, and next to it the gap
+    that an older record declares: beyond DECLARED_MM it is a mismatch."""
+    declared = float(stop.gap_mm or 0.0)
     if stop.b is None:
-        finding["reason"] = ("the stop is against the ground: there is no second "
-                             "body to measure the gap to")
-        return finding
+        return {"status": "not_measured", "declared_gap_mm": declared,
+                "reason": "the stop is against the ground: there is no second "
+                          "body to measure the gap to"}
     first, second = _instance(scene, stop.a), _instance(scene, stop.b)
     if first is None or second is None:
         missing = stop.a if first is None else stop.b
-        finding["reason"] = f"the body {missing!r} of the stop is not in the scene"
-        return finding
-    measured = _measured_gap(first, second)
-    if measured is None:
-        finding["reason"] = "the gap of a body with a CAD shape is not measured yet"
-        return finding
-    measured = round(measured, 2)
-    finding["measured_gap_mm"] = measured
-    if abs(measured - finding["declared_gap_mm"]) > 0.005:
-        finding["status"] = "mismatch"
-        finding["difference_mm"] = round(measured - finding["declared_gap_mm"], 2)
-    else:
-        finding["status"] = "match"
+        return {"status": "not_measured",
+                "reason": f"the body {missing!r} of the stop is not in the scene"}
+    finding = {"status": "measured",
+               "measured_gap_mm": round(_measured_gap(first, second), 2)}
+    if stop.at is not None or stop.gap_mm is not None:
+        difference = round(finding["measured_gap_mm"] - declared, 2)
+        finding.update(declared_gap_mm=declared,
+                       status="match" if abs(difference) <= DECLARED_MM else "mismatch")
+        if finding["status"] == "mismatch":
+            finding["difference_mm"] = difference
     return finding
 
 
 def _measured_gap(first, second):
-    """The distance between the declared geometry of two bodies, mm.
-
-    Without a CAD shape the box is the solid itself, so the distance of the
-    two boxes is the gap; bodies with a CAD shape are not measured here.
-    """
-    if first.shape is not None or second.shape is not None:
-        return None
-    return box_gap(first.bounds, second.bounds)
+    """The distance between the declared geometry of two bodies, mm: without a
+    CAD shape the box is the solid itself."""
+    if first.shape is None and second.shape is None:
+        return box_gap(first.bounds, second.bounds)
+    from agent3d import cad
+    one, other = (body.shape if body.shape is not None else cad.box(*body.bounds)
+                  for body in (first, second))
+    with _CAD:
+        return one.distance_to(other)
 
 
 def _instance(scene, body):
@@ -306,6 +403,19 @@ def _joints(scene, *bodies):
     return [joint for joint in scene.joints if joint.a in bodies or joint.b in bodies]
 
 
+def _once(joints):
+    """One stop between two bodies: the contact is found over all their faces."""
+    pairs, kept = set(), []
+    for joint in joints:
+        pair = frozenset((joint.a, joint.b))
+        if joint.kind == "stop" and joint.b is not None:
+            if pair in pairs:
+                continue
+            pairs.add(pair)
+        kept.append(joint)
+    return kept
+
+
 def _limit(scene, case, body):
     """The limit of the case for the body in MPa, or None."""
     entry = scene.limits.get(case)
@@ -317,15 +427,3 @@ def _limit(scene, case, body):
 def _elasticity(instance):
     """The elastic constants of the material of the body."""
     return materials.elasticity(instance.body) if instance.body else None
-
-
-def _mesh(instance, size_mm):
-    """The mesh of the body: of its solid, or of its box.
-
-    A body without a CAD shape is a box, and the box is the solid itself.
-    """
-    if instance.shape is not None:
-        return fem.mesh(shape=instance.shape, size_mm=size_mm)
-    bounds = instance.bounds
-    x0, x1, y0, y1, z0, z1 = bounds
-    return fem.mesh(box=(x0, y0, z0, x1 - x0, y1 - y0, z1 - z0), size_mm=size_mm)
