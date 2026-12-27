@@ -53,7 +53,22 @@ def _check(report, scene, states, requests, drawn):
         if request and "paths" in request and "scene" not in request:
             paths += _ways(name, tag, record, states[request["state"]], request, drawn)
     said = [f"{len(old)} answers of check are {OLD}"] if old else []
+    said += _excluded(report, states, requests, drawn)
     return findings, paths, said
+
+
+def _excluded(report, states, requests, drawn):
+    """What a path leaves out although it is there: the check did not see it."""
+    found = {}
+    for name in report["results"]:
+        request = requests.get(name)
+        if request and "paths" in request and "scene" not in request:
+            state = states[request["state"]]
+            left = sorted(set(drawn) & set(state.installed) & set(state.excluded))
+            if left:
+                found.setdefault(", ".join(left), []).append(name)
+    return [f"hidden on the paths of {', '.join(names)}, excluded from their check: {left}"
+            for left, names in found.items()]
 
 
 def _marks(name, tag, record, scene, states, request):
@@ -128,13 +143,13 @@ def _strength(report, scene, states, requests, drawn):
     same_model(report, dict(model=scene.model))
     findings, old = [], 0
     for name, record in report["results"].items():
+        fresh = fields.answers(scene, record, report["fingerprints"].get(name))
+        old += not fresh
         if record["status"] == "within_limit":
             continue
-        fresh = fields.asked_now(scene, record) == report["fingerprints"].get(name)
-        old += not fresh
         why = record.get("reason") or record.get("risk") or (
             f"{record.get('max_principal_mpa')} of {record.get('limit_mpa')} MPa")
         findings.append(dict(text=f"{name}: {record['status']}, {why}"
                                   + ("" if fresh else f" ({OLD} or not known)"),
-                             at=record.get("at")))
-    return findings, [], [f"{old} findings of strength are {OLD} or not known"] if old else []
+                             at=record.get("at"), case=record.get("case")))
+    return findings, [], [f"{old} answers of strength are {OLD} or not known"] if old else []

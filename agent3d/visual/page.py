@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import model
+from . import layers, model
 
 _HERE = Path(__file__).parent
 _STILL = [[0, 0, 0], [0, 0, 0, 1]]
@@ -54,7 +54,7 @@ def _shape(solid):
 
 def _tree(title, parts, colours):
     root = "/" + title.replace("/", "|")
-    leaves = [dict(version=3, name=part.id, id=f"{root}/{part.id.replace('/', '|')}",
+    leaves = [dict(version=3, name=layers.key(part.id), id=f"{root}/{layers.key(part.id)}",
                    type="shapes", subtype="solid", shape=_shape(model.solid(part)),
                    color=colours[part.id], alpha=1.0, state=[1, 1], loc=_STILL,
                    renderback=False)

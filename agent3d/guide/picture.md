@@ -63,16 +63,17 @@ SHEETS = {"face": Sheet(title="Face: camera and sensor", columns=2, panels=[
 ## A stress map
 
 ```sh
-uv run agent3d strength --fields stress.npz                    # keep the fields of the run
+uv run agent3d strength --report strength.json --fields stress.npz   # make the files
 uv run agent3d picture --fields stress.npz --case steady       # one case on the bodies
 ```
 
-The bodies of the case are coloured by the largest principal stress against the limit: the top of the scale is the limit (percent of the limit when the bodies have different limits), magenta is above it, grey is a body without a field. The peak of each body is labelled with the numbers of the answer. `--case` may be left out when the file holds one case; `--state`, `--body`, `--hide` and `--from` work as usual, `--cut`, `--problem`, `--sheet` and a second `--from` are refused. What the map is worth is [what strength is worth](strength.md#the-stress-fields): **at the edges of joints, contacts, loads and sharp corners it may read 2 to 5 times too low.**
+The bodies of the case are coloured by the largest principal stress: the top of the scale is the limit of the case, magenta is above it, grey is a body without a field. Tension only: compression reads 0. The peak of each body is a numbered dot, its numbers and mesh size are written under the picture. `--case` may be left out when the file holds one case; `--state`, `--body`, `--hide` and `--from` work as usual, `--cut`, `--problem`, `--sheet` and a second `--from` are refused. What the map is worth is [what strength is worth](strength.md#the-stress-fields): **at the edges of joints, contacts, loads and sharp corners it may read 2 to 5 times too low.**
 
 ## View in 3D
 
 ```sh
 uv run agent3d view --out model.html                  # open the file in a browser, on a phone too
+uv run agent3d check --report check.json
 uv run agent3d view --fields stress.npz --show strength.json --show check.json --out model.html
 ```
 
@@ -84,7 +85,7 @@ The page only shows finished answers; it judges nothing. What it can lay over th
 |---|---|
 | `--fields stress.npz` | a switch: material colours, or the stress and the displacement of each case, with its scale and peak; `--case` takes only some cases |
 | `--show check.json` | the findings of a `check --report` as numbered marks and a list (a click brings the camera there), and a slider along each path of each request with its verdict |
-| `--show strength.json` | the pairs of a `strength --report` that are not `within_limit` as marks at their places |
+| `--show strength.json` | the pairs of a `strength --report` that are not `within_limit` as marks at their places; under a stress or displacement layer only those of its case |
 | `--show steps.json` | a slider through the order of `disassemble --json > steps.json` |
 
 `--show` may be repeated. A mark of a path finding is where the two bodies meet in the pose of the finding, not where they stand. A mark stays when its body is hidden or cut away, and on a cut the faces are in the body colour: the map is on the surface only.

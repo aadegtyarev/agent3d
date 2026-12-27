@@ -262,8 +262,7 @@ def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None, l
             continue
         drawn[part.id], shapes[part.id] = colour, shape
         if layer and part.id in layer["values"]:
-            stressmap.draw(plot, layer["fields"][part.id], layer["values"][part.id],
-                           layer["top"])
+            stressmap.draw(plot, layer["fields"][part.id], layer["values"][part.id], layer)
             plot.add_mesh(mesh(list(model.faces(shape))).extract_feature_edges(
                 25, non_manifold_edges=False), color="#222222", line_width=1.3)
         elif not strong:  # the pair is drawn by _mark
@@ -284,11 +283,10 @@ def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None, l
     plot.enable_anti_aliasing("msaa", multi_samples=8)
     plot.add_axes(color="black")
     frame(plot, box_of([shapes[key] for key in named] or shapes.values()), direction, up,
-          _LEGEND_WIDTH if legend else stressmap.ASIDE if layer else 0.0,
-          margin=1.3 if layer else 1.12)
+          _LEGEND_WIDTH if legend else stressmap.ASIDE if layer else 0.0)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     plot.screenshot(path)
     plot.close()
     if layer:
-        stressmap.legend(path, layer)
+        stressmap.footer(path, layer)
     return drawn, gone

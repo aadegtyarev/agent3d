@@ -123,6 +123,51 @@ class Layers(unittest.TestCase):
         self.assertTrue(all("older than the model" in one["text"] for one in data["findings"]))
         self.assertIn("older than the model", out["paths"][0])
 
+    def test_a_slash_in_a_name_keeps_its_field(self):
+        self.write_model(MODEL.replace('"beam"', '"arm/beam"').replace('a="beam"', 'a="arm/beam"')
+                         .replace('on="beam"', 'on="arm/beam"').replace('("beam",)', '("arm/beam",)')
+                         .replace('"beam", "lid"', '"arm/beam", "lid"'))
+        self.addCleanup(self.write_model, MODEL)
+        npz = str(self.folder / "slash.npz")
+        self.run_command("strength", "--mesh-mm", "5", "--fields", npz)
+        _, data = self.view("--fields", npz)
+        self.assertEqual(list(data["layers"][0]["bodies"]), ["arm|beam"])
+        code, out = self.run_command("picture", "--fields", npz, "--case", "push",
+                                     "--out", str(self.folder / "slash.png"))
+        self.assertEqual((code, len(out["peaks"])), (0, 1), out)
+
+    def test_an_old_report_without_findings_still_says_it_is_old(self):
+        report = json.loads(self.report.read_text(encoding="utf-8"))
+        for record in report["results"].values():
+            record["status"] = "within_limit"
+        passed = self.folder / "passed.json"
+        passed.write_text(json.dumps(report), encoding="utf-8")
+        self.write_model(MODEL.replace("FORCE = -5", "FORCE = -6"))
+        self.addCleanup(self.write_model, MODEL)
+        out, data = self.view("--show", str(passed))
+        self.assertEqual(data["findings"], [])
+        self.assertIn("older than the model", out["notes"][0])
+
+    def test_no_fingerprint_is_never_fresh(self):
+        entries = fields.read(self.npz)
+        for entry in entries.values():
+            entry.update(case="gone", fingerprint=None)
+        fields.write(self.folder / "none.npz", entries)
+        code, out = self.run_command("picture", "--fields", str(self.folder / "none.npz"))
+        self.assertEqual((code, out["older_than_the_model"]), (2, ["push/beam"]), out)
+        report = json.loads(self.report.read_text(encoding="utf-8"))
+        report["fingerprints"] = dict.fromkeys(report["fingerprints"])
+        for record in report["results"].values():
+            record["case"] = "gone"
+        (self.folder / "none.json").write_text(json.dumps(report), encoding="utf-8")
+        self.assertIn("older than the model",
+                      self.view("--show", str(self.folder / "none.json"))[0]["notes"][0])
+
+    def test_a_wrong_file_of_fields_is_refused_in_our_words(self):
+        code, out = self.run_command("picture", "--fields", str(self.report))
+        self.assertEqual(code, 2, out)
+        self.assertIn("strength --fields", out["reason"])
+
     def test_a_straight_path_ends_at_its_stroke(self):
         way = Operation("out", (Step("+X", 7), Step("-Z", 3)))
         self.assertEqual(findings._poses(way)[-1][:3], [7.0, 0.0, -3.0])

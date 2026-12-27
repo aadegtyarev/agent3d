@@ -150,10 +150,10 @@ def _fields(args, scene):
     pairs older than it)."""
     from agent3d.strength import fields
     fresh, stale = fields.current(args.fields, scene)
-    cases = select(dict.fromkeys(name.rsplit("/", 1)[0] for name in [*fresh, *stale]),
+    cases = select(dict.fromkeys(entry["case"] for entry in [*fresh.values(), *stale.values()]),
                    args.case, "case")
     fresh = {name: entry for name, entry in fresh.items() if entry["case"] in cases}
-    stale = [name for name in stale if name.rsplit("/", 1)[0] in cases]
+    stale = [name for name, entry in stale.items() if entry["case"] in cases]
     if not fresh:
         raise Refusal(BAD_REQUEST, "no stress field answers for the model as it is",
                       older_than_the_model=stale,

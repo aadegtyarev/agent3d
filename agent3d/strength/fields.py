@@ -34,20 +34,24 @@ def read(path):
             meta = json.loads(str(stored["meta"]))
             return {name: dict(entry, **{key: stored[f"{number}.{key}"] for key in ARRAYS})
                     for number, (name, entry) in enumerate(meta.items())}
-    except (OSError, ValueError, KeyError) as error:
-        raise Refusal(BAD_REQUEST, f"{path} is not a file of stress fields: {error}") from None
+    except Exception:  # numpy and zipfile say it in many ways
+        raise Refusal(BAD_REQUEST, f"{path} is not a file of stress fields: write it with "
+                                   "agent3d strength --fields FILE") from None
 
 
 def current(path, scene):
-    """(the entries that answer for the scene as it is, the pairs that are older
+    """(the entries that answer for the scene as it is, those that are older
     than the model)."""
-    fresh, stale = {}, []
+    fresh, stale = {}, {}
     for name, entry in read(path).items():
-        if asked_now(scene, entry) == entry["fingerprint"]:
-            fresh[name] = entry
-        else:
-            stale.append(name)
+        (fresh if answers(scene, entry, entry.get("fingerprint")) else stale)[name] = entry
     return fresh, stale
+
+
+def answers(scene, record, asked):
+    """Whether what was asked with this fingerprint is what the pair of the
+    record would be asked now. No fingerprint is never an answer."""
+    return bool(asked) and asked_now(scene, record) == asked
 
 
 def asked_now(scene, record):

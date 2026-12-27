@@ -7,7 +7,7 @@ const element = (tag, props = {}, ...children) => {
 };
 const bodies = () => Object.fromEntries(Object.entries(viewer.rendered.nestedGroup.groups)
   .filter(([, group]) => group.front).map(([key, group]) => [key.split("/").pop(), group]));
-const named = (id) => bodies()[id.replaceAll("/", "|")];
+const named = (id) => bodies()[id.replaceAll("/", "|")];  // "/" is the tree's
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 // three.js takes the colours of vertices as linear light.
 const linear = (c) => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
@@ -95,26 +95,44 @@ function goTo(at) {
   viewer.update(true);
 }
 
+// Under a layer: the findings of its case and those of no case; its own peak
+// gives way to a finding at the same place, which has the reason.
+function listed(layer) {
+  const findings = DATA.findings
+    .filter((found) => !layer || !found.case || found.case === layer.case)
+    .map((found) => ({ ...found, colour: "#d62020" }));
+  const peaks = (layer?.marks || [])
+    .filter((peak) => !findings.some((found) => `${found.at}` === `${peak.at}`))
+    .map((peak) => ({ ...peak, colour: "#000000" }));
+  return [...peaks, ...findings];
+}
+
+function row(mark) {
+  const item = element("li", { title: mark.text }, element("span", { textContent: mark.text }));
+  item.style.color = mark.colour;
+  item.onclick = () => {
+    item.classList.toggle("whole");  // a long finding is cut to three lines
+    if (mark.at) goTo(mark.at);
+  };
+  return item;
+}
+
+// One dot for one place, with the number of its first row.
+function dot(mark, number) {
+  if (!mark.at || marks.some((one) => `${one.at}` === `${mark.at}`)) return;
+  const node = element("div", { className: "mark", textContent: number, title: mark.text });
+  node.style.background = mark.colour;
+  node.onclick = () => goTo(mark.at);
+  document.body.append(node);
+  marks.push({ dot: node, at: mark.at });
+}
+
 function showMarks(list, layer) {
   marks.forEach((mark) => mark.dot.remove());
-  const all = [...(layer?.marks || []).map((mark) => ({ ...mark, colour: "#b000b0" })),
-    ...DATA.findings.map((mark) => ({ ...mark, colour: "#d62020" }))];
   marks = [];
-  list.replaceChildren(...all.map((mark, i) => {
-    const row = element("li", { title: mark.text }, element("span", { textContent: mark.text }));
-    row.style.color = mark.colour;
-    row.onclick = () => {
-      row.classList.toggle("whole");  // a long finding is cut to three lines
-      if (mark.at) goTo(mark.at);
-    };
-    if (mark.at && !marks.some((one) => `${one.at}` === `${mark.at}`)) {
-      const dot = element("div", { className: "mark", textContent: i + 1, title: mark.text });
-      dot.style.background = mark.colour;
-      dot.onclick = () => goTo(mark.at);
-      document.body.append(dot);
-      marks.push({ dot, at: mark.at });
-    }
-    return row;
+  list.replaceChildren(...listed(layer).map((mark, i) => {
+    dot(mark, i + 1);
+    return row(mark);
   }));
 }
 
@@ -132,6 +150,7 @@ function placeMarks() {
 
 // Step `at` of a path: earlier moves are done, later ones not yet begun.
 function pose(path, at) {
+  viewer.setExplode(false);  // it moves the same bodies and would put them back
   const shown = bodies();
   Object.values(shown).forEach((group) => {
     group.visible = true;
@@ -150,6 +169,29 @@ function pose(path, at) {
   viewer.update(true);
 }
 
+function layerSwitch(layers, choose) {
+  const select = element("select", {}, element("option", {}, "material colours"),
+    ...layers.map((layer) => element("option", {}, layer.title)));
+  select.onchange = () => choose(layers[select.selectedIndex - 1]);
+  return select;
+}
+
+function pathControls() {
+  const ways = element("select", {}, element("option", {}, "as assembled"),
+    ...DATA.paths.map((path) => element("option", {}, path.title)));
+  const slider = element("input", { type: "range", min: 0, value: 0, disabled: true });
+  let path;
+  ways.onchange = () => {
+    path = DATA.paths[ways.selectedIndex - 1];
+    slider.max = path?.moves.reduce((sum, move) => sum + move.poses.length - 1, 0) || 0;
+    slider.value = 0;
+    slider.disabled = !path;
+    pose(path, 0);
+  };
+  slider.oninput = () => pose(path, +slider.value);
+  return [ways, slider];
+}
+
 function panel() {
   const layers = DATA.layers || [];
   if (!layers.length && !DATA.findings.length && !DATA.paths.length && !DATA.notes.length) return;
@@ -162,29 +204,20 @@ function panel() {
     showMarks(list, layer);
     viewer.update(true);
   };
-  const select = element("select", {}, element("option", {}, "material colours"),
-    ...layers.map((layer) => element("option", {}, layer.title)));
-  select.onchange = () => choose(layers[select.selectedIndex - 1]);
+  const select = layerSwitch(layers, choose);
   if (layers.length) box.append(select, legend);
-  if (DATA.paths.length) {
-    const ways = element("select", {}, element("option", {}, "as assembled"),
-      ...DATA.paths.map((path) => element("option", {}, path.title)));
-    const slider = element("input", { type: "range", min: 0, value: 0, disabled: true });
-    let path;
-    ways.onchange = () => {
-      path = DATA.paths[ways.selectedIndex - 1];
-      slider.max = path?.moves.reduce((sum, move) => sum + move.poses.length - 1, 0) || 0;
-      slider.value = 0;
-      slider.disabled = !path;
-      pose(path, 0);
-    };
-    slider.oninput = () => pose(path, +slider.value);
-    box.append(ways, slider);
-  }
+  if (DATA.paths.length) box.append(...pathControls());
   box.append(list, ...DATA.notes.map((note) => element("small", {}, note)));
   document.body.append(box);
-  choose(undefined);
-  if (layers.length) { select.selectedIndex = 1; choose(layers[0]); }
+  select.selectedIndex = layers.length ? 1 : 0;
+  choose(layers[0]);
   requestAnimationFrame(placeMarks);
 }
-panel();
+
+try {
+  panel();
+} catch (error) {  // the panel reaches inside the viewer: say so, do not vanish
+  document.body.append(element("div", { id: "over" },
+    `Layers and checks failed: ${error.message}. The model itself is shown.`));
+  throw error;
+}
