@@ -136,14 +136,10 @@ class Wire:
     bend_source: str
     radii_mm: tuple
     """the inside radius of every corner as drawn, 0: a sharp one"""
-    straight: tuple
-    """the straight mm of every leg"""
     length_mm: float
     """of the drawn path"""
     end_mm: float
-    straight_mm: float
     slack_mm: float
-    reserve_mm: float
     bought_mm: float = None
 
 

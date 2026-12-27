@@ -139,7 +139,8 @@ def picture(args):
     out = args.out or stem
     out = out if Path(out).suffix else f"{out}.png"
     drawn, cut_away = apart(draw.write, out, parts, model.colours(scene.instances),
-                            view=view, cut=args.cut, pair=pair, gap_mm=gap, layer=layer)
+                            view=view, cut=args.cut, pair=pair, gap_mm=gap, layer=layer,
+                           marks=told.get("problem", {}).get("marked", ()))
     return {**project.head(args, scene), "file": out, **told, "state": name,
             "view": view, "cut": args.cut, "bodies": drawn, "cut_away": cut_away,
             "hidden": hidden, "limitation": SEEN}
@@ -197,12 +198,14 @@ def _problem(args, scene, states, request):
                                  **options(args))[args.problem]
     row, others = draw.problem(record)
     scene, name = request.get("scene", scene), request["state"]
-    parts = [p for p in scene.instances if p.id in states[name].installed]
+    parts = [p for p in scene.instances
+             if p.id in states[name].installed or p.id == request.get("wire")]
     operation = next((o for o in request.get("paths", ())
                       if o.name == record.get("operation")), None)
     parts = draw.posed(parts, row, record.get("group", ()), operation)
     told = dict(request=args.problem, result=row["result"], bodies=row["bodies"],
-                at=record.get("operation"), what=what_is_wrong(row), other_pairs=others)
+                at=record.get("operation"), what=what_is_wrong(row), other_pairs=others,
+                **({"marked": row["at"]} if "at" in row else {}))
     return scene, name, parts, dict(problem=told), row.get("gap_mm")
 
 

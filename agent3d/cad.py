@@ -111,6 +111,9 @@ def solid(id, shape, body=None):
 
 def reshaped(instance, shape):
     """The same body with another solid."""
+    if instance.wire:  # its points would stay where they were
+        raise ValueError(f"wire {instance.id!r} cannot be moved or reshaped: move its points "
+                         "and call cad.wire again")
     return replace(instance, shape=shape, bounds=bounds(shape), geometry=version(shape))
 
 
@@ -136,8 +139,7 @@ def grown(instance, axis, mm):
 
 
 def wire(id, points, ends, diameter_mm=None, *, ribbon_mm=None, across=None, kind="wire",
-         bend_mm=None, straight_mm=0.0, end_mm=5.0, slack_mm=0.0, reserve_mm=30.0,
-         bought_mm=None, g_per_m=None, body=None):
+         bend_mm=None, end_mm=2.0, slack_mm=0.0, bought_mm=None, g_per_m=None):
     """The body of a wire through the points, from the end in ends[0] to the end
     in ends[1]: guide/wires.md. Round: diameter_mm over the insulation; flat:
     ribbon_mm=(width, thickness) and across, the direction of the width."""
@@ -145,26 +147,39 @@ def wire(id, points, ends, diameter_mm=None, *, ribbon_mm=None, across=None, kin
     kind = "ffc" if ribbon_mm else kind
     points = [tuple(point) for point in points]
     _refuse_wire(id, points, ends, size, ribbon_mm, diameter_mm, across, kind)
+    _refuse_numbers(id, dict(bend_mm=bend_mm, bought_mm=bought_mm),
+                    dict(end_mm=end_mm, slack_mm=slack_mm, g_per_m=g_per_m))
     points = [tuple(map(float, point)) for point in points]
     thick = size[-1]
     factor, what = wires.BEND[kind]
     allowed, source = (factor * thick, f"assumed: {factor} x {thick:g} mm, {what}") \
         if bend_mm is None else (bend_mm, "the project's")
-    kept, radii, straight, length = wires.route(points, allowed + thick / 2)
+    kept, radii, length = wires.route(points, allowed + thick / 2)
     # A centreline tighter than half the section cannot be swept: a sharp corner.
     radii = [r if r > 0.51 * thick else 0.0 for r in radii]
     record = Wire(tuple(ends), tuple(kept), size, kind, allowed, source,
-                  tuple(max(r - thick / 2, 0.0) for r in radii), tuple(straight), length,
-                  end_mm, straight_mm, slack_mm, reserve_mm, bought_mm)
-    mass = None if g_per_m is None else g_per_m * length / 1000
+                  tuple(max(r - thick / 2, 0.0) for r in radii), length, end_mm, slack_mm,
+                  bought_mm)
     shape = _swept(kept, radii, size, across)
     if not shape.is_valid:
         raise ValueError(f"wire {id!r}: it cannot be drawn: a leg of its path is shorter "
                          "than the wire is thick; move or drop a point")
-    instance = solid(id, shape, body or Body(
-        material="bought_generic", made="bought", mass_g=mass))
+    instance = solid(id, shape, Body(material="bought_generic", made="bought",
+                                     mass_g=None if g_per_m is None else g_per_m * length / 1000))
     both = sha256(repr((instance.geometry, record)).encode()).hexdigest()[:16]
     return replace(instance, wire=record, geometry=both)
+
+
+def _refuse_numbers(id, positive, or_zero):
+    """Every number of a wire beside its size and points; None where it may be left out."""
+    bad = [name for name, value in positive.items()
+           if value is not None and not (is_number(value) and value > 0)]
+    bad += [name for name, value in or_zero.items()
+            if not (value is None and name == "g_per_m")
+            and not (is_number(value) and value >= 0)]
+    if bad:
+        raise ValueError(f"wire {id!r}: not a usable number: {', '.join(bad)}; bend_mm and "
+                         "bought_mm are above zero, end_mm, slack_mm and g_per_m zero or above")
 
 
 def _refuse_wire(id, points, ends, size, ribbon_mm, diameter_mm, across, kind):

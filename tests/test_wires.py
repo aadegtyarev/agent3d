@@ -74,16 +74,23 @@ class Path_(unittest.TestCase):
         self.assertIn("allowed 10 mm (the project's)", record["risks"][0]["reason"])
 
     def test_the_default_radius_is_by_kind_and_said_to_be_assumed(self):
-        for kind, radius in (("wire", 12), ("cable", 15)):
+        for kind, radius in (("wire", 6), ("cable", 15)):
             one = cad.wire("w", [(0, 0, 0), (50, 0, 0)], (None, None), diameter_mm=3,
                            kind=kind).wire
             self.assertEqual((one.bend_mm, one.bend_source.split(":")[0]), (radius, "assumed"))
 
-    def test_a_straight_run_behind_a_connector(self):
-        parts = [wire([(0, 0, 0), (6, 0, 0), (6, 0, 40)], straight_mm=5.0)]
-        # centreline 3 leaves 3 mm straight of the first leg
-        self.assertIn("straight run at (0, 0, 0) 3.0 mm",
-                      answers(parts)["wire:w"]["risks"][0]["reason"])
+    def test_numbers_that_make_no_sense_are_refused(self):
+        for bad in (dict(bend_mm=0), dict(bend_mm=float("nan")), dict(end_mm=-5),
+                    dict(end_mm=None), dict(slack_mm=-9), dict(bought_mm=0),
+                    dict(g_per_m=-1), dict(diameter_mm=0)):
+            with self.subTest(**bad), self.assertRaises(ValueError):
+                wire([(0, 0, 0), (20, 0, 0)], **bad)
+
+    def test_a_wire_is_not_moved_but_drawn_again(self):
+        one = wire([(0, 0, 0), (20, 0, 0)])
+        for change in (lambda: cad.moved(one, "+Z", 20), lambda: cad.reshaped(one, one.shape)):
+            with self.assertRaisesRegex(ValueError, "call cad.wire again"):
+                change()
 
     def test_what_cannot_be_drawn_is_refused(self):
         for points, kwargs in (([(0, 0, 0), (10, 0, 0), (5, 0, 0)], {}),
@@ -142,6 +149,24 @@ class Room(unittest.TestCase):
         self.assertEqual(record["result"], "blocked")
         self.assertIn("3.0 mm from plug", record["witnesses"][0]["reason"])
 
+    def test_the_end_zone_is_2_mm(self):
+        board = box("board", -9, 9, -9, 9, -5, 0)
+        for depth, result in ((1.5, "clear"), (4, "blocked")):
+            run = wire([(0, 0, -depth), (0, 0, 20)], ("board", None))
+            self.assertEqual(assembled(run, board)["result"], result)
+
+    def test_a_wire_looked_at_in_no_state_is_unknown(self):
+        parts = [wire([(0, 0, 0), (40, 0, 0)], ("plug", None)),
+                 box("plug", -5, 0, -3, 3, -3, 3), box("other", 60, 61, 0, 1, 0, 1)]
+        for state in (dict(installed=("plug", "other"), absent={"w": "off"}),
+                      dict(installed=("w", "other"), absent={"plug": "off"}),
+                      dict(installed=("plug", "other", "w"), excluded={"w": "flex"})):
+            with self.subTest(**state):
+                record = answers(parts, **state)["wire:w"]
+                self.assertEqual(record["result"], "unknown")
+                self.assertIn("in no state together with both its ends",
+                              record["unresolved"][0]["reason"])
+
     def test_two_wires_in_a_channel(self):
         first = wire([(0, 0, 0), (40, 0, 0)], name="a")
         self.assertEqual(assembled(first, wire([(0, 2, 0), (40, 2, 0)], name="b"))["result"],
@@ -168,7 +193,7 @@ class Moving(unittest.TestCase):
     def test_a_short_wire_and_a_long_one(self):
         short = self.run_lid()
         self.assertEqual(short["wire:w"]["result"], "blocked")
-        self.assertIn("after 'up' of open its ends are 60.0 mm apart",
+        self.assertIn("on the way of 'up' of open its ends get 60.0 mm apart",
                       short["wire:w"]["witnesses"][0]["reason"])
         long = self.run_lid(slack_mm=55)["wire:w"]
         self.assertEqual((long["result"], long["wire"]["buy_mm"], long["moved"]),
@@ -176,11 +201,35 @@ class Moving(unittest.TestCase):
         # the wire follows the lid: it does not hold it
         self.assertEqual(short["open"]["result"], "clear")
 
-    def test_a_bought_length(self):
-        for bought, result in ((8, "blocked"), (100, "clear")):
-            self.assertEqual(self.run_lid(bought_mm=bought)["wire:w"]["result"], result)
-        parts = [wire([(0, 0, 0), (0, 0, 10)], bought_mm=12, slack_mm=5)]
-        self.assertIn("slack 2.0 mm, asked 5 mm", answers(parts)["wire:w"]["risks"][0]["reason"])
+    def test_a_bought_length_and_the_spare(self):
+        for bought, result, spare in ((8, "blocked", -2), (100, "clear", 90)):
+            record = self.run_lid(bought_mm=bought)["wire:w"]
+            self.assertEqual((record["result"], record["wire"]["spare_mm"]), (result, spare))
+
+    def test_the_path_that_pulls_most_is_named(self):
+        parts = [box("board", -10, 10, -10, 10, -2, 0), box("lid", -10, 10, -10, 10, 10, 12),
+                 wire([(0, 0, 0), (0, 0, 10)], ("board", "lid"), slack_mm=20)]
+        two = dict(lift("lid", 5), paths=[Operation("up", (Step("+Z", 5),)),
+                                          Operation("side", (Step("+X", 100),))])
+        record = answers(parts, {"open": two})["wire:w"]
+        self.assertEqual(record["moved"], [dict(request="open", path="side", apart_mm=100.5)])
+        self.assertEqual(record["result"], "blocked")
+
+    def test_the_farthest_moment_is_on_the_way_not_at_the_end(self):
+        parts = [box("board", -10, 10, -10, 10, -2, 0), box("lid", -10, 10, -10, 10, 10, 12),
+                 wire([(0, 0, 0), (0, 0, 10)], ("board", "lid"))]
+        for steps, apart in (
+                ((Step("+X", 100), Step("-X", 95)), 100.5),
+                ((Step("+X", 60, mode="shift"), Step("-X", 60)), 60.8),
+                # a full turn about an axis 20 mm aside: sqrt(500) + 20 half way round
+                ((Step(angle_deg=360, about=(20, 0, 10), turn_axis="+Y"),), 42.4)):
+            with self.subTest(steps=steps):
+                way = dict(lift("lid"), paths=[Operation("way", steps)])
+                record = answers(parts, {"open": way})["wire:w"]
+                self.assertEqual(record["moved"][0]["apart_mm"], apart)
+
+    def test_a_move_says_which_wire_it_did_not_see(self):
+        self.assertEqual(self.run_lid()["open"]["wires_not_seen"], ["w"])
 
     def test_a_wire_on_the_group_moves_with_it(self):
         parts = [box("lid", -10, 30, -10, 10, 10, 12), box("shelf", -10, 30, -10, 10, 30, 32),
@@ -214,11 +263,11 @@ def load():
 
 
 class Commands(unittest.TestCase):
-    def ask(self, *words, mass="10"):
+    def ask(self, *words, mass="10", model=MODEL):
         with tempfile.TemporaryDirectory() as folder:
-            Path(folder, "model3d.py").write_text(MODEL % mass, encoding="utf-8")
+            Path(folder, "model3d.py").write_text(model % mass, encoding="utf-8")
             out = StringIO()
-            if words[0] in ("parts", "export"):
+            if words[0] in ("parts", "export", "picture"):
                 words = (*words, "--out", str(Path(folder, "out")))
             with redirect_stdout(out):
                 main([*words, "--project", folder, "--json"])
@@ -244,15 +293,27 @@ class Commands(unittest.TestCase):
         self.assertEqual(self.ask("rest", mass="None")["without_mass"],
                          dict.fromkeys(("red", "black"), "a wire: give g_per_m"))
 
+    def test_a_picture_of_a_finding_marks_the_place(self):
+        short = MODEL.replace("end_mm=1,", "end_mm=1, bought_mm=5,")
+        answer = self.ask("picture", "--problem", "wire:red", model=short)
+        self.assertEqual(answer["problem"]["marked"], [[0, -2, 0], [30, -2, 0]])
+
+    def test_heat_names_what_it_left_out(self):
+        warm = MODEL.replace('Scene("t", (*parts, *wires))',
+                             'Scene("t", (*parts, *wires), heat=Enclosure(bodies=("base",)))'
+                             ).replace("Scene, State", "Scene, State, Enclosure")
+        self.assertEqual(self.ask("heat", model=warm)["wires_left_out"], ["black", "red"])
+
     def test_the_simulator_gets_none(self):
         answer = self.ask("export", "mujoco")
-        self.assertEqual((answer["wires_left_out"], answer["mass_g"]), (["black", "red"], 10))
+        self.assertEqual((answer["wires_left_out"], answer["wires_left_out_g"],
+                          answer["mass_g"]), (["black", "red"], 0.6, 10))
 
 
 class Routes(unittest.TestCase):
     def test_points_on_a_line_are_no_corners(self):
-        kept, radii, straight, length = wires.route([(0, 0, 0), (5, 0, 0), (9, 0, 0)], 3)
-        self.assertEqual((len(kept), radii, straight, length), (2, [], [9.0], 9.0))
+        kept, radii, length = wires.route([(0, 0, 0), (5, 0, 0), (9, 0, 0)], 3)
+        self.assertEqual((len(kept), radii, length), (2, [], 9.0))
 
 
 if __name__ == "__main__":

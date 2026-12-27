@@ -46,7 +46,7 @@ def evaluate(scene, state, group, operation, *, limit, probe=None):
     """
     if not isfinite(limit) or limit < 0:
         raise ValueError("expected a nonnegative finite limit")
-    state, group = wires.follow(scene, state, group)
+    state, group, unseen = wires.follow(scene, state, group)
     moving, obstacles = _bodies(scene, state, group)
     if probe is None and any(part.shape is not None for part in moving + obstacles):
         probe = _cad_probe()
@@ -63,6 +63,7 @@ def evaluate(scene, state, group, operation, *, limit, probe=None):
                 steps=[_said(index, step) for index, step in enumerate(operation.steps, start=1)],
                 limit_mm3=limit, rule=clearance.RULE, result=result,
                 **found, **({} if gaps is None else {"gaps": gaps}),
+                **({"wires_not_seen": unseen} if unseen else {}),
                 clearance_not_evaluated=not_judged)
 
 

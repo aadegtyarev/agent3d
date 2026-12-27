@@ -4,7 +4,7 @@
 from collections import Counter
 from dataclasses import replace
 
-from agent3d import project
+from agent3d import project, wires
 from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.checks.disassemble import disassemble as take_apart
 from agent3d.common import build, command_line, select
@@ -60,7 +60,9 @@ def heat(args):
         raise Refusal(BAD_REQUEST, NO_ENCLOSURE)
     state = state_of(args, "heat", scene, states)
     found = thermal.answer(scene, state)
+    loose = sorted(part.id for part in wires.installed(scene, state))
     return {**project.head(args, scene), "state": state.name, **found,
+            **({"wires_left_out": loose} if loose else {}),
             "next": [command_line(args, "picture", ("--state", state.name),
                                   *(("--hide", one) for one in scene.heat.bodies))]}
 
@@ -127,7 +129,7 @@ def disassemble(args):
     state = state_of(args, "disassemble", scene, states)
     groups = {tuple(r["group"]) for r in requests.values()
               if "group" in r and "scene" not in r}
-    loose = sorted(p.id for p in scene.instances if p.wire and p.id in state.installed)
+    loose = sorted(part.id for part in wires.installed(scene, state))
     state = replace(state, excluded={**state.excluded, **dict.fromkeys(loose, "a wire")})
     steps, stuck = take_apart(scene, state, groups, **options(args))
     return {**project.head(args, scene), "state": state.name,

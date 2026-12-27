@@ -143,7 +143,7 @@ def _at_rest(scene, state, out):
 
 def _bodies(scene, state, group):
     """The moving bodies and the obstacles; not taken from the engine."""
-    state, group = wires.follow(scene, state, group)
+    state, group, _ = wires.follow(scene, state, group)
     return ([part for part in scene.instances if part.id in group],
             [part for part in scene.instances if part.id in state.installed
              and part.id not in group and part.id not in state.excluded])

@@ -12,6 +12,7 @@ from agent3d.checks.measure import measure_first
 from agent3d.common import build, command_line, one_model, select
 from agent3d.forking import WORKERS
 from agent3d.render import scalar
+from agent3d.wires import RESERVE_MM
 
 LIMITATION = ("The check covers the swept volume of the moving body against the "
               "installed obstacles of this state; an assembled: answer covers "
@@ -28,10 +29,11 @@ DOUBT = ("Only overlaps are challenged: not the measured gaps, not the required 
          "model3d.py does not declare are not checked.")
 
 
-WIRES = (" In wires, buy_mm is the bought length, else length_mm with slack_mm and the "
-         "reserve_mm for the ends (30 by default); allowed_mm is an assumption unless the "
-         "model gives bend_mm. A wire is a stiff tube along the given points: no sag, no "
-         "routing is searched; "
+WIRES = (" In wires, buy_mm is the bought length, else the path with slack_mm and "
+         f"{RESERVE_MM} mm for the ends; spare_mm is the length beyond the path: it is not "
+         "drawn, room for it is not checked; bend_mm is the tightest corner and min_mm the "
+         "smallest inside radius allowed, an assumption unless the model gives bend_mm. A "
+         "wire is a stiff tube along the given points: no sag, no routing is searched; "
          "within end_mm of an end its contact with that end's body is not judged; a move "
          "of one end body does not look at what the wire meets on the way.")
 
@@ -152,7 +154,7 @@ def _show(args, problems):
     """The commands about the first problem: its picture, and its whole
     evidence unless it was asked for."""
     ready = []
-    shown = next((row["request"] for row in problems if len(row["bodies"]) > 1), None)
+    shown = next((row["request"] for row in problems if row["bodies"]), None)
     if shown:
         ready.append(command_line(args, "picture", ("--problem", shown)))
     if problems and not args.request:

@@ -100,7 +100,8 @@ def draw(plot, shape, colour, cut=None, opacity=1.0, edges="#222222"):
 
 def problem(record):
     """(the worst pair of an answer of a request, the other pairs)."""
-    pairs = [pair for pair in bad_pairs(record) if len(pair[1]) == 2]
+    # A pair of bodies, or one with places to mark (a wire).
+    pairs = [pair for pair in bad_pairs(record) if len(pair[1]) == 2 or "at" in pair[2]]
     if not pairs:
         raise Refusal(BAD_REQUEST, "there is no pair to show", result=record["result"])
     (result, bodies, row), *others = pairs
@@ -242,7 +243,7 @@ def frame(plot, box, direction, up, aside=0.0, margin=1.12):
     return pixel
 
 
-def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None, layer=None):
+def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None, layer=None, marks=()):
     """Draw the bodies into a PNG; return what was drawn and what the cut took
     away. With a pair, its two bodies are strong and the others transparent.
     With a layer and its fields, bodies are coloured by their values or grey."""
@@ -265,9 +266,10 @@ def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None, l
             stressmap.draw(plot, layer["fields"][part.id], layer["values"][part.id], layer)
             plot.add_mesh(mesh(list(model.faces(shape))).extract_feature_edges(
                 25, non_manifold_edges=False), color="#222222", line_width=1.3)
-        elif not strong:  # the pair is drawn by _mark
-            draw(plot, shape, colour, cut, 0.07 if pair else 1.0,
-                  None if pair else "#222222")
+        elif not strong or len(pair) == 1:  # a pair is drawn by _mark
+            solid = strong or not pair
+            draw(plot, shape, colour, cut, 1.0 if solid else 0.07,
+                 "#222222" if solid else None)
     if not drawn:
         raise Refusal(BAD_REQUEST, "nothing is left to draw", cut_away=gone)
     named = [key for key in drawn if not pair or key in pair]
@@ -275,8 +277,11 @@ def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None, l
     if legend:
         plot.add_legend([[key, drawn[key]] for key in named], bcolor="white", face="rectangle",
                         size=(0.22, 0.026 * len(named) + 0.01), loc="upper left")
+    for point in marks:
+        plot.add_mesh(pv.Sphere(radius=1.0, center=point), color=OVERLAP)
     if pair:
         plot.enable_depth_peeling(20)
+    if len(pair) == 2:
         _mark(plot, [shapes[key] for key in named], [drawn[key] for key in named], gap_mm)
     if layer:
         stressmap.peaks(plot, layer["marks"])

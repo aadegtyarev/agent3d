@@ -10,20 +10,22 @@ from dataclasses import replace
 
 WIRE = "wire:"
 """the requests the tool adds itself, one per wire"""
-BEND = {"wire": (4, "PVC or silicone hook-up wire, fixed"),
+BEND = {"wire": (2, "one careful bend of a hook-up wire that stays put"),
         "cable": (5, "multicore cable such as USB, fixed"),
         "ffc": (10, "flat flexible cable, fixed")}
 """kind -> (the smallest inside bend radius in diameters, or thicknesses of a
 ribbon; of what): the sources are in guide/wires.md"""
+RESERVE_MM = 30
+"""added to the length to cut, for the two ends"""
 REACH_MM = 0.5
 """how far an end point may be from the body it goes into"""
+EVIDENCE = {"blocked": "witnesses", "unknown": "unresolved", "at_risk": "risks"}
 
 
 def route(points, radius):
     """The path through the points with its corners rounded to the radius of the
-    centreline: (points without the straight ones, radius of every corner, straight
-    mm before and after every corner, length). A corner whose legs are too short
-    for the radius gets the largest one that fits."""
+    centreline: (points without the straight ones, radius of every corner,
+    length). A corner whose legs are too short for it gets one that fits."""
     kept = _corners_only(points)
     legs = [math.dist(a, b) for a, b in zip(kept, kept[1:])]
     turns = [_turn(*three) for three in zip(kept, kept[1:], kept[2:])]
@@ -32,21 +34,14 @@ def route(points, radius):
     scales = [min(1.0, 0.9999 * leg / (a + b)) if a + b else 1.0
               for leg, a, b in zip(legs, needs, needs[1:])]
     radii = [radius * min(pair) for pair in zip(scales, scales[1:])]
-    cuts = [0.0, *(r * math.tan(turn / 2) for r, turn in zip(radii, turns)), 0.0]
-    straight = [leg - a - b for leg, a, b in zip(legs, cuts, cuts[1:])]
-    length = sum(straight) + sum(r * turn for r, turn in zip(radii, turns))
-    return kept, radii, straight, length
+    cut = sum(r * (2 * math.tan(turn / 2) - turn) for r, turn in zip(radii, turns))
+    return kept, radii, sum(legs) - cut
 
 
 def _turn(a, b, c):
     """By how many radians the path turns at b."""
-    one, other = _unit(a, b), _unit(b, c)
-    return math.acos(max(-1.0, min(1.0, sum(x * y for x, y in zip(one, other)))))
-
-
-def _unit(a, b):
-    length = math.dist(a, b)
-    return tuple((y - x) / length for x, y in zip(a, b))
+    cosine = sum((q - p) * (s - q) for p, q, s in zip(a, b, c)) / math.dist(a, b) / math.dist(b, c)
+    return math.acos(max(-1.0, min(1.0, cosine)))
 
 
 def _corners_only(points):
@@ -68,6 +63,11 @@ def _corners_only(points):
     return kept
 
 
+def installed(scene, state):
+    """The wires of a state."""
+    return [part for part in scene.instances if part.wire and part.id in state.installed]
+
+
 def expand(scene, states, requests):
     """(states, requests) where every wire of the scene has its place: a state
     that does not mention it installs it when both its end bodies are."""
@@ -76,8 +76,7 @@ def expand(scene, states, requests):
         return states, requests
     ids = {part.id for part in scene.instances}
     for part in wires:
-        unknown = set(part.wire.ends) - ids - {None}
-        if unknown or part.id in part.wire.ends:
+        if set(part.wire.ends) - ids - {None} or part.id in part.wire.ends:
             raise ValueError(f"wire {part.id!r}: ends are two other bodies of the scene or "
                              f"None, not {list(part.wire.ends)}")
     states = {name: _placed(state, wires) for name, state in states.items()}
@@ -85,15 +84,15 @@ def expand(scene, states, requests):
 
 
 def _placed(state, wires):
-    installed, absent = list(state.installed), dict(state.absent)
+    there, absent = list(state.installed), dict(state.absent)
     for part in wires:
-        if part.id not in installed and part.id not in absent:
-            missing = [end for end in part.wire.ends if end and end not in installed]
+        if part.id not in there and part.id not in absent:
+            missing = [end for end in part.wire.ends if end and end not in there]
             if missing:
                 absent[part.id] = f"a wire: not without {', '.join(missing)}"
             else:
-                installed.append(part.id)
-    return replace(state, installed=tuple(installed), absent=absent)
+                there.append(part.id)
+    return replace(state, installed=tuple(there), absent=absent)
 
 
 def _with(request, wires):
@@ -106,9 +105,10 @@ def _with(request, wires):
     return dict(request, scene=replace(own, instances=own.instances + added))
 
 
-def requests(scene, states, others):
-    """{wire:ID: request}: bend, length, and every declared request that moves
-    exactly one of the end bodies."""
+def requests(scene, states, others, judged):
+    """{wire:ID: request}: bend, length, every declared request that moves
+    exactly one of the end bodies, and whether a state of `judged` (those whose
+    bodies are checked where they stand) holds the wire with its ends."""
     found = {}
     for part in scene.instances:
         if not part.wire:
@@ -123,28 +123,31 @@ def requests(scene, states, others):
             if not {"scene", "screw"} & set(one) and part.id in states[one["state"]].installed
             and None not in part.wire.ends
             and len(set(part.wire.ends) & set(one["group"])) == 1)
-        state = next((key for key, one in states.items() if part.id in one.installed),
-                     next(iter(states)))
-        found[name] = dict(state=state, wire=part.id, moves=moves)
+        held = [key for key in judged if _holds(states[key], part)]
+        found[name] = dict(state=(held or list(states))[0], wire=part.id, moves=moves,
+                           held=bool(held))
     return found
 
 
+def _holds(state, part):
+    """The wire is in place there together with both its ends."""
+    return part.id not in state.excluded and {part.id, *part.wire.ends} - {None} <= \
+        set(state.installed)
+
+
 def follow(scene, state, group):
-    """(state, group) of a move: a wire with both ends on the group moves with
-    it; one with a single end there follows that end, so it is no obstacle."""
-    carried, loose = [], {}
-    for part in scene.instances:
-        if not part.wire or part.id in group or part.id not in state.installed \
-                or part.id in state.excluded:
-            continue
+    """(state, group, wires not seen) of a move: a wire with both ends on the
+    group moves with it; one with a single end there follows that end, so it is
+    no obstacle."""
+    carried, loose = [], []
+    for part in installed(scene, state):
         ends = set(part.wire.ends) - {None}
-        if ends and ends <= set(group):
-            carried.append(part.id)
-        elif ends & set(group):
-            loose[part.id] = "a wire: it follows the end that moves"
+        if part.id not in group and part.id not in state.excluded and ends & set(group):
+            (carried if ends <= set(group) else loose).append(part.id)
     if loose:
-        state = replace(state, excluded={**state.excluded, **loose})
-    return state, [*group, *carried]
+        why = dict.fromkeys(loose, "a wire: it follows the end that moves")
+        state = replace(state, excluded={**state.excluded, **why})
+    return state, [*group, *carried], loose
 
 
 def clear_of_ends(one, other):
@@ -168,72 +171,28 @@ def _trimmed(part, into):
 
 def answer(scene, request):
     """The answer of `wire:ID`: does it reach, is it long enough, does it bend
-    no tighter than allowed."""
+    no tighter than allowed, is it looked at where it stands."""
     parts = {part.id: part for part in scene.instances}
     part = parts[request["wire"]]
     wire = part.wire
     apart = [_apart(wire, *move) for move in request["moves"]]
-    hard = [*_unplugged(wire, parts), *_short(wire), *_pulled(wire, apart)]
-    soft = [*_tight(wire), *_runs(wire), *_no_slack(wire)]
-    result = "blocked" if hard else "at_risk" if soft else "clear"
-    rows = [dict(bodies=[part.id], reason="; ".join(hard + soft))] if hard + soft else []
+    bad = [*_unplugged(wire, parts), *_short(wire, apart)]
+    unheld = [] if request["held"] else [
+        ("in no state together with both its ends that is checked as assembled: its room "
+         "is not checked", _ends(wire))]
+    soft = list(_tight(wire))
+    result = "blocked" if bad else "unknown" if unheld else "at_risk" if soft else "clear"
+    found = bad + unheld + soft
+    rows = [dict(bodies=[part.id], reason="; ".join(text for text, _ in found),
+                 at=[list(point) for _, points in found for point in points])] if found else []
+    of = dict(slack_mm=wire.slack_mm, allowed_by=wire.bend_source,
+              **({"bought_mm": wire.bought_mm} if wire.bought_mm is not None
+                 else {"reserve_mm": RESERVE_MM}))
     return dict(model=scene.model, state=request["state"], result=result,
-                witnesses=rows if hard else [], risks=[] if hard else rows, unresolved=[],
-                wire=_numbers(part, result, apart),
-                of=dict(slack_mm=wire.slack_mm, allowed_by=wire.bend_source,
-                        **({"bought_mm": wire.bought_mm} if wire.bought_mm is not None
-                           else {"reserve_mm": wire.reserve_mm})),
+                **{key: rows if EVIDENCE.get(result) == key else [] for key in EVIDENCE.values()},
+                wire=_numbers(part, result, apart), of=of,
                 moved=[dict(request=name, path=path, apart_mm=round(mm, 1))
                        for name, path, mm in apart])
-
-
-def buy_mm(wire):
-    """The length to buy: the ready cable, else what to cut, path, slack and
-    reserve in whole mm."""
-    if wire.bought_mm is not None:
-        return wire.bought_mm
-    return math.ceil(wire.length_mm + wire.slack_mm + wire.reserve_mm)
-
-
-def _numbers(part, result, apart):
-    """A row of the table `wires`, narrow enough to stay a table in a terminal;
-    apart_mm is the farthest of the moves."""
-    wire = part.wire
-    return dict(wire=part.id, result=result, length_mm=round(wire.length_mm, 1),
-                buy_mm=buy_mm(wire),
-                bend_mm=round(min(wire.radii_mm), 2) if wire.radii_mm else None,
-                allowed_mm=round(wire.bend_mm, 2),
-                apart_mm=round(max(mm for *_, mm in apart), 1) if apart else None)
-
-
-def _apart(wire, request, group, paths):
-    """(request, path, mm between the ends at its end) of the path that pulls
-    the ends apart the least: one free path is enough."""
-    import numpy as np
-
-    from .checks.turning import motions
-    ends = [np.array((*wire.points[i], 1.0)) for i in (0, -1)]
-    moving = wire.ends[0] not in group  # the index of the end that moves
-    found = []
-    for path in paths:
-        *_, (_, _, motion, _) = motions(path)
-        there = motion.at(1.0) @ ends[moving]
-        found.append((float(np.linalg.norm((there - ends[not moving])[:3])), path.name))
-    mm, path = min(found)
-    return request, path, mm
-
-
-def _unplugged(wire, parts):
-    """An end that is not at its body: a mistyped point, or the body has moved."""
-    from . import cad
-    for end, point in zip(wire.ends, (wire.points[0], wire.points[-1])):
-        if end is None:
-            continue
-        solid = parts[end].shape if parts[end].shape is not None else cad.box(*parts[end].bounds)
-        inside = any(one.is_inside(point) for one in solid.solids())
-        gap = 0.0 if inside else solid.distance_to(cad.vertex(point))
-        if gap > REACH_MM:
-            yield f"the end at {_at(point)} is {gap:.1f} mm from {end}"
 
 
 def _has(wire):
@@ -241,39 +200,72 @@ def _has(wire):
     return wire.bought_mm if wire.bought_mm is not None else wire.length_mm + wire.slack_mm
 
 
-def _short(wire):
+def buy_mm(wire):
+    """The length to buy: the ready cable, else what to cut, in whole mm."""
+    return wire.bought_mm if wire.bought_mm is not None else math.ceil(_has(wire) + RESERVE_MM)
+
+
+def _numbers(part, result, apart):
+    """A row of the table `wires`, narrow enough to stay a table in a terminal."""
+    wire = part.wire
+    return dict(wire=part.id, result=result, path_mm=round(wire.length_mm, 1),
+                buy_mm=buy_mm(wire), spare_mm=round(_has(wire) - wire.length_mm, 1),
+                bend_mm=round(min(wire.radii_mm), 2) if wire.radii_mm else None,
+                min_mm=round(wire.bend_mm, 2),
+                apart_mm=round(max(mm for *_, mm in apart), 1) if apart else None)
+
+
+def _apart(wire, request, group, paths):
+    """(request, path, mm) of the farthest the two ends get on the way of any of
+    the paths: at the ends of the steps, and every degree of a turn."""
+    import numpy as np
+
+    from .checks.turning import motions
+    ends = [np.array((*point, 1.0)) for point in _ends(wire)]
+    moving = wire.ends[0] not in group  # the index of the end that moves
+    mm, path = max(
+        (float(np.linalg.norm((motion.at(t) @ ends[moving] - ends[not moving])[:3])), path.name)
+        for path in paths for _, step, motion, _ in motions(path)
+        for t in np.linspace(0, 1, 1 + max(1, math.ceil(abs(step.angle_deg)))))
+    return request, path, mm
+
+
+def _ends(wire):
+    return wire.points[0], wire.points[-1]
+
+
+def _unplugged(wire, parts):
+    """An end that is not at its body: a mistyped point, or the body has moved."""
+    from . import cad
+    for end, point in zip(wire.ends, _ends(wire)):
+        if end is None:
+            continue
+        solid = parts[end].shape if parts[end].shape is not None else cad.box(*parts[end].bounds)
+        inside = any(one.is_inside(point) for one in solid.solids())
+        gap = 0.0 if inside else solid.distance_to(cad.vertex(point))
+        if gap > REACH_MM:
+            yield f"the end at {_at(point)} is {gap:.1f} mm from {end}", [point]
+
+
+def _short(wire, apart):
+    """Shorter than its own path, or than a move pulls its ends apart."""
     if _has(wire) < wire.length_mm - 1e-6:
-        yield f"too short: the path is {wire.length_mm:.1f} mm, bought {wire.bought_mm:g} mm"
-
-
-def _no_slack(wire):
-    spare = _has(wire) - wire.length_mm
-    if 0 <= spare < wire.slack_mm - 1e-6:
-        yield f"slack {spare:.1f} mm, asked {wire.slack_mm:g} mm"
-
-
-def _pulled(wire, apart):
+        yield (f"too short: the path is {wire.length_mm:.1f} mm, bought {wire.bought_mm:g} mm",
+               _ends(wire))
     for request, path, mm in apart:
         if mm > _has(wire) + 1e-6:
-            yield (f"after {path!r} of {request} its ends are {mm:.1f} mm apart in a straight "
-                   f"line, the wire has {_has(wire):.1f} mm (a lower bound: a routed wire "
-                   "needs more)")
+            yield (f"on the way of {path!r} of {request} its ends get {mm:.1f} mm apart in a "
+                   f"straight line, the wire has {_has(wire):.1f} mm (a lower bound: a routed "
+                   "wire needs more)", _ends(wire))
 
 
 def _tight(wire):
-    bad = [f"{radius:.2f} mm at {_at(point)}" for point, radius
-           in zip(wire.points[1:-1], wire.radii_mm) if radius < wire.bend_mm - 1e-3]
+    bad = [(radius, point) for point, radius in zip(wire.points[1:-1], wire.radii_mm)
+           if radius < wire.bend_mm - 1e-3]
     if bad:
-        yield (f"the legs are too short for the bend: inside radius {', '.join(bad)}; allowed "
-               f"{wire.bend_mm:g} mm ({wire.bend_source})")
-
-
-def _runs(wire):
-    for end, mm, point in zip(wire.ends, (wire.straight[0], wire.straight[-1]),
-                              (wire.points[0], wire.points[-1])):
-        if mm < wire.straight_mm - 1e-6:
-            yield (f"straight run at {end or _at(point)} {mm:.1f} mm, "
-                   f"asked {wire.straight_mm:g} mm")
+        where = ", ".join(f"{radius:.2f} mm at {_at(point)}" for radius, point in bad)
+        yield (f"the legs are too short for the bend: inside radius {where}; allowed "
+               f"{wire.bend_mm:g} mm ({wire.bend_source})", [point for _, point in bad])
 
 
 def _at(point):

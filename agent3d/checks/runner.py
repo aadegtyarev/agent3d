@@ -117,7 +117,7 @@ def _fingerprint(scene, states, request):
     if "wire" in request:
         bodies = versions(scene)
         ends = next(p.wire.ends for p in scene.instances if p.id == request["wire"])
-        asked = (states[request["state"]], request["moves"],
+        asked = (states[request["state"]], request["moves"], request["held"],
                  [bodies.get(key) for key in (request["wire"], *ends)])
         return sha256(repr(asked).encode()).hexdigest()[:16]
     if "paths" not in request:

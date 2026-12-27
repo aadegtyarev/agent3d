@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pyvista
 
-from . import collision, rest
+from . import collision, rest, wires
 from .answer import BAD_REQUEST, Refusal
 from .boxes import along
 from .checks import triangles
@@ -57,8 +57,16 @@ def write(scene, state, folder, cache=None, timeout=collision.TIMEOUT):
                 start_overlaps=_overlaps(scene, state, groups, shapes),
                 excluded_contacts=_excluded(state, groups),
                 assumed_steel=[p.id for p in parts if p.body is rest.screws.BOUGHT],
-                wires_left_out=sorted(p.id for p in scene.instances
-                                      if p.wire and p.id in state.installed))
+                **_left_out(wires.installed(scene, state)))
+
+
+def _left_out(loose):
+    """What the model has not: the wires and their mass, None when not known."""
+    if not loose:
+        return {}
+    masses = [rest.mass_of(part) for part in loose]
+    grams = None if any(isinstance(m, str) for m in masses) else round(sum(masses), 2)
+    return dict(wires_left_out=sorted(part.id for part in loose), wires_left_out_g=grams)
 
 
 def _shapes(scene, groups, cut):

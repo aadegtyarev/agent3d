@@ -161,8 +161,10 @@ def read(module, params=None, model=None):
         if problem:
             raise ValueError(f"request {name!r}: {problem}")
         _check_paths(name, request["paths"])
-    return scene, states, {**requests, **_assembled(scene, states, requests),
-                           **wires.requests(scene, states, requests)}
+    added = _assembled(scene, states, requests)
+    judged = [one["state"] for one in added.values()]
+    return scene, states, {**requests, **added,
+                           **wires.requests(scene, states, requests, judged)}
 
 
 def _check_paths(name, paths):
