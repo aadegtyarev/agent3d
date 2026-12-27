@@ -4,6 +4,12 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: seats judged more strictly
+
+- **A move off a seat in `check`** is now `at_risk` also beside a rib or lip that the first version of this rule passed as `clear` ([what stays hidden](check.md)). Run the full check again if you took bodies out of `excluded` or accepted such a move today.
+- **[`disassemble`](disassemble.md) takes the screws out first:** a part is no longer pulled off a thread. The order of steps may change.
+- With one state declared, `--state` may be left out also when the project has a `Screw`.
+
 ## 27.12.2026: fields of view
 
 - New [`sight`](sight.md): whether a camera or sensor sees past your own bodies, where its spot lies on the floor and how much is left at a table edge. Declare `Scene(sights=(Sight(...),))`; `picture --sight` draws the fields. Existing answers and fingerprints of bodies do not change.

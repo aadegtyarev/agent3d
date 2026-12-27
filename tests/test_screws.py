@@ -65,10 +65,9 @@ class Screws(unittest.TestCase):
     def test_the_screw_comes_out_first_and_then_the_lid(self):
         scene, states, _ = project.read(lidded())
         steps, _ = disassemble(scene, states["open"], [], workers=1)
-        # The screw first; then the two part, and taking the box off the lid
-        # is taking the lid off the box.
+        # The box does not come off the thread, so the lid is next, not the box.
         self.assertEqual([(step["bodies"], step["axis"]) for step in steps],
-                         [(["s"], "+Z"), (["box"], "-Z")])
+                         [(["s"], "+Z"), (["lid"], "+Z")])
 
     def test_the_state_of_a_screw_is_not_one_of_the_project(self):
         scene, states, _ = project.read(lidded())
