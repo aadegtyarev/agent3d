@@ -152,11 +152,13 @@ class Pair:
         low = gap - move
         body, rest = (None if low > 0 or self.exact else self.posed(t)), math.inf
         while low <= 0 and body is not None and move > FINE_MM and radius > FINE_MM:
-            tube = self.tube(radius / 2, t)
-            out = (body - tube).min_gap(self.obstacle, move + self.slack + 1.0) - self.slack - move
+            inside, outside = body.split(self.tube(radius / 2, t))
+            if abs(inside.volume() + outside.volume() - body.volume()) > 1e-6 * body.volume() + 1e-9:
+                break  # a piece lost by the cut would read as free space
+            out = outside.min_gap(self.obstacle, move + self.slack + 1.0) - self.slack - move
             if out <= 0:
                 break
-            body, rest, radius = body ^ tube, min(rest, out), radius / 2
+            body, rest, radius = inside, min(rest, out), radius / 2
             move = self.motion.reach(half, radius + self.slack)
             low = min(gap - move, rest)
         return max(low, self.floor), gap, move
