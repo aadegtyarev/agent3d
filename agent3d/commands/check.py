@@ -38,8 +38,8 @@ WIRES = (" In wires, buy_mm is the bought length, else the path with slack_mm an
          "of one end body does not look at what the wire meets on the way.")
 
 SEATS = (" A pair listed in seats was measured only after the move had left the seat: "
-         "what reaches no higher than required_mm/4 above the seat, or no higher than "
-         "required_mm while required_mm/4 or more aside, is not seen as a shortage.")
+         "a lip or rib beside it that rises little above it is not seen as a shortage "
+         "(check.md: what seats does not see).")
 MATED = (" No clearance is applied anywhere on the two bodies of a mated pair: a path "
          "judges how their overlap changes.")
 ONE_STATE = (" screw: looks only at the state in which the screw is driven; wire: judges "

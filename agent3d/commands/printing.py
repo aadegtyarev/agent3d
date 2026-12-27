@@ -4,7 +4,7 @@
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import asdict
 
-from agent3d import project
+from agent3d import project, screws
 from agent3d.answer import BAD_REQUEST, Refusal
 from agent3d.boxes import is_number
 from agent3d.common import build, command_line, select
@@ -171,6 +171,7 @@ def _first_place(part, done):
 def _see(args, states, look):
     """A picture cut through the first finding, level as the body is printed."""
     # picture draws the bodies of the only state, or all when there are several.
+    states = screws.declared(states)
     if look is None or len(states) == 1 and look[0] not in next(iter(states.values())).installed:
         return []
     body, up, at = look

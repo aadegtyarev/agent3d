@@ -3,11 +3,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import types
 import unittest
+from argparse import Namespace
 from dataclasses import replace
 
 from agent3d import Joint, Load, Operation, Scene, Screw, State, Step, project
 from agent3d.checks import runner
 from agent3d.checks.disassemble import disassemble
+from agent3d.commands.moves import state_of
 
 from agent3d import cad
 
@@ -67,6 +69,11 @@ class Screws(unittest.TestCase):
         # is taking the lid off the box.
         self.assertEqual([(step["bodies"], step["axis"]) for step in steps],
                          [(["s"], "+Z"), (["box"], "-Z")])
+
+    def test_the_state_of_a_screw_is_not_one_of_the_project(self):
+        scene, states, _ = project.read(lidded())
+        one = {name: states[name] for name in ("open", "screw:s")}
+        self.assertEqual(state_of(Namespace(state=None), "rest", scene, one).name, "open")
 
     def test_a_screw_leaves_along_its_axis_and_still_holds_and_locks(self):
         def moved(group, axis):

@@ -4,7 +4,7 @@
 from collections import Counter
 from dataclasses import replace
 
-from agent3d import project, wires
+from agent3d import project, screws, wires
 from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.checks.disassemble import disassemble as take_apart
 from agent3d.common import build, command_line, select
@@ -25,13 +25,14 @@ def state_of(args, command, scene, states, own=None):
         raise Refusal(BAD_REQUEST, f"--state {args.state}: what is asked names the state "
                                    f"{own!r} itself; leave --state out")
     name = own or args.state
-    if name is None and len(states) == 1:
-        name, = states
+    own_states = screws.declared(states)
+    if name is None and len(own_states) == 1:
+        name, = own_states
     if name is None:
         raise Refusal(BAD_REQUEST, "this project has several states: name one with --state",
-                      states=sorted(states),
+                      states=sorted(own_states),
                       next=[command_line(args, command, ("--state", one))
-                            for one in list(states)[:3]])
+                            for one in list(own_states)[:3]])
     if name not in states:
         raise Refusal(NOT_FOUND, "no such state of this project", state=name,
                       states=sorted(states))
@@ -142,7 +143,7 @@ def sight(args):
     records = [_sight(args, fields, scene, states, one)
                for one in scene.sights if one.name in wanted]
     problems = [{key: record[key] for key in ("sight", "result", "why") if key in record}
-                | {"bodies": [row["body"] for row in record.get("bodies", ())]}
+                | {"bodies": [row["body"] for row in record.get("bodies", ())] or record.get("inside", [])}
                 for record in records if record["result"] != "clear"]
     drawn = [command_line(args, "picture", ("--sight", row["sight"]), ("--state", row["state"]))
              for row in records if row["result"] == "blocked"]

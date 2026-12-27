@@ -68,7 +68,7 @@ def load():
 | `result` | Meaning |
 |---|---|
 | `clear` | no ray met a body within `reach_mm` |
-| `blocked` | some body did, or the eye is inside one (`inside`) |
+| `blocked` | some body did, or the eye is inside one (`inside`, and in `bodies` of its `problems` row) |
 | `unknown` | `up` lies along the axis, or a body has no triangles and no other blocks: `why` |
 
 `step_deg` is the widest angle between neighbouring rays; the edges of the field are rays themselves. A body narrower than `missed_below_mm` (the diagonal of a cell of the grid) at `reach_mm` may pass between them, **and a thin wire right across the whole field can be missed** too. Curved surfaces are triangles, up to `curved_mm` off.

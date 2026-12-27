@@ -17,6 +17,15 @@ def lipped(gap, lip=3.0):
     return product([solid("tray", tray), solid("lid", lid)], move("open", ("lid",), UP))
 
 
+def rib_beside_seat(high):
+    """A part lifts off a floor; a rib of the floor `gap` beside it, `high` above. Bought: 1 mm."""
+    def scene(gap):
+        seat = cad.box(0, 14, 0, 10, 0, 1) + cad.box(10 + gap, 14, 0, 10, 1, 1 + high)
+        return product([solid("seat", seat, BOUGHT), box("part", 0, 10, 0, 10, 1, 3)],
+                       move("up", ("part",), UP))
+    return scene
+
+
 def rib_on_the_way(gap):
     """A board slides 40 mm out; half way a rib `gap` above it. Bought: 1 mm."""
     return product([box("board", 0, 20, 0, 20, 0, 2),
@@ -197,10 +206,10 @@ CASES = [
     # 0.78 mm needed: 0.05 to both sides.
     Case("lip_tight", "check", lipped, 0.83, 0.73, OPEN),
     Case("lip_into_wall", "check", lipped, 0.83, -0.2, hit(SHUT, "blocked", "lid", "tray")),
-    # A lip of 0.5 mm with 0.1 aside: seats measures again after 0.39 mm, 0.195 needed.
+    # A lip of 0.5 mm with 0.1 aside: after 0.39 mm of travel the gap there is still 0.1.
     Case("lip_low", "check", lambda g: lipped(g, 0.5), 0.83, 0.1, OPEN),
-    # Guide, "What seats does not see": no higher than required_mm / 4 = 0.195.
-    Case("limit_lip_lower_than_seats", "check", lambda g: lipped(g, 0.15), 0.83, 0.0, None),
+    # Guide, "What seats does not see": flush, no higher than 0.1 * required_mm = 0.078.
+    Case("limit_lip_lower_than_seats", "check", lambda g: lipped(g, 0.05), 0.83, 0.0, None),
     Case("rib_close", "check", rib_on_the_way, 1.05, 0.95, hit("out", "at_risk", "board", "rib")),
     Case("rib_in_way", "check", rib_on_the_way, 1.05, -0.05, hit("out", "blocked", "board", "rib")),
     Case("thin_rib_mid_stroke", "check", thin_rib, -1.05, 0.05,
@@ -251,8 +260,11 @@ CASES = [
          hit("open", "blocked", "lid", "shelf")),
     Case("plug_thin_web", "check", plug_through_web, 0, 0.05,
          hit("pull", "at_risk", "plug", "socket")),
-    # 0.78 needed. A lip 1.0 high with 0.55 aside: higher than required_mm, so the guide
-    # ("What seats does not see") promises a finding.
-    Case("lip_under_required", "check", lip(1.0), 0.83, 0.55, OPEN,
-         wrong="clear: after 2 * required_mm the lip is 0.04 above the rim, 0.55 aside"),
+    # 0.78 needed. A lip 1.0 high with 0.55 aside stands higher than the seat rule passes.
+    Case("lip_under_required", "check", lip(1.0), 0.83, 0.55, OPEN),
+    # 1.0 needed. Both left the seat by measurements at 2 and at 0.5 of the clearance.
+    Case("rib_high_near_required", "check", rib_beside_seat(1.5), 1.05, 0.9,
+         hit("up", "at_risk", "part", "seat")),
+    Case("rib_low_half_aside", "check", rib_beside_seat(1.1), 1.05, 0.5,
+         hit("up", "at_risk", "part", "seat")),
 ]

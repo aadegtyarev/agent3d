@@ -134,24 +134,43 @@ def _mate(drawn, part, fixed, step, limit, offset, why):
 
 def _leaving(part, fixed, step, limit, probe, row):
     """A pair at risk that only touches where it stands is a seat the move may
-    leave: it is measured again after twice the required clearance of travel.
+    leave: it is measured over the rest of the step after 1, 2, 3 and 4 halves
+    of the required clearance of travel.
 
-    It must also open at once: after half the clearance of travel the gap is at
-    least half of that travel, which a lip or a rib beside the seat does not
-    give. The row says the gap of the rest of the step and after how far.
+    Off a seat alone the gap grows in proportion to the travel until it is
+    enough; a lip or a rib beside the seat makes it stand. So each gap is at
+    least 0.9 of that proportion, or the required clearance, and the last one
+    is the required clearance. Else the row is the smallest of those short.
     """
     need = row.get("required_mm", 0.0)
     if not (0 < 2 * need < step.stroke) or "detail" in row or not _touching(part, fixed):
         return RISK, row
-    kind, after = _after(part, fixed, step, limit, probe, 2 * need)
-    if kind is FREE:
-        kind, near = _after(part, fixed, step, limit, probe, need / 2)
-        if kind in (FREE, RISK) and "detail" not in near and near["gap_mm"] >= need / 4 - 1e-9:
-            return SEATS, after
-        kind, after = RISK if kind is FREE else kind, near
-    if kind is UNRESOLVED or "detail" in after:
+    travels = [halves * need / 2 for halves in (1, 2, 3, 4)]
+    after = [_after(part, fixed, step, limit, probe, travel) for travel in travels]
+    for kind, said in after:
+        if kind is WITNESS:
+            return kind, said
+    if any(kind is UNRESOLVED or "detail" in said for kind, said in after):
         return RISK, row
-    return kind, after
+    slack = _slack(part, fixed)
+    # The measured gap had the slack of the triangles taken off; none is added to a touch.
+    gaps = [said["gap_mm"] and said["gap_mm"] + slack for _, said in after]
+    # From a touch the gap is no more than the travel; a box distance with the slack can be.
+    rate = min(1.0, max(gap / travel for gap, travel in zip(gaps, travels)))
+    short = [said for (_, said), gap, travel in zip(after[:-1], gaps, travels)
+             if gap < min(need, 0.9 * rate * travel) - 1e-9]
+    kind, last = after[-1]
+    if kind is not FREE:
+        short.append(last)
+    return (RISK, min(short, key=lambda said: said["gap_mm"])) if short else (SEATS, last)
+
+
+def _slack(part, fixed):
+    """How far the triangles of the two may lie from them."""
+    if part.shape is None and fixed.shape is None:
+        return 0.0
+    from .probe import slack
+    return slack(part, fixed)
 
 
 def _after(part, fixed, step, limit, probe, travel):

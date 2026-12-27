@@ -37,7 +37,7 @@ def counted(group, states):
     the number is the most that one state holds; a copy that no state holds
     counts too."""
     held = {name: [p for p in group if p.id in state.installed]
-            for name, state in states.items() if not name.startswith(screws.SCREW)}
+            for name, state in screws.declared(states).items()}
     anywhere = {p.id for copies in held.values() for p in copies}
     name, most = max(held.items(), key=lambda one: len(one[1]), default=(None, []))
     made = [p for p in group if p in most or p.id not in anywhere]
