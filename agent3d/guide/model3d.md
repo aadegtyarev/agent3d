@@ -77,6 +77,10 @@ Declare each screw once, as a [`Screw` record](check.md#screws) in `Scene.screws
 
 `Scene(chains=(Chain(...),))` and, on a body, `size_tol_mm`, the ± of any of its sizes: [stack](stack.md). Neither changes what other commands answer.
 
+## Fields of view
+
+`Scene(sights=(Sight(...),))`, for cameras and range sensors: [sight](sight.md). It changes nothing other commands answer.
+
 ## Heat
 
 `Scene(heat=Enclosure(...))` and `power_w`, `max_c` of bodies: [heat](heat.md).

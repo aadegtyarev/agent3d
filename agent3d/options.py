@@ -26,6 +26,8 @@ OPTIONS = {
                       help="request name or pattern such as 'service:*'; may be repeated"),
     "--chain": dict(REPEATED, metavar="PATTERN",
                     help="tolerance chain or pattern; may be repeated"),
+    "--sight": dict(REPEATED, metavar="PATTERN",
+                    help="field of view or pattern; may be repeated. picture: draw it"),
     "--case": dict(REPEATED, metavar="PATTERN",
                    help="case of loading or pattern; may be repeated"),
     "--out": dict(metavar="PATH", help="where to write (default: a name made of the model, in "

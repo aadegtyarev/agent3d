@@ -108,6 +108,8 @@ def picture(args):
     from agent3d.visual import model, picture as draw
     if args.fields and (args.sheet or len(args.view) > 1):
         raise Refusal(BAD_REQUEST, "--fields is one view: drop --sheet and give one --from")
+    if args.sight and (args.sheet or len(args.view) > 1):
+        raise Refusal(BAD_REQUEST, "--sight is one view: drop --sheet and give one --from")
     if args.sheet or len(args.view) > 1:
         from agent3d.commands import pictures  # it needs what is imported above
         if args.sheet:
@@ -134,13 +136,16 @@ def picture(args):
         name, parts = shown(args, "picture", scene, states)
     parts, hidden = _drawn(args, scene, parts, pair)
     layer = _stress(args, scene, parts, told) if args.fields else None
-    stem = safe(scene.model) + (f"-{safe(args.problem)}" if args.problem else "")
+    names = [one.name for one in scene.sights]
+    lit = set(select(names, args.sight, "sight")) if args.sight else set()
+    stem = safe(scene.model) + ("-sight" if lit else "") + (f"-{safe(args.problem)}" if args.problem else "")
     stem += f"-{safe(layer['title'])}" if layer else ""
     out = args.out or stem
     out = out if Path(out).suffix else f"{out}.png"
     drawn, cut_away = apart(draw.write, out, parts, model.colours(scene.instances),
                             view=view, cut=args.cut, pair=pair, gap_mm=gap, layer=layer,
-                           marks=told.get("problem", {}).get("marked", ()))
+                           marks=told.get("problem", {}).get("marked", ()),
+                           sights=[one for one in scene.sights if one.name in lit])
     return {**project.head(args, scene), "file": out, **told, "state": name,
             "view": view, "cut": args.cut, "bodies": drawn, "cut_away": cut_away,
             "hidden": hidden, "limitation": SEEN}

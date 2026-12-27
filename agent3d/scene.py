@@ -262,6 +262,36 @@ class Chain:
 
 
 @dataclass(frozen=True)
+class Sight:
+    """A field of view or a beam, for `sight`: a cone or a pyramid from a point."""
+    name: str
+    at: tuple
+    """the eye, (x, y, z)"""
+    axis: str | tuple
+    """a signed axis or a vector, as Step.turn_axis"""
+    reach_mm: float
+    """how far the field must be free, along every ray"""
+    cone_deg: float = None
+    """the full angle of a cone; give it or fov_deg"""
+    fov_deg: tuple = None
+    """(horizontal, vertical) full angles of a pyramid"""
+    up: str | tuple = "+Z"
+    """which way is up in the picture"""
+    ignore: tuple = ()
+    """the IDs of bodies that do not count: the sensor itself, its own window"""
+    state: str = None
+    """the state whose bodies are in place; None: the only one, or --state"""
+    floor_mm: float = None
+    """the height Z of the floor; None: no spot"""
+    wheels: tuple = ()
+    """the IDs of the bodies that must not reach a table edge first"""
+    forward: str | tuple = None
+    """the direction of travel, needed with wheels"""
+    edge_deg: tuple = (0, 45, 60)
+    """angles between the direction of travel and the normal of an edge"""
+
+
+@dataclass(frozen=True)
 class Scene:
     model: str
     instances: tuple = ()
@@ -279,6 +309,8 @@ class Scene:
     """the housing that `heat` answers about"""
     chains: tuple = ()
     """the Chains that `stack` answers about"""
+    sights: tuple = ()
+    """the Sights that `sight` answers about"""
 
 
 @dataclass(frozen=True)

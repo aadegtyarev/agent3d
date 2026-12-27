@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: fields of view
+
+- New [`sight`](sight.md): whether a camera or sensor sees past your own bodies, where its spot lies on the floor and how much is left at a table edge. Declare `Scene(sights=(Sight(...),))`; `picture --sight` draws the fields. Existing answers and fingerprints of bodies do not change.
+
 ## 27.12.2026: wires
 
 - New [`cad.wire`](wires.md): a tube through your points as a body of the assembly; `check` answers `wire:ID` about bend and length and lists the lengths in `wires`; `parts` buys them; `picture --problem wire:ID` marks the place. If you drew wires as solids of your own, replace them and remove them from `excluded`: `disassemble` leaves them out by itself. Name connectors, not printed walls, as `ends`. Models without wires answer as before; the first `--since` after the update recalculates everything once.

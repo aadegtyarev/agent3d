@@ -105,10 +105,10 @@ class Documents(unittest.TestCase):
     def test_every_whole_model3d_of_the_guide_runs(self):
         files = [code for path in PAGES for language, code in split(path)[1]
                  if language == "python" and whole(code)]
-        # The minimal file, the cart of the export, the two models, the box of
-        # the chain, the beam, the lamp with its wires.
+        # The minimal file, the cart of the export, the two models, the cart
+        # with a sensor, the box of the chain, the beam, the lamp with its wires.
         expected = [{"clear": 3}, {"clear": 1}, {"clear": 1, "blocked": 1}, {"clear": 1},
-                    {"clear": 1}, {"clear": 1, "at_risk": 2, "blocked": 1}]
+                    {"clear": 1}, {"clear": 1}, {"clear": 1, "at_risk": 2, "blocked": 1}]
         self.assertEqual(len(files), len(expected))
         for code, summary in zip(files, expected):
             with self.subTest(code.splitlines()[0]), tempfile.TemporaryDirectory() as folder:
@@ -126,6 +126,12 @@ class Documents(unittest.TestCase):
                     one = json.loads(stack.stdout)["chains"][0]
                     self.assertEqual((one["result"], one["worst_case_mm"], one["rss_mm"]),
                                      ("at_risk", [2.34, 4.34], [2.7236, 3.9564]), stack.stdout)
+                if "sights=" in code:
+                    sight = subprocess.run(
+                        [sys.executable, "-m", "agent3d.cli", "sight", "--project", folder],
+                        capture_output=True, text=True, cwd=ROOT)
+                    one = json.loads(sight.stdout)["sights"][0]
+                    self.assertEqual((one["result"], len(one["edge"])), ("clear", 5), sight.stdout)
                 if "loads=" in code:
                     strength = subprocess.run(
                         [sys.executable, "-m", "agent3d.cli", "strength", "--project", folder,

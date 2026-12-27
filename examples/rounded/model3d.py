@@ -8,7 +8,7 @@ root of the repository: agent3d check --project examples/rounded
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import build123d
 
-from agent3d import Body, Operation, Scene, State, Step
+from agent3d import Body, Operation, Scene, Sight, State, Step
 from agent3d import cad
 from agent3d.build import build
 
@@ -44,7 +44,10 @@ def load():
     """The scene, its states and its requests."""
     # Only the parts that changed are built; the others come from .cache/.
     scene = Scene(model=MODEL, instances=tuple(
-        cad.solid(name, shape, MADE[name]) for name, shape in build(PARTS).items()))
+        cad.solid(name, shape, MADE[name]) for name, shape in build(PARTS).items()),
+        # A sensor beside the box, looking down and in: see agent3d sight.
+        sights=(Sight("eye", at=(70, 10, 30), axis=(-1, 0, -1), cone_deg=30, reach_mm=80,
+                      floor_mm=0.0, state="service"),))
     states = {"service": State("service", installed=("battery", "rib"),
                                absent={"lid": "taken off before the battery"})}
     requests = {"battery": dict(state="service", group=("battery",), limit_mm3=0.0,

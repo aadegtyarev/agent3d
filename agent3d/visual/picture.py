@@ -13,7 +13,7 @@ import pyvista as pv
 from build123d import Location
 from vtkmodules.vtkCommonCore import vtkLogger
 
-from agent3d import cad
+from agent3d import cad, sight
 from agent3d.answer import BAD_REQUEST, Refusal
 from agent3d.boxes import along, box_gap
 from agent3d.checks import turning
@@ -243,7 +243,21 @@ def frame(plot, box, direction, up, aside=0.0, margin=1.12):
     return pixel
 
 
-def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None, layer=None, marks=()):
+def _beams(plot, sights, box):
+    """Draw the fields of view see-through; return the box that holds them too."""
+    plot.enable_depth_peeling(20)
+    longest = math.dist(*zip(*box))
+    for one in sights:
+        cone = sight.beam(one, longest)
+        plot.add_mesh(cone, color=OVERLAP, opacity=0.3, lighting=False)
+        plot.add_mesh(cone.extract_feature_edges(), color=OVERLAP, line_width=2)
+        box = tuple((min(low, cone.bounds[2 * i]), max(high, cone.bounds[2 * i + 1]))
+                    for i, (low, high) in enumerate(box))
+    return box
+
+
+def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None, layer=None, marks=(),
+          sights=()):
     """Draw the bodies into a PNG; return what was drawn and what the cut took
     away. With a pair, its two bodies are strong and the others transparent.
     With a layer and its fields, bodies are coloured by their values or grey."""
@@ -285,9 +299,12 @@ def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None, l
         _mark(plot, [shapes[key] for key in named], [drawn[key] for key in named], gap_mm)
     if layer:
         stressmap.peaks(plot, layer["marks"])
+    box = box_of([shapes[key] for key in named] or shapes.values())
+    if sights:
+        box = _beams(plot, sights, box)
     plot.enable_anti_aliasing("msaa", multi_samples=8)
     plot.add_axes(color="black")
-    frame(plot, box_of([shapes[key] for key in named] or shapes.values()), direction, up,
+    frame(plot, box, direction, up,
           _LEGEND_WIDTH if legend else stressmap.ASIDE if layer else 0.0)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     plot.screenshot(path)

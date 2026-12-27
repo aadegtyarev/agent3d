@@ -213,6 +213,7 @@ def _check_scene(scene, states):
         _allowed(f"kind of a joint of {joint.a!r}", joint.kind, KINDS)
     _check_hinges(scene.hinges, ids)
     _check_chains(scene.chains, ids, states)
+    _check_sights(scene.sights, ids, states)
     for load in scene.loads:
         _allowed(f"state of a load of the case {load.case!r}", load.state, (None, *states))
 
@@ -241,6 +242,47 @@ def _chain_problem(chain, ids, states):
         return "give at_least_mm, at_most_mm or both, the first not above the second"
     if chain.state not in (None, *states):
         return f"no state {chain.state!r}"
+    return None
+
+
+def _check_sights(sights, ids, states):
+    if len({sight.name for sight in sights}) < len(sights):
+        raise ValueError("sights: every name once")
+    for sight in sights:
+        problem = _sight_problem(sight, ids, states)
+        if problem:
+            raise ValueError(f"sight {sight.name!r}: {problem}")
+
+
+def _sight_problem(sight, ids, states):
+    if not is_point(sight.at):
+        return f"at is a point (x, y, z): {sight.at!r}"
+    for name, value in (("axis", sight.axis), ("up", sight.up)):
+        if not is_axis(value):
+            return f"{name} is '+X' or a vector such as (1, 0, 0.2): {value!r}"
+    if not is_number(sight.reach_mm) or sight.reach_mm <= 0:
+        return f"reach_mm is more than 0: {sight.reach_mm!r}"
+    angles = sight.fov_deg if sight.cone_deg is None else (sight.cone_deg,)
+    if ((sight.cone_deg is None) == (sight.fov_deg is None)
+            or not isinstance(angles, (tuple, list))
+            or len(angles) != (2 if sight.cone_deg is None else 1)
+            or not all(is_number(angle) and 0 < angle < 180 for angle in angles)):
+        return ("give cone_deg or fov_deg=(horizontal, vertical), full angles above 0 and "
+                "below 180")
+    for name, value in (("ignore", sight.ignore), ("wheels", sight.wheels)):
+        if not isinstance(value, (tuple, list)) or set(value) - ids:
+            return f"{name} is a tuple of IDs of the scene: {value!r}"
+    if set(sight.ignore) & set(sight.wheels):
+        return "a wheel is not ignored: it can stand in the field"
+    if sight.floor_mm is not None and not is_number(sight.floor_mm):
+        return f"floor_mm is a height Z: {sight.floor_mm!r}"
+    if sight.wheels and (sight.floor_mm is None or not is_axis(sight.forward)
+                         or sight.forward in ("+Z", "-Z")):
+        return "wheels need floor_mm and forward, a horizontal direction of travel"
+    if not all(is_number(edge) and 0 <= edge < 90 for edge in sight.edge_deg):
+        return f"edge_deg is angles from 0 to below 90: {sight.edge_deg!r}"
+    if sight.state not in (None, *states):
+        return f"no state {sight.state!r}"
     return None
 
 

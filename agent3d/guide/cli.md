@@ -9,12 +9,13 @@ One meaning, one name in every command.
 | `--project`, `--model`, `--params`, `--variant` | which build: the project folder, a model of `MODELS`, other parameters, a what-if variant | all commands |
 | `--workers N`, `--timeout SECONDS` | processes and time limit | all accept them; `--workers` acts in `check`, `challenge`, `disassemble`, `strength`, `--timeout` in the first three (and per body in `export`); both in `picture --problem` |
 | `--json`, `--text` | form of the output | all |
-| `--state NAME` | a state; may be left out if there is only one (`picture` and `view` draw every body when there are several; `printing`, `export` and `parts` take [all states](printing.md)) | `rest`, `heat`, `stack`, `disassemble`, `picture`, `view`, `printing`, `export`, `parts` |
+| `--state NAME` | a state; may be left out if there is only one (`picture` and `view` draw every body when there are several; `printing`, `export` and `parts` take [all states](printing.md)) | `rest`, `heat`, `sight`, `stack`, `disassemble`, `picture`, `view`, `printing`, `export`, `parts` |
 | `--body PATTERN` | bodies: an ID or a pattern such as `'lid*'`, may be repeated | `drawings`, `strength`, `picture`, `view`, `printing`, `export` |
 | `--hide PATTERN` | bodies not to draw | `picture`, `view` |
 | `--from VIEW` | where to look from; repeated: one picture of all these views | `picture` |
 | `--sheet PATTERN` | [a sheet of `SHEETS`](picture.md#sheets-of-several-views), may be repeated | `picture` |
 | `--request PATTERN` | requests | `check`, `challenge` |
+| `--sight PATTERN` | [fields of view](sight.md) | `sight`, `picture` (draws them) |
 | `--chain PATTERN` | tolerance chains | `stack` |
 | `--case PATTERN` | cases of loading | `strength` |
 | `--out PATH` | where to write; without it a name made of the model (for `picture --problem` also of the request) in the current folder, given in the answer | `drawings` (a folder), `picture`, `view`, `parts` (CSV), `export` (a `.3mf` file or a folder) |
