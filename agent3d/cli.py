@@ -60,8 +60,8 @@ COMMANDS = {
     "parts": (printing.parts_list, "what to print and what to buy, also as a CSV table",
               ("--state", "--out"), "cassette", ("", "--out parts.csv")),
     "export": (export.export, "write a file for another program: a slicer or a simulator",
-               ("format", "--state", "--body", "--out", "--plates"), "rounded",
-               ("3mf", "3mf --out plate.3mf", "3mf --plates --out plates", "mujoco",
+               ("format", "--state", "--body", "--out"), "rounded",
+               ("3mf", "3mf --out plate.3mf", "mujoco",
                                                                 "mujoco --state service --out rounded-sim")),
 }
 

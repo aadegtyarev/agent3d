@@ -14,13 +14,14 @@ from agent3d.common import build, command_line
 NOT_CARRIED = ["walls, infill, layer height, supports and temperatures: set them in the slicer",
                "the material is a name only: choose the filament in the slicer",
                "the declared fill is not an infill setting"]
-SETTINGS_CARRIED = [
-    "walls, solid layers, infill, layer height and line width are in PrusaSlicer's own file "
-    "inside (Metadata/Slic3r_PE_model.config): another slicer ignores it, set them there",
+CARRIED = ("walls, solid layers, infill, layer height and line width of the bodies with "
+           "print_settings, in PrusaSlicer's own file inside (Metadata/Slic3r_PE_model.config): "
+           "another slicer ignores it, set them there")
+SETTINGS_NOT_CARRIED = [
     "supports, temperatures, speeds and the height of the first layer: set them in the slicer",
     "the material is a name only: choose the filament in the slicer"]
 MESHES = "Meshes of the solids, within tolerance_mm of them; "
-LIMITS = MESHES + "copies lie in one row, arrange them on plates in the slicer."
+ROW = MESHES + "copies lie in one row, arrange them on plates in the slicer."
 PACKED = MESHES + ("packed by their boxes, not their shapes, without turning them on the bed: "
                    "the slicer may fit them on fewer plates.")
 
@@ -37,20 +38,16 @@ def export(args):
 
 
 def threemf(args):
-    if args.plates and args.out and Path(args.out).suffix.lower() == ".3mf":
-        raise Refusal(BAD_REQUEST, "--plates writes a folder: give --out a folder")
     module, scene, _, jobs, note = chosen(args, "export")
     printer, declared = printer_of(module)
-    items, rows, risky, tolerance = _items(scene, jobs, printer)
     out = args.out or f"{safe(scene.model)}-3mf"
-    laid = _plates(out, items, printer, declared) if args.plates else {}
-    if not args.plates:
-        from agent3d.printing import threemf as writer
-        for path, those in _files(out, items):
-            writer.write(path, those, printer.bed_mm)
+    single = Path(out).suffix.lower() == ".3mf"
+    old = [] if single else _old(out)  # refused before the long part
+    items, rows, risky, tolerance = _items(scene, jobs, printer)
+    laid = _one_file(out, items, printer) if single else _plates(out, old, items, printer, declared)
     return {**project.head(args, scene), "out": out, "bodies": rows, **laid,
             "tolerance_mm": round(tolerance, 3), "at_risk": risky, **_carried(items, rows),
-            "note": note, "limitation": PACKED if args.plates else LIMITS,
+            "note": note, "limitation": ROW if single else PACKED,
             "next": [command_line(args, "printing")]}
 
 
@@ -60,21 +57,44 @@ def _carried(items, rows):
         return {"not_carried": NOT_CARRIED}
     without = [key for item, row in zip(items, rows) if not item["settings"]
                for key in row["bodies"]]
-    return {"settings_for": "PrusaSlicer", **({"without_settings": without} if without else {}),
-            "not_carried": SETTINGS_CARRIED}
+    return {"carried": CARRIED, **({"without_settings": without} if without else {}),
+            "not_carried": SETTINGS_NOT_CARRIED}
 
 
-def _plates(out, items, printer, declared):
-    """Write a file per plate; what the answer says of them."""
+def _one_file(out, items, printer):
+    from agent3d.printing import threemf as writer
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    writer.write(Path(out), items, printer.bed_mm)
+    return {}
+
+
+def _old(folder):
+    """The plates of an earlier export in the folder; a refusal when a 3MF file
+    there is not one, as it could be printed by mistake."""
+    from agent3d.printing import threemf as writer
+    found = [one for one in Path(folder).glob("*") if one.suffix.lower() == ".3mf"]
+    other = sorted(str(one) for one in found if not writer.is_plate(one))
+    if other:
+        raise Refusal(BAD_REQUEST, f"3MF files that are not plates of an export: {other}; "
+                                   "name another --out")
+    return found
+
+
+def _plates(out, old, items, printer, declared):
+    """Write a file per plate in place of those of the earlier export; what the
+    answer says of them."""
     from agent3d.printing import plates, threemf as writer
+    laid = plates.plates(items, printer.bed_mm)
     Path(out).mkdir(parents=True, exist_ok=True)
+    for file in old:
+        file.unlink()
     found, numbers = [], Counter()
-    for material, colour, placed in plates.plates(items, printer.bed_mm):
+    for material, colour, placed in laid:
         stem = safe(material or "unknown") + (f"-{colour.lstrip('#')}" if colour else "")
         numbers[stem] += 1
         path = Path(out) / f"{stem}-{numbers[stem]}.3mf"
         writer.write(path, [item for item, _ in placed], printer.bed_mm,
-                     [place for _, places in placed for place in places])
+                     [place for _, places in placed for place in places], plate=True)
         found.append(dict(file=str(path), material=material, color=colour,
                           parts={item["name"]: item["count"] for item, _ in placed}))
     return {"plates": len(found), "files": found,
@@ -105,27 +125,10 @@ def _items(scene, jobs, printer):
     return items, rows, risky, tolerance
 
 
-def _files(out, items):
-    """[(path, its items)]: one .3mf file, or a folder with a file per part."""
-    if Path(out).suffix.lower() == ".3mf":
-        Path(out).parent.mkdir(parents=True, exist_ok=True)
-        return [(Path(out), items)]
-    Path(out).mkdir(parents=True, exist_ok=True)
-    named = {}
-    for item in items:  # two sides of one part are two files
-        stem, n = safe(item["name"]), 1
-        while (name := stem if n == 1 else f"{stem}-{n}") in named:
-            n += 1
-        named[name] = item
-    return [(Path(out) / f"{name}.3mf", [item]) for name, item in named.items()]
-
-
 def mujoco(args):
     """One state of the model for the simulator."""
     if args.body:
         raise Refusal(BAD_REQUEST, "export mujoco writes a whole state: drop --body")
-    if args.plates:
-        raise Refusal(BAD_REQUEST, "--plates is of export 3mf")
     module = project.open_project(args.project)
     from agent3d import collision, mjcf  # the CAD kernel, VTK and CoACD
     scene, states, _ = build(module, args)

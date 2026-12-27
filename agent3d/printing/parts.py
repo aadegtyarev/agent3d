@@ -27,8 +27,8 @@ def same(instances):
     found = {}
     for part in instances:
         body = part.body
-        made = (body.made, body.material, body.mass_g, body.fill, body.print_settings) \
-            if body else None
+        made = (body.made, body.material, body.color, body.mass_g, body.fill,
+                body.print_settings) if body else None
         found.setdefault((cad.version(_own(part)), made), []).append(part)
     return list(found.values())
 
@@ -50,13 +50,13 @@ def _row(group, state):
     """One line of the list."""
     first = group[0]
     body = first.body
-    mass = rest.mass_of(first)
-    known = not isinstance(mass, str)
+    masses = [rest.mass_of(part) for part in group]
+    known = not any(isinstance(mass, str) for mass in masses)
     edges = cad.bounds(_own(first))
     settings = body.print_settings if body else None
     return dict(name=first.id, count=len(group), material=body.material if body else None,
-                mass_g=round(float(mass), 1) if known else None,
-                total_g=round(float(mass) * len(group), 1) if known else None,
+                mass_g=round(float(sum(masses)) / len(group), 1) if known else None,
+                total_g=round(float(sum(masses)), 1) if known else None,
                 size_mm=[round(edges[i], 1) for i in (1, 3, 5)],
                 bodies=[part.id for part in group], counted_in=state,
                 **({"print_settings": _told(settings)} if settings else {}))

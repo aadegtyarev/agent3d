@@ -38,6 +38,18 @@ def printer_of(module):
     return printer, True
 
 
+def _through_nozzle(bodies, printer, declared):
+    """Refuse settings that the declared nozzle cannot print, as a slicer would."""
+    if not declared:
+        return
+    for part in bodies:
+        one = part.body.print_settings if part.body else None
+        if one and (one.layer_mm > printer.nozzle_mm
+                    or not 0.8 * printer.nozzle_mm <= one.line_mm <= 2 * printer.nozzle_mm):
+            raise ValueError(f"{part.id!r}: layer_mm {one.layer_mm} must not be above the nozzle "
+                             f"{printer.nozzle_mm}, line_mm {one.line_mm} within 0.8 to 2 of it")
+
+
 def chosen(args, command):
     """(module, scene, states, [part to print], note): the bodies of --body,
     else all made="printed"; of --state, else of all states."""
@@ -52,6 +64,7 @@ def chosen(args, command):
     if not named:
         raise Refusal(BAD_REQUEST, 'no body is made="printed"; name one with --body')
     bodies = [p for p in scene.instances if p.id in named]
+    _through_nozzle(bodies, *printer_of(module))
     note = None if args.state else _poses(named, states)
     return module, scene, states, _jobs(args, bodies, states), note
 

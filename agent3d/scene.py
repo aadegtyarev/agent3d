@@ -14,7 +14,7 @@ MADE = ("printed", "bought", "machined", "virtual")
 """the allowed values of Body.made"""
 KINDS = ("rigid", "stop", "support")
 """the allowed values of Joint.kind"""
-PATTERNS = ("grid", "gyroid", "cubic", "triangles", "honeycomb", "rectilinear", "concentric")
+PATTERNS = ("grid", "gyroid", "cubic", "triangles", "rectilinear", "concentric")
 """the allowed values of PrintSettings.pattern: infill names that slicers share"""
 
 
@@ -47,6 +47,8 @@ class PrintSettings:
         if self.layer_mm >= self.line_mm:
             raise ValueError(f"PrintSettings: layer_mm {self.layer_mm} is not below "
                              f"line_mm {self.line_mm}")
+        if not (self.walls or self.top or self.bottom or self.infill):
+            raise ValueError("PrintSettings: nothing to print: no walls, solid layers or infill")
         if self.pattern not in PATTERNS:
             raise ValueError(f"PrintSettings.pattern: expected one of {', '.join(PATTERNS)}: "
                              f"{self.pattern!r}")

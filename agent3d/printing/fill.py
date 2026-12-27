@@ -14,8 +14,8 @@ from agent3d import cad
 from agent3d.printing import orient
 
 ESTIMATE = ("Mass from print_settings is an estimate by layers, not a slicing: against "
-            "PrusaSlicer 2.9 on our test shapes half were within 2 %, 9 in 10 within 6 %, "
-            "the worst 15 % off (one wall, 5 % infill).")
+            "PrusaSlicer 2.9 on parts the estimate was not fitted to, half were within 3 %, "
+            "9 in 10 within 8 %, the worst 15 % off.")
 _KNOWN = {}
 """(the solid, its side down, the settings) -> mm3: a command asks several times,
 and copies are one solid"""
@@ -33,7 +33,7 @@ no more: so a slope gets the solid shell the slicer gives it (fitted)"""
 
 
 def of(part):
-    """mm3 of plastic of a body with print_settings, in the side it is printed."""
+    """mm3 of plastic of a body with print_settings and print_down."""
     solid = tuple(part.bounds) if part.shape is None \
         else cad.version(part.shape.located(Location()))
     key = (solid, tuple(np.round(orient.own_down(part), 4)), part.body.print_settings)
@@ -44,11 +44,9 @@ def of(part):
 
 def note(parts):
     """What an answer that gives masses says of those from print_settings."""
-    filled = [p for p in parts if p.body and p.body.print_settings and p.body.mass_g is None]
-    if not filled:
-        return {}
-    drawn = sorted(p.id for p in filled if p.body.print_down is None)
-    return {"mass_estimate": ESTIMATE, **({"mass_as_drawn": drawn} if drawn else {})}
+    counted = any(p.body and p.body.print_settings and p.body.print_down is not None
+                  and p.body.mass_g is None for p in parts)
+    return {"mass_estimate": ESTIMATE} if counted else {}
 
 
 def volume(solid, settings):

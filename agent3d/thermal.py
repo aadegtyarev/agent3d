@@ -11,6 +11,7 @@ from . import cad, heat, materials
 from .answer import BAD_REQUEST, Refusal
 from .boxes import AXES, is_number
 from .checks import triangles
+from .printing import fill
 from .rest import _hull, centroid_of, mass_of
 from .scene import Cooling, in_state
 
@@ -416,7 +417,8 @@ def answer(scene, state):
     mass, why = _mass(bodies)
     peak_s = None if spec.peak_min is None else spec.peak_min * 60
     return _answer(spec, Load(box, total, peak_s, mass), bodies, why, doubtful,
-                   dict(enclosure=facts, no_power=no_power))
+                   dict(enclosure=facts, no_power=no_power,
+                        **fill.note([one["part"] for one in bodies if one["inside"]])))
 
 
 def _limits(spec, bodies, rows):

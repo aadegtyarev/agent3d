@@ -93,7 +93,7 @@ class Masses(Case):
     def test_an_unknown_mass_writes_nothing(self):
         part = cad.solid("a", cad.box(0, 1, 0, 1, 0, 1), Body(material="petg", made="printed"))
         said = mjcf.write(Scene("t", (part,)), State("s", installed=("a",)), self.folder / "out")
-        self.assertEqual(said, dict(result="unknown", without_mass={"a": "needs mass_g or fill"}))
+        self.assertEqual(said, dict(result="unknown", without_mass={"a": "needs mass_g, fill or print_settings"}))
         self.assertFalse((self.folder / "out").exists())
 
     def test_a_folder_of_another_hand_is_left_alone(self):

@@ -6,7 +6,9 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 ## 27.12.2026: print settings and plates
 
-- New [`Body(print_settings=PrintSettings(...))`](printing.md#print-settings-of-a-body), instead of `fill`: the mass in `rest`, `parts`, `drop` and `export mujoco` is counted from walls, solid layers and infill, and `export 3mf` puts them into the file for PrusaSlicer. Move to it what you set by hand in the slicer and in `fill`. New `export 3mf --plates`: a file per plate, material and colour. Without `print_settings` the answers are as before.
+- New [`Body(print_settings=PrintSettings(...))`](printing.md#print-settings-of-a-body), instead of `fill`: the mass in `rest`, `parts`, `drop` and `export mujoco` is counted from walls, solid layers and infill, and `export 3mf` puts them into the file for PrusaSlicer. Move to it what you set by hand in the slicer and in `fill`, and give such a body `print_down`.
+- **Changed for every project:** [`export 3mf`](printing.md#export-3mf) into a folder (the default) now writes a file per plate, material and colour, laid out on the bed, not a file per part; one part alone: `--body NAME`. The folder of an earlier export holds other 3MF files and is refused: remove them or name another `--out`.
+- `parts` lists identical parts of different `Body.color` on their own lines.
 
 ## 27.12.2026: falls
 

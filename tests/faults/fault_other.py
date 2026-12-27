@@ -3,7 +3,7 @@ import math
 
 from build123d import Polyline, Pos, extrude, make_face
 
-from agent3d import Body, Chain, Enclosure, Joint, Load, Scene, Sight, State
+from agent3d import Body, Chain, Enclosure, Joint, Load, PrintSettings, Scene, Sight, State
 
 from fault_base import BOUGHT, Case, PRINTED, box, cad, product, solid
 
@@ -58,6 +58,16 @@ def robot(reach, head_g=100):
         return Body(material="bought_generic", made="bought", mass_g=grams)
     return product([box("base", -20, 20, -20, 20, 0, 10, heavy(100)),
                     box("head", reach - 5, reach + 5, -5, 5, 100, 110, heavy(head_g))])
+
+
+def filled_head(walls):
+    """The head of the robot as a printed cube of 40, 45 mm out: with 1 wall it
+    weighs about 10 g and the robot stands, with 10 walls about 35 g and it tips."""
+    head = Body("pla", "printed", print_down="-Z",
+                print_settings=PrintSettings(walls=walls, top=2, bottom=2, infill=0.05))
+    return product([box("base", -20, 20, -20, 20, 0, 10,
+                        Body(material="bought_generic", made="bought", mass_g=20)),
+                    box("head", 25, 65, -20, 20, 100, 140, head)])
 
 
 def shelf_over_board(over):
@@ -299,5 +309,6 @@ CASES = [
     Case("eye_inside_body", "sight", eye_in_window, 60, -0.5, ("cam", "cover")),
     Case("lid_drawn_floating", "stack", floating_lid, 0.4, 0.6, ("lid", "unknown")),
     Case("chip_hot_at_peak", "heat", peak_load, 0.5, 12, ("chip", "at_risk")),
+    Case("robot_head_more_walls", "rest", filled_head, 1, 10, ("tips",)),
     Case("slope_near_45", "printing", slope, 46, 49, ("part", "overhang")),
 ]

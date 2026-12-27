@@ -2,11 +2,16 @@
 laid on the bed. Written by lib3mf, the library of the 3MF Consortium."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import zipfile
+
 import numpy as np
 from lib3mf import Lib3MF
 
 from agent3d.printing import prusaslicer
 
+PLATE_MARK = "/Metadata/agent3d-plate.txt"
+"""in every plate file, so that a later export knows its own; a slicer that
+saves the file again drops it"""
 GAP_MM = 5.0
 """between the bodies on the bed"""
 
@@ -23,7 +28,7 @@ def row_of(sizes, bed):
     return places
 
 
-def write(path, items, bed, places=None):
+def write(path, items, bed, places=None, plate=False):
     """items: [{name, vertices, faces (of a body on z = 0 at x, y = 0),
     material, color, count, settings}]. Copies are one mesh placed several
     times, at places [(x, y)] in the order of the copies, or in one row."""
@@ -49,6 +54,10 @@ def write(path, items, bed, places=None):
                             item["settings"]))
     if filled:
         prusaslicer.attach(model, objects)
+    if plate:
+        model.AddCustomContentType("txt", "text/plain")
+        model.AddAttachment(PLATE_MARK, "http://schemas.agent3d/3mf/plate") \
+            .ReadFromBuffer(b"A plate written by agent3d export 3mf.")
     model.QueryWriter("3mf").WriteToFile(str(path))
 
 
@@ -65,3 +74,11 @@ def _shift(wrapper, x, y):
     transform = wrapper.GetIdentityTransform()
     transform.Fields[3][0], transform.Fields[3][1] = x, y
     return transform
+
+
+def is_plate(path):
+    """Is this a plate file that an export wrote."""
+    if not zipfile.is_zipfile(path):
+        return False
+    with zipfile.ZipFile(path) as packed:
+        return PLATE_MARK[1:] in packed.namelist()
