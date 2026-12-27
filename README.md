@@ -25,6 +25,8 @@ It tells an agent when to call agent3d instead of writing its own script; the ru
 claude plugin marketplace add aadegtyarev/agent3d && claude plugin install agent3d@agent3d
 # Codex
 codex plugin marketplace add aadegtyarev/agent3d && codex plugin add agent3d@agent3d
+# Pi
+pi install git:github.com/aadegtyarev/agent3d
 # Others (Cursor, Gemini CLI, OpenCode, …), into the current project; needs Node.js
 npx skills add aadegtyarev/agent3d
 ```
