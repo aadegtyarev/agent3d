@@ -401,6 +401,30 @@ class Drop:
     """the state whose bodies are in place; None: the only one, or --state"""
 
 
+PAIRS = ("glued", "slides", "snaps", "accepted")
+TOUCH = ("glued", "slides")
+"""the kinds that touch by design: no clearance is asked, an overlap is still one"""
+
+
+@dataclass(frozen=True)
+class Pair:
+    """What two bodies are to each other in the product: Scene(pairs=(...)).
+
+    glued: `part` is glued or moulded into `to`; it moves only with it, and no
+    clearance is asked of the two. slides: they touch by design (a rail, a
+    ball in its cup); touching is no finding, a growing overlap is. snaps: one
+    gives way (a catch, a soft part); the order of disassembly takes any move
+    that parts them, also one that drives the one into the other. accepted: a
+    gap below the clearance that is taken as it is, down to `gap_mm`.
+    """
+    part: str
+    to: str
+    kind: str
+    why: str
+    gap_mm: float = None
+    """of an accepted pair: the gap that was accepted"""
+
+
 @dataclass(frozen=True)
 class Scene:
     model: str
@@ -423,6 +447,8 @@ class Scene:
     """the Sights that `sight` answers about"""
     drop: Drop = None
     """the fall that `drop` answers about"""
+    pairs: tuple = ()
+    """the Pairs: what bodies are to each other"""
 
 
 @dataclass(frozen=True)

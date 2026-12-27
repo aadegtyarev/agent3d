@@ -102,7 +102,8 @@ def _verdicts(value):
     """A record name -> verdict: counted, not listed; what did not pass is
     named elsewhere in an answer."""
     return isinstance(value, dict) and len(value) > 1 and all(
-        isinstance(one, str) and one in COLOURS for one in value.values())
+        isinstance(one, str) and (one in COLOURS or one.startswith("in apart:"))
+        for one in value.values())
 
 
 def _mapping(record, width, style):

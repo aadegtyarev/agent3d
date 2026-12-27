@@ -56,6 +56,9 @@ def _check(report, scene, states, requests, drawn):
         if request and "paths" in request and "scene" not in request:
             paths += _ways(name, tag, record, states[request["state"]], request, drawn)
     said = [f"{len(old)} answers of check are {OLD}"] if old else []
+    if report.get("stage"):
+        said.append(f"a report of check --stage {report['stage']}: not looked at: "
+                    f"{'; '.join(report['not_checked'])}")
     said += _excluded(report, states, requests, drawn) + _based(report)
     said += _reshaped({requests[name]["state"] for name in report["results"] if name in requests},
                       states)
@@ -111,10 +114,9 @@ def _place(scene, states, request, record, row, bodies):
     parts = [part for part in scene.instances if part.id in state.installed]
     if len(bodies) != 2 or not set(bodies) <= {part.id for part in parts}:
         return None
-    operation = next((one for one in request.get("paths", ())
-                      if one.name == record.get("operation")), None)
-    posed = picture.posed(parts, dict(row, bodies=list(bodies)), request.get("group", ()),
-                          operation)
+    group, operation = picture.way_of(row, dict(record, group=request.get("group", ())),
+                                      request)
+    posed = picture.posed(parts, dict(row, bodies=list(bodies)), group, operation)
     first, second = (model.solid(next(p for p in posed if p.id == body)) for body in bodies)
     return [round(float(value), 2) for value in picture.meeting(first, second)[0]]
 
@@ -145,16 +147,42 @@ def _poses(operation):
 def _steps(report, scene, states, requests, drawn):
     """The order of a `disassemble --json` answer, one move after another."""
     same_model(report, dict(model=scene.model))
-    moves = []
-    for step in report["steps"]:
-        poses = [[*np.round(along(step["axis"], step["stroke_mm"] * t), 4).tolist(), 0, 0, 0, 1]
-                 for t in np.linspace(0, 1, 21)]
-        moves.append(dict(bodies=[one for one in step["bodies"] if one in drawn], poses=poses))
-    hide = sorted(set(drawn) - set(states[report["state"]].installed))
-    path = dict(title=f"disassemble, {report['state']}: {report['verdict']}", moves=moves,
-                hide=hide)
+    title = f"disassemble, {report['state']}: {report['verdict']}"
     said = ["a disassemble answer keeps no version of the model: make it again after an edit"]
-    return [], [path] if moves else [], said + _based(report) + _reshaped({report["state"]}, states)
+    return ([], _order(title, report["steps"], states[report["state"]], drawn),
+            said + _based(report) + _reshaped({report["state"]}, states))
+
+
+def orders(records, states, drawn):
+    """(paths, notes) of apart: answers: the order in which each state comes
+    apart, and whether it is good to print."""
+    paths, notes = [], []
+    for record in records:
+        name, short = record["state"], len(record["risks"]) + len(record["unresolved"])
+        said = "good to print" if record["good_to_print"] else (
+            f"NOT good to print: {len(record['stuck'])} bodies held, "
+            f"{short} pairs with a short or unknown gap, "
+            f"{len(record.get('to_measure', ()))} bodies to measure, "
+            f"{len(record.get('left_out', ()))} left out")
+        found = _order(f"order, {name}: {said}", record["steps"], states[name], drawn)
+        paths += found
+        if not found or not record["good_to_print"]:
+            notes.append(f"order of {name}: {said} (agent3d check says why)")
+    return paths, notes + _reshaped({record["state"] for record in records}, states)
+
+
+def _order(title, steps, state, drawn):
+    """One path of the moves of an order, none when nothing moves."""
+    moves = []
+    for step in steps:
+        poses, start = [], np.zeros(3)
+        for axis, mm in step.get("moves", [(step["axis"], step["stroke_mm"])]):
+            poses += [[*np.round(start + along(axis, mm * t), 4).tolist(), 0, 0, 0, 1]
+                      for t in np.linspace(0, 1, 21)]
+            start = start + along(axis, mm)
+        moves.append(dict(bodies=[one for one in step["bodies"] if one in drawn], poses=poses))
+    hide = sorted(set(drawn) - set(state.installed))
+    return [dict(title=title, moves=moves, hide=hide)] if moves else []
 
 
 def _heat(report, scene, states, requests, drawn):

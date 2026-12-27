@@ -2,6 +2,7 @@
 from build123d import Pos
 
 from agent3d import Body
+from agent3d.scene import Pair
 
 from fault_base import (BOUGHT, Case, PRINTED, Step, UP, box, cad, hit, move, product,
                         solid)
@@ -15,6 +16,61 @@ def lipped(gap, lip=3.0):
     ring -= cad.box(4, 56, 4, 36, 10, 21)
     lid = cad.box(0, 60, 0, 40, 20, 22) + ring
     return product([solid("tray", tray), solid("lid", lid)], move("open", ("lid",), UP))
+
+
+def caught_in_shell(lip):
+    """A cup in a shell open below, with `lip` of the shell under its flange:
+    with a lip nothing takes the cup out. The cup rests 1.5 mm above it."""
+    shell = cad.box(0, 30, 0, 20, 0, 14) - cad.box(2, 28, 2, 18, -1, 12)
+    if lip:
+        shell += cad.box(2, 2 + lip, 2, 18, 0, 1) + cad.box(28 - lip, 28, 2, 18, 0, 1)
+    cup = cad.box(6, 24, 6, 14, 2.5, 8) + cad.box(3, 27, 6, 14, 2.5, 4)
+    return product([solid("shell", shell), solid("cup", cup)])
+
+
+def drawn_into_rail(sink):
+    """The slider drawn `sink` into the rail it is declared to slide on."""
+    return product([box("rail", 0, 60, 0, 10, 0, 2), box("slider", 0, 10, 0, 10, 2 - sink, 6)],
+                   move("out", ("slider",), Step("+X", 60)),
+                   pairs=(Pair("slider", "rail", "slides", "on the rail"),))
+
+
+def sliding_pair(bump):
+    """A slider on a rail it touches all the way, declared to slide; `bump` of
+    the rail on the way drives into it."""
+    rail = cad.box(0, 60, 0, 10, 0, 2)
+    if bump:
+        rail += cad.box(25, 27, 0, 10, 2, 2 + bump)
+    return product([solid("rail", rail), box("slider", 0, 10, 0, 10, 2, 6)],
+                   move("out", ("slider",), Step("+X", 60)),
+                   pairs=(Pair("slider", "rail", "slides", "on the rail"),))
+
+
+def glued_sunk(sink):
+    """A tape glued to its base, drawn `sink` into it."""
+    return product([box("base", 0, 20, 0, 20, 0, 5), box("tape", 0, 20, 0, 20, 5 - sink, 6)],
+                   pairs=(Pair("tape", "base", "glued", "tape"),))
+
+
+def walled_in_group(roof):
+    """A shell locks a plate in its housing, so the two of the request `pull`,
+    shell and the core in it, leave as one step; the cavity of the shell ends
+    at `roof`: below the top, 38, the core is walled in."""
+    shell = (cad.box(0, 30, 0, 30, 8, 38) - cad.box(5, 25, 5, 25, 13, roof)
+             + cad.box(12, 18, 12, 18, 2.5, 8))
+    housing = (cad.box(-5, 35, -5, 35, 0, 8) - cad.box(-2, 40, -2, 32, 2, 6)
+               - cad.box(11, 19, 11, 19, 6, 9))
+    plate = cad.box(0, 45, 0, 30, 3, 5) - cad.box(11, 19, 11, 19, 3, 5)
+    return product([box("core", 10, 20, 10, 20, 18, 28), solid("shell", shell),
+                    solid("housing", housing), solid("plate", plate)],
+                   move("pull", ("core", "shell"), Step("+Z", 60)))
+
+
+def accepted_gap(gap):
+    """A slider passes a rib `gap` beside it, below the clearance; 0.5 is accepted."""
+    return product([box("rib", 20, 22, 10 + gap, 14, 0, 6), box("slider", 0, 10, 0, 10, 0, 6)],
+                   move("out", ("slider",), Step("+X", 40)),
+                   pairs=(Pair("slider", "rib", "accepted", "tried on a print", gap_mm=0.5),))
 
 
 def rib_beside_seat(high):
@@ -233,6 +289,18 @@ def lid_left_out(absent):
 
 
 CASES = [
+    Case("caught_in_shell", "check", caught_in_shell, 0, 2,
+         hit("apart:closed", "blocked", "cup", "shell")),
+    Case("glued_sunk_into_base", "check", glued_sunk, 0, 0.5,
+         hit("assembled:closed", "blocked", "tape", "base")),
+    Case("walled_in_group", "check", walled_in_group, 40, 33,
+         hit("apart:closed", "blocked", "core", "shell")),
+    Case("accepted_gap_narrower", "check", accepted_gap, 0.5, 0.3,
+         hit("out", "at_risk", "slider", "rib")),
+    Case("slider_in_rail", "check", drawn_into_rail, 0, 0.5,
+         hit("assembled:closed", "blocked", "slider", "rail")),
+    Case("sliding_pair_bump", "check", sliding_pair, 0, 0.2,
+         hit("out", "blocked", "slider", "rail")),
     # 0.78 mm needed: 0.05 to both sides.
     Case("lip_tight", "check", lipped, 0.83, 0.73, OPEN),
     Case("lip_into_wall", "check", lipped, 0.83, -0.2, hit(SHUT, "blocked", "lid", "tray")),
@@ -263,9 +331,12 @@ CASES = [
     Case("plug_catch_locks", "check", plug_in_socket, 0, 4,
          hit("pull", "blocked", "plug", "socket")),
     # 0.05 mm3 of overlap.
-    Case("clip_in_wall", "check", clip_in_wall, 0.0, 0.05, hit(SHUT, "blocked", "lid", "wall")),
+    # Both sound ones touch or nearly touch what they would slide along when taken
+    # apart, which the question of that stage rightly says: asked without it.
+    Case("clip_in_wall", "check", clip_in_wall, 0.0, 0.05, hit(SHUT, "blocked", "lid", "wall"),
+         args=("--stage", "layout")),
     Case("cushion_bulges", "check", cushion, 0.05, -0.05,
-         hit(SHUT, "blocked", "cushion", "walls")),
+         hit(SHUT, "blocked", "cushion", "walls"), args=("--stage", "layout")),
     Case("button_down_rail", "check", pressed_button, 1.05, 0.95,
          hit("out", "at_risk", "button", "rail")),
     Case("limit_shift_unchecked", "check", shifted_through_wall, 1, 20, None),

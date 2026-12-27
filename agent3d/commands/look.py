@@ -130,9 +130,15 @@ def picture(args):
     if args.problem:
         if args.state:
             raise Refusal(BAD_REQUEST, "--problem shows the state of its request: drop --state")
+        # apart:STATE:BODY picks the pair of that body.
+        of = None
+        if args.problem not in requests:  # a name may hold colons itself
+            for name in requests:
+                if name.startswith(project.APART) and args.problem.startswith(f"{name}:"):
+                    of, args.problem = args.problem[len(name) + 1:], name
         if args.problem not in requests:
             raise Refusal(NOT_FOUND, "no such request for this project", request=args.problem)
-        scene, name, parts, told, gap = _problem(args, scene, states, requests[args.problem])
+        scene, name, parts, told, gap = _problem(args, scene, states, requests[args.problem], of)
         pair = tuple(told["problem"]["bodies"])
     else:
         name, parts = shown(args, "picture", scene, states)
@@ -202,22 +208,20 @@ def apart(function, *args, **options):
                                    "(libosmesa6)") from None
 
 
-def _problem(args, scene, states, request):
+def _problem(args, scene, states, request, of):
     """(scene, state name, the bodies posed, what to say, the gap to label) of
-    the worst pair of a request."""
+    the worst pair of a request, or of the one that moves the body `of`."""
     from agent3d.visual import picture as draw
     record = runner.run_requests(scene, states, {args.problem: request},
                                  **options(args))[args.problem]
-    row, others = draw.problem(record)
+    row, others = draw.problem(record, of)
     name = request["state"]
     scene = in_state(request.get("scene", scene), states[name])
     parts = [p for p in scene.instances
              if p.id in states[name].installed or p.id == request.get("wire")]
-    operation = next((o for o in request.get("paths", ())
-                      if o.name == record.get("operation")), None)
-    parts = draw.posed(parts, row, record.get("group", ()), operation)
+    parts = draw.posed(parts, row, *draw.way_of(row, record, request))
     told = dict(request=args.problem, result=row["result"], bodies=row["bodies"],
-                at=record.get("operation"), what=what_is_wrong(row), other_pairs=others,
+                at=row.get("operation", record.get("operation")), what=what_is_wrong(row), other_pairs=others,
                 **({"marked": row["at"]} if "at" in row else {}))
     return scene, name, parts, dict(problem=told), row.get("gap_mm")
 
@@ -242,6 +246,9 @@ def _over(args, scene, states, requests, drawn, name):
     data["findings"], data["paths"], data["notes"], shown_layers = findings.read(
         args.show, scene, states, requests, drawn)
     data["layers"] = data.get("layers", []) + shown_layers
+    paths, notes = findings.orders(_orders(args, scene, states, requests, name), states, drawn)
+    data["paths"] += paths
+    data["notes"] += notes
     if stale:
         data["notes"].append(f"stress not shown, older than the model: {', '.join(stale)}")
     if unused:
@@ -251,6 +258,19 @@ def _over(args, scene, states, requests, drawn, name):
                 findings=len(data["findings"]), paths=[path["title"] for path in data["paths"]],
                 notes=data["notes"])
     return data, {key: value for key, value in told.items() if value}
+
+
+def _orders(args, scene, states, requests, name):
+    """The apart: answers of the state shown, or of the states that `check` asks
+    about: the same answers, from what it kept."""
+    asked = {key: one for key, one in requests.items() if key.startswith(project.APART)}
+    if name and project.APART + name not in asked:  # a state that holds less
+        groups = next((one["apart"] for one in asked.values()), [])
+        asked = {project.APART + name: dict(state=name, apart=groups, kept=None,
+                                           paths_of=project.declared(requests))}
+    elif name:
+        asked = {project.APART + name: asked[project.APART + name]}
+    return runner.run_requests(scene, states, asked, **options(args)).values()
 
 
 def view(args):

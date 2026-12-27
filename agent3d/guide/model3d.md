@@ -51,6 +51,8 @@ A body that is in place but is no obstacle (a wire that leaves with its module) 
 
 Each state gets an [`assembled:` request](check.md#overlaps-as-assembled-and-mated) by itself. Bodies that overlap on purpose are named in [`mated`](check.md#overlaps-as-assembled-and-mated).
 
+The states that hold most are also [taken apart](check.md#does-it-come-apart). What two bodies are to each other (glued, sliding, snapping) is said once in `Scene(pairs=…)`, see [pairs](check.md#how-two-bodies-part-anyway): a glued or sliding pair touches: no clearance is asked of it, an overlap is still a finding unless it is in `mated`.
+
 ## A body's shape in a state
 
 A soft part is drawn as printed and stands squeezed; a sprung part stands lower. `State(..., shapes={ID: solid})` gives a body the solid it is in that state, in the coordinates of the scene: another shape, or the same one elsewhere. Its `Body` stays. A few states describe a stroke; the tool neither bends anything nor computes forces.

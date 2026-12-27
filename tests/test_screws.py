@@ -8,7 +8,7 @@ from dataclasses import replace
 
 from agent3d import Joint, Load, Operation, Scene, Screw, State, Step, project
 from agent3d.checks import runner
-from agent3d.checks.disassemble import disassemble
+from agent3d.checks.apart import disassemble
 from agent3d.commands.moves import state_of
 
 from agent3d import cad
@@ -49,7 +49,7 @@ class Screws(unittest.TestCase):
         self.assertIn("s", states["open"].installed)
         self.assertEqual(states["open"].mated, {("s", "box"): "thread"})
         self.assertIn("lid", states["bare"].absent["s"])
-        self.assertEqual(sorted(requests), ["assembled:bare", "assembled:open", "screw:s"])
+        self.assertEqual(sorted(requests), ["apart:open", "assembled:bare", "assembled:open", "screw:s"])
         joint, = scene.joints
         self.assertEqual((joint.a, joint.b, joint.at), ("lid", "box", ((10, 5, 10), 2.75)))
         self.assertEqual(project.read(lidded())[0].joints, ())
@@ -64,7 +64,7 @@ class Screws(unittest.TestCase):
 
     def test_the_screw_comes_out_first_and_then_the_lid(self):
         scene, states, _ = project.read(lidded())
-        steps, _ = disassemble(scene, states["open"], [], workers=1)
+        steps, _, _ = disassemble(scene, states["open"], [], workers=1)
         # The box does not come off the thread, so the lid is next, not the box.
         self.assertEqual([(step["bodies"], step["axis"]) for step in steps],
                          [(["s"], "+Z"), (["lid"], "+Z")])
@@ -90,7 +90,7 @@ class Screws(unittest.TestCase):
     def test_a_moved_screw_is_checked_again(self):
         first = runner.run("m", *project.read(lidded()), workers=1)
         same = runner.run("m", *project.read(lidded()), base=first, workers=1)
-        self.assertEqual(len(same["carried_over"]), 3)
+        self.assertEqual(len(same["carried_over"]), 4)
         moved = lidded(replace(SCREW, at=(10.5, 5, 12)))
         again = runner.run("m", *project.read(moved), base=first, workers=1)
         self.assertEqual(again["carried_over"], ["assembled:bare"])

@@ -71,9 +71,10 @@ def filled_head(walls):
 
 
 def shelf_over_board(over):
-    """A tray with a shelf on its wall; `over` mm of it hang above the board."""
+    """A tray with a shelf on two walls; `over` mm of each hang above the board,
+    so no shift takes it from under one without going under the other."""
     tray = cad.box(0, 44, 0, 30, 0, 15) - cad.box(2, 42, 2, 28, 2, 16)
-    tray += cad.box(2, 8 + over, 2, 28, 10, 12)
+    tray += cad.box(2, 8 + over, 2, 28, 10, 12) + cad.box(30 - over, 42, 2, 28, 10, 12)
     return product([solid("tray", tray), box("board", 8, 30, 5, 25, 2, 4)])
 
 

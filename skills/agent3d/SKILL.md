@@ -22,7 +22,8 @@ Do not write a script or calculate by hand what a command below answers. It meas
 | Question | Command |
 |---|---|
 | Does everything fit, go together, come out; can the screws be reached; have the wires room | `check` |
-| In what order does it come apart | `disassemble` |
+| Does it come apart at all | `check` |
+| In what order does it come apart | `disassemble`, the page of `view` |
 | Do deviations of the parts add up to a jam or a rattle | `stack` |
 | What does a camera or sensor see, will it notice a table edge | `sight` |
 | How does it lie on the floor, does it stand up again, mass and centre of mass | `rest` |
@@ -33,6 +34,8 @@ Do not write a script or calculate by hand what a command below answers. It meas
 | Files and lists: slicer, another CAD, simulator, what to buy | `export 3mf`, `export step`, `export mujoco`, `parts` |
 | Look at it: PNG, a turnable HTML page, a dimensioned drawing | `picture`, `view`, `drawings` |
 | Is a `clear` really clear | `challenge` |
+
+While the design is young, `check --stage look` or `layout` checks less and says what it left out; before printing always the full `check`.
 
 `uv run agent3d COMMAND --help` lists the options. `--json` gives JSON in a terminal too; to a pipe it is JSON anyway.
 

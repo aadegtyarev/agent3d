@@ -108,14 +108,15 @@ class Documents(unittest.TestCase):
         # The minimal file, the falling block, the cart of the export, the cup on a
         # cushion, the two models, the cart with a sensor, the box of the chain, the
         # beam, the lamp with its wires.
-        expected = [{"clear": 4}, {"clear": 1}, {"clear": 1}, {"clear": 3}, {"clear": 1, "blocked": 1},
-                    {"clear": 1}, {"clear": 1}, {"clear": 1}, {"clear": 2, "at_risk": 1, "blocked": 1}]
+        expected = [{"clear": 5}, {"clear": 2}, {"clear": 2}, {"clear": 5}, {"clear": 2, "blocked": 2},
+                    {"clear": 2}, {"at_risk": 1, "clear": 1}, {"clear": 1},
+                    {"clear": 3, "at_risk": 1, "blocked": 1}]
         self.assertEqual(len(files), len(expected))
         for code, summary in zip(files, expected):
             with self.subTest(code.splitlines()[0]), tempfile.TemporaryDirectory() as folder:
                 Path(folder, "model3d.py").write_text(code, encoding="utf-8")
                 run = subprocess.run([sys.executable, "-m", "agent3d.cli", "check",
-                                      "--project", folder], capture_output=True, text=True,
+                                      "--project", folder], capture_output=True, encoding="utf-8",
                                      cwd=ROOT)
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
                 answer = json.loads(run.stdout)
@@ -123,27 +124,27 @@ class Documents(unittest.TestCase):
                 if "chains=" in code:
                     stack = subprocess.run(
                         [sys.executable, "-m", "agent3d.cli", "stack", "--project", folder],
-                        capture_output=True, text=True, cwd=ROOT)
+                        capture_output=True, encoding="utf-8", cwd=ROOT)
                     one = json.loads(stack.stdout)["chains"][0]
                     self.assertEqual((one["result"], one["worst_case_mm"], one["rss_mm"]),
                                      ("at_risk", [2.34, 4.34], [2.7236, 3.9564]), stack.stdout)
                 if "drop=" in code:
                     drop = subprocess.run(
                         [sys.executable, "-m", "agent3d.cli", "drop", "--project", folder],
-                        capture_output=True, text=True, cwd=ROOT)
+                        capture_output=True, encoding="utf-8", cwd=ROOT)
                     one = json.loads(drop.stdout)
                     self.assertEqual((one["result"], one["least_travel_mm"]), ("enough", 7),
                                      drop.stdout)
                 if "sights=" in code:
                     sight = subprocess.run(
                         [sys.executable, "-m", "agent3d.cli", "sight", "--project", folder],
-                        capture_output=True, text=True, cwd=ROOT)
+                        capture_output=True, encoding="utf-8", cwd=ROOT)
                     one = json.loads(sight.stdout)["sights"][0]
                     self.assertEqual((one["result"], len(one["edge"])), ("clear", 5), sight.stdout)
                 if "loads=" in code:
                     strength = subprocess.run(
                         [sys.executable, "-m", "agent3d.cli", "strength", "--project", folder,
-                         "--mesh-mm", "5"], capture_output=True, text=True, cwd=ROOT)
+                         "--mesh-mm", "5"], capture_output=True, encoding="utf-8", cwd=ROOT)
                     answer = json.loads(strength.stdout)
                     self.assertEqual(sum(answer["summary"].values()), 1, strength.stdout)
                     self.assertNotIn("unknown", answer["summary"])

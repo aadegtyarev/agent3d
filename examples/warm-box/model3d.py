@@ -1,5 +1,6 @@
 """A closed PETG box with a small computer in it: uv run agent3d heat"""
 from agent3d import Body, Chain, Enclosure, Instance, Scene, State, cad
+from agent3d.scene import Pair
 
 PETG = Body(material="petg", made="printed", hole=False)
 
@@ -16,5 +17,8 @@ def load():
          Instance("battery", (90, 110, 10, 70, 2, 12), body=cell)),
         heat=Enclosure(bodies=("box",), ambient_c=(18, 30)),
         chains=(Chain("cell under the lid", ("battery", "box"), axis="+Z",
-                      at_least_mm=1.0),))
-    return scene, {"closed": State("closed", installed=("box", "board", "battery"))}, {}
+                      at_least_mm=1.0),),
+        pairs=tuple(Pair(part, "box", "snaps", "the box is drawn in one piece: "
+                         "its lid is not modelled") for part in ("board", "battery")))
+    closed = State("closed", installed=("box", "board", "battery"))
+    return scene, {"closed": closed}, {}

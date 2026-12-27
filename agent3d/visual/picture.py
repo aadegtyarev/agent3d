@@ -14,10 +14,11 @@ from build123d import Location
 from vtkmodules.vtkCommonCore import vtkLogger
 
 from agent3d import cad, sight
-from agent3d.answer import BAD_REQUEST, Refusal
+from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.boxes import along, box_gap
 from agent3d.checks import turning
 from agent3d.checks.engine import bad_pairs
+from agent3d.operation import Operation, Step
 from agent3d.render import scalar
 
 from . import layers, model, stressmap
@@ -107,14 +108,30 @@ def draw(plot, shape, colour, cut=None, opacity=1.0, edges="#222222"):
         plot.add_mesh(outline, color=edges, line_width=1.3 if opacity else 3)
 
 
-def problem(record):
-    """(the worst pair of an answer of a request, the other pairs)."""
+def problem(record, of=None):
+    """(the worst pair of an answer of a request, or of the one that moves the
+    body `of`; the other pairs)."""
     # A pair of bodies, or one with places to mark (a wire).
     pairs = [pair for pair in bad_pairs(record) if len(pair[1]) == 2 or "at" in pair[2]]
     if not pairs:
         raise Refusal(BAD_REQUEST, "there is no pair to show", result=record["result"])
+    if of:
+        pairs.sort(key=lambda pair: pair[1][0] != of)
+        if pairs[0][1][0] != of:
+            raise Refusal(NOT_FOUND, "no pair of the answer moves this body", body=of,
+                          bodies=sorted({pair[1][0] for pair in pairs}))
     (result, bodies, row), *others = pairs
     return dict(row, result=result, bodies=bodies), [other[1] for other in others]
+
+
+def way_of(row, record, request):
+    """(the group, the operation) along which a row was met: of an apart:
+    answer the row says both, else the request does."""
+    if "group" in row:
+        moves = row.get("moves", ((row["axis"], row["stroke_mm"]),))
+        return row["group"], Operation(row["operation"], tuple(Step(*move) for move in moves))
+    return record.get("group", ()), next(
+        (one for one in request.get("paths", ()) if one.name == record.get("operation")), None)
 
 
 def posed(parts, row, group, operation):

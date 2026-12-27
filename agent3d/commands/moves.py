@@ -7,7 +7,7 @@ from dataclasses import replace
 from agent3d import project, screws, wires
 from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.checks.clearance import declared_bases
-from agent3d.checks.disassemble import disassemble as take_apart
+from agent3d.checks.apart import disassemble as take_apart
 from agent3d.common import build, command_line, select
 from agent3d.commands.check import options
 from agent3d.scene import in_state
@@ -205,9 +205,11 @@ def disassemble(args):
               if "group" in r and "scene" not in r}
     loose = sorted(part.id for part in wires.installed(scene, state))
     state = replace(state, excluded={**state.excluded, **dict.fromkeys(loose, "a wire")})
-    steps, stuck = take_apart(scene, state, groups, **options(args))
+    steps, stuck, knots = take_apart(scene, state, groups,
+                                     requested=project.declared(requests), **options(args))
     return {**project.head(args, scene), "state": state.name,
             "verdict": _verdict(state, stuck), "stuck": stuck, "steps": steps,
+            **({"knots": knots} if knots else {}),
             **({"wires_ignored": loose} if loose else {}),
             **({"declared_bases": bases} if (bases := declared_bases(scene)) else {}),
             "limitation": STRAIGHT}

@@ -103,7 +103,7 @@ class Layers(unittest.TestCase):
 
     def test_findings_and_paths_of_a_check_report(self):
         out, data = self.view("--show", str(self.checks))
-        self.assertEqual(out["paths"], ["open: open, blocked"])
+        self.assertEqual(out["paths"], ["open: open, blocked", "order, all: good to print"])
         found, = data["findings"]
         self.assertIn("lid / post", found["text"])
         self.assertLess(found["at"][1], 0, "where the lid meets the post")

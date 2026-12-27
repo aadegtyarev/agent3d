@@ -104,14 +104,16 @@ class OneBuild(_Project):
         # The same name: the changed body is computed again, not carried over.
         code, out = self.run_command("--params", '{"gap": 5}', "--since", report)
         self.assertEqual((out["checked"], out["results"], out["compared_with_params"]),
-                         (1, {"assembled:assembled": "blocked"}, "default build"))
+                         (2, {"apart:assembled": "blocked", "assembled:assembled": "blocked"},
+                          "default build"))
 
     def test_a_variant_is_applied_to_the_build(self):
         _, out = self.run_command("--params", '{"gap": 16}', "--variant", "closer")
         self.assertEqual((out["variant"], out["results"]),
-                         ("closer", {"assembled:assembled": "clear"}))
+                         ("closer", {"apart:assembled": "clear", "assembled:assembled": "clear"}))
         _, out = self.run_command("--variant", "closer")
-        self.assertEqual(out["results"], {"assembled:assembled": "blocked"})
+        self.assertEqual(out["results"], {"apart:assembled": "blocked",
+                                          "assembled:assembled": "blocked"})
 
     def test_every_command_takes_the_variant_and_answers_of_it(self):
         for command in ("list", "disassemble"):
@@ -224,10 +226,10 @@ class SeveralModels(_Project):
         folder = self.folder / "reports"
         code, out = self.run_command("--report", str(folder))
         self.assertEqual((code, out["failed"], [(row["model"], row["result"]) for row in out["problems"]]),
-                         (2, ["broken"], [("broken", "failed"), ("bad", "blocked")]))
+                         (2, ["broken"], [("broken", "failed"), ("bad", "blocked"), ("bad", "blocked")]))
         models = {row["model"]: row for row in out["models"]}
-        self.assertEqual((models["good"]["clear"], models["good"]["bodies"]), (1, 2))
-        self.assertEqual(models["bad"]["blocked"], 1)
+        self.assertEqual((models["good"]["clear"], models["good"]["bodies"]), (2, 2))
+        self.assertEqual(models["bad"]["blocked"], 2)
         self.assertIn("no drawing", out["problems"][0]["what"]["reason"])
         self.assertEqual(out["changes"], [])  # nothing to compare with
         self.assertEqual(sorted(p.name for p in folder.iterdir()), ["bad.json", "good.json"])
@@ -279,7 +281,7 @@ class SeveralModels(_Project):
     def test_one_model_by_name(self):
         code, out = self.run_command("--model", "bad")
         self.assertEqual((code, out["model"], out["results"]),
-                         (0, "pet-bad", {"assembled:s": "blocked"}))
+                         (0, "pet-bad", {"apart:s": "blocked", "assembled:s": "blocked"}))
         self.assertEqual(self.run_command("--model", "good", command="disassemble")[0], 0)
         for command, file in (("picture", "p.png"), ("view", "v.html")):
             with self.subTest(command):

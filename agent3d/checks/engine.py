@@ -17,8 +17,9 @@ from math import isfinite, prod
 from agent3d import wires
 from agent3d.boxes import along, box_gap, peak_overlap, shifted, swept_box
 from agent3d.project import state_problem
-from agent3d.scene import in_state
+from agent3d.scene import in_state, TOUCH
 from . import clearance, mated
+from .knots import units
 
 BLOCKED = "blocked"
 UNKNOWN = "unknown"
@@ -33,6 +34,9 @@ FREE = None
 
 THREAD_REASON = ("threaded connection: the margin rule does not apply to it, "
                  "the screw cuts its own thread")
+
+SHOWN_MM = 0.005
+"""a gap written as the answer shows it, to two places, is the gap accepted"""
 
 
 def evaluate(scene, state, group, operation, *, limit, probe=None):
@@ -53,13 +57,22 @@ def evaluate(scene, state, group, operation, *, limit, probe=None):
     if probe is None and any(part.shape is not None for part in moving + obstacles):
         probe = _cad_probe()
 
+    touching = {frozenset((p.part, p.to)): f"{p.kind}: {p.why}"
+                for p in scene.pairs if p.kind in TOUCH}
     if operation.turns:
         found, not_judged, gaps = _turning().walk(moving, obstacles, operation, limit, probe)
+        risks = found[RISK]  # of bodies that touch by design no clearance is asked
+        found[RISK] = [row for row in risks
+                       if frozenset((row["moving"], row["obstacle"])) not in touching]
+        not_judged += len(risks) - len(found[RISK])
     else:
         found, not_judged = _walk(moving, obstacles, operation, limit, probe,
-                                  _mates(scene, state, group))
+                                  _mates(scene, state, group), touching)
         gaps = None
     found = {kind: rows for kind, rows in found.items() if rows or kind not in (SEATS, MATED)}
+    found[RISK], accepted = accept(scene, found[RISK])
+    if accepted:
+        found["accepted"] = accepted
 
     result = (BLOCKED if found[WITNESS] else UNKNOWN if found[UNRESOLVED]
               else AT_RISK if found[RISK] else CLEAR)
@@ -70,6 +83,21 @@ def evaluate(scene, state, group, operation, *, limit, probe=None):
                 **found, **({} if gaps is None else {"gaps": gaps}),
                 **({"wires_not_seen": unseen} if unseen else {}),
                 clearance_not_evaluated=not_judged)
+
+
+def accept(scene, rows):
+    """(the rows still at risk, those the project takes as they are): a gap of
+    an accepted Pair that is no smaller than the one it accepted."""
+    limits = {frozenset((p.part, p.to)): p for p in scene.pairs if p.kind == "accepted"}
+    left, taken = [], []
+    for row in rows:
+        pair = limits.get(frozenset((row["moving"], row["obstacle"])))
+        if (pair and "gap_mm" in row and row.get("reason") in (None, "no_overlap")
+                and row["gap_mm"] >= pair.gap_mm - SHOWN_MM):
+            taken.append(dict(row, why=pair.why, accepted_mm=pair.gap_mm))
+        else:
+            left.append(row)
+    return left, taken
 
 
 def _said(index, step):
@@ -91,21 +119,34 @@ def _mates(scene, state, group):
         threads = ({records[pair]} if pair in records else
                    {key for key in pair if key in parts and parts[key].body
                     and parts[key].body.thread})
-        if not threads or len(group) == 1 and group[0] in threads:
+        if not threads or threads & set(group) and _one_piece(scene, group, threads):
             found[pair] = why
     return found
 
 
-def _walk(moving, obstacles, operation, limit, probe, mates):
+def _one_piece(scene, group, threads):
+    """Is the group a screw and no more than what is glued to it? Glued to what
+    it passes through, it cannot turn."""
+    held = {part for screw in scene.screws if screw.id in threads for part in screw.through}
+    return len(set(units(list(group), scene.pairs).values())) == 1 and not held & set(group)
+
+
+def _walk(moving, obstacles, operation, limit, probe, mates, by_design):
     """(evidence, pairs not judged) along a path of straight steps."""
     found = {kind: [] for kind in EVIDENCE}
     not_judged = 0
     for index, step, offset, distance in _sweeps(operation):
         for drawn, part in zip(moving, _placed(moving, offset)):
             for fixed in obstacles:
-                why = mates.get(frozenset((part.id, fixed.id)))
-                # A pair that shares nothing where it stands is an ordinary one.
-                if why is not None and "overlap_mm3" in (_overlap(drawn, fixed, 0.0) or {}):
+                pair = frozenset((part.id, fixed.id))
+                why, touch = mates.get(pair), by_design.get(pair)
+                if why or touch:
+                    # mated says an overlap is meant, a Pair that they touch: a
+                    # pair that shares nothing is not the one, one that does not
+                    # the other.
+                    overlaps = "overlap_mm3" in (_overlap(drawn, fixed, 0.0) or {})
+                    why = why if overlaps else touch
+                if why:
                     kind, row = _mate(drawn, part, fixed, step, limit, offset, why)
                     not_judged += 1  # no clearance applies to it
                 else:
@@ -279,18 +320,19 @@ def bad_pairs(record):
 
 def what_is_wrong(row):
     """A row of evidence in short: the overlap, the reason or the two gaps."""
+    knot = {"knot": row["knot"]} if "knot" in row else {}
     for keys in (("overlap_mm3",), ("reason", "new_mm3"),
                  ("gap_mm", "required_mm", "after_mm")):
         if keys[0] in row and row[keys[0]] != "no_overlap":
-            return {key: row[key] for key in keys if key in row}
-    return {}
+            return {**knot, **{key: row[key] for key in keys if key in row}}
+    return knot
 
 
 def comparable(scene, states, request):
     """Is there a pair near enough for a second calculation to compare: bodies
     whose boxes meet where they stand, or an obstacle within reach of a way."""
     state = states[request["state"]]
-    if "wire" in request:
+    if "wire" in request or "apart" in request:
         return False
     if "paths" not in request:
         parts = [part for part in in_state(scene, state).instances

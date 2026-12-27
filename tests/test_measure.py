@@ -4,7 +4,8 @@
 import unittest
 
 from agent3d import Body, Instance, Operation, Scene, State, Step
-from agent3d.checks.measure import measure_first
+from agent3d.checks.engine import _needs, _row
+from agent3d.checks.measure import measure_first, waits_for_a_size
 from agent3d.checks.runner import answer
 
 # A declared envelope has no tolerance of its own: only the guess of 1 mm counts.
@@ -35,6 +36,18 @@ class MeasureFirst(unittest.TestCase):
                                ("touching", (0, 10, 0, 10, 10, 12), GUESSED))
         self.assertEqual(rows, [dict(body="near", helps_requests=["r"], may_grow_mm=0.4,
                                      towards_body="mover")])
+
+    def test_a_gap_on_the_way_out_that_a_tolerance_must_settle_is_told(self):
+        board = Body(material="pcb_fr4", made="bought", measured=False)
+        one, two = (Instance(name, MOVER, body=board) for name in ("one", "two"))
+        row = _row(one, two, _needs(one, two), 0.4)
+        self.assertTrue(waits_for_a_size(row))
+        self.assertFalse(waits_for_a_size(dict(row, gap_mm=0.0)))
+        rows = measure_first({"apart:s": dict(result="clear", unmeasured=[row])}, (one, two))
+        self.assertEqual([(r["body"], r["gap_mm"], r["towards_body"], r["helps_requests"],
+                           "also_write_tol_mm" in r) for r in rows],
+                         [("one", 0.4, "two", ["apart:s"], True),
+                          ("two", 0.4, "one", ["apart:s"], True)])
 
     def test_two_guesses_on_one_gap_are_to_be_measured_together(self):
         rows = run(("mover", MOVER, GUESSED), ("near", beside(10.5), GUESSED))

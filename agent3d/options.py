@@ -32,6 +32,10 @@ OPTIONS = {
                    help="case of loading or pattern; may be repeated"),
     "--out": dict(metavar="PATH", help="where to write (default: a name made of the model, in "
                                        "the current folder)"),
+    "--stage": dict(choices=["look", "layout"],
+                    help="how far the design is: look (only what overlaps where it stands), "
+                         "layout (also the requests of the project, wires, screws); left "
+                         "out: everything, whether it comes apart included"),
     "--report": dict(type=Path, metavar="FILE",
                      help="write the run to this JSON file; an earlier run in it is compared "
                           "first (all MODELS: a folder)"),

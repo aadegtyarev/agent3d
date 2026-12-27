@@ -14,16 +14,18 @@ from agent3d.project import state_problem
 from agent3d.forking import WORKERS, forked
 from agent3d.report import same_model, summary
 from agent3d.scene import in_state
+from . import apart
 from .engine import AT_RISK, BLOCKED, CLEAR, EVIDENCE, UNKNOWN, assembled, evaluate
 from .incremental import changed, select, versions
+from .pairs import Kept
 
 TIMEOUT = 900.0
 _BEST_FIRST = (CLEAR, AT_RISK, UNKNOWN, BLOCKED)
 
 
 def answer(scene, states, request):
-    """The answer of one request: whether the bodies of a state overlap, or
-    the best of the candidate paths.
+    """The answer of one request: whether the bodies of a state overlap or come
+    apart, or the best of the candidate paths.
 
     One free path is enough, so the search stops there, unless the request
     asks for every path: then free_paths lists all the ways that are free.
@@ -68,10 +70,26 @@ def _seated(record, scene, screw, part):
 
 def run_requests(scene, states, requests, *, workers=WORKERS, timeout=TIMEOUT):
     """Evaluate the requests; return the answer of each by name."""
-    if not requests:
-        return {}
-    return forked(lambda name: answer(scene, states, requests[name]), sorted(requests),
-                  workers=workers, timeout=timeout, what="requests")
+    plain = sorted(name for name, request in requests.items() if "apart" not in request)
+    found = forked(lambda name: answer(scene, states, requests[name]), plain,
+                   workers=workers, timeout=timeout, what="requests") if plain else {}
+    # Such a question shares its own work out, so it is asked from here.
+    files, asked = {}, sorted(set(requests) - set(plain))
+    for name in asked:
+        request = requests[name]
+        state = states[request["state"]]
+        if request["kept"] not in files:
+            files[request["kept"]] = Kept(request["kept"])
+        found[name] = apart.answer(in_state(scene, state), state, request["apart"],
+                                   requested=request["paths_of"], kept=files[request["kept"]],
+                                   workers=workers, timeout=timeout)
+        if request.get("stands_for"):
+            found[name]["stands_for"] = request["stands_for"]
+    # Only when every state of the model was asked is the rest of a file stale.
+    if asked and len(asked) == requests[asked[0]].get("states"):
+        for kept in files.values():
+            kept.save(prune=True)
+    return {name: found[name] for name in sorted(requests)}
 
 
 def run(project, scene, states, requests, *, base=None, **options):
@@ -125,9 +143,16 @@ def _fingerprint(scene, states, request):
                  [bodies.get(key) for key in (request["wire"], *ends)])
         asked += tuple(_said(states[name]) for name in request["also"])
         return sha256(repr(asked).encode()).hexdigest()[:16]
+    pairs = (scene.pairs,) if scene.pairs else ()
     if "paths" not in request:
         state = states[request["state"]]  # a body it forgets makes it unknown
         asked = _said(state), state_problem(scene, state)
+        if "apart" in request:
+            # What the question reads beside its bodies and the Pairs.
+            asked += (request["apart"], request["paths_of"], request["stands_for"],
+                      tuple(replace(screw, shape=None) for screw in scene.screws),
+                      tuple((part.id, part.wire) for part in scene.instances if part.wire))
+        asked += pairs
         return sha256(repr(asked).encode()).hexdigest()[:16]
     own = request.get("scene")
     bodies = {} if own is None else versions(own)
@@ -138,6 +163,7 @@ def _fingerprint(scene, states, request):
     if "screw" in request:
         screw, part = request["screw"]
         asked += (replace(screw, shape=None), part.geometry)
+    asked += pairs
     return sha256(repr(asked).encode()).hexdigest()[:16]
 
 

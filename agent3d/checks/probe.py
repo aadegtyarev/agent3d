@@ -26,16 +26,17 @@ TOUCH_MM = 1e-4
 _MESHES, _SWEEPS = {}, {}
 
 
-def probe(moving, fixed, axis, stroke, limit, offset=(0.0, 0.0, 0.0)):
+def probe(moving, fixed, axis, stroke, limit, offset=(0.0, 0.0, 0.0), near=False):
     """Decide one pair against a real solid.
 
     Triangles that stay apart by more than they are inexact are free. Anything
-    closer is decided by the solids, in the poses where they may meet.
+    closer is decided by the solids, in the poses where they may meet. near: the
+    gap of a free pair is of no interest, so it is not measured past the slack.
     """
     space, slack = _space(moving, axis, stroke, offset)
     obstacle, more = _mesh(fixed)
     slack += more
-    gap = space.min_gap(obstacle, FAR_MM)
+    gap = space.min_gap(obstacle, slack + 1e-3 if near else FAR_MM)
     if gap > slack:
         return dict(reason="no_overlap", gap_mm=gap - slack)
     common = space ^ obstacle

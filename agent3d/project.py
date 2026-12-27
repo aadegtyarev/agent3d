@@ -19,7 +19,7 @@ from . import screws, wires
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal
 from .boxes import AXES, along, is_number, validate_box
 from .operation import is_axis, is_point
-from .scene import Drop, KINDS, MADE, PROCESSES, Soft
+from .scene import Drop, KINDS, MADE, PAIRS, PROCESSES, Soft
 
 FILE = "model3d.py"
 _FORMER = "checks.py"
@@ -170,6 +170,7 @@ def read(module, params=None, model=None):
     own = [r["scene"] for r in requests.values() if "scene" in r]
     for one in (scene, *own):
         _check_scene(one, states)
+    _check_pairs(scene, own)
     _check_shapes(scene, own, states)
     _check_drawn_twice(scene, requests, states)
     for name, request in requests.items():
@@ -180,7 +181,20 @@ def read(module, params=None, model=None):
     added = _assembled(scene, states, requests)
     judged = [one["state"] for one in added.values()]
     return scene, states, {**requests, **added,
-                           **wires.requests(scene, states, requests, judged)}
+                           **wires.requests(scene, states, requests, judged),
+                           **_apart(module, scene, states, requests, judged)}
+
+
+def _check_pairs(scene, own):
+    """Refuse a Pair that would be silently taken for nothing. A scene of a
+    request's own may leave bodies out, so it may name those of the model."""
+    ids = {part.id for one in (scene, *own) for part in one.instances}
+    for pair in (pair for one in (scene, *own) for pair in one.pairs):
+        _allowed(f"kind of {pair.part!r} and {pair.to!r}", pair.kind, PAIRS)
+        if not {pair.part, pair.to} <= ids or pair.part == pair.to or not pair.why:
+            raise ValueError(f"a Pair names two bodies of the scene and says why: {pair}")
+        if (pair.kind == "accepted") != (is_number(pair.gap_mm) and pair.gap_mm >= 0):
+            raise ValueError(f"gap_mm, 0 or more, is what an accepted Pair and no other has: {pair}")
 
 
 def _check_paths(name, paths):
@@ -208,6 +222,60 @@ def _assembled(scene, states, requests):
             raise ValueError(f"state {name!r} names as mated what the scene does not "
                              f"have: {sorted(unknown)}")
     return added
+
+
+APART = "apart:"
+"""the requests that ask whether the bodies of a state come apart"""
+
+
+def _apart(module, scene, states, requests, judged):
+    """One per state that holds most. A state whose answer another one gives on
+    the way is not asked: `stands_for` of that one names it."""
+    loose = {part.id for part in scene.instances if part.wire}
+    held = {name: frozenset(states[name].installed) - set(states[name].excluded) - loose
+            for name in states if name in judged}
+    names = [name for name in held if len(held[name]) > 1]
+
+    def covers(other, name):
+        """Is all that decides the answer about `name` the same in `other`?"""
+        bodies = held[name]
+        return (bodies <= held[other] and not set(states[name].excluded) & held[other]
+                and _decides(states[other], bodies) == _decides(states[name], bodies))
+
+    most = [name for number, name in enumerate(names) if not any(
+        other != name and covers(other, name) and (not covers(name, other) or place < number)
+        for place, other in enumerate(names))]
+    stands, left = {}, [name for name in names if name not in most]
+    for name in most:
+        stands[name] = [other for other in left if covers(name, other)]
+        left = [other for other in left if other not in stands[name]]
+    groups = sorted({tuple(one["group"]) for one in requests.values()
+                     if "group" in one and "scene" not in one})
+    file = getattr(module, "__file__", None)  # none: nothing is kept
+    paths = declared(requests)
+    kept = file and Path(file).parent / ".cache" / re.sub(r"[^\w.-]", "_",
+                                                         f"apart.{scene.model}.json")
+    return {APART + name: dict(state=name, apart=groups, paths_of=paths, stands_for=stands[name],
+                               kept=kept, states=len(most))
+            for name in most}
+
+
+def _decides(state, bodies):
+    """(the shapes, the mated pairs) that a state gives these bodies."""
+    shapes = {}
+    if state.shapes:
+        from agent3d import cad
+        shapes = {key: cad.version(shape) for key, shape in state.shapes.items() if key in bodies}
+    return shapes, {frozenset(pair) for pair in state.mated if set(pair) <= bodies}
+
+
+def declared(requests):
+    """(request, group, path) of the paths of several straight moves: the order
+    of disassembly may take them (checks/paths.py)."""
+    return tuple((name, tuple(one["group"]), path)
+                 for name, one in sorted(requests.items()) if "scene" not in one
+                 for path in one.get("paths", ()) if len(path.steps) > 1
+                 and all(step.mode == "sweep" and not step.angle_deg for step in path.steps))
 
 
 def _check_scene(scene, states):

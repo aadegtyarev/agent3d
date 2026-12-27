@@ -16,6 +16,7 @@ A block in a hollow TPU shell, 10 mm from the outer face to the block, 3 mm of i
 ```python
 """A block in a soft shell: uv run agent3d drop"""
 from agent3d import Body, Drop, Scene, Soft, State, cad
+from agent3d.scene import Pair
 
 
 def load():
@@ -25,7 +26,8 @@ def load():
              cad.solid("shell", shell, Body("tpu", "printed", fill=1)))
     fall = Drop(height_mm=700, travel_mm=7, soft=(Soft(("shell",), wall_mm=3),),
                 limit_g=150, efficiency=0.7)
-    scene = Scene("block", parts, drop=fall)
+    scene = Scene("block", parts, drop=fall,
+                  pairs=(Pair("core", "shell", "glued", "the core is cast in"),))
     return scene, {"built": State("built", installed=("core", "shell"))}, {}
 ```
 

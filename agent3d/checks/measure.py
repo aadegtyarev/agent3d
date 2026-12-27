@@ -15,7 +15,8 @@ def measure_first(results, instances):
     unmeasured = {part.id for part in instances if part.body and not part.body.measured}
     held, overlaps = {}, {}
     for request, record in results.items():
-        if record["result"] == CLEAR:  # one free path is enough
+        # One free path is enough, unless gaps of it wait for a measurement.
+        if record["result"] == CLEAR and not record.get("unmeasured"):
             continue
         for path in record.get("paths", (record,)):
             for row in path.get("risks", ()):
@@ -24,12 +25,44 @@ def measure_first(results, instances):
             for row in path.get("witnesses", ()):
                 for body in unmeasured & set(_bodies(row)):
                     overlaps.setdefault(body, set()).add(request)
-    rows = [_entry(body, held.get(body, []), overlaps.get(body, set()))
-            for body in set(held) | set(overlaps)]
+    waiting = _waiting(results, held)
+    rows = [_entry(body, held.get(body, []), overlaps.get(body, set()), waiting.get(body))
+            for body in set(held) | set(overlaps) | set(waiting)]
     rows.sort(key=lambda row: (
         -len({*row["helps_requests"], *row.get("already_overlaps_in", ())}),
         row.get("may_grow_mm", inf), row["body"]))
     return rows
+
+
+def waits_for_a_size(row):
+    """Is a short gap, one above contact, beside a body never measured?"""
+    return bool(row.get("clearance")) and row["gap_mm"] > 0 and bool(guessed([row]))
+
+
+def guessed(rows):
+    """The bodies of these gaps whose size is still a guess."""
+    return sorted({row[side] for row in rows for side in SIDES
+                   if row["clearance"][side]["model_mm"] > 0})
+
+
+def _waiting(results, held):
+    """{body: (its smallest gap on a way out that waits for its size, with whom,
+    mm asked of the two once measured, the requests)}. Adds to held what a
+    measurement alone would settle."""
+    found = {}
+    for request, record in results.items():
+        for row in record.get("unmeasured", ()):
+            for body, spare, towards, both in _held(row):
+                held.setdefault(body, []).append((spare, not both, towards, request))
+            sides = {side: row["clearance"][side] for side in SIDES}
+            for side, other in zip(SIDES, SIDES[::-1]):
+                if sides[side]["model_mm"] > 0:
+                    body = row[side]
+                    gap, towards, asks, requests = found.get(body, (inf, None, 0.0, set()))
+                    if row["gap_mm"] < gap:
+                        gap, towards, asks = row["gap_mm"], row[other], _need(sides, *SIDES)
+                    found[body] = gap, towards, asks, requests | {request}
+    return found
 
 
 def _bodies(row):
@@ -62,8 +95,15 @@ def _need(sides, *measured):
                if side in measured else u["total_mm"] for side, u in sides.items())
 
 
-def _entry(body, held, overlaps):
+def _entry(body, held, overlaps, waiting):
     entry = dict(body=body, helps_requests=sorted({request for *_, request in held}))
+    if waiting:
+        gap, towards, asks, requests = waiting
+        entry.update(helps_requests=sorted({*entry["helps_requests"], *requests}),
+                     gap_mm=round(gap, 3), towards_body=towards)
+        if asks > gap:  # the default tolerance is not enough
+            entry["also_write_tol_mm"] = f"measured with the default it still asks {asks:.2g} mm"
+        held = [one for one in held if one[2] == towards]
     if held:
         spare, alone, towards, _ = min(held)  # of equals, the shared one
         entry.update(may_grow_mm=round(spare, 3), towards_body=towards)

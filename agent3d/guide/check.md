@@ -8,9 +8,62 @@ uv run agent3d check --since checks.json    # after an edit: only what it touche
 ```
 
 - **After every edit of the model** use `--since`. It runs again the requests you rewrote in `model3d.py`, and all of them after an update of the tool, which it says in `recalculated_all`.
-- **Before publishing and printing** do a full run with `--report`. If there was a report already, the differences are in `changes`.
+- **Before publishing and printing** do a run of all [stages](#stages) with `--report`. If there was a report already, the differences are in `changes`.
 - `check` uses as many processes as there are cores, at most 8; `--workers` sets another number.
 - Before an expensive print add [challenge](challenge.md).
+
+## Stages
+
+`--stage` says how far the design is; left out, everything is checked. One option, not a list of checks to skip; single requests are chosen by `--request`.
+
+| Run | What it looks at |
+|---|---|
+| `check --stage look` | only what overlaps where it stands (`assembled:`) |
+| `check --stage layout` | also the requests of the project (moves), wires, screws |
+| `check` | also [whether it comes apart](#does-it-come-apart) |
+
+The answer of a stage names it in `stage` and what it left out in `not_checked`: a pass of an early stage is not a pass. Before printing always run without `--stage`.
+
+## Does it come apart
+
+For the states that hold most the tool adds a request `apart:state name` by itself: it takes the state apart, one body or declared `group` at a time, as [`disassemble`](disassemble.md) does. Assembly is the same order reversed. A state is not asked only when another holds all its bodies with the same `shapes` and `mated` between them and excludes none of them: in `results` it reads `in apart:…`, the request that answers. What leaves as one step (a declared `group`) is then taken apart itself, by the same moves; those steps name it in `within`, and `after` of every step names all that had to be off first. It is a `problem` like any other:
+
+| Problem | What it says | What to do |
+|---|---|---|
+| `blocked` with `knot` | no straight way out along the axes found. Named is not everything that waits behind, but a smallest set of pairs which, once solved, lets the rest go on | make room, or change what catches; or say [how the two part](#how-two-bodies-part-anyway) |
+| `blocked`, `knot` "… hold each other" | bodies that are out of the product together and no move parts them | the same; or a [pair](#how-two-bodies-part-anyway) |
+| `at_risk`, `unknown` | a step of the order meets a gap below the required one, or one that cannot be told: the bodies, the step (`take out +X`), `gap_mm` and `required_mm` | change the gap, measure the part, or accept it (below) |
+
+Short gaps are one row per move: the worst pair, the other neighbours by name in `also`; the report and `--request apart:…` keep every pair. A gap that a request of the project already names on the same pair and axis, as small or smaller, is not said twice; nor is a row that two states share. A short gap above 0 beside a body that was never measured is no problem of the design yet: the body goes to [`measure_first`](#what-to-measure-first), `not_good_to_print` says how many wait, and `good_to_print` stays false. `picture --problem apart:state:BODY` draws the pair that moves `BODY`. The details (`--request apart:…`, or the report) hold `steps`, `knots`, `stuck` and `good_to_print`: true only with no knot, no short or unknown gap, nothing left to measure and nothing left out. Left out are excluded bodies, wires and bodies without `Body` (their clearance is not judged): the answer lists them in `left_out`. Only then is the order of [`view`](picture.md) one to print as instructions.
+
+### The moves it tries
+
+- A straight move along each axis, out of the product.
+- **A path of your requests** that has several straight moves (`sweep` steps, no turn): a body that leaves a lip by 3 mm up and then back is declared as `service:…` and the order takes it. It is judged again, against what stands at that moment, its last move lengthened until it is out; the answer of the request counts for nothing here. The step names it in `request`.
+- For a body that is held (not the biggest): a shift of up to 20 mm, just past what stands in a straight way, and then that way out. Such a step holds `moves`, as a path does.
+
+A turn, three moves you did not declare, or a part that gives way are not found: the knot stays although it can be assembled. Declare the path, or the pair.
+
+### How two bodies part anyway
+
+What two bodies are to each other belongs to the product, so it is said once, in the scene: `Scene(…, pairs=(Pair("ski", "body", "glued", "PTFE tape"),))`, `Pair` from `agent3d.scene`.
+
+| Kind | Meaning |
+|---|---|
+| `glued` | the first is glued or moulded into the second: the two are one body, and so is all that is glued to either. A knob glued to a screw turns it |
+| `slides` | they touch by design (a rail, a ledge, a ball in its cup, a tyre on its hub) |
+| `snaps` | one gives way (a catch, a flexing part) |
+| `accepted` | a gap below the required one that you keep: `Pair("lid", "rail", "accepted", "a sliding fit, tried on a print", gap_mm=0.2)` |
+
+`glued` and `slides` say the two **touch**: no clearance is asked between them, and a move that drives one into the other is a finding, listed otherwise in the `mated` of a request. An overlap where they stand is a finding as for any pair, unless the pair is also in `State.mated`, the word for an overlap meant by design: so a later edit that draws the lid into its rail is named. Touching anywhere between the two is accepted, not only on the rail that was meant.
+
+`snaps` is only for the order of disassembly, which then takes any move that parts the two, an overlap on the way included: name only the pair that is meant. Your requests judge it as before. Every snap the order uses is listed in `snapped` with `depth_mm`, the narrowest width, across the move, of what the two would share: how far one must give. Whether it can is yours to judge.
+
+`accepted` changes no judgement but one: a short gap of these two, in any request, no smaller than `gap_mm` (to two places) is listed in `accepted` with the reason, not in `problems`, and counts as settled. A smaller gap, any overlap, and an undecided pair are findings as before. Accept what was looked at, with the number the answer showed; do not accept in a comment of the model, which the tool cannot read.
+
+`State.mated` stays for what is so in one state only. A screw and the parts of its `through` are not asked for a gap: the hole is the screw's own and [`screw:`](#screws) looks at it.
+
+The answers of the pairs, of the shifts and of the paths are kept in `.cache/` beside `model3d.py`, one file per model, by the shape and place of the bodies they read, so a later run judges only what changed (a folder that cannot be written keeps nothing). The first run of a product with many bodies takes noticeably longer.
 
 ## How a pair is judged
 
@@ -174,11 +227,14 @@ A hole that is too narrow in `through` is found by `assembled:`.
 | `may_grow_mm` | how much larger than the model the real part may be towards `towards_body` and still pass. With `shared_with_other: true` it is for two: this body and `towards_body` together may be that much larger, not each |
 | `also_measure` | bodies without whose measurement some pairs cannot be decided |
 | `already_overlaps_in` | requests where the body overlaps already at the size in the model |
+| `gap_mm` | only for the order of [coming apart](#does-it-come-apart): the smallest gap there that waits for this size, towards `towards_body` |
+| `also_write_tol_mm` | with it: measuring is not enough, write `tol_mm` too (see After measuring) |
 
 A body that is not in the list may still need measuring: `assembled:` sees only overlaps, so a gap of 0.2 mm beside a body of a guessed size is `clear` there. Declare the move that puts the body in, and the gap is judged with the allowance.
 
 ## What it does not prove
 
+- **Coming apart** is judged for [straight moves](#does-it-come-apart) only; no hand, no tool, no room to hold the part.
 - **Movement** is paths of declared steps: moves and [turns](#paths-with-turning) of the whole group as one rigid body. Several hinges at once, the order of the whole assembly (except the straight moves of [`disassemble`](disassemble.md)), a hand and the flexing of [wires](wires.md) are not checked; of tools only the straight access of a screwdriver to [screws](#screws).
 - **Completeness:** only what `model3d.py` declares is checked.
 - **Accuracy:** the clearances are typical, not your printer's; the accuracy of the CAD kernel is not established.

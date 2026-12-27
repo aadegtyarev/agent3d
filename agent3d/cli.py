@@ -32,7 +32,7 @@ COMMANDS = {
              ("--state", "--body", "--hide", "--out", "--fields", "--case", "--show"), "rounded",
              ("", "--state service --hide lid --out box.html")),
     "check": (check.check, "can the product be assembled and serviced",
-              ("--request", "--report", "--since"), "cassette",
+              ("--request", "--report", "--since", "--stage"), "cassette",
               ("", "--request 'drawer+X*'", "--report checks.json")),
     "sight": (moves.sight, "is a field of view free, and where does its spot lie on the floor",
               ("--sight", "--state"), "rounded", ("", "--sight eye --json")),

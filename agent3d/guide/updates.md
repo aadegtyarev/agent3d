@@ -4,6 +4,16 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: `check` asks whether it comes apart
+
+- **Also asked:** a declared `group` is taken apart itself once it is out, and a state is asked apart unless another answers for all of it (in `results`: `in apart:…`). `glued` pairs join everything they chain into one body; a Pair of a body with itself is refused. `good_to_print` is false while something is `left_out`.
+
+- **A full `check` of an existing project will suddenly get new problems.** It adds a request [`apart:state`](check.md#does-it-come-apart) for the states that hold most: bodies without a way out, and short or unknown gaps met on the way out, one row per move; gaps above 0 beside a body never measured go to `measure_first` instead (most often flat contacts that slide, and gaps meant by design: say those as `Pair(…, "slides", …)`). A sealed housing drawn in one piece with parts inside is `blocked`. Nothing you checked before changed its answer. Settle each row: change the design, measure, or [say what the two are to each other](check.md#how-two-bodies-part-anyway) in the new `Scene(pairs=…)`: `glued`, `slides`, `snaps`, and `accepted` with the `gap_mm` you keep (move here what you accepted in comments). A path of several moves that a request of yours declares is [a way out](check.md#the-moves-it-tries).
+- The first full run takes longer, seconds to a minute or more with dozens of bodies; later runs only judge what changed. Add `.cache/` to `.gitignore` if it is not there.
+- New [`check --stage look|layout`](check.md#stages) for an early design: the answer says what was not checked.
+- `disassemble` names `knots`, takes two bodies that hold each other together, and finds ways of [several moves](check.md#the-moves-it-tries); a step may hold `moves` and `request`.
+- The page of [`view`](picture.md) always carries the order of disassembly and says whether it is good to print; it can take as long as that part of `check` the first time.
+
 ## 27.12.2026: a base for one pair
 
 - New [`Body(base_mm={ID: (mm, why)})`](check.md#a-base-for-one-pair): where a long part touches another over a short place, the pair may count shrinkage over the length you name. Without it answers do not change. `check` and `disassemble` list the bases in `declared_bases`.

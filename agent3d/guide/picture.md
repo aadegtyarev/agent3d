@@ -22,6 +22,8 @@ No window or screen is needed (server, SSH). On Linux without them VTK needs the
 
 Colours: `Body(color="#rrggbb")`. Do not add bodies for the picture only: every body of the model goes into the checks and into printing.
 
+The page of `view` always carries the order in which the state comes apart, as `check` found it, among its paths: its title says whether it is [good to print](check.md#does-it-come-apart). It comes from the answers `check` kept; without them the first page takes as long as that part of `check`. `picture --problem apart:state:BODY` draws the pair of an `apart:` answer that moves `BODY`.
+
 ## Several views and sheets
 
 ```sh

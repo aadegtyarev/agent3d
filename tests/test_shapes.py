@@ -7,7 +7,7 @@ import unittest
 from agent3d import Body, Operation, Scene, State, Step, cad, project
 from agent3d.checks import runner, variants
 from agent3d.checks.challenge import challenge
-from agent3d.checks.disassemble import disassemble
+from agent3d.checks.apart import disassemble
 from agent3d.scene import in_state
 
 SOFT = Body(material="tpu", made="printed")
@@ -41,7 +41,9 @@ def report(module, base=None):
 class Shapes(unittest.TestCase):
     def test_every_request_of_the_state_looks_at_its_shape(self):
         found = verdicts(report(soft(bulge=1.5)))  # half a millimetre into each wall
+        # Two states of the same bodies, shaped differently: each is asked.
         self.assertEqual(found, {"free": "clear", "squeezed": "blocked",
+                                 "apart:free": "clear", "apart:squeezed": "blocked",
                                  "assembled:free": "clear", "assembled:squeezed": "blocked"})
 
     def test_the_body_stays_what_it_is_made_of_and_the_drawn_one_stays(self):
@@ -52,7 +54,7 @@ class Shapes(unittest.TestCase):
 
     def test_a_disassembly_and_a_second_calculation_see_the_shape(self):
         scene, states, requests = project.read(soft(bulge=1.5))
-        _, stuck = disassemble(scene, states["squeezed"], [], workers=1)
+        _, stuck, _ = disassemble(scene, states["squeezed"], [], workers=1)
         self.assertIn("cushion", stuck)
         self.assertEqual(disassemble(scene, states["free"], [], workers=1)[1], {})
         out = challenge(scene, states, {"assembled:squeezed": requests["assembled:squeezed"]},
@@ -62,10 +64,10 @@ class Shapes(unittest.TestCase):
     def test_since_runs_again_the_states_whose_shape_changed(self):
         first = report(soft(bulge=0.5))
         same = report(soft(bulge=0.5), base=first)
-        self.assertEqual(len(same["carried_over"]), 4)
+        self.assertEqual(len(same["carried_over"]), 6)
         self.assertEqual(same["fingerprints"], first["fingerprints"])
         again = report(soft(bulge=1.5), base=first)
-        self.assertEqual(again["carried_over"], ["assembled:free", "free"])
+        self.assertEqual(again["carried_over"], ["apart:free", "assembled:free", "free"])
         self.assertEqual(again["results"]["squeezed"]["result"], "blocked")
         self.assertEqual(again["geometry"], first["geometry"])
 

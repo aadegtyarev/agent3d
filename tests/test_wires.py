@@ -275,7 +275,7 @@ class Commands(unittest.TestCase):
 
     def test_check(self):
         answer = self.ask("check")
-        self.assertEqual(answer["summary"], {"clear": 3})
+        self.assertEqual(answer["summary"], {"clear": 4})
         self.assertEqual([one["buy_mm"] for one in answer["wires"]], [60, 60])
         self.assertIn("A wire is a stiff tube", answer["limitation"])
 
