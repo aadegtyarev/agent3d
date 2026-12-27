@@ -45,11 +45,15 @@ def missing_in(record, text):
     """The scalars of the JSON that the text does not show."""
     flat = " ".join(text.split())
     if isinstance(record, dict):
-        record = [part for item in list(record.items())[:render.LIMIT] for part in item]
+        if render._verdicts(record):  # counted, not listed
+            return []
+        record = [part for key, value in list(record.items())[:render.LIMIT]
+                  if not render._empty(value) for part in (key, value)]
     elif isinstance(record, list):
         record = record[:render.LIMIT]
-    else:
-        shown = record is None or render.scalar(record) in flat
+    else:  # a number has four digits, more when another would look the same
+        shown = record is None or any(render.scalar(record, digits) in flat
+                                      for digits in range(render.DIGITS, 18))
         return [] if shown else [record]
     return [one for part in record for one in missing_in(part, text)]
 
@@ -132,6 +136,10 @@ class Examples(unittest.TestCase):
                 self.assertEqual(missing_in(record, shown), [])
                 self.assertNotIn("\x1b", shown)
 
+    def test_the_answer_of_the_cassette_fits_a_screen(self):
+        done = agent3d(copy_of(self, "cassette"), ["check", "--text"])
+        self.assertLessEqual(len(done.stdout.splitlines()), 24)
+
     def test_what_next_suggests_runs(self):
         folder = copy_of(self, "cassette")
         tried = []
@@ -144,15 +152,35 @@ class Examples(unittest.TestCase):
                 done = agent3d(folder, words[1:])
                 self.assertIn(done.returncode, (0, 3), command + done.stdout + done.stderr)
                 tried.append(words[1])
-        self.assertEqual(sorted(set(tried)), ["picture", "rest"])
+        self.assertEqual(sorted(set(tried)), ["check", "picture", "rest"])
 
 
 class Text(unittest.TestCase):
+    def test_numbers_are_short_but_a_gap_never_reaches_what_it_lacks(self):
+        def shown(gap, need):
+            return render.text({"rows": [{"what": {"gap_mm": gap, "required_mm": need}}]})
+        self.assertIn("gap_mm: 0.1666, required_mm: 0.1668", shown(0.16661, 0.16676))
+        self.assertIn("gap_mm: 0.1666, required_mm: 0.16664", shown(0.1666, 0.16664))
+        self.assertIn("gap_mm: 0.99999, required_mm: 1", shown(0.99999, 1.0))
+        columns = render.text({"rows": [{"peak_mpa": 12.000001, "limit_mpa": 12.0}]})
+        self.assertIn("12.000001  12", columns)
+        self.assertEqual(render.text({"mm": 0.16599999999999998}), "mm: 0.166")
+
+    def test_a_wide_table_wraps_and_drops_empty_columns(self):
+        rows = [{"request": "r", "result": "unknown", "at": None, "what": "word " * 40}]
+        text = render.text({"problems": rows})
+        self.assertLessEqual(max(map(len, text.splitlines())), 80)
+        self.assertEqual(text.splitlines()[1].split(), ["request", "result", "what"])
+
+    def test_bad_records_are_never_cut(self):
+        rows = [{"request": f"r{n}", "result": "at_risk"} for n in range(30)]
+        self.assertIn("r29", render.text({"problems": rows}))
+
     def test_a_long_list_is_counted_and_an_unknown_key_is_shown(self):
         text = render.text({"new_key": [f"b{n}" for n in range(30)], "empty": []})
         self.assertIn("new_key: b0, b1", text)
         self.assertIn("10 more, --json", text)
-        self.assertIn("empty: none", text)
+        self.assertNotIn("empty", text)
         self.assertLessEqual(max(map(len, text.splitlines())), 80)
 
     def test_records_are_a_table_and_verdicts_are_coloured(self):

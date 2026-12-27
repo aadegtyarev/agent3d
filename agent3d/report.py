@@ -44,10 +44,13 @@ def other_build(compared, args):
     return other
 
 
-def each_model(module, args, run, verdict):
-    """(the answer about all MODELS, the exit code). --report and --since are
-    folders with NAME.json per model; a model that fails is named and does not
-    stop the others. The models with something not clear are listed."""
+def each_model(module, args, run, verdicts, failed_row, why):
+    """(the answer about all MODELS, the exit code): one table of problems, one
+    of models. --report and --since are folders with NAME.json per model; a
+    model that fails is a problem and does not stop the others.
+
+    run gives (answer, number of bodies); a failed model becomes failed_row
+    with its reason under why."""
     refuse_params(args.params)
     if args.since and not args.since.is_dir():
         raise Refusal(BAD_REQUEST, f"{args.since} is not a folder of reports")
@@ -56,12 +59,41 @@ def each_model(module, args, run, verdict):
                                    "is a folder")
     if args.report:
         args.report.mkdir(parents=True, exist_ok=True)
-    models = {name: _one_model(module, _of_model(args, name), run, verdict)
-              for name in module.MODELS}
-    failed = [name for name, entry in models.items() if entry.get("status") == "failed"]
-    return ({"project": args.project, "failed": failed,
-             "not_clear": [name for name, entry in models.items() if entry.get("not_clear")],
-             "models": models}, BAD_REQUEST if failed else ANSWERED)
+    failed, problems, rows, changed, notes = [], [], [], [], {}
+    for name in module.MODELS:
+        one = _of_model(args, name)
+        try:
+            out, bodies = run(module, one)
+        except (Exception, SystemExit) as error:
+            traceback.print_exc()
+            reason = f"{type(error).__name__}: {error}"
+            failed.append(name)
+            problems.insert(0, {"model": name, **failed_row, why:
+                                {"reason": reason} if why == "what" else reason})
+            rows.append(dict(model=name, bodies=None, **dict.fromkeys(verdicts)))
+            kept = _set_aside(one.report)
+            if kept:
+                notes[name] = kept
+            continue
+        problems += [{"model": name, **row} for row in out["problems"]]
+        rows.append(dict(model=name, bodies=bodies,
+                         **{verdict: out["summary"].get(verdict, 0) for verdict in verdicts}))
+        changed += [{"model": name, **row} for row in out.get("changes", {}).get("changed", ())]
+        note = {key: out[key] for key in _NOTES if key in out}
+        if one.no_earlier:
+            note["no_earlier_report"] = True
+        if note:
+            notes[name] = note
+    total = {verdict: sum(row[verdict] or 0 for row in rows) for verdict in verdicts}
+    record = {"project": args.project,
+              "summary": {verdict: count for verdict, count in total.items() if count},
+              "problems": problems, "failed": failed, "models": rows,
+              **({"changes": changed} if args.since or args.report else {}),
+              **({"notes": notes} if notes else {})}
+    return record, BAD_REQUEST if failed else ANSWERED
+
+
+_NOTES = ("report", "recalculated_all", "compared_with_params", "compared_with_variant")
 
 
 def _of_model(args, name):
@@ -73,22 +105,6 @@ def _of_model(args, name):
     one.since = since if since and since.exists() else None
     one.no_earlier = bool(since) and not one.since
     return one
-
-
-def _one_model(module, args, run, verdict):
-    """The entry of one model in the answer about all of them: what is not
-    clear by name, and the counts."""
-    keys = ("model", "model_name", "summary", "checked", "carried_over", "changes", "report",
-            "recalculated_all", "compared_with_params", "compared_with_variant")
-    try:
-        out = run(module, args)
-    except (Exception, SystemExit) as error:
-        traceback.print_exc()
-        return dict(status="failed", reason=f"{type(error).__name__}: {error}",
-                    **_set_aside(args.report))
-    new = dict(no_earlier_report=True) if args.no_earlier else {}
-    return dict(not_clear={name: record[verdict] for name, record in out["not_clear"].items()},
-                **{key: out[key] for key in keys if key in out}, **new)
 
 
 def _set_aside(report):
@@ -126,13 +142,15 @@ def summary(records, verdict):
     return counts
 
 
-def outcome(report, verdict):
-    """A report in short: the counts and the verdict of every record."""
+def counts(report):
+    """How much of a report was computed and how much carried over."""
     carried = len(report["carried_over"])
-    return dict(summary=report["summary"],
-                checked=len(report["results"]) - carried, carried_over=carried,
-                results={name: record[verdict]
-                         for name, record in sorted(report["results"].items())})
+    return dict(checked=len(report["results"]) - carried, carried_over=carried)
+
+
+def verdicts(report, verdict):
+    """The verdict of every record by name."""
+    return {name: record[verdict] for name, record in sorted(report["results"].items())}
 
 
 def diff(old, new, *, item="request", verdict="result"):

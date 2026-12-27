@@ -100,10 +100,9 @@ def _identity(build):
 
 def head(args, scene):
     """What every answer and report says it is about."""
-    named = {} if args.model is None else {"model_name": args.model}
-    if args.variant is not None:
-        named["variant"] = args.variant
-    return dict(project=args.project, model=scene.model, **named, params=args.params)
+    given = (("model_name", args.model), ("variant", args.variant), ("params", args.params))
+    return dict(project=args.project, model=scene.model,
+                **{key: value for key, value in given if value})
 
 
 def _builder(module, params, model):

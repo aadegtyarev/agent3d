@@ -502,8 +502,8 @@ def load():
             (Path(temp) / "model3d.py").write_text(checks)
             code, out, err = self.run_cli("--project", temp, "--case", "steady",
                                           "--body", "beam", "--mesh-mm", "6")
-        self.assertEqual((code, out["not_clear"]["steady/beam"]["status"]), (0, "unknown"), err)
-        self.assertIn("spot", out["not_clear"]["steady/beam"]["reason"])
+        self.assertEqual((code, out["problems"][0]["status"]), (0, "unknown"), err)
+        self.assertIn("spot", out["problems"][0]["reason"])
 
 
 class DependenciesTest(unittest.TestCase):

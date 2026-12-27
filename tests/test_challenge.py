@@ -103,8 +103,8 @@ class Challenge(unittest.TestCase):
             with redirect_stdout(io.StringIO()) as answer:
                 self.assertEqual(cli.main(["challenge", "--project", folder]), 3)
         out = json.loads(answer.getvalue())
-        self.assertEqual((out["challenged"], sorted(out["not_challenged"])),
-                         ({}, ["a", "assembled:s"]))
+        self.assertEqual((out["summary"]["challenged"], sorted(out["not_challenged"])),
+                         (0, ["a", "assembled:s"]))
 
     def test_an_overlap_at_rest_is_found_by_the_solids_alone(self):
         scene, states, _ = project(rib_from_y=4)
@@ -143,5 +143,6 @@ class Challenge(unittest.TestCase):
                     redirect_stdout(io.StringIO()) as broken:
                 self.assertEqual(cli.main(args), 3, broken.getvalue())
         out = json.loads(broken.getvalue())
-        self.assertEqual(out["not_verified"][0]["detail"], "broken")
-        self.assertEqual(out["disagreements"], [])
+        self.assertEqual(out["details"]["not_verified"][0]["detail"], "broken")
+        self.assertEqual(out["details"]["disagreements"], [])
+        self.assertEqual({row["result"] for row in out["problems"]}, {"not_verified"})

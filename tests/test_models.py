@@ -134,19 +134,17 @@ class SeveralModels(_Project):
     def test_all_models_one_after_another_with_a_folder_of_reports(self):
         folder = self.folder / "reports"
         code, out = self.run_command("--report", str(folder))
-        self.assertEqual((code, out["failed"], out["not_clear"]), (2, ["broken"], ["bad"]))
-        models = out["models"]
-        self.assertEqual(models["good"]["summary"], {"clear": 1})
-        self.assertEqual(models["bad"]["not_clear"], {"assembled:s": "blocked"})
-        self.assertIn("no drawing", models["broken"]["reason"])
-        self.assertNotIn("changes", models["good"])  # nothing to compare with
+        self.assertEqual((code, out["failed"], [(row["model"], row["result"]) for row in out["problems"]]),
+                         (2, ["broken"], [("broken", "failed"), ("bad", "blocked")]))
+        models = {row["model"]: row for row in out["models"]}
+        self.assertEqual((models["good"]["clear"], models["good"]["bodies"]), (1, 2))
+        self.assertEqual(models["bad"]["blocked"], 1)
+        self.assertIn("no drawing", out["problems"][0]["what"]["reason"])
+        self.assertEqual(out["changes"], [])  # nothing to compare with
         self.assertEqual(sorted(p.name for p in folder.iterdir()), ["bad.json", "good.json"])
         (folder / "good.json").rename(self.folder / "kept.json")
         code, out = self.run_command("--since", str(folder))
-        bad = out["models"]["bad"]
-        self.assertEqual((bad["checked"], bad["changes"]["count"], bad["model_name"]),
-                         (0, 0, "bad"))
-        self.assertTrue(out["models"]["good"]["no_earlier_report"])
+        self.assertEqual((out["changes"], out["notes"]["good"]["no_earlier_report"]), ([], True))
         self.assertEqual(self.read(folder / "bad.json")["model_name"], "bad")
 
     def test_the_old_report_of_a_model_that_fails_is_set_aside(self):
@@ -154,7 +152,7 @@ class SeveralModels(_Project):
         folder.mkdir()
         (folder / "broken.json").write_text("{}")
         _, out = self.run_command("--report", str(folder))
-        self.assertEqual(out["models"]["broken"]["old_report"], str(folder / "broken.json.old"))
+        self.assertEqual(out["notes"]["broken"]["old_report"], str(folder / "broken.json.old"))
         self.assertFalse((folder / "broken.json").exists())
 
     def test_what_is_refused_before_any_model_runs(self):
@@ -239,10 +237,10 @@ class Strength(_Project):
         self.assertEqual(code, 0)
         self.assertEqual(list(one["results"].items()), list(two["results"].items()))
         self.assertEqual(sorted(one["results"]), ["down/box", "down/solid"])
-        for name, record in one["not_clear"].items():
-            other = two["not_clear"][name]
-            self.assertAlmostEqual(record["max_principal_mpa"], other["max_principal_mpa"],
-                                   delta=0.05 * record["max_principal_mpa"])
+        other = {row["pair"]: row["peak_mpa"] for row in two["problems"]}
+        for row in one["problems"]:
+            self.assertAlmostEqual(row["peak_mpa"], other[row["pair"]],
+                                   delta=0.05 * row["peak_mpa"])
 
     def test_a_model_of_one_group_before_one_of_two_does_not_hang(self):
         # The single group of "one" is solved by a worker too, not by the parent.
@@ -262,10 +260,11 @@ MODELS = {"one": one, "two": lambda: beam(80)}
         folder = str(self.folder / "reports")
         code, first = self.run_all("--report", folder, "--workers", "2")
         _, second = self.run_all("--since", folder)
-        self.assertEqual((code, first["failed"], first["not_clear"]), (0, [], ["long"]))
-        self.assertEqual(sorted(first["models"]["long"]["not_clear"]),
-                         ["down/box", "down/solid"])
-        self.assertEqual([m["carried_over"] for m in second["models"].values()], [2, 2])
+        self.assertEqual((code, first["failed"]), (0, []))
+        self.assertEqual(sorted((row["model"], row["pair"]) for row in first["problems"]),
+                         [("long", "down/box"), ("long", "down/solid")])
+        self.assertEqual(sorted(second["changes"]), [])
+        self.assertEqual(second["problems"], first["problems"])
 
 
 if __name__ == "__main__":

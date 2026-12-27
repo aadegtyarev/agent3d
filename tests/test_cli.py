@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def only(done):
     """The record of the only request that was answered."""
     out = json.loads(done.stdout)
-    record, = {**out["not_clear"], **out.get("asked_and_clear", {})}.values()
+    record, = out["details"].values()
     return record
 
 
@@ -37,10 +37,22 @@ class CommandLine(unittest.TestCase):
 
     def test_several_requests_are_answered_in_one_object(self):
         out = json.loads(run("--request", "drawer+X*").stdout)
-        self.assertEqual((out["model"], sorted(out["results"]), list(out["not_clear"])),
-                         ("cassette", ["drawer+X", "drawer+X_stop"], ["drawer+X_stop"]))
-        # A clear one is printed whole only when it was asked for by name.
-        self.assertNotIn("asked_and_clear", out)
+        self.assertEqual((out["model"], sorted(out["results"]), sorted(out["details"])),
+                         ("cassette", ["drawer+X", "drawer+X_stop"],
+                          ["drawer+X", "drawer+X_stop"]))
+
+    def test_without_a_selection_the_answer_is_short(self):
+        out = json.loads(run().stdout)
+        self.assertNotIn("details", out)
+        self.assertNotIn("measure_not_needed", out)
+        self.assertNotIn("params", out)
+        self.assertEqual([(row["result"], row["bodies"], row["what"]) for row in out["problems"]],
+                         [("blocked", ["tab", "stop"], {"overlap_mm3": 4.0}),
+                          ("at_risk", ["body", "stop"],
+                           {"gap_mm": 1.0, "required_mm": 1.666})])
+        self.assertEqual(list(out)[-3:], ["results", "limitation", "next"])
+        self.assertIn("agent3d check --project examples/cassette --request drawer+X_stop",
+                      out["next"])
         self.assertIn("limitation", out)
 
     def test_a_state_is_taken_apart_and_an_unknown_one_is_reported(self):
@@ -53,7 +65,7 @@ class CommandLine(unittest.TestCase):
     def test_a_run_says_what_to_measure_first(self):
         out = json.loads(run().stdout)
         self.assertEqual([row["body"] for row in out["measure_first"]], ["stop"])
-        self.assertEqual(out["measure_not_needed"], [])
+        self.assertNotIn("measure_not_needed", out)
 
     def test_an_unknown_request_is_reported(self):
         error = run("--request", "NOPE")
@@ -254,7 +266,7 @@ class ProjectOfItsOwn(unittest.TestCase):
         # The variant reaches the request that carries a scene of its own.
         self.assertEqual(out["results"], {"out": "clear"})
         self.assertEqual(out["variant"]["results"], {"out": "blocked"})
-        self.assertEqual(out["variant"]["not_clear"]["out"]["witnesses"][0]["obstacle"], "wall")
+        self.assertEqual(out["variant"]["problems"][0]["bodies"], ["part", "wall"])
 
     def since(self, checks, edited, *args):
         """A run of the checks, then --since it with the edited ones."""
@@ -367,19 +379,19 @@ def load():
     def test_a_run_checks_every_state_and_prints_what_is_not_clear(self):
         out = self.run_all()
         self.assertEqual(out["results"], {"assembled:whole": "blocked", "b": "blocked"})
-        self.assertEqual(out["not_clear"]["assembled:whole"]["witnesses"][0]["bodies"], ["a", "b"])
-        self.assertEqual(out["not_clear"]["b"]["witnesses"][0]["obstacle"], "a")
+        self.assertEqual([(row["request"], row["bodies"]) for row in out["problems"]],
+                         [("assembled:whole", ["a", "b"]), ("b", ["b", "a"])])
 
     def test_a_found_overlap_is_carried_over_and_checked_again_after_an_edit(self):
         with tempfile.TemporaryDirectory() as temp:
             path = str(Path(temp, "r.json"))
             first = self.run_all("--report", path)
             again = self.run_all("--since", path)
-        self.assertEqual((again["checked"], again["not_clear"]), (0, first["not_clear"]))
+        self.assertEqual((again["checked"], again["problems"]), (0, first["problems"]))
 
     def test_the_state_can_be_asked_alone(self):
         out = self.run_all("--request", "assembled:whole")
-        self.assertEqual(out["not_clear"]["assembled:whole"]["result"], "blocked")
+        self.assertEqual(out["details"]["assembled:whole"]["result"], "blocked")
 
     def test_parameters_may_name_another_model(self):
         out = self.run_all("--params", '{"x": 12}')

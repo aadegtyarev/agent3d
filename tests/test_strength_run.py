@@ -207,15 +207,16 @@ class WholeProjectCommandTest(unittest.TestCase):
         self.assertEqual((code, again), (0, 0))
         self.assertEqual(first["results"],
                          {"pull/beam": "within_limit", "steady/beam": "exceeded"})
-        self.assertEqual(list(first["not_clear"]), ["steady/beam"])
+        self.assertEqual([row["pair"] for row in first["problems"]], ["steady/beam"])
+        self.assertNotIn("details", first)
         self.assertEqual(sorted(report["results"]), ["pull/beam", "steady/beam"])
         self.assertEqual((second["checked"], second["carried_over"],
                           second["changes"]["count"]), (0, 2, 0))
         code, one = self.run_all("--case", "pull", "--body", "beam")
-        self.assertEqual((code, list(one["asked_and_clear"]), one["not_clear"]),
-                         (0, ["pull/beam"], {}))
+        self.assertEqual((code, list(one["details"]), one["problems"]),
+                         (0, ["pull/beam"], []))
         code, some = self.run_all("--case", "st*")
-        self.assertEqual((list(some["results"]), list(some["not_clear"])),
+        self.assertEqual((list(some["results"]), list(some["details"])),
                          (["steady/beam"], ["steady/beam"]))
         self.assertEqual(self.run_all("--body", "ghost")[0], 1)
         self.assertEqual(second["results"], first["results"])

@@ -7,7 +7,8 @@ from copy import copy
 from agent3d import project, report
 from agent3d.answer import ANSWERED, DOUBTED
 from agent3d.checks import runner, variants
-from agent3d.checks.engine import CLEAR, EVIDENCE
+from agent3d.checks.engine import (AT_RISK, BLOCKED, CLEAR, EVIDENCE, RISK, UNKNOWN,
+                                   UNRESOLVED, WITNESS)
 from agent3d.checks.measure import measure_first
 from agent3d.common import build, command_line, extra, one_model, select
 from agent3d.forking import WORKERS
@@ -35,18 +36,21 @@ def options(args):
 def check(args):
     module = project.open_project(args.project)
     if args.model is not None or not hasattr(module, "MODELS"):
-        return _run_model(module, args)
+        return _run_model(module, args)[0]
     one_model(module, args, "request", "variant")
-    record, code = report.each_model(module, args, _run_model, "result")
-    troubled = [*record["failed"], *record["not_clear"]]
+    record, code = report.each_model(
+        module, args, _run_model, ("clear", "at_risk", "blocked", "unknown"),
+        dict(request=None, result="failed", bodies=[], at=None), "what")
+    record["limitation"] = LIMITATION
+    troubled = [*record["failed"], *(row["model"] for row in record["problems"])]
     if troubled:
         record["next"] = [command_line(args, "check", "--model", troubled[0])]
     return record, code
 
 
 def _run_model(module, args):
-    """Run the selected requests of one build; compare with an earlier run and
-    with a what-if."""
+    """(the answer about one build, the number of its bodies): run the selected
+    requests; compare with an earlier run and with a what-if."""
     scene, states, requests = project.read(module, args.params, args.model)
     chosen = {name: requests[name] for name in select(requests, args.request, "request")}
     edits = None if args.variant is None else variants.edits(module, args.variant)
@@ -58,7 +62,9 @@ def _run_model(module, args):
     # A request named by the caller is run, whether it changed or not.
     current = runner.run(args.project, scene, states, chosen,
                          base=None if args.request else since, **options(args))
-    current.update(project.head(base_args, scene))
+    current.update(project.head(base_args, scene), params=args.params)
+    current["measure_first"], current["measure_not_needed"] = measure_first(
+        current["results"], scene.instances)
     out = _answer(base_args, scene, current, since, earlier)
     if edits is not None:
         out["variant"] = dict(name=args.variant, **_what_if(
@@ -68,31 +74,37 @@ def _run_model(module, args):
         args.report.write_text(json.dumps(current, ensure_ascii=False, indent=2),
                                encoding="utf-8")
         out["report"] = str(args.report)
-    out["limitation"] = LIMITATION
-    out["next"] = _next(base_args, out["not_clear"])
-    return out
+    out.update(results=report.verdicts(current, "result"), limitation=LIMITATION,
+               next=_next(base_args, out["problems"]))
+    return out, len(scene.instances)
 
 
 def _answer(args, scene, current, since, earlier):
-    """Verdicts first, then what is not clear, then the details."""
-    named = {name: current["results"][name] for name in args.request
-             if name in current["results"] and current["results"][name]["result"] == CLEAR}
-    out = {**project.head(args, scene), "summary": current["summary"],
-           "not_clear": _not_clear(current),
-           **({"asked_and_clear": named} if named else {}),
-           **report.outcome(current, "result"),
-           **({"changes": report.diff(earlier, current)} if earlier else {}),
-           **report.recalculated(since, current), **report.other_build(earlier, args)}
-    out["measure_first"], out["measure_not_needed"] = measure_first(current["results"],
-                                                                    scene.instances)
-    return out
+    """The verdicts, then the bad pairs; the whole evidence only when asked
+    for by --request."""
+    return {**project.head(args, scene), "summary": current["summary"],
+            "problems": _problems(current["results"]),
+            **_details(args, current["results"]),
+            **report.counts(current),
+            **({"changes": report.diff(earlier, current)} if earlier else {}),
+            **report.recalculated(since, current), **report.other_build(earlier, args),
+            "measure_first": current["measure_first"],
+            **({"measure_not_needed": current["measure_not_needed"]} if args.request else {})}
 
 
 def _what_if(args, current, scene, states, requests):
     """A run of the edited scene next to the current one."""
     other = runner.run(args.project, scene, states, requests, base=current, **options(args))
-    return dict(model=scene.model, not_clear=_not_clear(other),
-                **report.outcome(other, "result"), changes=report.diff(current, other))
+    return dict(model=scene.model, summary=other["summary"],
+                problems=_problems(other["results"]), **_details(args, other["results"]),
+                **report.counts(other), changes=report.diff(current, other),
+                results=report.verdicts(other, "result"))
+
+
+def _details(args, records):
+    if not args.request:
+        return {}
+    return dict(details={name: _wrong_first(record) for name, record in sorted(records.items())})
 
 
 def _wrong_first(record):
@@ -106,21 +118,49 @@ def _wrong_first(record):
     return {**first, **{key: value for key, value in record.items() if key not in first}}
 
 
-def _not_clear(run):
-    """The whole evidence of what is not clear; the model and the only path are
-    not repeated."""
-    return {name: {key: value for key, value in _wrong_first(record).items()
-                   if key != "model" and (key != "paths" or len(value) > 1)}
-            for name, record in sorted(run["results"].items()) if record["result"] != CLEAR}
+def _problems(records):
+    """One row per bad pair of every request that is not clear, the worst first."""
+    rows = [row for name, record in sorted(records.items()) if record["result"] != CLEAR
+            for row in _pairs(name, record)]
+    return sorted(rows, key=lambda row: (BLOCKED, UNKNOWN, AT_RISK).index(row["result"]))
 
 
-def _next(args, not_clear):
-    """Show the first problem that has a pair to show; with nothing blocked or
-    unknown, challenge before printing."""
-    shown = [name for name, record in not_clear.items()
-             if any(record.get(kind) for kind in EVIDENCE)][:1]
-    ready = [command_line(args, "picture", "--problem", name) for name in shown]
-    if not {record["result"] for record in not_clear.values()} & {"blocked", "unknown"}:
+def _pairs(name, record):
+    """The pairs behind the verdict of a request, each by its worst evidence.
+    A thread is no problem: it changes no verdict."""
+    found = {}
+    for kind, result in ((WITNESS, BLOCKED), (UNRESOLVED, UNKNOWN), (RISK, AT_RISK)):
+        for row in sorted(record.get(kind) or (), key=_badness):
+            bodies = list(row.get("bodies") or (row["moving"], row["obstacle"]))
+            found.setdefault(tuple(bodies), dict(
+                request=name, result=result, bodies=bodies, at=record.get("operation"),
+                what=_what(row)))
+    return list(found.values()) or [dict(request=name, result=record["result"], bodies=[],
+                                         at=record.get("operation"), what={})]
+
+
+def _badness(row):
+    """A larger overlap and a smaller gap come first."""
+    return -row.get("overlap_mm3", 0), row.get("gap_mm", 0)
+
+
+def _what(row):
+    for keys in (("overlap_mm3",), ("reason",), ("gap_mm", "required_mm")):
+        if keys[0] in row:
+            return {key: row[key] for key in keys if key in row}
+    return {}
+
+
+def _next(args, problems):
+    """Show the first problem, give its whole evidence unless it was asked for;
+    with nothing blocked or unknown, challenge before printing."""
+    ready = []
+    shown = next((row["request"] for row in problems if row["bodies"]), None)
+    if shown:
+        ready.append(command_line(args, "picture", "--problem", shown))
+    if problems and not args.request:
+        ready.append(command_line(args, "check", "--request", problems[0]["request"]))
+    if not {row["result"] for row in problems} & {BLOCKED, UNKNOWN}:
         ready.append(command_line(args, "challenge"))
     return ready
 
@@ -135,8 +175,26 @@ def challenge(args):
     scene, states, requests = build(module, args)
     chosen = {name: requests[name] for name in select(requests, args.request, "request")}
     out = second.challenge(scene, states, chosen, **options(args))
-    confirmed = bool(out["challenged"]) and not any(
-        out[kind] for kind in ("disagreements", "missed_faults", "not_verified"))
-    return ({**project.head(args, scene), "confirmed": confirmed, **out,
-             "not_checked": second.not_checked(scene, states, requests), "limitation": DOUBT},
-            ANSWERED if confirmed else DOUBTED)
+    problems = [dict(request=row["request"], result=result, bodies=_two(row),
+                     at=row.get("operation"),
+                     what={key: row[key] for key in ("overlap_mm3", "reason", "detail")
+                           if key in row})
+                for kind, result in (("disagreements", "disagreement"),
+                                     ("missed_faults", "missed_fault"),
+                                     ("not_verified", "not_verified"))
+                for row in out[kind]]
+    confirmed = bool(out["challenged"]) and not problems
+    answer = {**project.head(args, scene), "confirmed": confirmed,
+              "summary": {key: len(out[key]) for key in ("challenged", "not_challenged")},
+              "problems": problems,
+              **({"details": {key: value for key, value in out.items()
+                              if key != "not_challenged"}} if args.request else {}),
+              "not_challenged": out["not_challenged"],
+              "not_checked": second.not_checked(scene, states, requests), "limitation": DOUBT}
+    if problems and not args.request:
+        answer["next"] = [command_line(args, "challenge", "--request", problems[0]["request"])]
+    return answer, ANSWERED if confirmed else DOUBTED
+
+
+def _two(row):
+    return [row[key] for key in ("moving", "obstacle") if key in row]
