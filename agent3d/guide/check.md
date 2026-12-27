@@ -30,7 +30,8 @@ The required clearance depends on [what the bodies are made of](model3d.md#bodie
 
 - **A body without `Body`** has no required clearance: `clear` then judges only overlap, and `clearance_not_evaluated` counts such pairs.
 - **`at_risk` with `gap_mm: 0`** is touching: the bodies meet without an overlap, such as a part that slides along its support. Accept it on purpose and write that down.
-- **A seat the move leaves** is not a shortage (straight paths, before anything has moved). A pair that touches where it stands, without an overlap, is measured again over the rest of the step, after the first 2 × `required_mm` of travel. A gap of `required_mm` or more there: no finding, and the pair is listed in `seats` with that `gap_mm` and `after_mm`. Less: `at_risk`, and `gap_mm` and `after_mm` say the gap once the seat is left. A step no longer than 2 × `required_mm`, a later step of the path and a path with turning keep `gap_mm` 0. What the two bodies come near only within that first travel (a low rib beside the seat) is not seen as a shortage; an overlap there still is.
+- **A seat the move leaves** is not a shortage (straight paths, before anything has moved). A pair that touches where it stands, with no volume shared (none within `limit_mm3` either), is measured again over the rest of the step twice: after 2 × `required_mm` of travel, where the gap must be `required_mm` or more, and already after `required_mm` / 2, where it must be at least `required_mm` / 4 (a lip or a rib beside the seat fails this). Both hold: no finding, the pair is listed in `seats` with `gap_mm` and `after_mm`. Else `at_risk`, and `gap_mm` and `after_mm` say the smaller gap and after how far. A step no longer than 2 × `required_mm`, a later step of the path and a path with turning keep `gap_mm` 0.
+- **What `seats` does not see:** what reaches no higher than `required_mm` / 4 above the seat, or no higher than `required_mm` while standing `required_mm` / 4 or more aside. It is not a shortage in the answer, though the gap there may be less than required; an overlap on the way is still `blocked`. For an unmeasured body `required_mm` is large (2.8 mm for printed PETG), so a 0.5 mm lip with no side gap is hidden.
 
 ## The answer
 
@@ -80,11 +81,11 @@ Bodies of `excluded` take no part in this check. A state used only by requests w
 
 | What the move does | Verdict of the pair |
 |---|---|
-| neither body passes through more of the other than they share at rest: they only come apart (tolerance: 1 % and a layer as thick as the accuracy of the triangles) | no finding, listed in `mated` |
-| it does, but in no pose do they share more than at rest (poses at most 0.25 mm apart) | `at_risk`: one body drags through the material of the other. Fine for a soft lip, not for a rigid part |
+| neither body passes through the other outside what they share at rest: they only come apart (tolerance: a layer as thick as the accuracy of the triangles) | no finding, listed in `mated` |
+| it does, but in no pose do they share more than at rest (poses at most 0.25 mm apart, tolerance 1 %) | `at_risk`: one body drags through the material of the other. `new_mm3` is the most it takes outside the overlap at rest in one pose, at `offset_mm`: look there. Fine for a soft lip, not for a rigid part, such as a hook in the way |
 | the overlap grows | `blocked`, with the largest `overlap_mm3`, its place and `rest_mm3` |
 
-A plug drawn inside a block without a hole shares no more in any pose, so it is `at_risk`, never `clear`. A growth that lasts less than 0.25 mm of travel may be said as `at_risk`. A contact longer than 500 mm is not looked at pose by pose: `unknown`, unless the pair comes apart.
+A pair that shares nothing where it stands is judged as any other pair, seats and clearance included. A pair that does gets no clearance anywhere on its two bodies (counted in `clearance_not_evaluated`). A plug drawn inside a block without a hole shares no more in any pose, so it is `at_risk`, never `clear`. A growth that lasts less than 0.25 mm of travel may be said as `at_risk`. A contact longer than 500 mm is not looked at pose by pose: `unknown`, unless the pair comes apart.
 
 ## Paths with turning
 
@@ -134,6 +135,8 @@ From the record the tool itself makes:
 - **A request `screw:ID`**: can the screwdriver reach in the state `state`, and does the screw sit right. For access a cylinder from the seat outwards is checked: diameter the larger of head and tool, length the head plus the larger of `tool_mm[1]` and `length_mm` (the screw must get out over its own length). Touching is no obstacle and no required clearance is added: put it into `tool_mm`. `tool_mm[0]` is the shank or bit that enters the slot, not the handle. The request shows in `agent3d list`.
 - **Joints for strength**, if loads are declared: a rigid [`Joint`](strength.md#joined-bodies) between neighbours along the screw, where they meet, with the radius of the head. If the project joined this pair at the same place itself (within the radius of the head, or without `at`), its joint is used.
 
+It looks at one state only, the one in which the screw is driven, with the [shapes](model3d.md#a-bodys-shape-in-a-state) of that state.
+
 The same request calls the seating `blocked`, with the reason in `witnesses`, when:
 
 - the head does not rest on the first part of `through` (or the seat is not where stated);
@@ -144,7 +147,7 @@ The same request calls the seating `blocked`, with the reason in `witnesses`, wh
 A hole that is too narrow in `through` is found by `assembled:`.
 
 - **A countersunk screw.** In `bd_warehouse` z = 0 is the **top** plane of the head and the length includes the head: count `at` and the thicknesses of `through` from that plane, where it ends up when the cone of the head lies in the countersink (in a countersink wider than the head the screw sits below the surface; with more than 0.2 mm along the axis the answer says the head does not rest). The tool's standard shape has no countersunk head, so pass `shape`. The height in `head_mm` is then the height of the cone. Your shape must not go beyond `head_mm`, `thread_mm` and `length_mm`.
-- **Moving with screws.** The thread is a [`mated`](#overlaps-as-assembled-and-mated) pair. Along the screw's axis it does not hold on a straight path: a screw comes out of its thread, and a part that holds the thread comes off the screw. The head still locks what it holds down, and a move sideways is `blocked`. Name a screw that is already out in `absent` of the state.
+- **Moving with screws.** The thread holds: a screwed-on part, or a lid moved together with its screws, is `blocked` by the overlap. Only a screw that moves alone (`group` is just the screw) comes out of its thread along its axis, judged as a [`mated`](#overlaps-as-assembled-and-mated) pair; its head still locks what it holds down. The same holds for a threaded body of your own (`Body(thread=True)`) named in `mated`. A part leaves with its screws in a state that names them in `absent`. [`disassemble`](disassemble.md) judges threads as other `mated` pairs.
 - **Variants and own scenes.** A variant that edits the screw itself is rejected. When a variant or an own `scene` moves parts, the screw stays where the record says, and `screw:ID` tells if it no longer sits. `screws` are declared only in the main scene: an own scene with another set is rejected.
 
 ## What to measure first

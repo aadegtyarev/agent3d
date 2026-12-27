@@ -90,13 +90,15 @@ def passed(placed, moving, fixed, axis, stroke, offset):
 
 
 def shared_at(moving, fixed, ways):
-    """(volume the two share, what the triangles may add) with the moving body,
-    as drawn, shifted by each of the ways."""
+    """(volume the two share, of it outside the overlap at rest, what the
+    triangles may add) with the moving body, as drawn, shifted by each way."""
     body, slack = _mesh(moving)
     obstacle, more = _mesh(fixed)
+    rest = body ^ obstacle
     for way in ways:
         common = body.translate(way) ^ obstacle
-        yield common.volume(), (slack + more) * common.surface_area() / 2
+        yield (common.volume(), (common - rest).volume(),
+               (slack + more) * common.surface_area() / 2)
 
 
 def touching(one, other):

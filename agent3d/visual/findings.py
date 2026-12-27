@@ -154,6 +154,8 @@ def _steps(report, scene, states, requests, drawn):
 def _heat(report, scene, states, requests, drawn):
     """The problems of a `heat --json` answer, in the middle of their bodies."""
     same_model(report, dict(model=scene.model))
+    if report.get("state") in states:
+        scene = in_state(scene, states[report["state"]])
     middles = {part.id: [round(float(value), 2) for value in
                          np.reshape(part.bounds, (3, 2)).mean(axis=1)]
                for part in scene.instances if part.id in drawn}

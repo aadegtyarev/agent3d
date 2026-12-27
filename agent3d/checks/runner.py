@@ -29,9 +29,11 @@ def answer(scene, states, request):
     asks for every path: then free_paths lists all the ways that are free.
     """
     state = states[request["state"]]
-    scene = in_state(request.get("scene", scene), state)
+    drawn = request.get("scene", scene)
+    scene = in_state(drawn, state)
     if "wire" in request:
-        return wires.answer(scene, request)
+        return wires.answer(scene, request, [(name, in_state(drawn, states[name]))
+                                             for name in request["also"]])
     if "paths" not in request:
         return assembled(scene, state)
     tried = []
@@ -121,6 +123,7 @@ def _fingerprint(scene, states, request):
         ends = next(p.wire.ends for p in scene.instances if p.id == request["wire"])
         asked = (_said(states[request["state"]]), request["moves"], request["held"],
                  [bodies.get(key) for key in (request["wire"], *ends)])
+        asked += tuple(_said(states[name]) for name in request["also"])
         return sha256(repr(asked).encode()).hexdigest()[:16]
     if "paths" not in request:
         state = states[request["state"]]  # a body it forgets makes it unknown

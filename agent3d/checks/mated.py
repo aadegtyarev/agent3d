@@ -13,7 +13,7 @@ from .sweep import contact_window, extent_along
 
 NOISE_MM3 = 1e-6
 TOLERANCE = 0.01
-"""of the volume at rest"""
+"""a pose may share this much of the volume at rest more without it counting as growth"""
 POSE_MM = 0.25
 """poses this near to each other tell whether the overlap grows"""
 POSES_MAX = 2000
@@ -21,7 +21,7 @@ POSES_MAX = 2000
 STILL = (0.0, 0.0, 0.0)
 
 DRAGS = ("mated: the overlap does not grow, but one body drags through the material "
-         "of the other: fine for a soft lip, not for a rigid part")
+         "of the other (new_mm3 of it in a pose): fine for a soft lip, not for a rigid part")
 TOO_LONG = ("mated: one body drags through the material of the other, and the contact "
             "is too long to tell whether the overlap grows")
 
@@ -38,7 +38,7 @@ def excess(one, other, axis, stroke, offset=STILL, limit=0.0):
     for moving, fixed, way, start in ((one, other, axis, offset),
                                       (other, one, opposite(axis), back)):
         rest, new, inexact = _passed(moving, fixed, way, stroke, start)
-        if new > max(TOLERANCE * rest + inexact + NOISE_MM3, limit):
+        if new > max(inexact + NOISE_MM3, limit):
             return True, rest
     return False, rest
 
@@ -51,7 +51,8 @@ def judge(moving, fixed, step, offset, limit):
         more, rest = excess(moving, fixed, step.axis, step.stroke, offset, limit)
         if not more:
             return "mated", dict(rest_mm3=rest)
-        grown, volume, distance, all_seen = _poses(moving, fixed, step, offset, rest, limit)
+        grown, volume, distance, elsewhere, all_seen = _poses(moving, fixed, step, offset,
+                                                              rest, limit)
     except Exception as error:
         return "unresolved", dict(reason="CAD error", detail=str(error))
     if grown:
@@ -59,28 +60,31 @@ def judge(moving, fixed, step, offset, limit):
                                  overlap_mm3=volume, rest_mm3=rest)
     if not all_seen:
         return "unresolved", dict(reason=TOO_LONG, rest_mm3=rest)
-    return "risks", dict(reason=DRAGS, rest_mm3=rest)
+    new, place = elsewhere
+    return "risks", dict(reason=DRAGS, rest_mm3=rest,
+                         **(dict(new_mm3=new, offset_mm=place) if new > NOISE_MM3 else {}))
 
 
 def _poses(moving, fixed, step, offset, rest, limit):
-    """(does the overlap grow in a pose, the largest volume seen and where, was
-    the whole contact looked at closely enough)."""
+    """(does the overlap grow in a pose, the largest volume seen and where, the
+    largest volume outside the overlap at rest and where, was the whole contact
+    looked at closely enough)."""
     extent = extent_along(shifted(moving.bounds, offset), step.axis)
     window = contact_window(extent, extent_along(fixed.bounds, step.axis),
                             step.axis, step.stroke)
     if window is None:
-        return False, 0.0, 0.0, True
+        return False, 0.0, 0.0, (0.0, 0.0), True
     start, end = window
     wanted = max(1, ceil((end - start) / POSE_MM))
     count = min(wanted, POSES_MAX)
     distances = [start + (end - start) * k / count for k in range(count + 1)]
     ways = [tuple(o + s for o, s in zip(offset, along(step.axis, d))) for d in distances]
-    grown, largest, where = False, 0.0, 0.0
-    for distance, (volume, inexact) in zip(distances, _shared_at(moving, fixed, ways)):
+    grown, largest, elsewhere = False, (0.0, 0.0), (0.0, 0.0)
+    for distance, (volume, new, inexact) in zip(distances, _shared_at(moving, fixed, ways)):
         grown |= volume > max((1 + TOLERANCE) * rest + inexact + NOISE_MM3, limit)
-        if volume > largest:
-            largest, where = volume, distance
-    return grown, largest, where, wanted <= POSES_MAX
+        largest = max(largest, (volume, distance), key=lambda seen: seen[0])
+        elsewhere = max(elsewhere, (new, distance), key=lambda seen: seen[0])
+    return grown, *largest, elsewhere, wanted <= POSES_MAX
 
 
 def _boxes(one, other):
@@ -101,10 +105,13 @@ def _passed(moving, fixed, axis, stroke, offset):
 
 
 def _shared_at(moving, fixed, ways):
-    """(volume the two share, what the triangles may add) at every offset."""
+    """(volume the two share, of it outside the overlap at rest, what the
+    triangles may add) at every offset."""
     if _boxes(moving, fixed):
-        return ((_volume(_meet(shifted(moving.bounds, way), fixed.bounds)), 0.0)
-                for way in ways)
+        rest = _meet(moving.bounds, fixed.bounds)
+        shared = (_meet(shifted(moving.bounds, way), fixed.bounds) for way in ways)
+        return ((_volume(one), _volume(one) - _volume(_meet(one, rest)), 0.0)
+                for one in shared)
     from .probe import shared_at
     return shared_at(moving, fixed, ways)
 

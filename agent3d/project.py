@@ -158,6 +158,7 @@ def read(module, params=None, model=None):
     for one in (scene, *own):
         _check_scene(one, states)
     _check_shapes(scene, own, states)
+    _check_drawn_twice(scene, requests, states)
     for name, request in requests.items():
         problem = _problem(scene, states, request)
         if problem:
@@ -224,6 +225,9 @@ def _check_shapes(scene, own, states):
     parts = {part.id: part for one in (*own, scene) for part in one.instances}
     screws_of = {screw.id for screw in scene.screws}
     for name, state in states.items():
+        if not isinstance(state.shapes, dict):
+            raise ValueError(f"state {name!r}: shapes is {{ID: solid}}, not "
+                             f"{type(state.shapes).__name__}")
         for key, shape in state.shapes.items():
             problem = ("the scene does not have it" if key not in parts else
                        "the state does not install it" if key not in state.installed else
@@ -233,6 +237,27 @@ def _check_shapes(scene, own, states):
                        f"expected a solid, not {type(shape).__name__}")
             if problem:
                 raise ValueError(f"state {name!r}, shapes of {key!r}: {problem}")
+
+
+def _check_drawn_twice(scene, requests, states):
+    """A request's own scene and a state's shape cannot both say how a body is."""
+    main = {part.id: _form(part) for part in scene.instances}
+    for name, request in requests.items():
+        state = states.get(request.get("state"))
+        if state is None or "scene" not in request:
+            continue
+        for part in request["scene"].instances:
+            if part.id in state.shapes and main.get(part.id, _form(part)) != _form(part):
+                raise ValueError(f"request {name!r}: its own scene draws {part.id!r} "
+                                 f"differently from the main scene and state {state.name!r} "
+                                 "gives it a shape: the shape would replace what the request "
+                                 "drew. Give the request a state of its own")
+
+
+def _form(part):
+    """Where and what a body is drawn."""
+    unnamed = part.geometry is None and part.shape is not None
+    return part.bounds, id(part.shape) if unnamed else part.geometry
 
 
 def _check_chains(chains, ids, states):

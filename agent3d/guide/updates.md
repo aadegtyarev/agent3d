@@ -10,8 +10,8 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 ## 27.12.2026: seats a move leaves, `mated` on a path
 
-- **A part lifted off its support is no longer `at_risk` with `gap_mm: 0`** on a straight path of `check` and in `disassemble`: the gap is measured once the move has left the seat ([how](check.md#how-a-pair-is-judged)). Remove your accepted `at_risk` of such seats. Where one is still `at_risk`, its `gap_mm` is now a real shortage.
-- **`mated` acts on straight paths of `check`** ([how](check.md#overlaps-as-assembled-and-mated)): a pair that comes apart is free, one that drags through the other is `at_risk`, one whose overlap grows is `blocked`. Remove a body from `excluded` of a state where it was excluded only because its `mated` overlap locked a move. Screws: a move along a screw's axis is no longer locked by its thread. [`challenge`](challenge.md) does not challenge mated pairs.
+- **A part lifted off its support is no longer `at_risk` with `gap_mm: 0`** on a straight path of `check` and in `disassemble`: the gap is measured once the move has left the seat ([how](check.md#how-a-pair-is-judged)). Before you drop an accepted `at_risk` of such a seat, look at its row in `seats` (`check --request NAME`): `required_mm` says how low a lip or a rib beside the seat stays unseen ([limits](check.md#how-a-pair-is-judged)); look for one in the model. Where a pair is still `at_risk`, its `gap_mm` is now a real shortage.
+- **`mated` acts on straight paths of `check`** ([how](check.md#overlaps-as-assembled-and-mated)): a pair that comes apart is free, one that drags through the other is `at_risk`, one whose overlap grows is `blocked`. Remove a body from `excluded` of a state where it was excluded only because its `mated` overlap locked a move. A screw moved alone comes out of its thread along its axis; anything else moved against a thread is `blocked`, as before. [`disassemble`](disassemble.md) takes a pair apart only when nothing new is passed at all (before: up to 1 % more than at rest). [`challenge`](challenge.md) does not challenge mated pairs.
 
 ## 27.12.2026: wires
 

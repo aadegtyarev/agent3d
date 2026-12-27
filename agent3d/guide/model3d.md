@@ -77,10 +77,11 @@ def load():
     return Scene("cup", parts), states, {"fallen:room": room}
 ```
 
-- **Looked at in the state:** `check` (moves, `assembled:`, `wire:`, `screw:`, also in the request's own `scene`), [`challenge`](challenge.md), [`disassemble`](disassemble.md), [`rest`](rest.md), [`heat`](heat.md), [`stack`](stack.md), [`export mujoco`](export.md), and [`picture`](picture.md) and `view` with `--state` (without it, when there are several states, every body is drawn as drawn).
+- **Looked at in the state:** `check` (moves, `assembled:`, also in the request's own `scene`; `screw:` in the state the screw is driven in; `wire:` checks the ends in every state that holds the wire and shapes an end body), [`challenge`](challenge.md), [`disassemble`](disassemble.md), [`rest`](rest.md), [`heat`](heat.md), [`stack`](stack.md), [`export mujoco`](export.md), and [`picture`](picture.md) and `view` with `--state` (without it, when there are several states, every body is drawn as drawn).
 - **As drawn:** [`printing`, `parts`, `export 3mf`](printing.md) and [`drawings`](drawings.md): that is how it is made. [`strength`](strength.md) computes the drawn body too and names it in `shapes_not_used`.
 - `assembled:` judges overlaps only, not clearances. For the gaps of a buckled state add a short move request in it, as `fallen:room`. Nothing is checked between two states.
 - A [variant](#variants-parameters-own-scenes) that edits the body edits its shapes too (`grow_mm` needs a box). A wire and a screw cannot have shapes. A body installed nowhere in the state cannot either.
+- A request whose own `scene` draws a body differently from the main scene cannot use a state that gives that body a shape: it is refused. Give the request a state of its own.
 - The mass of a body without `mass_g` follows the volume of the state's shape: give `mass_g` to a soft part.
 
 ## Requests

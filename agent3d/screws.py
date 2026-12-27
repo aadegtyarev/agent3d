@@ -48,7 +48,8 @@ def expand(scene, states, requests):
     parts = tuple(_part(cad, screw) for screw in scene.screws)
     states = {name: _with(state, scene.screws) for name, state in states.items()}
     # A scene of a request's own gets the screws too: its state names them.
-    requests = {name: dict(request, scene=_added(request["scene"], parts))
+    requests = {name: dict(request, scene=replace(_added(request["scene"], parts),
+                                                  screws=scene.screws))
                 if "scene" in request else request for name, request in requests.items()}
     full = replace(_added(scene, parts), joints=scene.joints + _joints(scene))
     for screw, part in zip(scene.screws, parts):

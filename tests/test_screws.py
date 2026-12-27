@@ -77,6 +77,8 @@ class Screws(unittest.TestCase):
             return results(module)["move"]
         self.assertEqual(moved(("s",), "+Z"), "clear")
         self.assertEqual(moved(("lid",), "+Z"), "blocked")  # the head holds it
+        self.assertEqual(moved(("box",), "-Z"), "blocked")  # a screwed-on part stays
+        self.assertEqual(moved(("lid", "s"), "+Z"), "blocked")  # and so does lid with screw
         self.assertEqual(moved(("box", "lid"), "+X"), "blocked")  # sideways off the screw
 
     def test_a_moved_screw_is_checked_again(self):

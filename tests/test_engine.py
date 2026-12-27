@@ -342,6 +342,19 @@ class Seats(unittest.TestCase):
         risk, = out["risks"]
         self.assertAlmostEqual(risk["gap_mm"], risk["after_mm"] * 0.17365, places=3)
 
+    def test_a_lip_or_a_rib_beside_the_seat_is_not_left_aside(self):
+        # 0.5 mm deep, no side gap: gone after 2 x required, still there at once.
+        lip = cad.box(0, 60, 0, 40, 20, 22) + cad.box(2, 58, 2, 38, 19.5, 20)
+        case = cad.box(0, 60, 0, 40, 0, 20) - cad.box(2, 58, 2, 38, 2, 21)
+        out = move(solids(lip, case), ("+Z", 30))
+        self.assertEqual(out["result"], "at_risk")
+        self.assertLess(out["risks"][0]["gap_mm"], out["risks"][0]["required_mm"] / 4)
+
+    def test_an_overlap_within_the_limit_is_no_seat(self):
+        scene, state = boxes((0, 10, 0, 10, 1.991, 4), self.BASE)
+        out = evaluate(scene, state, ("a",), Operation("up", (Step("+Z", 10),)), limit=1)
+        self.assertEqual(out["result"], "at_risk")
+
     def test_a_step_no_longer_than_the_travel_decides_nothing(self):
         out = move(boxes(self.ON, self.BASE), ("+Z", 0.5))
         self.assertEqual((out["result"], out["risks"][0]["gap_mm"]), ("at_risk", 0.0))
@@ -374,6 +387,25 @@ class MatedMoves(unittest.TestCase):
             out = move(solids(self.PLUG, self.BLOCK, mated=self.MATED), (axis, 20))
             self.assertEqual(out["result"], "at_risk", axis)
             self.assertIn("drags through", out["risks"][0]["reason"])
+
+    def test_a_small_new_overlap_beside_a_large_one_at_rest_is_told(self):
+        # 16 000 mm3 at rest; a hook takes 24 mm3 elsewhere on the way.
+        frame = cad.box(0, 40, 0, 40, -10, 10) + cad.box(-5, -1, 0, 40, -10, 40) \
+            + cad.box(-2, 0, 0, 40, -10, -1) + cad.box(-2, 3, 0, 4, 30, 35)
+        out = move(solids(cad.box(0, 40, 0, 40, 0, 20), frame, mated=self.MATED), ("+Z", 60))
+        self.assertEqual(out["result"], "at_risk")
+        risk, = out["risks"]
+        self.assertGreater(risk["new_mm3"], 0)
+        self.assertGreater(risk["path_mm"], 0)
+
+    def test_a_mated_pair_that_shares_nothing_is_an_ordinary_one(self):
+        base = cad.box(0, 10, 0, 10, 0, 2) + cad.box(10.02, 12, 0, 10, 0, 30)
+        pair = solids(cad.box(0, 10, 0, 10, 2, 4), base, mated=self.MATED)
+        self.assertEqual(move(pair, ("+Z", 20))["result"], "at_risk")
+
+    def test_a_mated_pair_is_counted_as_without_clearance(self):
+        out = move(boxes((4, 6, 4, 6, 1, 5), (0, 10, 0, 10, 0, 10), mated=self.MATED), ("+Z", 20))
+        self.assertEqual(out["clearance_not_evaluated"], 1)
 
     def test_boxes_are_judged_by_the_same_rule(self):
         pair = boxes((4, 6, 4, 6, 1, 5), (0, 10, 0, 10, 0, 10), mated=self.MATED)

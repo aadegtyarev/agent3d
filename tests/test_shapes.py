@@ -75,6 +75,40 @@ class Shapes(unittest.TestCase):
         shape = variants.apply_to_states(states, [edit])["squeezed"].shapes["cushion"]
         self.assertAlmostEqual(cad.bounds(shape)[0], 1.5)
 
+    def test_a_wire_end_is_looked_at_in_every_state_that_moves_it(self):
+        scene, states, _ = soft().load()
+        lead = cad.wire("lead", [(9, 5, 3), (10, 5, 3)], ("cushion", "right"), diameter_mm=1)
+        scene = Scene("m", (*scene.instances, lead))
+        gone = State("gone", ("cushion", "left", "right"),
+                     shapes={"cushion": cad.box(1, 4, 0, 10, 0, 6)})
+        module = types.SimpleNamespace(load=lambda: (scene, {"a": states["free"], "b": gone}, {}))
+        record = report(module)["results"]["wire:lead"]
+        self.assertEqual(record["result"], "blocked")
+        self.assertIn("in state b", record["witnesses"][0]["reason"])
+
+    def test_an_own_scene_and_a_shape_cannot_both_draw_a_body(self):
+        scene, states, requests = soft(bulge=0.5).load()
+        moved = tuple(cad.moved(p, "+X", 1) if p.id == "cushion" else p for p in scene.instances)
+        requests["squeezed"]["scene"] = Scene("m", moved)
+        module = types.SimpleNamespace(load=lambda: (scene, states, requests))
+        with self.assertRaisesRegex(ValueError, "differently from the main scene"):
+            project.read(module)
+
+    def test_a_list_of_shapes_is_refused_by_name(self):
+        state = State("bad", ("a",), shapes=[cad.box(0, 1, 0, 1, 0, 1)])
+        module = types.SimpleNamespace(load=lambda: (
+            Scene("m", (cad.solid("a", cad.box(0, 1, 0, 1, 0, 1)),)), {"bad": state}, {}))
+        with self.assertRaisesRegex(ValueError, "shapes is"):
+            project.read(module)
+
+    def test_a_heat_mark_stands_on_the_shape_of_the_state(self):
+        from agent3d.visual import findings
+        scene, states, requests = project.read(soft(cad.box(1, 9, 0, 10, 20, 26)))
+        told = dict(model="m", state="squeezed", temperatures_c={}, problems=[
+            dict(body="cushion", status="exceeded", typical_c=1, peak_c=2, max_c=0)])
+        found, _, _ = findings._heat(told, scene, states, requests, {"cushion"})
+        self.assertEqual(found[0]["at"], [5.0, 5.0, 23.0])
+
     def test_a_shape_no_body_would_take_is_refused(self):
         module = soft()
         scene, states, requests = module.load()
