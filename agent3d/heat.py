@@ -15,8 +15,6 @@ import ht
 from fluids.atmosphere import ATMOSPHERE_1976 as AIR
 from scipy.optimize import brentq
 
-from .scene import Cooling
-
 G = 9.80665
 CP_AIR = 1006.0
 ZERO_C = 273.15
@@ -82,10 +80,15 @@ def _natural(rise, t_k, length, side="+X"):
     return nusselt * k / length
 
 
-def _stirred(speed, t_k, length):
-    """h of a laminar stream over a flat plate (Incropera, eq. 7.30)."""
+def _convection(rise, t_k, length, end, stirred):
+    """h inside a housing: natural, or that of the air a fan stirs if larger
+    (a laminar stream of end.stir_m_s over a plate, Baehr)."""
+    natural = end.inner * _natural(rise, t_k, length)
+    if not stirred:
+        return natural
     k, nu, pr, _ = _air(t_k)
-    return 0.664 * math.sqrt(speed * length / nu) * pr ** (1 / 3) * k / length
+    return max(natural, ht.Nu_horizontal_plate_laminar_Baehr(
+        end.stir_m_s * length / nu, pr) * k / length)
 
 
 def _radiation(emissivity, t_k, rise):
@@ -104,14 +107,12 @@ def _outside(box, rise, t0_k, end):
 
 def _inside(box, rise, t_wall_k, end, cooling):
     """h from the air and the parts to the inner surface of the walls."""
-    conv = end.inner * _natural(rise, t_wall_k, box.height)
-    if cooling.stir or cooling.fan_m3_h:
-        conv = max(conv, _stirred(end.stir_m_s, t_wall_k, box.height))
+    conv = _convection(rise, t_wall_k, box.height, end, cooling.stir or cooling.fan_m3_h)
     return conv + end.inner_rad * _radiation(0.9, t_wall_k, rise)
 
 
-def walls_w(box, rise, t0_k, end, cooling):
-    """W through the walls when the air inside is `rise` above the room."""
+def surface_rise(box, rise, t0_k, end, cooling):
+    """K of the outer surface above the room when the air inside is `rise`."""
     area = sum(box.area.values())
 
     def surplus(surface):
@@ -119,8 +120,12 @@ def walls_w(box, rise, t0_k, end, cooling):
         resistance = 1 / _inside(box, inner, t0_k + surface, end, cooling) + box.wall / box.k
         return _outside(box, surface, t0_k, end) - area * inner / resistance
 
-    surface = brentq(surplus, rise * 1e-6, rise * (1 - 1e-6))
-    return _outside(box, surface, t0_k, end)
+    return brentq(surplus, rise * 1e-6, rise * (1 - 1e-6))
+
+
+def walls_w(box, rise, t0_k, end, cooling):
+    """W through the walls when the air inside is `rise` above the room."""
+    return _outside(box, surface_rise(box, rise, t0_k, end, cooling), t0_k, end)
 
 
 def air_w(box, rise, t0_k, end, cooling):
@@ -149,32 +154,23 @@ def air_rise(box, power, t0_c, end, cooling):
     return rise, walls_w(box, rise, t0, end, cooling)
 
 
-def part_rise(power, area, height, t_air_c, end, stirred):
+def part_rise(power, area, length, t_air_c, end, stirred):
     """K of a body above the air around it, by its own surface alone."""
     if power <= 0:
         return 0.0
     t = t_air_c + ZERO_C
 
     def surplus(rise):
-        conv = end.inner * _natural(rise, t, height)
-        if stirred:
-            conv = max(conv, _stirred(end.stir_m_s, t, height))
-        return area * end.part_area * (conv + end.part_rad * _radiation(0.9, t, rise)) * rise - power
+        h = (_convection(rise, t, length, end, stirred)
+             + end.part_rad * _radiation(0.9, t, rise))
+        return area * end.part_area * h * rise - power
 
-    return brentq(surplus, 1e-4, 5000.0, xtol=1e-4)
+    return brentq(surplus, 1e-6, 1e5, xtol=1e-4)
 
 
-def needed(box, power, t0_c, rise_limit, end, kind):
-    """cm² low and high each, or m³/h, that keeps the air within the rise;
-    0 closed is enough, None even the largest is not: openings of a tenth of
-    the outer area each, a fan of 200 m³/h."""
-    largest = dict(vents=sum(box.area.values()) * 1e3, fan=200.0)[kind]
-
-    def excess(size):
-        cooling = (Cooling(low_cm2=size, high_cm2=size) if kind == "vents"
-                   else Cooling(fan_m3_h=size))
-        return air_rise(box, power, t0_c, end, cooling)[0] - rise_limit
-
+def smallest(excess, largest):
+    """The smallest size from 0 to `largest` at which excess(size) is not above
+    0; None when even the largest is not enough."""
     if excess(0.0) <= 0:
         return 0.0
     if excess(largest) > 0:

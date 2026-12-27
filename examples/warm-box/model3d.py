@@ -7,7 +7,7 @@ PETG = Body(material="petg", made="printed", hole=False)
 def load():
     box = cad.box(0, 120, 0, 80, 0, 40) - cad.box(2, 118, 2, 78, 2, 38)
     board = Body(material="pcb_fr4", made="bought", power_w=(2.5, 5.0), max_c=70,
-                 fill=0.5)
+                 mass_g=25)
     cell = Body(material="pouch_cell", made="bought", max_c=45, mass_g=60)
     scene = Scene(
         "warm-box",

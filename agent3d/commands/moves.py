@@ -43,13 +43,18 @@ def rest(args):
             "limitation": AT_REST}
 
 
+NO_ENCLOSURE = ('this model declares no enclosure. In model3d.py: '
+                'Scene(…, heat=Enclosure(bodies=("box", "lid"))) and, on each body that '
+                'gives off heat, Body(…, power_w=2.5, max_c=70); see '
+                f"{project.PAGES / 'heat.md'}")
+
+
 def heat(args):
     module = project.open_project(args.project)
     from agent3d import thermal
     scene, states, _ = build(module, args)
     if scene.heat is None:
-        raise Refusal(BAD_REQUEST, "this model declares no enclosure: add "
-                                   "Scene(heat=Enclosure(bodies=(…))) to model3d.py")
+        raise Refusal(BAD_REQUEST, NO_ENCLOSURE)
     state = state_of(args, "heat", scene, states)
     found = thermal.answer(scene, state)
     return {**project.head(args, scene), "state": state.name, **found,

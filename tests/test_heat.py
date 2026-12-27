@@ -7,6 +7,7 @@ from io import StringIO
 from pathlib import Path
 
 from agent3d import Body, Cooling, Enclosure, Instance, Scene, State, cad, heat, thermal
+from agent3d.answer import Refusal
 from agent3d.checks.incremental import versions
 from agent3d.cli import main
 
@@ -82,6 +83,45 @@ class Published(unittest.TestCase):
                 self.assertGreater(high, most)
 
 
+    def test_sealed_boxes_of_beckhoff(self):
+        # Beckhoff PS2001-2405 and -2410, "Use in a tightly sealed enclosure":
+        # plastic Rittal boxes PK 9516 (110 x 180 x 165 mm) and PK 9519
+        # (180 x 180 x 165 mm), the power supply alone in the middle, sensor
+        # 1 cm beside it. (W lost at the load, room °C, rise K). The back on a wall.
+        boxes = {.11: ((5.9, 26.1, 12.2), (7.3, 25.5, 14.1), (9.6, 26.3, 22.3),
+                       (12.1, 26.6, 27.3)),
+                 .18: ((9.6, 25.8, 16.2), (12.1, 26.2, 21.9))}
+        for width, measured in boxes.items():
+            shell = box(width, .165, .18, .003, .2)
+            shell.area["+Y"] = 0.0
+            for power, room, published in measured:
+                low, high = rises(shell, power, room=room)
+                with self.subTest(width=width, power=power):
+                    self.assertLess(low, published)
+                    self.assertGreater(high, published)
+
+    def test_a_sealed_box_of_ni(self):
+        # "Cooling NI Single-Board RIO Systems" (2012), sbRIO-9626 in a plastic
+        # box of 241 x 160 x 63.5 mm, two air sensors away from the board. The
+        # tool is up to 3 K above them at the low end: W -> the two rises, K.
+        shell = box(.16, .0635, .241, .003, .2)
+        for power, first, second in ((8.3, 10.9, 9.5), (9.4, 14.4, 11.2),
+                                     (13.9, 22.1, 17.7), (20.2, 31.4, 25.1)):
+            low, high = rises(shell, power, room=25)
+            with self.subTest(power=power):
+                self.assertLess(low, (first + second) / 2 + 3)
+                self.assertGreater(high, first)
+
+    def test_a_board_of_ti(self):
+        # TI AN-2020, rule 1: 15.29 cm² of board, copper on both sides, holds
+        # 1 W at 40 K over the air.
+        area = 2 * 15.29e-4 + 4 * .0391 * .0016
+        low, high = (heat.part_rise(1, area, .0391, 25, end, False)
+                     for end in (heat.KIND, heat.HARSH))
+        self.assertLess(low, 40)
+        self.assertGreater(high, 40)
+
+
 class Balance(unittest.TestCase):
     def test_what_goes_in_comes_out(self):
         shell, vents = box(.2, .15, .1), Cooling(low_cm2=5, high_cm2=5)
@@ -127,7 +167,8 @@ class Answers(unittest.TestCase):
         chip = next(row for row in answer["temperatures_c"] if row["body"] == "chip")
         air = answer["temperatures_c"][0]
         self.assertGreater(chip["as_built"][0], air["as_built"][0])
-        self.assertTrue(answer["needed"][0]["vents_cm2_each"])
+        self.assertEqual({row["way"] for row in answer["needed"]},
+                         {"vents_cm2_each", "fan_m3_h"})
 
     def test_verdict_of_a_range(self):
         row = [[40, 55], [50, 70]]
@@ -154,6 +195,73 @@ class Answers(unittest.TestCase):
         other = tuple(replace(p, body=replace(p.body, power_w=9, max_c=1))
                       for p in scene.instances)
         self.assertEqual(versions(scene), versions(replace(scene, instances=other)))
+
+    def test_a_flat_body_is_as_long_lying_down_as_on_edge(self):
+        def rise(bounds):
+            scene, state = model()
+            flat = replace(scene.instances[1], bounds=bounds)
+            parts = (scene.instances[0], flat, *scene.instances[2:])
+            table = thermal.answer(replace(scene, instances=parts), state)["temperatures_c"]
+            return next(row["as_built"] for row in table if row["body"] == "chip")
+
+        self.assertEqual(rise((10, 40, 10, 40, 10, 14)), rise((10, 40, 10, 14, 5, 35)))
+
+    def test_the_needed_sizes_agree_with_the_options(self):
+        scene, state = model()
+        for row in thermal.answer(scene, state)["needed"]:
+            size = row["size"][1]
+            if isinstance(size, str) or "chip" in row["not_helped"]:
+                continue
+            fan = row["way"] == "fan_m3_h"
+            cooling = Cooling(low_cm2=4 if fan else size, high_cm2=4 if fan else size,
+                              fan_m3_h=size if fan else 0)
+            housing = replace(scene.heat, options={"that": cooling})
+            checked = thermal.answer(replace(scene, heat=housing), state)["options"][1]
+            with self.subTest(row["way"]):
+                self.assertNotIn("chip", checked["over_at_typical"])
+
+    def test_a_body_that_touches_is_never_exceeded(self):
+        scene, state = model()
+        hot = replace(scene.instances[1], body=replace(scene.instances[1].body, power_w=9))
+        for bounds, expected in (((10, 40, 10, 40, 10, 14), "exceeded"),
+                                 ((2, 32, 10, 40, 10, 14), "at_risk")):  # on the wall
+            parts = (scene.instances[0], replace(hot, bounds=bounds), *scene.instances[2:])
+            answer = thermal.answer(replace(scene, instances=parts), state)
+            with self.subTest(expected):
+                self.assertEqual(answer["result"], expected)
+        self.assertIn("chip (box)", " ".join(answer["notes"]))
+
+    def test_a_short_peak_reaches_less(self):
+        scene, state = model()
+        parts = tuple(replace(p, body=replace(p.body, mass_g=50, power_w=(1, 8)
+                                              if p.id == "chip" else p.body.power_w))
+                      for p in scene.instances)
+        scene = replace(scene, instances=parts)
+        peaks = [thermal.answer(replace(scene, heat=replace(scene.heat, peak_min=minutes)),
+                                state)["options"][0]["air_peak_c"][1]
+                 for minutes in (1, 30, None)]
+        typical = thermal.answer(scene, state)["options"][0]["air_c"][1]
+        self.assertTrue(typical < peaks[0] < peaks[1] < peaks[2], (typical, peaks))
+
+    def test_what_cannot_be_is_refused(self):
+        for spec in (dict(vents=Cooling(fan_m3_h=5)),
+                     dict(covered=("+X", "-X", "+Y", "-Y", "+Z", "-Z"))):
+            with self.subTest(spec), self.assertRaises(ValueError):
+                thermal.answer(*model(**spec))
+        scene, state = model()
+        with self.assertRaisesRegex(Refusal, "not installed"):
+            thermal.answer(scene, State("open", installed=("chip",)))
+
+    def test_small_things_are_said(self):
+        answer = thermal.answer(*model(vents=Cooling(low_cm2=5), outside=("chip",)))
+        self.assertIn("only low or only high", " ".join(answer["notes"]))
+        self.assertEqual(answer["power_w"]["typical"], 0)
+        self.assertEqual(thermal.powers(Body(power_w=1e-5), "x"), (0.0, 0.0))
+        scene, state = model()
+        mast = cad.box(0, 10, 0, 10, 40, 160) + scene.instances[0].shape
+        parts = (cad.solid("box", mast, scene.instances[0].body), *scene.instances[1:])
+        answer = thermal.answer(replace(scene, instances=parts), state)
+        self.assertIn("convex hull", " ".join(answer["notes"]))
 
     def test_the_command(self):
         out = StringIO()

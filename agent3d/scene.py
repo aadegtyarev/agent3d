@@ -112,6 +112,10 @@ class Enclosure:
     """the sides that give off no heat, such as the one on a table"""
     max_air_c: float = None
     """the highest temperature the air inside may reach, °C"""
+    outside: tuple = ()
+    """the IDs of bodies that do not heat the air, whatever their place"""
+    peak_min: float = None
+    """how long a peak of the loads lasts; None: as if for good"""
 
 
 @dataclass(frozen=True)
