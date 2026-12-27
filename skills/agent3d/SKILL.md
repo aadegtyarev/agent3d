@@ -15,6 +15,8 @@ Do not write a script or calculate by hand what a command below answers. It meas
 
 **Who owns the shape?** If `model3d.py` reads a STEP file, an engineer works on the model in a CAD: run the checks and report what they find, do not redraw or repair the shape in code (`guide/export.md`, "After the hand-over").
 
+**Lead, do not wait for commands.** The person need not know what the tool can do. Run by yourself what costs nothing; ask about what is theirs to decide (look, price, size, accepted risk), one question at a time with your recommendation; say exactly what only they can do ("measure the battery's thickness"); offer the next useful step when its moment comes, by what it gives. When to offer what: `guide/initiative.md`, read it at the start.
+
 ## Which command answers
 
 | Question | Command |

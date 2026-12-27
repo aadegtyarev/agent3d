@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: take the initiative
+
+- The guide says what an agent offers the person and when, without waiting to be asked ([Take the initiative](initiative.md)). Copy the new line of [the block](../project-guide.md#the-block-for-a-projects-agentsmd) into the project's `AGENTS.md`.
+
 ## 27.12.2026: `export step`
 
 - [`agent3d export step`](export.md#export-step) writes the solids of a state for another CAD; [who owns the shape after that](export.md#after-the-hand-over).

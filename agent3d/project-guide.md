@@ -37,6 +37,8 @@ Both lead here:
 5. **Before printing.** [`agent3d challenge`](guide/challenge.md); measure the parts in [`measure_first`](guide/check.md#what-to-measure-first); [`agent3d printing`](guide/printing.md) (which side down, what will not print), then `agent3d export 3mf` for the slicer and `agent3d parts` for what to buy; [`agent3d drawings`](guide/drawings.md) gives sheets to compare the print with.
 6. **Hand over**, if an engineer finishes the model in a CAD: [`agent3d export step`](guide/export.md#after-the-hand-over). From then on the CAD file is the source of the shape and agent3d only checks it.
 
+The agent leads: it checks by itself, asks only what the person decides and offers the next step in time. What to offer when: [Take the initiative](guide/initiative.md).
+
 Do not change the outer look silently to make the layout work: that is the owner's decision. Skip the steps you do not need: a stand needs no calculation of falling.
 
 ## Install
@@ -180,6 +182,7 @@ uv run agent3d check --request plug      # one request, the whole answer
 - Before printing also: `uv run agent3d printing`; show its `problems` and sides to the owner, write the chosen side as `print_down`.
 - If the project declares loads: after an edit `uv run agent3d strength --since strength.json`; before publishing and printing `uv run agent3d strength --report strength.json`.
 - Take names of models, states, bodies and requests from `uv run agent3d list`, and a command's options from its `--help`.
+- Offer the next step yourself, in plain words, and say exactly what is needed from the person: `guide/initiative.md`.
 - Do not write your own scripts for these tasks (assembly, disassembly, strength, resting positions, dimensioned sheets, pictures and viewing, the model for a simulator). If something is missing, open an issue in [the tool's repository](https://github.com/aadegtyarev/agent3d/issues).
 - To show the model: `uv run agent3d picture --out view.png` (a section with `--cut`, a finding with `--problem REQUEST`), for a person `uv run agent3d view --out model.html`. Judge overlaps and gaps by `check`, not by a picture.
 - After updating the tool, read "Updates" in its guide and do a full run.
