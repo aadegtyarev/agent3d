@@ -166,6 +166,8 @@ A hole that is too narrow in `through` is found by `assembled:`.
 
 `measure_first` names the unmeasured bodies (`measured=False`) whose allowance keeps requests from `clear`, the most useful first. Give the owner this list, not all unmeasured bodies.
 
+**After measuring** correct the size in the model, drop `measured=False` and say how exact the number is: `tol_mm=0.1` for the very part in your hand, the datasheet's ± if another of the same kind may be fitted. Without `tol_mm` a bought body keeps the default ±0.5 mm (`pcb_fr4` 0.3), so two measured neighbours still ask for 1 mm between them.
+
 | Field | Meaning |
 |---|---|
 | `helps_requests` | requests where measuring this body may remove the finding; they may have other reasons too |
