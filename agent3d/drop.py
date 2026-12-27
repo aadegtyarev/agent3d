@@ -92,7 +92,7 @@ class Stops:
             (spring.ids, spring) for spring in self.springs if spring.travel is not None]
 
     def walls(self, key, spring):
-        """(low, high of X - Y, wall of X, what is mere touching) for every
+        """(low, high of X - Y, the spring of X, what is mere touching) for every
         walled X and the body Y = key, a sprung one swept over its travel."""
         sweep = spring.travel * spring.axis if spring and spring.axis is not None else 0
         points = np.vstack([self.clouds[key], self.clouds[key] + sweep])
@@ -101,19 +101,24 @@ class Stops:
                 slack = self.errors[x] + self.errors[key]
                 yield (self.clouds[x].min(axis=0) - points.max(axis=0) - slack,
                        self.clouds[x].max(axis=0) - points.min(axis=0) + slack,
-                       other.wall, slack + rest.TOUCH_MM)
+                       other, slack + rest.TOUCH_MM)
+
+    def between(self, key, spring, directions):
+        """(the spring of X, in which directions its wall may come before Y = key)."""
+        for low, high, other, slack in self.walls(key, spring):
+            with np.errstate(divide="ignore"):
+                a, b = (low - 1e-9) / directions, (high + 1e-9) / directions
+            near = np.fmax.reduce(np.minimum(a, b), axis=1)
+            far = np.fmin.reduce(np.maximum(a, b), axis=1)
+            yield other, np.maximum(near, slack) <= far
 
     def level(self, ids, spring, directions, h):
         """Where the floor meets a stop: the supports h and the walls before it."""
         levels = []
         for key in ids:
             level = h[key] + self.errors[key]
-            for low, high, wall, slack in self.walls(key, spring):
-                with np.errstate(divide="ignore"):
-                    a, b = (low - 1e-9) / directions, (high + 1e-9) / directions
-                near = np.fmax.reduce(np.minimum(a, b), axis=1)
-                far = np.fmin.reduce(np.maximum(a, b), axis=1)
-                level = level + wall * (np.maximum(near, slack) <= far)
+            for other, before in self.between(key, spring, directions):
+                level = level + other.wall * before
             levels.append(level)
         level = np.max(levels, axis=0)
         return level - spring.travel * _angle_cos(spring, directions) if spring else level
@@ -138,7 +143,7 @@ class Fall:
         self.clouds, self.directions = clouds, directions
         h = {key: _supports(cloud, directions) for key, cloud in clouds.items()}
         self.all = np.max(list(h.values()), axis=0)
-        stops = Stops(clouds, errors, drop)
+        self.stops = stops = Stops(clouds, errors, drop)
         self.soft = [(spring, _angle_cos(spring, directions),  # spring, cos, h
                       np.max([h[key] for key in spring.ids], axis=0)) for spring in stops.springs]
         self.curved = max(errors.values())
@@ -151,10 +156,13 @@ class Fall:
         self.travel = np.clip(self.all - self.level, 0, None)
 
     def end(self, i):
-        """(the body that ends the travel, its point)."""
-        ids = self.names[int(self.levels[:, i].argmax())]
-        key = max(ids, key=lambda k: (self.clouds[k] @ self.directions[i]).max())
-        return key, self.clouds[key][(self.clouds[key] @ self.directions[i]).argmax()]
+        """(the body that ends the travel, its point, the walls counted before it)."""
+        ids, spring = self.stops.all[int(self.levels[:, i].argmax())]
+        down = self.directions[i]
+        key = max(ids, key=lambda k: (self.clouds[k] @ down).max())
+        walls = {other.ids[0]: other.wall
+                 for other, before in self.stops.between(key, spring, down[None]) if before[0]}
+        return key, self.clouds[key][(self.clouds[key] @ down).argmax()], walls
 
     def touched(self, i):
         """The springs the floor reaches before it stops, first first: (spring, cos, gap)."""
@@ -237,12 +245,13 @@ def _round(values, digits=3):
 def row(fall, i, drop, known):
     down = fall.directions[i]
     travel = float(fall.travel[i])
-    body, point = fall.end(i)
+    body, point, walls = fall.end(i)
     pushing = fall.touched(i) if travel >= rest.TOUCH_MM else []
     return dict(side=side(down), down=_round(down), travel_mm=round(travel, 2),
                 result=judge(travel, known, drop)[0],
                 first_soft=pushing[0][0].ids[0] if pushing else None,
                 ends_on=body, at_mm=_round(point, 1),
+                **({"walls_mm": walls} if walls else {}),
                 **({"note": "short by no more than curved_mm"}
                    if 0 < drop.travel_mm - travel <= fall.curved + 1e-6 else {}),
                 **{k: round(v, 1) if isinstance(v, float) else v for k, v in known.items()})

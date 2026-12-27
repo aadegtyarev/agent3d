@@ -66,7 +66,7 @@ Travels in series do not add up: of a tyre on a sprung hub the first one used up
 
 ## Walls
 
-Squashing moves a soft body straight towards the thing, along the direction of the fall. So the wall of X counts for a hard Y in the directions where some point of X, moved so, meets Y. This is asked of their **boxes** along the axes (of a sprung Y: swept over its travel), so it errs on the safe side: with boxes that overlap, as of a shell and what it holds, the wall counts in every direction. Boxes that only touch do not count where the wall would be beside or behind.
+Squashing moves a soft body straight towards the thing, along the direction of the fall. So the wall of X counts for a hard Y in the directions where some point of X, moved so, meets Y. This is asked of their **boxes** along the axes (of a sprung Y: swept over its travel), so it errs on the safe side: with boxes that overlap, as of a shell and what it holds, the wall counts in every direction. A row names the walls it counted (`walls_mm`): if one of them plainly cannot get there, its box is wider than the body (a button, a hook), so draw that piece as a body of its own. Boxes that only touch do not count where the wall would be beside or behind.
 
 The least travel stays proven on the faces of the hull. The travel jumps where the wall starts to count, on the edges of the cone of the two boxes; these are sampled every 0.05°, so there it may be said too large by up to 0.0005 of the size of the thing (0.1 mm on 200 mm).
 
@@ -94,7 +94,7 @@ The g is of one mass that stops at once: no rate effects of TPU, no parts that l
 | `soft_absent` | bodies named in `soft` that are not in this answer: virtual or not installed |
 | `shallow` | every hard body that ends the travel too soon in some direction, with its least travel: the list of parts to move inwards |
 
-A row: `side` and `down` (the way to the floor in the axes of the model), `travel_mm`, `first_soft` (none: bare hard contact), `ends_on` and `at_mm` (the hard body, or the soft one whose travel is used up, and its point, as drawn), `g` or `g_at_least`, `g_from`; `note` when it is short by no more than `curved_mm`.
+A row: `side` and `down` (the way to the floor in the axes of the model), `travel_mm`, `first_soft` (none: bare hard contact), `ends_on`, `walls_mm` and `at_mm` (the hard body, or the soft one whose travel is used up, and its point, as drawn), `g` or `g_at_least`, `g_from`; `note` when it is short by no more than `curved_mm`.
 
 The g with force curves is computed on the hull faces, the grid, the six axes and the rests: a direction between them may be somewhat worse. A landing on two soft bodies at once is such a case; the axes cover the drawn pose.
 

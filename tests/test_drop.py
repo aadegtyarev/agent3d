@@ -82,7 +82,9 @@ class Travel(unittest.TestCase):
 
         nested = [cube("core", 20), cube("in", 27), cube("out", 34)]
         walls = drop(Soft(("in", "out"), wall_mm=3))
-        self.assertEqual(answer(nested, walls)["least_travel_mm"], 8)  # 14 less two walls
+        told = answer(nested, walls)
+        self.assertEqual(told["least_travel_mm"], 8)  # 14 less two walls
+        self.assertEqual(told["worst"][0]["walls_mm"], {"in": 3, "out": 3})
         parts = [cube("core", 10), cube("tyre", 20), cube("out", 30)]
         behind = drop(Soft(("out",), wall_mm=3), Soft(("tyre",), travel_mm=3))
         self.assertEqual(answer(parts, behind)["least_travel_mm"], 10)  # 3 of the tyre, 10 - 3
