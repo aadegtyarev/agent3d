@@ -45,8 +45,9 @@ Hinge("shin", ("shin",), (10, 0, -40), "+Y", range_deg=(-30, 90), on="thigh")
 - `bodies` — the IDs that turn together. Those the state does not have are left out, so one hinge may
   name the bodies of several poses.
 - `about`, `turn_axis` — a point of the axis and its direction, as in `Step`; the right-hand rule.
-- `range_deg` — `(lowest, highest)`, **counted from the pose drawn in the model**: that pose is 0.
-- `on` — the hinge that carries this one; left out: `root`.
+- `range_deg` — `(lowest, highest)`, **counted from the pose drawn in the model**: that pose is 0 and
+  lies within it.
+- `on` — the hinge that carries this one; left out or `"root"`: the free body.
 
 Slides are not supported. Gears, linkages and two wheels on one motor are `<equality>` of your file.
 
@@ -80,6 +81,7 @@ def load():
 ```xml
 <mujoco model="cart-on-a-floor">
   <include file="robot-mujoco/model.xml"/>
+  <option integrator="implicitfast"/>
   <worldbody>
     <geom name="floor" type="plane" size="2 2 0.1" pos="0 0 -0.0301"/>
   </worldbody>
@@ -111,9 +113,18 @@ for _ in range(1000):
 print("driven forward, m:", round(float(data.body("root").xpos[0]), 3))
 ```
 
+The integrator matters: with MuJoCo's default Euler at 2 ms these velocity motors are unstable on such
+light wheels, and the cart jumps.
+
 `MjSpec.attach` works too, when you want the robot at another place or with a prefix.
 
 Things MuJoCo does that surprise:
+
+- Angles of the export are in degrees: no `<compiler angle="radian"/>` before or around the include
+  (or use `MjSpec.attach`).
+- Loading through a relative path with a folder, such as `"sim/robot.xml"`, does not find the meshes of
+  an included file: give an absolute path.
+- A shaft in a bore with a small play touches at the start: the shapes are triangles and pieces.
 
 - Friction of a contact is the **larger** of the two geoms, and ours have the default 1: a slippery
   floor changes nothing by itself. Set it with `<pair>`, as above, or with `priority` on your geom.
@@ -140,13 +151,20 @@ at most 0.5 mm further than they would: a ribbed tyre stays a cylinder.
 - `added_mm3` — empty space that became solid; `extra_mm` — how far the shapes stick out;
 - `lost_mm3` — solid that no shape covers; `missing_mm` — how far the solid sticks out of the shapes.
 
-**Read them before you trust a contact.** Pieces approximate: thin walls, ribs, small slots and
-clearances of a millimetre or two may be gone. `start_overlaps` lists bodies of different simulator
+**Read them before you trust a contact.** Pieces approximate: thin walls, ribs, holes, narrow slots and
+clearances of a millimetre or two may be closed or gone; `extra_mm` shows it. `start_overlaps` lists bodies of different simulator
 bodies whose shapes already overlap at the start: MuJoCo will push them apart. Where a shape matters
 and is not good enough, replace it in your file (`MjSpec`), or draw the body simpler in the model.
 
 `soft_as_rigid` names the TPU bodies: they are rigid here. Contact softness is `solref` and `solimp`,
 yours.
 
-A hollow body with many openings, such as a robot's shell, may take some minutes and a gigabyte of
-memory.
+A hollow body with many openings, such as a robot's shell, takes minutes and up to a few gigabytes.
+The pieces are kept in `.cache/` of the project, by the version of the body. A decomposition is stopped
+after `--timeout` seconds for one body (300 by default) or at 3 GB; that body is then exported as its
+convex hull, **which closes every hollow**, and `problems` of the answer names it. CoACD can be slow on plain
+shapes too (a block with one narrow slot takes more than five minutes), so read `problems`.
+
+Pairs of `mated` in different simulator bodies switch off all contacts between those two bodies, not
+only between the pair: MuJoCo excludes whole bodies. `excluded_contacts` lists what is off. Of the
+carrier, only what stays filled while the hinge turns counts towards `filled_by`.

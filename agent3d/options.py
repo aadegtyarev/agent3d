@@ -38,7 +38,7 @@ OPTIONS = {
                            "takes gigabytes); used by check, challenge, disassemble, strength"),
     "--timeout": dict(type=float, metavar="SECONDS",
                       help="how long a run may take (default 900); used by check, challenge, "
-                           "disassemble"),
+                           "disassemble; export: each convex decomposition (default 300)"),
     "--from": dict(REPEATED, dest="view", metavar="VIEW",
                    help='front, back, left, right, top, bottom, iso (default) or '
                         '"elevation,azimuth"; repeated: one picture of all these views'),

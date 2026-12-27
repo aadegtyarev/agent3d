@@ -7,7 +7,7 @@ One meaning, one name in every command.
 | Option | Meaning | Where |
 |---|---|---|
 | `--project`, `--model`, `--params`, `--variant` | which build: the project folder, a model of `MODELS`, other parameters, a what-if variant | all commands |
-| `--workers N`, `--timeout SECONDS` | processes and time limit | all accept them; `--workers` acts in `check`, `challenge`, `disassemble`, `strength`, `--timeout` in the first three; both in `picture --problem` |
+| `--workers N`, `--timeout SECONDS` | processes and time limit | all accept them; `--workers` acts in `check`, `challenge`, `disassemble`, `strength`, `--timeout` in the first three (and per body in `export`); both in `picture --problem` |
 | `--json`, `--text` | form of the output | all |
 | `--state NAME` | a state; may be left out if there is only one (`picture` and `view` draw every body when there are several) | `rest`, `disassemble`, `picture`, `view` |
 | `--body PATTERN` | bodies: an ID or a pattern such as `'lid*'`, may be repeated | `drawings`, `strength`, `picture`, `view` |

@@ -96,6 +96,25 @@ class Masses(Case):
         self.assertEqual(said, dict(result="unknown", without_mass={"a": "needs mass_g or fill"}))
         self.assertFalse((self.folder / "out").exists())
 
+    def test_a_folder_of_another_hand_is_left_alone(self):
+        (self.folder / "out" / "meshes").mkdir(parents=True)
+        (self.folder / "out" / "meshes" / "a.stl").write_text("mine")
+        with self.assertRaises(Refusal):
+            self.export({"a": (cad.box(0, 9, 0, 9, 0, 9), 1)})
+        self.assertEqual((self.folder / "out" / "meshes" / "a.stl").read_text(), "mine")
+
+    def test_a_clash_of_names_leaves_the_folder_as_it_was(self):
+        self.export({"a": (cad.box(0, 9, 0, 9, 0, 9), 1)})
+        before = sorted(p.name for p in (self.folder / "out").rglob("*"))
+        with self.assertRaises(Refusal):
+            self.export({"b": (cad.box(0, 9, 0, 9, 0, 9), 1), "B": (cad.box(10, 19, 0, 9, 0, 9), 1)})
+        self.assertEqual(sorted(p.name for p in (self.folder / "out").rglob("*")), before)
+
+    def test_the_meshes_of_an_earlier_export_go(self):
+        self.export({"old": (cad.box(0, 9, 0, 9, 0, 9), 1)})
+        self.export({"new": (cad.box(0, 9, 0, 9, 0, 9), 1)})
+        self.assertEqual([p.name for p in (self.folder / "out" / "meshes").iterdir()], ["new.stl"])
+
     def test_a_model_of_another_hand_is_not_replaced(self):
         (self.folder / "out").mkdir()
         (self.folder / "out" / "model.xml").write_text("<mujoco/>")
@@ -154,13 +173,25 @@ class Hinges(Case):
         mujoco.mj_forward(model, data)
         np.testing.assert_allclose(data.geom("tip").xpos, (0.015, 0.022, -0.025), atol=1e-6)
 
+    def test_the_answer_says_what_a_mated_pair_switches_off(self):
+        _, said = self.export(self.PARTS, self.HINGES, mated={("base", "tip"): "a clip"})
+        self.assertEqual(said["excluded_contacts"], [dict(
+            simulator_bodies=["hand", "root"], mated=[["base", "tip"]],
+            no_contact_at_all_between={"hand": ["tip"], "root": ["base"]})])
+
     def test_a_wrong_hinge_is_refused(self):
         part = cad.solid("a", cad.box(0, 1, 0, 1, 0, 1), heavy(1))
         for wrong in (Hinge("w", ("b",), (0, 0, 0), "+Y"), Hinge("w", ("a",), None, "+Y"),
                       Hinge("w", ("a",), (0, 0, 0), "up"), Hinge("root", ("a",), (0, 0, 0), "+Y"),
-                      Hinge("w", ("a",), (0, 0, 0), "+Y", on="w")):
+                      Hinge("w", ("a",), (0, 0, 0), "+Y", on="w"),
+                      Hinge(["w"], ("a",), (0, 0, 0), "+Y"), Hinge("w", 1, (0, 0, 0), "+Y"),
+                      Hinge("w", ("a",), (0, 0, 0), "+Y", range_deg=(10, 20)),
+                      Hinge("w", ("a",), (0, 0, 0), "+Y", range_deg=90),
+                      Hinge("w", ("a",), (0, 0, 0), "+Y", on=["w"])):
             with self.subTest(wrong), self.assertRaisesRegex(ValueError, "hinge"):
                 project._check_scene(Scene("t", (part,), hinges=(wrong,)), {})
+        project._check_scene(Scene("t", (part,), hinges=(
+            Hinge("w", ("a",), (0, 0, 0), "+Y", on="root"),)), {})
 
 
 class Shapes(Case):
@@ -183,6 +214,14 @@ class Shapes(Case):
                               hinges=(Hinge("wheel", ("tyre",), (0, 0, 0), "+Y"),))
         self.assertEqual(said["shapes"]["tyre"]["shape"], "cylinder")
 
+    def test_a_filler_of_the_carrier_counts_only_if_it_stays_while_turning(self):
+        notched = disc(30, 10, 0) - cad.box(10, 35, -6, 6, -10, 10)
+        _, said = self.export({"wheel": (notched, 20),
+                               "peg": (cad.box(10, 30, -5, 5, -10, 10), 5)},
+                              hinges=(Hinge("w", ("wheel",), (0, 0, 0), "+Y"),))
+        self.assertNotIn("filled_by", said["shapes"]["wheel"])
+        self.assertEqual(said["shapes"]["wheel"]["shape"], "pieces")
+
     def test_a_hollow_stays_open(self):
         cup = cad.box(-30, 30, -30, 30, 0, 40) - cad.box(-25, 25, -25, 25, 5, 41)
         _, said = self.export({"cup": (cup, 50)})
@@ -196,6 +235,43 @@ class Shapes(Case):
         for _ in range(1000):
             mujoco.mj_step(model, data)
         self.assertLess(data.body("ball").xpos[2] - data.body("root").xpos[2], 0.02)
+
+
+class Hollows(Case):
+    """What is free inside a body stays free."""
+
+    def ball(self, z):
+        model, data = self.load(f'<body pos="0 0 {z}"><freejoint/>'
+                                '<geom name="ball" size="0.008" mass="0.01"/></body>')
+        return data.ncon
+
+    def test_a_closed_box_is_not_a_block(self):
+        shell = cad.box(-50, 50, -30, 30, 0, 43) - cad.box(-47, 47, -27, 27, 3, 40)
+        self.export({"shell": (shell, 50)})
+        self.assertEqual(self.ball(0.0215), 0)
+
+    def test_a_shell_with_a_slit(self):
+        shell = (cad.box(-50, 50, -30, 30, 0, 43) - cad.box(-47, 47, -27, 27, 3, 40)
+                 - cad.box(-40, 40, -1, 1, 30, 50))
+        self.export({"shell": (shell, 50)})
+        self.assertEqual(self.ball(0.02), 0)
+
+    def test_a_stopped_decomposition_is_named_and_left_as_its_hull(self):
+        cup = cad.box(-30, 30, -30, 30, 0, 40) - cad.box(-25, 25, -25, 25, 5, 41)
+        scene = Scene("t", (cad.solid("cup", cup, heavy(5)),))
+        said = mjcf.write(scene, State("s", installed=("cup",)), self.folder / "out",
+                          timeout=0.001)
+        self.assertEqual(said["shapes"]["cup"]["shape"], "hull")
+        self.assertEqual([p["body"] for p in said["problems"]], ["cup"])
+
+    def test_pieces_are_kept_by_the_version_of_the_body(self):
+        cup = cad.box(-30, 30, -30, 30, 0, 40) - cad.box(-25, 25, -25, 25, 5, 41)
+        scene = Scene("t", (cad.solid("cup", cup, heavy(5)),))
+        state, cache = State("s", installed=("cup",)), self.folder / "cache"
+        first = mjcf.write(scene, state, self.folder / "out", cache=cache)
+        self.assertEqual(len(list(cache.glob("coacd-cup.*.pkl"))), 1)
+        again = mjcf.write(scene, state, self.folder / "out", cache=cache, timeout=0.001)
+        self.assertEqual((again["shapes"], again["problems"]), (first["shapes"], []))
 
 
 class Command(Case):
@@ -215,7 +291,17 @@ class Command(Case):
                          ("written", -0.03, []))
         done = subprocess.run([sys.executable, "run.py"], capture_output=True, text=True,
                               cwd=self.folder)
-        self.assertGreater(float(done.stdout.split()[-1]), 0.1, done.stderr)
+        # 5 rad/s on wheels of 30 mm for 2 s, with both wheels on the floor.
+        self.assertAlmostEqual(float(done.stdout.split()[-1]), 0.30, delta=0.03, msg=done.stderr)
+        model = mujoco.MjModel.from_xml_path(str(self.folder / "robot.xml"))
+        data = mujoco.MjData(model)
+        data.ctrl[:] = 5
+        floor, tyres = model.geom("floor").id, {model.geom(n).id for n in ("tyre_l", "tyre_r")}
+        for step in range(1000):
+            mujoco.mj_step(model, data)
+            if step > 100:
+                on = {g for c in data.contact for g in c.geom if floor in c.geom}
+                self.assertLessEqual(tyres, on, step)
 
 
 if __name__ == "__main__":

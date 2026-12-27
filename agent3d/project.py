@@ -214,6 +214,10 @@ def _check_scene(scene, states):
 
 def _check_hinges(hinges, ids):
     """A wrong hinge would give the simulator another robot, silently."""
+    for hinge in hinges:
+        if not isinstance(hinge.name, str) or not isinstance(hinge.bodies, (tuple, list)):
+            raise ValueError(f"hinge {hinge.name!r}: name is a string and bodies a tuple "
+                             "of IDs")
     by_name = {hinge.name: hinge for hinge in hinges}
     turning = [key for hinge in hinges for key in hinge.bodies]
     if len(by_name) < len(hinges) or {"", "root", "world"} & set(by_name):
@@ -227,19 +231,21 @@ def _check_hinges(hinges, ids):
 
 
 def _hinge_problem(hinge, ids, by_name):
-    if not hinge.bodies or isinstance(hinge.bodies, str) or set(hinge.bodies) - ids:
+    if not hinge.bodies or set(hinge.bodies) - ids:
         return f"bodies is a tuple of IDs of the scene: {hinge.bodies!r}"
     if not is_point(hinge.about):
         return f"about is a point (x, y, z) of the axis: {hinge.about!r}"
     if not is_axis(hinge.turn_axis):
         return f"turn_axis is '+Y' or a vector such as (0, 1, 0): {hinge.turn_axis!r}"
     span = hinge.range_deg
-    if span is not None and not (len(span) == 2 and all(map(is_number, span))
-                                 and span[0] < span[1]):
-        return f"range_deg is (lowest, highest) or None: {span!r}"
+    if span is not None and not (isinstance(span, (tuple, list)) and len(span) == 2
+                                 and all(map(is_number, span))
+                                 and span[0] <= 0 <= span[1] and span[0] < span[1]):
+        return ("range_deg is (lowest, highest) around 0, the pose as drawn, or None: "
+                f"{span!r}")
     seen, on = {hinge.name}, hinge.on
-    while on is not None:
-        if on not in by_name or on in seen:
+    while on not in (None, "root"):
+        if not isinstance(on, str) or on not in by_name or on in seen:
             return f"on names another hinge, without a loop: {hinge.on!r}"
         seen.add(on)
         on = by_name[on].on
