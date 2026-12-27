@@ -238,6 +238,8 @@ def _cut(shape, swept):
 def _window(start, fixed, step):
     """The distances along the step where the two come within reach; never
     empty for a part cut near the way."""
+    if not isinstance(step.axis, str):  # tilted: the whole way is walked
+        return 0.0, step.stroke
     index, sign = 2 * "XYZ".index(step.axis[1]), 1 if step.axis[0] == "+" else -1
     low, high = start[index], start[index + 1]
     near, far = fixed[index] - REACH_MM, fixed[index + 1] + REACH_MM
@@ -310,6 +312,8 @@ def _fault(near):
 
 
 def _along_axis(axis, mm):
+    if not isinstance(axis, str):
+        return tuple(mm * np.array(axis) / np.linalg.norm(axis))
     return tuple((mm if axis[0] == "+" else -mm) if axis[1] == one else 0.0 for one in "XYZ")
 
 

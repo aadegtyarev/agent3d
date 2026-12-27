@@ -3,6 +3,7 @@ import json
 import math
 import tempfile
 import unittest
+from argparse import Namespace
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
@@ -11,8 +12,10 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from agent3d import Body, Instance, Scene, Screw, State, cad, screws
+from agent3d.answer import Refusal
 from agent3d.boxes import along
 from agent3d.cli import main
+from agent3d.commands.moves import state_of
 from agent3d.rest import _rests, rest
 
 GRAM = Body(mass_g=1.0)
@@ -172,6 +175,67 @@ def load():
                     answer = json.loads(out.getvalue())
         self.assertEqual(answer["mass_g"], 1)
         self.assertIn("without a push", answer["limitation"])
+
+    def test_several_states_the_refusal_says_which_is_the_whole_product(self):
+        parts = (Instance("low", (0, 10, 0, 10, 0, 10)), Instance("lid", (0, 10, 0, 10, 10, 20)))
+        states = {name: State(name, installed=held) for name, held in
+                  (("open", ("low",)), ("shut", ("low", "lid")))}
+        with self.assertRaises(Refusal) as refused:
+            state_of(Namespace(state=None, project=".", model=None, params={}, variant=None),
+                     "rest", Scene("m", parts), states)
+        said = refused.exception.record
+        self.assertIn("every body installed: shut", said["reason"])
+        self.assertEqual(said["next"][0], "agent3d rest --state shut")
+
+
+class Pushed(unittest.TestCase):
+    """A block of 1 kg, 100 x 100 x 50, weighs 9.81 N; its COM is 50 from every side."""
+    BLOCK = [box("block", (0, 100, 0, 100, 0, 50), 1000)]
+
+    def push(self, at, way, friction=None, parts=None):
+        return rest(parts or self.BLOCK, (at, way), friction)["push"]
+
+    def test_a_push_at_the_top_tips_over_the_far_edge_or_slides(self):
+        said = self.push((50, 0, 50), "+Y")
+        self.assertEqual((said["tips_at_n"], said["over"]["side"],
+                          said["tips_before_sliding_above_friction"]), (9.81, "+Y", 1.0))
+        said = self.push((50, 0, 50), "+Y", 0.5)
+        self.assertEqual((said["slides_at_n"], said["first"]), (4.91, "slides"))
+        self.assertEqual(self.push((50, 0, 50), "+Y", 1.2)["first"], "tips")
+
+    def test_a_tilted_push_counts_its_vertical_part(self):
+        # 45 degrees down: the lever about the far edge is (50 - 100) / sqrt(2) < 0 there.
+        said = self.push((50, 0, 50), (0, 1, -1), 0.5)
+        self.assertEqual((said["tips_at_n"], said["slides_at_n"], said["first"]),
+                         (None, 13.87, "slides"))
+        # Pushing down hard enough never slides it: friction holds more than the push asks.
+        self.assertEqual(self.push((50, 50, 50), (0, 1, -3), 0.5)["first"], "neither")
+        # Lifted by the edge: half the weight, over the edge opposite.
+        said = self.push((50, 100, 50), "+Z")
+        self.assertEqual((said["tips_at_n"], said["over"]["side"]), (4.91, "-Y"))
+
+    def test_a_vertical_push_slides_nothing_and_straight_up_it_lifts(self):
+        said = self.push((50, 50, 50), "+Z", 0.5)
+        self.assertEqual((said["tips_at_n"], said["slides_at_n"], said["lifts_at_n"],
+                          said["first"]), (None, None, 9.81, "lifts"))
+        said = self.push((50, 50, 50), "-Z", 0.5)
+        self.assertEqual((said["slides_at_n"], said["first"]), (None, "neither"))
+        self.assertNotIn("tips_before_sliding_above_friction", self.push((50, 100, 50), "+Z"))
+
+    def test_what_does_not_stand_is_said(self):
+        ball = [solid("ball", cad.ball((0, 0, 10), 10))]
+        self.assertFalse(self.push((0, 0, 20), "+X", parts=ball)["stands"])
+        over = [box("foot", (0, 10, 0, 10, 0, 5), 1), box("arm", (0, 50, 0, 10, 5, 10), 100)]
+        self.assertFalse(self.push((0, 0, 10), "+X", parts=over)["stands"])
+
+
+class PushedByCommand(unittest.TestCase):
+    def test_a_point_away_from_the_product_is_refused(self):
+        out = StringIO()
+        with redirect_stdout(out):
+            code = main(["rest", "--project", "examples/rounded", "--push", "500,0,0,+X"])
+        self.assertEqual(code, 2)
+        self.assertIn("mm away from the product", out.getvalue())
 
 
 class Sampled(unittest.TestCase):

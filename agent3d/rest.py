@@ -12,12 +12,12 @@ import manifold3d
 import numpy as np
 from build123d import CenterOf
 from scipy.optimize import nnls
-from scipy.spatial import cKDTree
+from scipy.spatial import ConvexHull, QhullError, cKDTree
 
 from . import cad, materials, screws
 from .printing import fill as printed
 from .checks import triangles
-from .boxes import AXES, along
+from .boxes import AXES, along, nearest_axis, unit
 
 MERGE_MM = 1e-4
 """rests apart by a lower barrier are one, when the triangles are exact"""
@@ -25,12 +25,16 @@ TOUCH_MM = 0.05
 """a body this near to the floor touches it"""
 FREE_DEG = 20
 """a rest wider than this is reported as one the body rolls in"""
+G_M_S2 = 9.81
+FLAT_MM = 0.01
+"""what is this near to the lowest point bears a push: a ball has no area there"""
 STEEL_G_CM3 = 7.85
 """what a bought screw without a Body of its own is taken to be"""
 
 
-def rest(instances):
-    """The answer for the bodies; "unknown" while any mass is not known."""
+def rest(instances, push=None, friction=None):
+    """The answer for the bodies; "unknown" while any mass is not known. push is
+    ((x, y, z), direction) of a force on the thing as drawn, standing on -Z."""
     parts = [p for p in instances if not (p.body and p.body.made == "virtual")]
     if not parts:
         raise ValueError("no body to put on the floor")
@@ -49,7 +53,9 @@ def rest(instances):
                 com_mm=_round(centre),
                 assumed_steel=[p.id for p in parts if p.body is screws.BOUGHT],
                 accuracy_mm=round(accuracy, 4), bodies=_listed(parts, masses, total),
-                **printed.note(parts), **_rests(clouds, centre, accuracy))
+                **printed.note(parts), **_rests(clouds, centre, accuracy),
+                **({"push": _push(clouds, centre, total / 1000 * G_M_S2,
+                                  *push, friction)} if push else {}))
 
 
 def _listed(parts, masses, total=None):
@@ -256,6 +262,66 @@ def _rests(clouds, centre, merge):
             **({"free_deg": round(float(free))} if free > FREE_DEG else {})))
     return dict(positions=positions,
                 **{"from": {side: reached(np.array(along(side, 1.0))) for side in AXES}})
+
+
+def _push(clouds, centre, weight, at, way, friction):
+    """The force at which a push tips the thing over an edge of what it stands
+    on, and at which it slides: statics, newtons."""
+    said = dict(at_mm=_round(at), direction=_round(unit(way)))
+    edges = _support(np.vstack(list(clouds.values())))
+    if edges is None:
+        return dict(said, stands=False, why="what touches the floor has no area")
+    d = np.array(unit(way))
+    tips = []
+    for start, end, out in edges:
+        inside = float((start - centre)[:2] @ out[:2])  # the centre of mass, from the edge
+        arm = float(d @ np.cross(np.cross((0, 0, 1), out), np.array(at) - start))
+        if inside <= 0:
+            return dict(said, stands=False, why="the centre of mass is not over what it "
+                        "stands on: it does not stand as drawn")
+        if arm > 1e-9:
+            tips.append((weight * inside / arm, start, end, out))
+    force, start, end, out = min(tips, key=lambda tip: tip[0], default=(None,) * 4)
+    flat, up = float(np.hypot(*d[:2])), float(d[2])
+    lifts = weight / up if up > 1e-9 else None
+    if force is not None and lifts is not None and force > lifts * (1 - 1e-6):
+        force = None  # it leaves the floor whole
+    if flat < 1e-9:
+        flat = 0.0
+    if lifts is not None and force is None:
+        said["lifts_at_n"] = round(lifts, 2)
+    said.update(stands=True, tips_at_n=None if force is None else round(float(force), 2))
+    if force is not None:
+        said["over"] = dict(side=nearest_axis(tuple(out)), edge_xy_mm=[_round(start[:2]),
+                                                                      _round(end[:2])])
+    if friction is None:  # no number of ours: which friction lets it tip first
+        if force is not None and flat:
+            said["tips_before_sliding_above_friction"] = round(
+                float(force * flat / max(weight - force * up, 1e-9)), 2)
+        return said
+    share = flat + friction * up
+    slides = friction * weight / share if flat and share > 1e-9 else None
+    happens = ((force, "tips"), (slides, "slides"), (None if force else lifts, "lifts"),
+               (np.inf, "neither"))
+    first = min((value, name) for value, name in happens if value is not None)[1]
+    return dict(said, friction=friction, first=first,
+                slides_at_n=None if slides is None else round(float(slides), 2))
+
+
+def _support(points):
+    """[(corner, next corner, outward normal)] of the hull of what touches the
+    floor, or None when it has no area."""
+    floor = points[:, 2].min()
+    touching = points[points[:, 2] <= floor + FLAT_MM][:, :2]
+    try:
+        corners = touching[ConvexHull(touching).vertices]  # counterclockwise
+    except (QhullError, ValueError):
+        return None
+    found = []
+    for a, b in zip(corners, np.roll(corners, -1, axis=0)):
+        dx, dy = (b - a) / np.linalg.norm(b - a)
+        found.append((np.array((*a, floor)), np.array((*b, floor)), np.array((dy, -dx, 0.0))))
+    return found
 
 
 def _round(vector):

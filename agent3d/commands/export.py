@@ -10,6 +10,7 @@ from agent3d import project
 from agent3d.commands.look import safe
 from agent3d.commands.printing import analysed, chosen, in_child, printer_of
 from agent3d.commands.moves import state_of
+from agent3d.forking import say
 from agent3d.common import build, command_line, select
 
 NOT_CARRIED = ["walls, infill, layer height, supports and temperatures: set them in the slicer",
@@ -48,7 +49,9 @@ def threemf(args):
     out = args.out or f"{safe(scene.model)}-3mf"
     single = Path(out).suffix.lower() == ".3mf"
     old = [] if single else _old(out)  # refused before the long part
+    say("printed bodies judged for the printer", f": {len(jobs)}")
     items, rows, risky, tolerance = _items(scene, jobs, printer)
+    say("writing the 3MF files")
     laid = _one_file(out, items, printer) if single else _plates(out, old, items, printer, declared)
     return {**project.head(args, scene), "out": out, "bodies": rows, **laid,
             "tolerance_mm": round(tolerance, 3), "at_risk": risky, **_carried(items, rows),

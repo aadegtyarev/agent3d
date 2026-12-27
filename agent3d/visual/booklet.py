@@ -14,7 +14,7 @@ import pyvista as pv
 from build123d import Location
 from PIL import Image
 
-from agent3d.boxes import along, parse_axis
+from agent3d.boxes import along, nearest_axis, parse_axis, shifted, unit
 from agent3d.printing import parts as printed
 
 from . import compose, model, picture
@@ -227,7 +227,7 @@ def _when(ends, box, sequences, solids):
 def _closes(step, box, solids):
     """Is one of the added bodies between the box and outside, on the way it
     was put in from?"""
-    low, sign = parse_axis(step["moves"][0][0])
+    low, sign = parse_axis(nearest_axis(step["moves"][0][0]))
     for key in step["bodies"]:
         other = np.ravel(picture.box_of([solids[key]]))
         across = all(other[i] < box[i + 1] and box[i] < other[i + 1]
@@ -274,18 +274,17 @@ def _path(step, standing, solids, margin):
 
 def _clear(box, there, axis):
     """How far along the axis the box must go to meet no box of those there."""
-    low, sign = parse_axis(axis)
+    steep = [(i, value) for i, value in enumerate(unit(axis)) if abs(value) > 1e-6]
     way = 0.0
     while True:
-        now = list(box)
-        now[low] += sign * way
-        now[low + 1] += sign * way
+        now = shifted(box, along(axis, way))
         met = [other for other in there
                if all(now[i] < other[i + 1] - 0.05 and other[i] < now[i + 1] - 0.05
                       for i in (0, 2, 4))]
         if not met:
             return way
-        way = max(other[low + 1] - box[low] if sign > 0 else box[low + 1] - other[low]
+        way = max(min(((other[2 * i + 1] - box[2 * i]) if value > 0
+                       else (box[2 * i + 1] - other[2 * i])) / abs(value) for i, value in steep)
                   for other in met)
 
 
@@ -338,7 +337,7 @@ def _score(look, view, axis):
     """(points of a view, the smaller part seen of the bodies off and at their place)."""
     seen = [look(view, which) for which in (_OFF, _AT)]
     direction = picture.camera(view)[0]
-    across = math.sqrt(max(0.0, 1 - direction[parse_axis(axis)[0] // 2] ** 2))  # not end-on
+    across = math.sqrt(max(0.0, 1 - float(np.dot(direction, unit(axis))) ** 2))  # not end-on
     points = sum(s + 0.2 * a for a, s, _ in seen) * (0.25 + 0.75 * across)
     return points, min(s / max(a, 1) for a, s, _ in seen)
 

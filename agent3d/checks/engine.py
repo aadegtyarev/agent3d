@@ -15,10 +15,10 @@ from itertools import combinations
 from math import isfinite, prod
 
 from agent3d import wires
-from agent3d.boxes import along, box_gap, peak_overlap, shifted, swept_box
+from agent3d.boxes import AXES, along, box_gap, middle, nearest_axis, peak_overlap, shifted, swept_box
 from agent3d.project import state_problem
 from agent3d.scene import in_state, TOUCH
-from . import clearance, mated
+from . import clearance, frame, mated
 from .knots import units
 
 BLOCKED = "blocked"
@@ -66,8 +66,19 @@ def evaluate(scene, state, group, operation, *, limit, probe=None):
                        if frozenset((row["moving"], row["obstacle"])) not in touching]
         not_judged += len(risks) - len(found[RISK])
     else:
-        found, not_judged = _walk(moving, obstacles, operation, limit, probe,
-                                  _mates(scene, state, group), touching)
+        mates = _mates(scene, state, group)
+        tilted = _tilted(operation)
+        if tilted:
+            moving, obstacles = (frame.turned(parts, tilted) for parts in (moving, obstacles))
+            walked = replace(operation, steps=(replace(operation.steps[0],
+                                                       axis=nearest_axis(tilted)),))
+        found, not_judged = _walk(moving, obstacles, walked if tilted else operation,
+                                  limit, probe, mates, touching)
+        if tilted:
+            for row in (row for rows in found.values() for row in rows):
+                row["axis"] = tilted
+                if "at" in row:
+                    row["at"] = frame.back(row["at"], tilted)
         gaps = None
     found = {kind: rows for kind, rows in found.items() if rows or kind not in (SEATS, MATED)}
     found[RISK], accepted = accept(scene, found[RISK])
@@ -83,6 +94,12 @@ def evaluate(scene, state, group, operation, *, limit, probe=None):
                 **found, **({} if gaps is None else {"gaps": gaps}),
                 **({"wires_not_seen": unseen} if unseen else {}),
                 clearance_not_evaluated=not_judged)
+
+
+def _tilted(operation):
+    """The direction of a path of one straight move that is no signed axis, or None."""
+    axis = operation.steps[0].axis if len(operation.steps) == 1 else None
+    return None if axis in AXES else axis
 
 
 def accept(scene, rows):
@@ -307,7 +324,8 @@ def overlap_at_rest(first, second, limit):
         return None
     if first.shape is None and second.shape is None:
         volume = prod(sides)
-        return dict(method="box", overlap_mm3=volume) if volume > limit else None
+        return (dict(method="box", overlap_mm3=volume, at=middle(a, b))
+                if volume > limit else None)
     try:
         from .probe import overlap
         return overlap(first, second, limit)
@@ -335,7 +353,7 @@ def bad_pairs(record):
 def what_is_wrong(row):
     """A row of evidence in short: the overlap, the reason or the two gaps."""
     knot = {"knot": row["knot"]} if "knot" in row else {}
-    for keys in (("overlap_mm3",), ("reason", "new_mm3"),
+    for keys in (("overlap_mm3", "at"), ("reason", "new_mm3", "at"),
                  ("gap_mm", "required_mm", "after_mm")):
         if keys[0] in row and row[keys[0]] != "no_overlap":
             return {**knot, **{key: row[key] for key in keys if key in row}}
@@ -456,7 +474,9 @@ def _judge(part, fixed, step, limit, probe, offset, pair=None):
         # Both bodies are exactly their box: the overlap is arithmetic.
         peak, volume = peak_overlap(part.bounds, fixed.bounds, step.axis, step.stroke)
         if volume > limit:
-            return WITNESS, dict(row, method="box_peak", offset_mm=peak, overlap_mm3=volume)
+            there = shifted(part.bounds, along(step.axis, peak))
+            return WITNESS, dict(row, method="box_peak", offset_mm=peak, overlap_mm3=volume,
+                                 at=middle(there, fixed.bounds))
     elif pair["gap"] <= 0 or not (pair["missing"] or pair["threaded"]):
         # Apart, a thread or a pair without a known need asks the kernel nothing.
         try:

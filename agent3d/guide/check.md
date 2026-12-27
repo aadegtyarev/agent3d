@@ -137,7 +137,7 @@ The answer is short: `summary`, then `problems`, one row per bad pair of the req
 | `result` | the verdict of this pair; the verdict of a request is the worst of its rows |
 | `bodies` | the two bodies |
 | `at` | the path where the pair was found (`assembled:` has none), and at which millimetre of it, when the pose is known |
-| `what` | `overlap_mm3`, or `gap_mm` and `required_mm` (and `after_mm`, for a seat), or `reason` |
+| `what` | `overlap_mm3`, or `gap_mm` and `required_mm` (and `after_mm`, for a seat), or `reason`. A row of an overlap (also `more overlap than at rest`) has `what.at`: a point `[x, y, z]` inside the common solid, mm, in the coordinates of the model, with the bodies where the pair was found; `witnesses` carry it as `at` |
 
 [`not_held`](#is-every-part-held) (only if there are any): the parts that nothing holds.
 
@@ -224,6 +224,8 @@ Scene(MODEL, instances, screws=(
           tool_mm=(6, 80), state="closed"),  # diameter and free length for the screwdriver
 ))
 ```
+
+`axis` is `"+Z"`, `"-X"` and the like, or any vector, not necessarily one long. Compute it from what tilts the face, `axis=(0, sin(radians(15)), -cos(radians(15)))`, or take it from the face, `axis=tuple(-face.normal_at())`: never round it, a screw a fraction of a degree off its seat is `blocked` with next to no volume. The answers name such a direction by its vector. In [`disassemble`](disassemble.md) and `apart:` every body may also move along the directions of the tilted screws, both ways, as well as along the axes: what is put into a tilted face comes out the way its screws do. A tilted face without a tilted screw gets no such direction.
 
 From the record the tool itself makes:
 

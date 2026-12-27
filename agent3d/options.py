@@ -74,6 +74,12 @@ OPTIONS = {
     "--end": dict(REPEATED, metavar="BODY@X,Y,Z[,DIR]",
                   help="an end of the wire, given twice: the body, the place on it and the "
                        "way the wire leaves (+X…-Z); X,Y,Z alone: a free end, --end=-3,0,5"),
+    "--push": dict(metavar="X,Y,Z,DIR",
+                   help="rest: a force on the thing as drawn: its point and way (+X…-Z or "
+                        "DX,DY,DZ); --push=-3,0,5,+X when X is negative"),
+    "--friction": dict(type=float, metavar="N",
+                       help="rest --push: the friction on the floor; left out: only the one "
+                            "above which it tips before sliding"),
     "--through": dict(REPEATED, metavar="X,Y,Z",
                       help="a point the wire has to pass; may be repeated, in order"),
     "--diameter-mm": dict(type=float, metavar="MM", help="the wire over its insulation"),

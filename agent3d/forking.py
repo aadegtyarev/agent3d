@@ -16,11 +16,22 @@ WORKERS = min(8, os.cpu_count() or 1)
 
 # Inherited by the children, so the function needs no pickling.
 _FUNCTION = None
+_SAID = set()
+
+
+def say(stage, detail=""):
+    """One line on stderr, once per stage of a run: what is being done."""
+    if stage not in _SAID:
+        _SAID.add(stage)
+        print(f"agent3d: {stage}{detail}", file=sys.stderr, flush=True)
 
 
 def progress(done, total, what):
-    """One line on stderr that a person watching a long run sees change."""
-    if total > 1 and sys.stderr.isatty():
+    """One line on stderr that a person watching a long run sees change; where
+    nobody watches, only that the stage has begun."""
+    if total > 1 and not sys.stderr.isatty():
+        say(what, f": {total}")
+    elif total > 1:
         print(f"\r{what}: {done} of {total} done, {total - done} left ", end="\n" if
               done == total else "", file=sys.stderr, flush=True)
 

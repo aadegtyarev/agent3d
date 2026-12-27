@@ -10,7 +10,7 @@ that is taken: the order is good to print only without any of them.
 from dataclasses import replace
 
 from agent3d import wires
-from agent3d.boxes import AXES
+from agent3d.boxes import AXES, said
 from agent3d.forking import WORKERS
 from agent3d.scene import in_state
 from . import knots
@@ -111,7 +111,8 @@ def _not_held(scene, state, order, groups, pairs, paths):
         if bodies & base or biggest(group) <= named or any(len(tie & bodies) == 1 for tie in ties):
             continue
         ways = {axis: way for (_, axis), way in pairs.computed([group]).items()}
-        ways.update((name, way) for (of, name), way in paths.requested().items() if of == group)
+        more = {**paths.requested(), **paths.slanted([group])}
+        ways.update((said(name), way) for (of, name), way in more.items() if of == group)
         if leaves := [name for name, way in ways.items() if not way["blocked"]]:
             found.append(dict(bodies=list(group), leaves=leaves))
             named |= bodies
@@ -145,7 +146,7 @@ def _row(moving, obstacle, way, group, step=1, **evidence):
     moves = way.get("moves")
     axis, stroke = moves[step - 1] if moves else (way["axis"], way["stroke_mm"])
     offset = evidence.get("offset_mm")
-    name = " then ".join(one for one, _ in moves) if moves else axis
+    name = " then ".join(said(one) for one, _ in moves) if moves else said(axis)
     return dict(moving=moving, obstacle=obstacle, step=step, axis=axis,
                 stroke_mm=stroke, group=list(group), operation=f"take out {name}",
                 **({"moves": moves} if moves else {}),
@@ -159,14 +160,15 @@ def _knot_rows(found):
         if knot.get("together"):
             text = f"{names} and {others} hold each other: {NO_WAY} to part them"
         else:
-            text = f"{names}: {NO_WAY}; the least in the way is along {knot['axis']}: {others}"
+            text = f"{names}: {NO_WAY}; the least in the way is along {said(knot['axis'])}: {others}"
         for pair in knot["pairs"]:
             why = pair["why"]
             untold = why.startswith("CAD error") or why == "no_pose_witness"
             yield (UNKNOWN if untold else BLOCKED), _row(
                 pair["moving"], pair["obstacle"], knot, knot["bodies"], knot=text,
                 **({"reason": why} if why != "overlap" else {}),
-                **{key: pair[key] for key in ("overlap_mm3", "offset_mm") if key in pair})
+                **{key: pair[key] for key in ("overlap_mm3", "offset_mm", "at")
+                   if key in pair})
 
 
 def _gap_rows(scene, order, steps, pairs, paths):

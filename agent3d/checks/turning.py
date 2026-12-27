@@ -17,7 +17,7 @@ import manifold3d
 import numpy as np
 
 from agent3d import cad
-from agent3d.boxes import along, box_gap, shifted
+from agent3d.boxes import box_gap, shifted, unit
 from . import engine, probe
 
 FINE_MM = 0.01
@@ -62,9 +62,9 @@ class Motion:
 
     def __init__(self, step, start):
         self.step, self.start = step, start
-        self.shift = step.stroke * _unit(step.axis) if step.stroke else np.zeros(3)
+        self.shift = step.stroke * np.array(unit(step.axis)) if step.stroke else np.zeros(3)
         self.angle = math.radians(step.angle_deg)
-        self.axis = _unit(step.turn_axis) if self.angle else np.array((0.0, 0.0, 1.0))
+        self.axis = np.array(unit(step.turn_axis)) if self.angle else np.array((0.0, 0.0, 1.0))
         self.about = np.array(step.about if self.angle else (0, 0, 0), float)
         self.ranges = {}  # body ID -> _ranges of it, asked by every pair
 
@@ -91,13 +91,6 @@ class Motion:
             return 0.0
         points = points - self.about - t * self.shift
         return float(np.linalg.norm(np.cross(points, self.axis), axis=1).max())
-
-
-def _unit(axis):
-    """A signed axis or any vector, one long."""
-    if isinstance(axis, str):
-        return np.array(along(axis, 1.0))
-    return np.array(axis, float) / math.hypot(*axis)
 
 
 def motions(operation):
@@ -346,8 +339,9 @@ def _turned(part, fixed, motion, limit, pair):
         parts, overlap = search(walked)
         if overlap:
             t, volume = overlap
+            shared = cad.posed(probe._solid(part), motion.at(t)) & probe._solid(fixed)
             return engine.WITNESS, dict(row, gap_mm=0.0, method="pose", overlap_mm3=volume,
-                                        **_place(motion, t))
+                                        at=probe.point_in(shared), **_place(motion, t))
         return engine._margin(pair, dict(row, **_nearest(walked, parts, pair["need"])))
     except TooMany:
         found = dict(reason=SLIDES)

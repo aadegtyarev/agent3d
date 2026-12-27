@@ -187,7 +187,8 @@ def read(module, params=None, model=None):
         problem = _problem(scene, states, request)
         if problem:
             raise ValueError(f"request {name!r}: {problem}")
-        _check_paths(name, request["paths"])
+        if "screw" not in request:  # its way is the tool's own, maybe tilted
+            _check_paths(name, request["paths"])
     added = _assembled(scene, states, requests)
     judged = [one["state"] for one in added.values()]
     requests = {**requests, **added, **wires.requests(scene, states, requests, judged),
@@ -211,7 +212,11 @@ def _check_pairs(scene, own):
 def _check_paths(name, paths):
     """A step that cannot be walked is refused before anything is computed."""
     for path in paths:
-        wrong = path.problem()
+        wrong = path.problem() or next((
+            (number, f"invalid axis: {step.axis!r}; write one of {', '.join(AXES)} "
+                     "(a vector needs angle_deg)")
+            for number, step in enumerate(path.steps, start=1)
+            if not step.angle_deg and step.axis not in AXES), None)
         if wrong:
             raise Refusal(BAD_REQUEST, f"request {name!r}, path {path.name!r}, "
                                        f"step {wrong[0]}: {wrong[1]}")

@@ -14,7 +14,7 @@ only: it never enters the steps.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
-from agent3d.boxes import AXES, opposite
+from agent3d.boxes import AXES, opposite, said
 
 CLEAR, AT_RISK = "clear", "at_risk"
 
@@ -27,6 +27,9 @@ class _World:
         self.by_hand = {frozenset(pair): why for pair, why in by_hand.items()}
         self.paths, self.ways, self.more = paths, {}, {}
         self.unit = unit
+        self.slants = paths.slants() if paths else ()
+        self.straight = (*AXES, *self.slants)
+        """the directions of one straight move, a knot is named along one"""
         self.add(candidates)
         if paths:
             self.follow(paths.requested())
@@ -50,8 +53,9 @@ class _World:
         return len({self.unit[key] for key in left}) < 2
 
     def directions(self, group):
-        """The paths first: of equal moves the declared one is taken."""
-        return (*self.more.get(group, ()), *AXES)
+        """The paths first: of equal moves the declared one is taken; the slants
+        last: of equal moves an axis is taken."""
+        return (*self.more.get(group, ()), *self.straight)
 
     def biggest(self, left):
         """The bodies of the one unit bigger than every other left, the one the
@@ -77,6 +81,9 @@ class _World:
         if new:
             for job, way in self.computed(new).items():
                 self._keep(job, way)
+            if self.slants:
+                for job, way in self.paths.slanted(new).items():
+                    self._keep(job, way)
         return groups
 
     def _keep(self, job, way):
@@ -105,7 +112,7 @@ class _World:
         direction, or that the project says give way."""
         only = {}
         for one in self.units(left):
-            for axis in AXES:
+            for axis in self.straight:
                 holding = self.units(other for _, other in self.against(one, axis, left, solved))
                 if len(holding) == 1:
                     only[one, axis] = holding[0]
@@ -265,7 +272,7 @@ def _weakest(world, left, solved):
     """The way with the fewest obstacles; among those, the one that lets the
     most go on."""
     ways = [(group, axis, world.against(group, axis, left, solved, True))
-            for group in world.candidates + world.pairs(left, solved) for axis in AXES
+            for group in world.candidates + world.pairs(left, solved) for axis in world.straight
             if 0 < len([key for key in group if key in left]) < len(left)]
     fewest = min(len(pairs) for _, _, pairs in ways if pairs)
     knots = [_knot(world, group, axis, pairs, left)
@@ -303,7 +310,7 @@ def _needed(world, left, knots):
 def _stuck(world, left):
     if world.done(left):
         return {}
-    return {key: {axis: {other: why for (_, other), why in
-                         world.against(world.unit[key], axis, left).items()}
-                  for axis in AXES}
+    return {key: {said(axis): {other: why for (_, other), why in
+                               world.against(world.unit[key], axis, left).items()}
+                  for axis in world.straight}
             for key in world.order if key in left}

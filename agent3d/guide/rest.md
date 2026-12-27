@@ -50,6 +50,26 @@ With `result: "found"`, `mass_g` and `com_mm` are the mass and the centre of mas
 
 A body without a drive stands up from any pose only if `positions` holds one position and it is the standing one. "Does not stand up by itself" is not "cannot stand up": motors may lift it, and freely turning wheels change the barriers.
 
+## A push
+
+```sh
+uv run agent3d rest --push 0,-40,60,+Y --friction 0.4
+```
+
+Does the thing tip or slide when a button or a screen is pressed, a knob turned, a plug pushed in. `--push X,Y,Z,DIR` is a force at this point, going `+X`…`-Z` or along `DX,DY,DZ`, on the thing as drawn, standing on its lowest points (`-Z` down). `--push=-3,0,5,+X` when X is negative. The answer adds `push`:
+
+| Field | Meaning |
+|---|---|
+| `tips_at_n` | the force at which it starts to tip, N; `null`: this push tips it over no edge |
+| `over` | the edge it tips over: `edge_xy_mm`, its two ends on the floor, and `side`, the way it faces |
+| `friction`, `slides_at_n` | only with `--friction`, your number for these feet on that floor (there is no default): the force at which it slides; `null`: it never does |
+| `first` | with `--friction`: `tips`, `slides`, `lifts` or `neither` |
+| `lifts_at_n` | the force pulls up and lifts the thing off the floor whole, before it tips over an edge, N |
+| `tips_before_sliding_above_friction` | without `--friction`: it tips before it slides on a floor with more friction than this |
+| `stands` | `false`, with `why`: it does not stand as drawn, or touches the floor in a point or a line |
+
+The point is on the product: farther than 5 mm from every body it is refused. The vertical part of a tilted force counts: pressing down holds, pulling up lifts; a vertical force slides nothing. A push off the middle may turn the thing in place before it slides: that is not looked at.
+
 ## What it does not prove
 
-The calculation is slow tipping without a push or momentum: a hard flat floor, no slipping, wheels locked, motors not counted. A fall with speed may throw it over a barrier; soft tyres and domes give way.
+The calculation is slow tipping without a push or momentum: a hard flat floor, no slipping (but see [a push](#a-push)), wheels locked, motors not counted. A fall with speed may throw it over a barrier; soft tyres and domes give way.

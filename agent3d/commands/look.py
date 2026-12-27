@@ -14,7 +14,7 @@ from agent3d.common import build, command_line, select
 from agent3d.pictures import sheets_of
 from agent3d.commands.check import options
 from agent3d.commands.moves import state_of
-from agent3d.forking import forked
+from agent3d.forking import forked, say
 from agent3d.scene import in_state
 
 NOT_FOR_MAKING = ("Sheets to compare a print with: no tolerances, sections or title block, "
@@ -183,11 +183,13 @@ def _assembly(args, module):
     out = out if Path(out).suffix else f"{out}.pdf"
     if Path(out).suffix.lower() != ".pdf":
         raise Refusal(BAD_REQUEST, f"--out {out}: the pictures of --assembly are a .pdf")
+    say("the order of assembly")
     record, = _orders(args, scene, states, requests, state.name)
     open_points = _printable(args, requests, record)
     there, drawn = _assembled_bodies(scene, state)
     sequences = booklet.order(record, there, scene.screws, scene.pairs)
     solids = {part.id: model.solid(part) for part in there}
+    say("drawing the pages")
     pages, steps, prepare = apart(
         booklet.write, out, booklet.title(head, state.name, not open_points),
         booklet.glue(scene.pairs, drawn), _wires(scene, state), sequences, solids,
@@ -294,7 +296,8 @@ def _problem(args, scene, states, request, of):
     parts = draw.posed(parts, row, *draw.way_of(row, record, request))
     told = dict(request=args.problem, result=row["result"], bodies=row["bodies"],
                 at=row.get("operation", record.get("operation")), what=what_is_wrong(row), other_pairs=others,
-                **({"marked": row["at"]} if "at" in row else {}))
+                # the points of a wire; the one point of an overlap is not marked
+                **({"marked": row["at"]} if isinstance(row.get("at", [0])[0], list) else {}))
     return scene, name, parts, dict(problem=told), row.get("gap_mm")
 
 
@@ -349,6 +352,7 @@ def view(args):
     module = project.open_project(args.project)
     from agent3d.visual import model, page
     scene, states, requests = build(module, args)
+    say("the order of disassembly and the page")
     name, parts = shown(args, "view", scene, states)
     parts, hidden = _drawn(args, scene, parts)
     colours = model.colours(scene.instances)

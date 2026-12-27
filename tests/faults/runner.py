@@ -36,6 +36,8 @@ def findings(command, answer):
         return late | inside | {(r["sight"], body) for r in problems for body in r["bodies"]}
     if command == "rest":
         assert answer["result"] == "found", answer
+        if answer.get("push", {}).get("first") == "tips":
+            return {("push", "tips")}
         down = answer["positions"][answer["from"]["-Z"]]["down"]
         return set() if down[2] < -0.999 else {("tips",)}
     if command == "disassemble":

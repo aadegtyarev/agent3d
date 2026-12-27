@@ -11,7 +11,7 @@ from hashlib import sha256
 from itertools import product
 from math import ceil
 
-from agent3d.boxes import AXES, along, box_gap, parse_axis, shifted, swept_box
+from agent3d.boxes import AXES, along, box_gap, nearest_axis, opposite, parse_axis, said, shifted, swept_box, unit
 from agent3d.forking import WORKERS, forked
 from agent3d.operation import Operation, Step
 from .disassemble import _depth, _mated, _passed_from, giving, met
@@ -19,7 +19,7 @@ from .engine import FREE, _judge, _mates, _needs, evaluate
 
 LONGEST_MM = 20.0
 """the longest first move of two; one that long is a path to declare"""
-ON_PATH = ("step", "offset_mm", "overlap_mm3", "reason", "gap_mm", "required_mm", "after_mm")
+ON_PATH = ("step", "offset_mm", "overlap_mm3", "at", "reason", "gap_mm", "required_mm", "after_mm")
 """what of a short pair on a path the answer says (apart.py)"""
 TRIED = 3
 """of the lengths of one pair of axes, the shortest ones"""
@@ -60,6 +60,20 @@ class Paths:
                          dict(self._judged(group, operation), request=name)
                          for name, group, operation in asked}
         return self.ways
+
+    def slants(self):
+        """The directions of the screws that go in along none of the axes, both
+        ways: a part of a tilted face leaves along them too."""
+        ways = [tuple(round(value, 6) + 0.0 for value in unit(screw.axis))
+                for screw in self.scene.screws if screw.axis not in AXES]
+        return tuple(dict.fromkeys(way for one in ways for way in (opposite(one), one)))
+
+    def slanted(self, groups):
+        """{(group, direction): way} of the groups along the slants."""
+        asked = [(group, way, Operation(said(way), (Step(way, self._out_of(group, way)),)))
+                 for group in groups for way in self.slants()]
+        self._judge_ahead([(group, operation) for group, _, operation in asked])
+        return {(group, way): self._judged(group, operation) for group, way, operation in asked}
 
     def size(self, group):
         """mm3 of the boxes of its bodies."""
@@ -195,9 +209,10 @@ class Paths:
             if pair in opened:
                 for rows in found:
                     rows.pop((one, other), None)
-                why = next(filter(None, (_mated(moving, fixed, *leg) for leg in legs)), None)
-                if why:
-                    blocked[one, other] = why
+                held = next(filter(None, (_mated(moving, fixed, *leg) for leg in legs)), None)
+                if held:
+                    blocked[one, other] = held["why"]
+                    seen[one, other] = {key: held[key] for key in ("at",) if key in held}
             elif (one, other) in blocked:
                 seen.setdefault((one, other), {})["depth_mm"] = max(
                     _depth(moving, fixed, *leg) for leg in legs)
@@ -231,11 +246,14 @@ class Paths:
 
     def _out_of(self, group, axis, start=(0.0, 0.0, 0.0)):
         """mm that takes a group, `start` off its place, out of the bounds."""
-        low, sign = parse_axis(axis)
-        bounds = [self.parts[key].bounds for key in self.order]
-        mine = [shifted(self.parts[key].bounds, start) for key in group]
-        reach = (max(b[low + 1] for b in bounds) - min(b[low] for b in mine) if sign > 0 else
-                 max(b[low + 1] for b in mine) - min(b[low] for b in bounds))
+        way = along(axis, 1.0)
+
+        def extent(bounds, end):  # the farthest (end=max) or nearest point along the way
+            return end(sum(value * bounds[2 * k + i] for k, (value, i) in enumerate(zip(way, pick)))
+                       for pick in product((0, 1), repeat=3))
+
+        reach = (max(extent(self.parts[key].bounds, max) for key in self.order)
+                 - min(extent(shifted(self.parts[key].bounds, start), min) for key in group))
         return float(ceil(reach + 1))
 
     def _in_the_way(self, meets, axis, mm, start, answers):

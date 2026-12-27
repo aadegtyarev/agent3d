@@ -6,7 +6,7 @@ from dataclasses import replace
 from math import ceil
 
 from agent3d.boxes import parse_axis, shifted
-from . import mated
+from . import frame, mated
 
 # What the geometry cannot tell of a pair; any other doubt is only a risk.
 UNTOLD = ("no_pose_witness", "CAD error")
@@ -33,7 +33,7 @@ def met(answer):
     """(blocked, where each overlaps, at risk, the rows at risk) by (moving,
     obstacle) of an answer of `evaluate`."""
     blocked = {_pair(row): "overlap" for row in answer["witnesses"]}
-    seen = {_pair(row): {key: row[key] for key in ("overlap_mm3", "offset_mm") if key in row}
+    seen = {_pair(row): {key: row[key] for key in ("overlap_mm3", "offset_mm", "at") if key in row}
             for row in answer["witnesses"]}
     short = {_pair(row): row for row in answer["risks"]}
     risked = {pair: row["reason"] if row.get("reason") in UNTOLD
@@ -49,21 +49,22 @@ def _pair(row):
 
 
 def _mated(one, other, axis, stroke, start=(0.0, 0.0, 0.0)):
-    """Why a pair that overlaps by design blocks a direction, or None: pulled
+    """{why, at} when a pair that overlaps by design blocks a direction: pulled
     apart, the two must not share more than they do where they stand (a screw
     leaves its thread and does not go sideways). start is where the move of
     `one` begins, off its place."""
     try:
-        more, _ = mated.excess(one, other, axis, stroke, start)
+        more, _, at = mated.excess(one, other, axis, stroke, start)
     except Exception as error:
-        return f"CAD error: {error}"
-    return "more overlap than at rest" if more else None
+        return dict(why=f"CAD error: {error}")
+    return dict(why="more overlap than at rest", at=at) if more else None
 
 
 def _depth(one, other, axis, stroke, start=(0.0, 0.0, 0.0)):
     """mm one of the two must give for the other to pass: the narrowest width,
     across the move, of what they would share."""
     from .probe import NOISE_MM3, _mesh
+    one, other, axis, start = frame.straight(one, other, axis, start)
     common = _passed_from(one, axis, stroke, start) ^ _mesh(other)[0]
     along_it = parse_axis(axis)[0] // 2
     widths = [min(box[i + 3] - box[i] for i in range(3) if i != along_it)

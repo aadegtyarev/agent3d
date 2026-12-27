@@ -55,9 +55,8 @@ class Step:
     def _straight_problem(self):
         if self.about is not None or self.turn_axis is not None:
             return "about and turn_axis belong to a turn: add angle_deg, or leave them out"
-        if self.axis not in AXES:
-            return (f"invalid axis: {self.axis!r}; write one of {', '.join(AXES)} "
-                    "(a vector needs angle_deg)")
+        if not is_axis(self.axis):
+            return f"invalid axis: {self.axis!r}; write one of {', '.join(AXES)}"
         if not is_number(self.stroke) or self.stroke <= 0:
             return "expected a positive finite stroke"
         return None

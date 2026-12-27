@@ -217,7 +217,8 @@ class Refused(unittest.TestCase):
         parts = (Instance("a", (0, 1, 0, 1, 0, 1)),)
         for step, words in ((Step("+X", 5, about=(0, 0, 0)), "add angle_deg"),
                             (Step(turn_axis="+Z"), "add angle_deg"),
-                            (Step("Z", 5), "write one of +Z")):
+                            (Step("Z", 5), "write one of +Z"),
+                            (Step((1, 1, 0), 5), "a vector needs angle_deg")):
             request = dict(state="s", group=("a",), limit_mm3=0.0,
                            paths=[Operation("swing", (Step("+X", 1), step))])
             module = SimpleNamespace(load=lambda: (
@@ -237,7 +238,7 @@ class Refused(unittest.TestCase):
 
     def test_a_turn_needs_its_axis_and_point(self):
         for step in (Step(angle_deg=90, turn_axis="+Z"), Step(angle_deg=90, about=(0, 0, 0)),
-                     turn(90, (0, 0, 0)), Step((1, 1, 0), 5)):
+                     turn(90, (0, 0, 0))):
             with self.subTest(step), self.assertRaises(ValueError):
                 answer(bar(), post(60), step)
 

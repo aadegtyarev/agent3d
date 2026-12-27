@@ -6,9 +6,10 @@ installed but not obstacles, and why the rest are absent.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import math
 from dataclasses import dataclass, field, replace
 
-from .boxes import is_number
+from .boxes import is_number, nearest_axis, unit
 
 MADE = ("printed", "bought", "machined", "virtual")
 """the allowed values of Body.made"""
@@ -295,8 +296,8 @@ class Screw:
     """(diameter, height) of the head"""
     at: tuple
     """the centre of the seat under the head"""
-    axis: str
-    """the signed axis the screw goes in along"""
+    axis: str | tuple
+    """the direction the screw goes in along: a signed axis or any vector"""
     through: dict
     """instance ID -> thickness of what it passes, from the head inwards"""
     into: str
@@ -309,6 +310,14 @@ class Screw:
     """an own solid: axis Z, seat at z = 0, shank down"""
     body: Body = None
     """how it is made; None means a bought screw with a thread"""
+
+    def __post_init__(self):
+        way = self.axis.tolist() if hasattr(self.axis, "tolist") else self.axis  # numpy
+        if isinstance(way, (list, tuple)) and len(way) == 3 and all(map(is_number, way)) \
+                and any(way):
+            near = nearest_axis(way)  # a vector along an axis is that axis
+            along_it = math.dist(unit(way), unit(near)) < 1e-9
+            object.__setattr__(self, "axis", near if along_it else tuple(map(float, way)))
 
 
 @dataclass(frozen=True)

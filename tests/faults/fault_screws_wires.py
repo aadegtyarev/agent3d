@@ -1,4 +1,6 @@
 """check: screws and wires."""
+from dataclasses import replace
+
 from agent3d import Screw, State
 from agent3d.scene import Pair
 
@@ -35,6 +37,43 @@ def lid_off(held):
 def shelf_over(height):
     """The tool needs 3 (head) + 50 mm above the seat: up to z = 76."""
     return screwed([box("shelf", 0, 30, 0, 30, height, height + 3)])
+
+
+def tilted(made, about=(1, 0, 0)):
+    """The same product turned 15 degrees: its screw along none of the axes."""
+    scene, states, requests = made
+    turn = cad.cad.Location((0, 0, 0), about, 15)
+    seat = cad.cad.Vertex(10, 15, 23).moved(turn)
+    axis = cad.cad.Vertex(0, 0, -1).moved(turn)
+    screw = replace(scene.screws[0], at=(seat.X, seat.Y, seat.Z), axis=(axis.X, axis.Y, axis.Z))
+    parts = [cad.solid(part.id, (part.shape or cad.box(*part.bounds)).moved(turn), part.body)
+             for part in scene.instances if part.id != "screw"]
+    return product(parts, screws=(screw,), pairs=scene.pairs)
+
+
+def tilted_under_shelf(height):
+    return tilted(shelf_over(height))
+
+
+def tilted_beside_rib(x):
+    """A rib on the lid, glued to it: the screw passes it of the screw on its way out; the
+    head reaches x = 12.75."""
+    scene, states, requests = screwed([box("rib", x, x + 2, 0, 30, 23, 30)])
+    glued = replace(scene, pairs=(Pair("rib", "lid", "glued", "a rib"),))
+    return tilted((glued, states, requests))
+
+
+def tilted_under_roof(hole):
+    """A roof of one with the base, its legs on the lid, over the screw: the
+    screw leaves only through the hole in it. Turned about Y, the lid slides out."""
+    roof = (cad.box(0, 40, 0, 30, 30, 33) + cad.box(36, 40, 0, 30, 23, 30)
+            + cad.box(0, 4, 0, 30, 23, 30))
+    roof -= cad.cad.Pos(10, 15, 31.5) * cad.cad.Cylinder(hole / 2, 5)
+    scene, states, requests = screwed([solid("roof", roof)])
+    glued = replace(scene, pairs=(Pair("roof", "base", "glued", "one print"),
+                                  Pair("lid", "base", "slides", "it slides out"),
+                                  Pair("lid", "roof", "slides", "it slides out")))
+    return tilted((glued, states, requests), (0, 1, 0))
 
 
 def wall_beside(room):
@@ -196,6 +235,12 @@ CASES = [
     Case("screw_forgotten", "check", lid_fastened, "screw", "none", ("not_held", "lid")),
     Case("magnet_not_said", "check", lid_fastened, "magnet", "none", ("not_held", "lid")),
     Case("tool_under_shelf", "check", shelf_over, 76.05, 75.95, sat("blocked", "tool:screw", "shelf")),
+    Case("tool_under_shelf_tilted", "check", tilted_under_shelf, 76.05, 75.95,
+         sat("blocked", "tool:screw", "shelf")),
+    Case("screw_passes_rib_tilted", "check", tilted_beside_rib, 14.5, 13.05,
+         hit("apart:closed", "at_risk", "screw", "rib")),
+    Case("screw_under_roof_tilted", "check", tilted_under_roof, 10, 5,
+         hit("apart:closed", "blocked", "screw", "roof")),
     Case("tool_by_wall", "check", wall_beside, 0.05, -0.05, sat("blocked", "tool:screw", "wall")),
     # Guide: a thread farther than 0.1 mm from the shank holds nothing.
     Case("thread_in_wide_hole", "check", lambda d: screwed(hole=d), 3.1, 3.3,

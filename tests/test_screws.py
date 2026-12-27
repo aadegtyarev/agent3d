@@ -9,6 +9,7 @@ from dataclasses import replace
 from agent3d import Joint, Load, Operation, Scene, Screw, State, Step, project
 from agent3d.checks import runner
 from agent3d.checks.apart import disassemble
+from agent3d.boxes import along
 from agent3d.commands.moves import state_of
 
 from agent3d import cad
@@ -40,7 +41,68 @@ def results(module):
     return {name: record["result"] for name, record in run["results"].items()}
 
 
+def tilted(module, degrees=15, about=(1, 0, 0)):
+    """The whole product turned: faces and screws are along none of the axes."""
+    scene, states, requests = module.load()
+    turn = cad.cad.Location((0, 0, 0), about, degrees)
+
+    def point(at):
+        found = cad.cad.Vertex(*at).moved(turn)
+        return found.X, found.Y, found.Z
+
+    scene = replace(scene, instances=tuple(cad.solid(part.id, part.shape.moved(turn), part.body)
+                                           for part in scene.instances),
+                    screws=tuple(replace(one, at=point(one.at), axis=point(along(one.axis, 1)))
+                                 for one in scene.screws))
+    return types.SimpleNamespace(load=lambda: (scene, states, requests))
+
+
 class Screws(unittest.TestCase):
+    def test_tilting_the_whole_product_changes_no_answer(self):
+        for case in (dict(), dict(wall=30), dict(hole=2.5),
+                     dict(loads=(Load("push", "lid", ((1, 1, 12), 2), (0, 0, -1)),))):
+            upright = results(lidded(**{**case, "loads": ()}))
+            for degrees, about in ((15, (1, 0, 0)), (40, (1, 1, 0))):
+                self.assertEqual(results(tilted(lidded(**{**case, "loads": ()}), degrees, about)),
+                                 upright, (case, degrees))
+
+    def test_a_tilted_screw_is_taken_out_along_its_axis(self):
+        scene, states, requests = project.read(tilted(lidded()))
+        steps, stuck, _ = disassemble(scene, states["open"], [], requested=project.declared(requests),
+                                      workers=1)
+        self.assertEqual(([step["bodies"] for step in steps], stuck), ([["s"], ["lid"]], {}))
+        way, = steps[0]["moves"]
+        for said, expected in zip(way[0], (0, -0.258819, 0.965926)):
+            self.assertAlmostEqual(said, expected, 5)
+
+    def test_a_part_of_a_tilted_face_leaves_the_way_its_screw_does(self):
+        # A display in a pocket of a body, under a frame held by one screw.
+        hole = lambda diameter, z0, z1: cad.cylinder(diameter, z0, z1).moved(
+            cad.cad.Location((5, 20, 0)))
+        parts = (cad.solid("body", cad.box(0, 60, 0, 40, 0, 20) - cad.box(10, 50, 10, 30, 15, 20)
+                           - hole(2.5, 6, 24)),
+                 cad.solid("display", cad.box(10.7, 49.3, 10.7, 29.3, 15, 20)),
+                 cad.solid("frame", cad.box(0, 60, 0, 40, 20, 22) - cad.box(14, 46, 14, 26, 20, 22)
+                           - hole(3.4, 18, 24)))
+        screw = replace(SCREW, at=(5, 20, 22), thread_mm=3, length_mm=10, through={"frame": 2},
+                        into="body", tool_mm=(6, 50))
+        states = {"open": State("open", installed=tuple(part.id for part in parts))}
+        module = types.SimpleNamespace(load=lambda: (Scene("m", parts, screws=(screw,)),
+                                                     states, {}))
+        for product in (module, tilted(module), tilted(module, 67, (1, 2, 1))):
+            scene, states_, _ = project.read(product)
+            steps, stuck, _ = disassemble(scene, states_["open"], [], workers=2)
+            self.assertEqual(([step["bodies"] for step in steps], stuck),
+                             ([["s"], ["frame"], ["display"]], {}))
+
+    def test_a_vector_along_an_axis_is_that_axis(self):
+        self.assertEqual(replace(SCREW, axis=(0, 0, -7.5)).axis, "-Z")
+
+    def test_a_screw_that_goes_nowhere_is_refused(self):
+        for axis in ((0, 0, 0), "up", (1, 0), None, 5, (True, 0, 0), [0, "a", 1]):
+            with self.assertRaisesRegex(ValueError, "invalid axis"):
+                project.read(lidded(replace(SCREW, axis=axis)))
+
     def test_one_record_gives_the_body_the_states_the_thread_the_request_and_the_joint(self):
         loads = (Load("push", "lid", ((1, 1, 12), 2), (0, 0, -1)),)
         scene, states, requests = project.read(lidded(loads=loads))

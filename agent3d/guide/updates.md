@@ -4,6 +4,26 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: progress without a terminal
+
+- Long commands say on stderr which stage they are at, also when it is no terminal: keep stderr apart from the JSON of stdout.
+
+## 27.12.2026: which state
+
+- A command that needs one of several states says in its refusal which of them holds every body, first in `next`.
+
+## 27.12.2026: tipping under a push
+
+- New [`rest --push`](rest.md#a-push) with `--friction`: the force at which the thing tips or slides. No other answer changes.
+
+## 27.12.2026: where an overlap is
+
+- Every row of an overlap says [`at`](check.md#the-answer), a point inside the common solid. No verdict changes.
+
+## 27.12.2026: a screw along any direction
+
+- [`Screw.axis`](check.md#screws) takes any vector: replace screws drawn as bodies, their `snaps` pairs and the bodies standing in for the screwdriver by records. With a tilted screw, disassembly also moves every body along its direction, both ways. Models with screws along the axes answer as before.
+
 ## 27.12.2026: `route` proposes a way for a wire
 
 - New [`route`](route.md): points to paste into `cad.wire` and holes through printed walls for `cad.drill` (also new: the cylinder between two points). No answer of another command changes.

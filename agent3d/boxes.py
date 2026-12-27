@@ -24,8 +24,33 @@ def parse_axis(axis):
     return 2 * "XYZ".index(axis[1]), 1 if axis[0] == "+" else -1
 
 
+def unit(axis):
+    """A signed axis or any vector, one long."""
+    if isinstance(axis, str):
+        i, sign = parse_axis(axis)
+        return tuple(float(sign) if k == i // 2 else 0.0 for k in range(3))
+    length = math.hypot(*axis)
+    return tuple(value / length for value in axis)
+
+
+def said(axis):
+    """A direction as a name says it: a signed axis as it is, a vector short."""
+    if isinstance(axis, str):
+        return axis
+    return "({:.3g}, {:.3g}, {:.3g})".format(*unit(axis))
+
+
+def nearest_axis(axis):
+    """The signed axis nearest to a signed axis or a vector."""
+    way = unit(axis)
+    k = max(range(3), key=lambda k: abs(way[k]))
+    return ("-" if way[k] < 0 else "+") + "XYZ"[k]
+
+
 def opposite(axis):
     """The other way along the same axis."""
+    if not isinstance(axis, str):
+        return tuple(-value + 0.0 for value in axis)
     i, sign = parse_axis(axis)
     return ("-" if sign > 0 else "+") + axis[1]
 
@@ -46,13 +71,15 @@ def shifted(bounds, offset):
 
 
 def along(axis, distance):
-    """The vector of a distance along a signed axis."""
-    i, sign = parse_axis(axis)
-    return tuple(sign * distance if k == i // 2 else 0.0 for k in range(3))
+    """The vector of a distance along a signed axis or any vector."""
+    return tuple(distance * value + 0.0 for value in unit(axis))
 
 
 def swept_box(bounds, axis, stroke):
-    """The bounding box of the entire translation: one face moved outwards."""
+    """The bounding box of the entire translation: faces moved outwards."""
+    if not isinstance(axis, str):
+        way = along(axis, stroke)
+        return tuple(bounds[i] + (max if i % 2 else min)(way[i // 2], 0.0) for i in range(6))
     i, sign = parse_axis(axis)
     result = list(bounds)
     result[i if sign < 0 else i + 1] += sign * stroke
@@ -61,9 +88,16 @@ def swept_box(bounds, axis, stroke):
 
 def grown_box(bounds, axis, mm):
     """The box with one face moved outwards by mm (inwards when negative)."""
+    parse_axis(axis)  # one face: a signed axis only
     result = swept_box(bounds, axis, mm)
     validate_box(result)
     return result
+
+
+def middle(first, second):
+    """The centre of the part two overlapping boxes share, to two places."""
+    return [round((max(first[i], second[i]) + min(first[i + 1], second[i + 1])) / 2, 2)
+            for i in (0, 2, 4)]
 
 
 def box_gap(first, second):

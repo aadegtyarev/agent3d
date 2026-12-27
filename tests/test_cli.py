@@ -35,6 +35,12 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(answer["limit_mm3"], 0.0)
         self.assertEqual(answer["witnesses"][0]["obstacle"], "stop")
 
+    def test_without_a_terminal_each_stage_is_said_once(self):
+        lines = run().stderr.splitlines()
+        stages = [line.split(":")[1] for line in lines if line.startswith("agent3d: ")]
+        self.assertIn(" requests", stages)
+        self.assertEqual(len(stages), len(set(stages)), lines)
+
     def test_a_request_that_the_stage_leaves_out_says_so(self):
         done = run("--stage", "look", "--request", "drawer+X")
         self.assertEqual(done.returncode, 2, done.stdout)
@@ -51,7 +57,7 @@ class CommandLine(unittest.TestCase):
         self.assertNotIn("details", out)
         self.assertNotIn("params", out)
         self.assertEqual([(row["result"], row["bodies"], row["what"]) for row in out["problems"]],
-                         [("blocked", ["tab", "stop"], {"overlap_mm3": 4.0}),
+                         [("blocked", ["tab", "stop"], {"overlap_mm3": 4.0, "at": [4.5, 5.5, 2.0]}),
                           ("at_risk", ["body", "stop"],
                            {"gap_mm": 1.0, "required_mm": 1.666})])
         self.assertEqual(list(out)[-4:], ["results", "limitation", "next", "checks"])

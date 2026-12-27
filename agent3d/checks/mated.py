@@ -9,6 +9,7 @@ from dataclasses import replace
 from math import ceil, prod
 
 from agent3d.boxes import along, opposite, shifted, swept_box
+from . import frame
 from .sweep import contact_window, extent_along
 
 NOISE_MM3 = 1e-6
@@ -28,19 +29,25 @@ TOO_LONG = ("mated: one body drags through the material of the other, and the co
 
 def excess(one, other, axis, stroke, offset=STILL, limit=0.0):
     """(does a body pass through more of the other than they share at rest,
-    the volume at rest) on a step that begins at the offset.
+    the volume at rest, a point of what is more or None) on a step that begins at the offset.
 
     The whole passed space is measured, so nothing between two poses is missed,
     and from both sides: what one body passes of the other, and the other way
     round. Only what lies outside the overlap at rest counts.
     """
+    said = axis
+    one, other, axis, offset = frame.straight(one, other, axis, offset)
     back = tuple(-v for v in offset)
     for moving, fixed, way, start in ((one, other, axis, offset),
                                       (other, one, opposite(axis), back)):
         rest, new, inexact = _passed(moving, fixed, way, stroke, start)
         if new > max(inexact + NOISE_MM3, limit):
-            return True, rest
-    return False, rest
+            from .probe import carried_point, passed_point
+            at = passed_point(moving, fixed, way, stroke, start)
+            if moving is not one:  # found in `one` as drawn: say it in `other`
+                at = carried_point(at, moving, axis, start, offset)
+            return True, rest, frame.back(at, said)
+    return False, rest, None
 
 
 def judge(moving, fixed, step, offset, limit):
@@ -48,7 +55,7 @@ def judge(moving, fixed, step, offset, limit):
     boxes meet: "mated" when the move takes it apart, "risks" when one body
     drags through the other, "witnesses" when the overlap grows."""
     try:
-        more, rest = excess(moving, fixed, step.axis, step.stroke, offset, limit)
+        more, rest, _ = excess(moving, fixed, step.axis, step.stroke, offset, limit)
         if not more:
             return "mated", dict(rest_mm3=rest)
         grown, volume, distance, elsewhere, all_seen = _poses(moving, fixed, step, offset,
@@ -56,13 +63,19 @@ def judge(moving, fixed, step, offset, limit):
     except Exception as error:
         return "unresolved", dict(reason="CAD error", detail=str(error))
     if grown:
-        return "witnesses", dict(method="mated_pose", offset_mm=distance,
-                                 overlap_mm3=volume, rest_mm3=rest)
+        from .probe import grown_point
+        way = tuple(o + s for o, s in zip(offset, along(step.axis, distance)))
+        return "witnesses", dict(method="mated_pose", offset_mm=distance, overlap_mm3=volume,
+                                 rest_mm3=rest, at=grown_point(moving, fixed, way))
     if not all_seen:
         return "unresolved", dict(reason=TOO_LONG, rest_mm3=rest)
     new, place = elsewhere
-    return "risks", dict(reason=DRAGS, rest_mm3=rest,
-                         **(dict(new_mm3=new, offset_mm=place) if new > NOISE_MM3 else {}))
+    said = dict(reason=DRAGS, rest_mm3=rest)
+    if new > NOISE_MM3:
+        from .probe import grown_point
+        way = tuple(o + s for o, s in zip(offset, along(step.axis, place)))
+        said.update(new_mm3=new, offset_mm=place, at=grown_point(moving, fixed, way))
+    return "risks", said
 
 
 def _poses(moving, fixed, step, offset, rest, limit):

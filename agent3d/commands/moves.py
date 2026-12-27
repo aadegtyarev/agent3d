@@ -6,9 +6,11 @@ from dataclasses import replace
 
 from agent3d import project, screws, wires
 from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
+from agent3d.boxes import is_number, unit
 from agent3d.checks.clearance import declared_bases
 from agent3d.checks.apart import disassemble as take_apart
 from agent3d.common import build, command_line, select
+from agent3d.operation import is_axis
 from agent3d.commands.check import options
 from agent3d.scene import in_state
 
@@ -30,10 +32,7 @@ def state_of(args, command, scene, states, own=None):
     if name is None and len(own_states) == 1:
         name, = own_states
     if name is None:
-        raise Refusal(BAD_REQUEST, "this project has several states: name one with --state",
-                      states=sorted(own_states),
-                      next=[command_line(args, command, ("--state", one))
-                            for one in list(own_states)[:3]])
+        raise _which_state(args, command, scene, own_states)
     if name not in states:
         raise Refusal(NOT_FOUND, "no such state of this project", state=name,
                       states=sorted(states))
@@ -43,15 +42,72 @@ def state_of(args, command, scene, states, own=None):
     return states[name]
 
 
+def _which_state(args, command, scene, states):
+    """The refusal of a command that needs one of several states: the whole
+    product, every body installed, first."""
+    bodies = {part.id for part in scene.instances
+              if not (part.body and part.body.made == "virtual")}
+    whole = [name for name, state in states.items() if bodies <= set(state.installed)]
+    said = (f"; the whole product, every body installed: {', '.join(whole)}" if whole else
+            "; no state holds every body")
+    first = [*whole, *(name for name in states if name not in whole)][:3]
+    return Refusal(BAD_REQUEST, f"this project has several states: name one with --state{said}",
+                   states=sorted(states),
+                   next=[command_line(args, command, ("--state", one)) for one in first])
+
+
 def rest(args):
     module = project.open_project(args.project)
     from agent3d.rest import rest as lie
     scene, states, _ = build(module, args)
     state = state_of(args, "rest", scene, states)
+    push = _pushed(args)
+    parts = [part for part in in_state(scene, state).instances if part.id in state.installed]
+    if push:
+        _on_the_thing(parts, push[0])
     return {**project.head(args, scene), "state": state.name,
-            **lie([part for part in in_state(scene, state).instances
-                   if part.id in state.installed]),
-            "limitation": AT_REST}
+            **lie(parts, push, args.friction),
+            "limitation": AT_REST + (PUSHED if push else "")}
+
+
+PUSHED = (" push: the force at which the thing as drawn begins to tip or to slide, by "
+          "statics; its turning in place under a push off the middle is not looked at.")
+
+
+PUSH_REACH_MM = 5.0
+
+
+def _on_the_thing(parts, at):
+    """Refuse a push at a point away from every body: a slip in the numbers."""
+    from agent3d import cad
+    point, far = cad.vertex(at), []
+    for part in parts:
+        solids = (part.shape or cad.box(*part.bounds)).solids()
+        far += [0.0 if one.is_inside(at) else one.distance_to(point) for one in solids]
+    if min(far) > PUSH_REACH_MM:
+        raise Refusal(BAD_REQUEST, f"--push: the point is {min(far):.3g} mm away from the "
+                                   f"product; give one on it (within {PUSH_REACH_MM:g} mm)")
+
+
+def _pushed(args):
+    """((x, y, z), direction) of --push, or None."""
+    if args.push is None:
+        if args.friction is not None:
+            raise Refusal(BAD_REQUEST, "--friction goes with --push")
+        return None
+    if args.friction is not None and not (is_number(args.friction) and args.friction > 0):
+        raise Refusal(BAD_REQUEST, f"--friction is a number above 0: {args.friction}")
+    words = args.push.split(",")
+    try:
+        at = tuple(float(word) for word in words[:3])
+        way = words[3] if len(words) == 4 else tuple(float(word) for word in words[3:])
+        if len(at) == 3 and is_axis(way) and all(map(is_number, (*at, *unit(way)))):
+            return at, way
+    except (ValueError, ZeroDivisionError):
+        pass
+    raise Refusal(BAD_REQUEST, f"--push takes X,Y,Z,DIR: the point and the way of the force, "
+                               f"DIR +X…-Z or DX,DY,DZ, such as --push 0,-40,60,+Y: "
+                               f"{args.push!r}")
 
 
 NO_ENCLOSURE = ('this model declares no enclosure. In model3d.py: '
@@ -207,6 +263,9 @@ def disassemble(args):
     state = replace(state, excluded={**state.excluded, **dict.fromkeys(loose, "a wire")})
     steps, stuck, knots = take_apart(scene, state, groups,
                                      requested=project.declared(requests), **options(args))
+    # One move is said by axis and stroke_mm; a list of moves would break the table.
+    steps = [{key: value for key, value in step.items()
+              if key != "moves" or len(value) > 1} for step in steps]
     return {**project.head(args, scene), "state": state.name,
             "verdict": _verdict(state, stuck), "stuck": stuck, "steps": steps,
             **({"knots": knots} if knots else {}),

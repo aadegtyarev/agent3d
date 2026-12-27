@@ -148,14 +148,15 @@ class Assembled(unittest.TestCase):
     def test_an_overlap_is_found_and_a_touch_is_not_one(self):
         out = self.check(self.INSIDE)
         self.assertEqual((out["result"], out["witnesses"]),
-                         ("blocked", [dict(bodies=["a", "b"], method="box", overlap_mm3=100)]))
+                         ("blocked", [dict(bodies=["a", "b"], method="box", overlap_mm3=100,
+                                           at=[9.5, 5.0, 5.0])]))
         self.assertEqual(self.check(self.BESIDE)["result"], "clear")
 
     def test_what_the_project_names_is_not_judged_and_is_shown(self):
         mated = self.check(self.INSIDE, mated={("b", "a"): "a plug in its socket"})
         self.assertEqual((mated["result"], mated["mated"]),
                          ("clear", [dict(bodies=["a", "b"], method="box", overlap_mm3=100,
-                                         why="a plug in its socket")]))
+                                         at=[9.5, 5.0, 5.0], why="a plug in its socket")]))
         self.assertEqual(self.check(self.INSIDE, excluded={"b": "a wire"})["result"], "clear")
 
     def test_a_screw_that_overlaps_its_hole_must_be_named(self):

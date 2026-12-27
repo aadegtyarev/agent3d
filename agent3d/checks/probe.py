@@ -7,8 +7,11 @@ kernel confirms an overlap on the solids themselves, in one pose.
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import build123d
+import numpy as np
 
-from agent3d.boxes import along, shifted, swept_box
+from dataclasses import replace
+
+from agent3d.boxes import along, shifted, swept_box, unit
 from agent3d.cad import bounds, box, volume
 from . import sweep, triangles
 
@@ -45,9 +48,11 @@ def probe(moving, fixed, axis, stroke, limit, offset=(0.0, 0.0, 0.0), near=False
         for distance in _poses(moving, fixed, axis, stroke, common, offset):
             if _apart(moving, obstacle, slack, axis, distance, offset):
                 continue  # spares a boolean of the kernel
-            overlap = volume(_pose(moving, axis, distance, offset) & _solid(fixed))
+            shared = _pose(moving, axis, distance, offset) & _solid(fixed)
+            overlap = volume(shared)
             if overlap > max(limit, NOISE_MM3):
-                return dict(method="CAD_pose", offset_mm=distance, overlap_mm3=overlap)
+                return dict(method="CAD_pose", offset_mm=distance, overlap_mm3=overlap,
+                            at=point_in(shared))
     upper = common.volume() + slack * common.surface_area()
     if upper > limit and not touch:
         return dict(reason="no_pose_witness", passed_overlap_mm3=upper, gap_mm=0.0)
@@ -65,9 +70,10 @@ def overlap(first, second, limit):
     touch = _only_touch(common, slack)
     if touch and not slack:
         return None
-    found = volume(_solid(first) & _solid(second))
+    shared = _solid(first) & _solid(second)
+    found = volume(shared)
     if found > max(limit, NOISE_MM3):
-        return dict(method="CAD", overlap_mm3=found)
+        return dict(method="CAD", overlap_mm3=found, at=point_in(shared))
     if touch or common.volume() <= limit:
         return None
     return dict(reason="the triangles overlap and the solids do not",
@@ -102,6 +108,75 @@ def shared_at(moving, fixed, ways):
         new = max((common - rest).volume(), (common - rest.translate(way)).volume())
         yield (common.volume(), new,
                (slack + more) * common.surface_area() / 2)
+
+
+def point_in(common):
+    """A point inside a common part (a shape of the kernel or triangles), to two
+    places: halfway in from the middle of the largest triangle of its largest piece."""
+    try:
+        if not hasattr(common, "decompose"):
+            common = triangles.mesh(common)[0]
+        piece = max(common.decompose(), key=lambda one: one.volume()).to_mesh64()
+        corners = np.asarray(piece.vert_properties)[:, :3][np.asarray(piece.tri_verts)]
+        normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+        largest = np.linalg.norm(normals, axis=1).argmax()
+        point = corners[largest].mean(axis=0)
+        way = -normals[largest] / np.linalg.norm(normals[largest])
+        point = point + way * _depth_in(corners, point, way) / 2
+    except ValueError:  # a skin too thin to be triangles: the middle of its box
+        low, high = np.array(common.bounding_box()).reshape(2, 3) \
+            if hasattr(common, "decompose") else np.array(bounds(common)).reshape(3, 2).T
+        point = (low + high) / 2
+    return [round(float(value), 2) + 0.0 for value in point]
+
+
+def carried_point(point, body, axis, start, offset):
+    """A point of a space the body, at `start`, passes moving against the axis,
+    carried along the axis into the middle of the body; then moved by offset."""
+    way, one = np.array(unit(axis)), _mesh(body)[0].translate(start).to_mesh64()
+    hits = _hits(np.asarray(one.vert_properties)[:, :3][np.asarray(one.tri_verts)],
+                 np.array(point), way)
+    far = (hits[0] + hits[1]) / 2 if len(hits) > 1 else 0.0
+    return [round(float(value), 2) + 0.0 for value in point + far * way + offset]
+
+
+def _depth_in(corners, point, way):
+    """How far from a point on the surface the ray goes before it leaves."""
+    found = _hits(corners, point, way)
+    return found[0] if len(found) else 0.0
+
+
+def _hits(corners, point, way):
+    """The distances, in order, at which a ray from a point crosses triangles."""
+    one, two = corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]
+    across = np.cross(way, two)
+    scale = np.einsum("ij,ij->i", one, across)
+    hit = np.abs(scale) > 1e-12
+    one, two, across, scale = one[hit], two[hit], across[hit], scale[hit]
+    off = point - corners[hit, 0]
+    u = np.einsum("ij,ij->i", off, across) / scale
+    turned = np.cross(off, one)
+    v = turned @ way / scale
+    far = np.einsum("ij,ij->i", two, turned) / scale
+    found = far[(u >= -1e-9) & (v >= -1e-9) & (u + v <= 1 + 1e-9) & (far > 1e-7)]
+    return np.unique(found.round(6))
+
+
+def passed_point(moving, fixed, axis, stroke, offset):
+    """A point of what the moving body passes of the fixed one beyond the overlap
+    at rest; the moving body as drawn."""
+    space, _ = _space(replace(moving, bounds=shifted(moving.bounds, offset)), axis, stroke, offset)
+    obstacle = _mesh(fixed)[0]
+    return point_in((space ^ obstacle) - (_mesh(moving)[0] ^ obstacle))
+
+
+def grown_point(moving, fixed, way):
+    """A point of what the two share with the moving body shifted by a way,
+    outside what they share at rest."""
+    body, obstacle = _mesh(moving)[0], _mesh(fixed)[0]
+    common = body.translate(way) ^ obstacle
+    grown = common - (body ^ obstacle)
+    return point_in(common if grown.is_empty() else grown)
 
 
 def slack(one, other):

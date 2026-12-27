@@ -233,6 +233,13 @@ def tripod(x):
     return product([*feet, box("body", x - 5, x + 5, x - 5, x + 5, 30, 40, heavy)])
 
 
+def shallow_block(depth):
+    """50 tall, pushed at the top of the front face with friction 0.5: it tips
+    over the back edge before it slides when depth / 2 < 0.5 * 50."""
+    heavy = Body(material="bought_generic", made="bought", mass_g=200)
+    return product([box("block", 0, 100, 0, depth, 0, 50, heavy)])
+
+
 def loose_support(far):
     scene, states, requests = beam(4)
     scene = Scene(scene.model, scene.instances, loads=scene.loads, limits=scene.limits,
@@ -341,6 +348,8 @@ CASES = [
     Case("cell_swells", "stack", swollen_cell, 0, 1, ("lid", "exceeded")),
     Case("rib_under_cell", "stack", rib_in_cell, 0, 1, ("lid", "unknown")),
     Case("tripod_tips", "rest", tripod, -1, 1, ("tips",)),
+    Case("tips_under_a_push", "rest", shallow_block, 52, 48, ("push", "tips"),
+         args=("--push", "50,0,50,+Y", "--friction", "0.5")),
     Case("beam_near_limit", "strength", beam, 4, 10, ("push/beam", "at_risk")),
     Case("beam_held_by_nothing", "strength", loose_support, 0, 50, ("push/beam", "unknown")),
     Case("post_small_base", "printing", post, 6.8, 6.6, ("part", "small_base")),

@@ -156,15 +156,15 @@ class Pairs:
         step = self._step(one, axis)
         one, other = self.parts[one], self.parts[other]
         if kind == "mated":
-            why = _mated(one, other, axis, step.stroke)
-            return dict(why=why) if why else None
+            return _mated(one, other, axis, step.stroke)
         if kind == "gap":
             return _gap(one, other, step)
         found, row = _judge(replace(one, body=None), replace(other, body=None), step, 0.0,
                             _probe(near=True), STILL)
         if found is FREE:
             return None
-        met = (dict(why="overlap", **_of(row, "overlap_mm3", "offset_mm")) if found == WITNESS
+        met = (dict(why="overlap", **_of(row, "overlap_mm3", "offset_mm", "at"))
+               if found == WITNESS
                else dict(why=row["reason"]))
         if frozenset((one.id, other.id)) in self.snaps:
             met["depth_mm"] = _depth(one, other, axis, step.stroke)
@@ -187,7 +187,7 @@ def _gap(one, other, step):
     if found == RISK:
         found, row = _leaving(one, other, step, 0.0, probe, row)
     result = {WITNESS: "blocked", RISK: "at_risk", UNRESOLVED: "unknown"}.get(found)
-    return result and dict(result=result, **_of(row, "overlap_mm3", "offset_mm", "reason",
+    return result and dict(result=result, **_of(row, "overlap_mm3", "offset_mm", "at", "reason",
                                                 "gap_mm", "required_mm", "after_mm"))
 
 

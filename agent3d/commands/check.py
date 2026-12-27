@@ -230,7 +230,7 @@ def _problems(records):
             for row in _rows(name, record, said if name.startswith(project.APART) else ())]
     once = {}
     for number, row in enumerate(rows):
-        what = tuple(sorted((key, value) for key, value in row["what"].items() if key != "also"))
+        what = tuple(sorted((key, value) for key, value in row["what"].items() if key not in ("also", "at")))
         same = (row["result"], tuple(row["bodies"]), what)
         once.setdefault(same if row["request"].startswith(project.APART) else number, row)
     return sorted(once.values(), key=lambda row: ORDER.index(row["result"]))
@@ -260,7 +260,8 @@ def _gap_of(row):
 
 def _named(said, bodies, row):
     """Does a request of the project already say it, with a gap no larger?"""
-    gap, named = _gap_of(row), said and said.get((*bodies, row.get("axis")))
+    axis = row.get("axis")  # a tilted one is a vector, never one of said
+    gap, named = _gap_of(row), said and said.get((*bodies, axis if isinstance(axis, str) else None))
     return gap is not None and isinstance(named, float) and gap >= named - SHOWN_MM
 
 

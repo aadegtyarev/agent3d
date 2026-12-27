@@ -8,8 +8,8 @@ loads, joints.
 import math
 from dataclasses import replace
 
-from .boxes import AXES, along, is_number, opposite
-from .operation import Operation, Step
+from .boxes import along, is_number, opposite, said, unit
+from .operation import Operation, Step, is_axis
 from .scene import Body, Joint
 
 SCREW = "screw:"
@@ -78,8 +78,8 @@ def _problem(screw, ids, states, requests):
         return f"no such body: {sorted(unknown)}"
     if screw.into in screw.through:
         return "it cannot both pass and hold in one body"
-    if screw.axis not in AXES:
-        return f"invalid axis: {screw.axis!r}"
+    if not is_axis(screw.axis):
+        return f"invalid axis: {screw.axis!r}; write '-Z' or a vector, computed and not rounded, such as (0, sin(t), -cos(t))"
     if len(screw.at) != 3 or not all(map(is_number, screw.at)):
         return f"expected a point of three numbers: {screw.at!r}"
     sizes = (screw.thread_mm, screw.length_mm, *screw.head_mm, *screw.tool_mm,
@@ -159,8 +159,10 @@ def _access(cad, screw, part, scene, state):
     state = replace(state, name=name, installed=(
         *(key for key in state.installed if key != screw.id), tool))
     away = opposite(screw.axis)
+    if not isinstance(away, str):  # tidy in the answers
+        away = tuple(round(value, 6) for value in unit(away))
     stroke = max(screw.tool_mm[1], screw.length_mm)
-    path = Operation(f"out {away}", (Step(away, stroke),))
+    path = Operation(f"out {said(away)}", (Step(away, stroke),))
     return state, dict(state=name, group=(tool,), limit_mm3=0.0, paths=[path],
                        scene=replace(scene, instances=(*others, head)), screw=(screw, part))
 
