@@ -127,7 +127,7 @@ uv run agent3d check --request plug      # one request, the whole answer
 | `agent3d picture` | What does the model look like, cut, or where is the problem? | [picture](guide/picture.md) |
 | `agent3d view` | A page where a person turns, cuts and takes the model apart, with stress maps and findings | [picture](guide/picture.md#view-in-3d) |
 | `agent3d check` | Can it be assembled and serviced? | [check](guide/check.md) |
-| `agent3d stack` | Do the deviations of the parts add up to a jam or a rattle? | [stack](guide/stack.md) |
+| `agent3d stack` | Do the deviations of a named loop of parts add up to a jam or a rattle? | [stack](guide/stack.md) |
 | `agent3d disassemble` | In what order does it come apart? | [disassemble](guide/disassemble.md) |
 | `agent3d rest` | How does it lie on a floor after a fall? | [rest](guide/rest.md) |
 | `agent3d strength` | Do the parts hold the load? | [strength](guide/strength.md) |

@@ -223,13 +223,15 @@ def _check_chains(chains, ids, states):
 
 
 def _chain_problem(chain, ids, states):
-    if len(chain.between) != 2 or len(set(chain.between)) != 2:
-        return f"between is two different IDs: {chain.between!r}"
-    unknown = {*chain.between, *(chain.through or ()), *chain.measured_mm} - ids
+    if len(chain.loop) < 2 or len(set(chain.loop)) != len(chain.loop):
+        return f"loop is two or more different IDs, a housing named once: {chain.loop!r}"
+    unknown = set(chain.loop) - ids
     if unknown:
         return f"the scene does not have {sorted(unknown)}"
-    if chain.axis not in (*AXES, "X", "Y", "Z"):
-        return f"axis is \"X\", \"Y\" or \"Z\": {chain.axis!r}"
+    if set(chain.measured_mm) - set(chain.loop):
+        return f"measured_mm names what is not in the loop: {chain.measured_mm!r}"
+    if chain.axis not in AXES:
+        return f"axis is a signed axis such as \"+Z\": {chain.axis!r}"
     limits = [v for v in (chain.at_least_mm, chain.at_most_mm) if v is not None]
     if not limits or not all(map(is_number, limits)) or sorted(limits) != limits:
         return "give at_least_mm, at_most_mm or both, the first not above the second"

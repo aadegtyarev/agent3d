@@ -15,6 +15,6 @@ def load():
          Instance("board", (15, 80, 20, 50, 8, 14), body=board),
          Instance("battery", (90, 110, 10, 70, 2, 12), body=cell)),
         heat=Enclosure(bodies=("box",), ambient_c=(18, 30)),
-        chains=(Chain("cell under the lid", between=("battery", "box"), axis="Z",
+        chains=(Chain("cell under the lid", ("battery", "box"), axis="+Z",
                       at_least_mm=1.0),))
     return scene, {"closed": State("closed", installed=("box", "board", "battery"))}, {}

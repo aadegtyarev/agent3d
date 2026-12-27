@@ -64,14 +64,15 @@ def heat(args):
                                   *(("--hide", one) for one in scene.heat.bodies))]}
 
 
-UNSEEN = ("Only sizes along the axis between touching flat faces: not tilt, flatness, "
-          "bent walls, elephant foot, a sideways position or a fit of diameters. The "
-          "drawn sizes themselves are not judged. Assumed tolerances are not your "
-          "printer's: measure, then set measured_mm. RSS takes the deviations as "
-          "independent, centred and normal, each ± three sigma; copies of one print "
-          "share their errors, which only the worst case covers.")
+UNSEEN = ("Only the loop as declared, sizes along the axis between flat faces: not a "
+          "body the loop does not name, tilt, flatness, bent walls, elephant foot, a "
+          "sideways position or a fit of diameters. The drawn sizes themselves are not "
+          "judged. Assumed tolerances are not your printer's: measure, then set "
+          "measured_mm. RSS takes the deviations as independent, centred and normal, "
+          "each ± three sigma; copies of one print share their errors, which only the "
+          "worst case covers.")
 NO_CHAINS = ('this model declares no tolerance chain. In model3d.py: Scene(…, chains=('
-             'Chain("lid closes", between=("battery", "lid"), axis="Z", at_least_mm=0.2),)); '
+             'Chain("lid closes", ("battery", "box", "lid"), axis="+Z", at_least_mm=0.2),)); '
              f"see {project.PAGES / 'stack.md'}")
 
 
@@ -82,13 +83,13 @@ def stack(args):
     if not scene.chains:
         raise Refusal(BAD_REQUEST, NO_CHAINS)
     wanted = select([chain.name for chain in scene.chains], args.chain, "chain")
-    found = [_chain(args, chains, scene, states, chain)
+    found = [(chain, *_chain(args, chains, scene, states, chain))
              for chain in scene.chains if chain.name in wanted]
-    records = [record for record, _ in found]
-    problems = [{key: record[key] for key in ("chain", "result", "why")}
+    records = [record for _, record, _ in found]
+    problems = [{key: record.get(key) for key in ("chain", "result", "why", "assumed")}
                 for record in records if record["result"] != "within_limit"]
-    cuts = [command_line(args, "picture", ("--cut", _cut(record["axis"], point)))
-            for record, point in found if point and record["result"] != "within_limit"]
+    cuts = [command_line(args, "picture", ("--cut", _cut(chain.axis, point)))
+            for chain, record, point in found if point and record["result"] != "within_limit"]
     return {**project.head(args, scene),
             "summary": dict(Counter(record["result"] for record in records)),
             "problems": problems, "chains": records, "limitation": UNSEEN,
@@ -106,7 +107,7 @@ def _chain(args, chains, scene, states, chain):
 
 def _cut(axis, point):
     """A section along the axis of a chain, through its gap."""
-    across = "Y" if axis == "X" else "X"
+    across = "Y" if axis[1] == "X" else "X"
     return f"{across}={point['XYZ'.index(across)]:.4g}"
 
 

@@ -220,18 +220,17 @@ class Hinge:
 
 @dataclass(frozen=True)
 class Chain:
-    """A tolerance chain: the gap between two bodies along an axis, for `stack`."""
+    """A tolerance chain, for `stack`: the bodies of its loop in order."""
     name: str
-    between: tuple
-    """the IDs of the two bodies whose gap is asked about"""
+    loop: tuple
+    """the IDs of the bodies, each meeting the next; the gap is between the last
+    and the first"""
     axis: str
-    """"X", "Y" or "Z" """
+    """a signed axis, "+Z": the gap is on that side of the first body"""
     at_least_mm: float = None
     """less than this and it jams or does not close"""
     at_most_mm: float = None
     """more than this and it rattles"""
-    through: tuple = None
-    """the IDs of the bodies between the ends, when the loop is not found or not one"""
     measured_mm: dict = field(default_factory=dict)
     """ID -> the measured length of its link"""
     state: str = None
