@@ -3,12 +3,13 @@ bounds, volume and version, and edits of a solid.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
-import io
 import math
 from dataclasses import replace
 from hashlib import sha256
 
 import build123d as cad
+from nanocct.BRepGProp import BRepGProp
+from nanocct.GProp import GProp_GProps
 from nanocct.gp import gp_Trsf
 
 from .boxes import along, grown_box
@@ -51,11 +52,47 @@ def volume(shape):
     return value
 
 
+VERSION_DIGITS = 5
+"""the digits after the point (mm) that count as another geometry"""
+_BY_EDGES = {cad.GeomType.PLANE, cad.GeomType.CYLINDER, cad.GeomType.CONE,
+             cad.GeomType.SPHERE, cad.GeomType.TORUS}
+
+
+def _measured(measure, shape):
+    """The size of a face, an edge or a solid, its centre and its spread."""
+    found = GProp_GProps()
+    measure(shape.wrapped, found)
+    size, centre, spread = found.Mass(), found.CentreOfMass(), found.MatrixOfInertia()
+    return _rounded(size, centre.X(), centre.Y(), centre.Z(), *(
+        spread.Value(row, column) / size if size else 0.0
+        for row in (1, 2, 3) for column in range(row, 4)))
+
+
+def _rounded(*values):
+    return tuple(round(value, VERSION_DIGITS) + 0.0 for value in values)  # no -0.0
+
+
+def _inside(face):
+    """Points on a free-form face: a bulge that balances itself out changes
+    neither its measures nor its edges. Other kinds are given by those."""
+    if face.geom_type in _BY_EDGES:
+        return ()
+    return tuple(number for u in (.21, .57) for v in (.33, .79)
+                 for number in _rounded(*face.position_at(u, v)))
+
+
 def version(shape):
-    """The version of the geometry of a solid: the hash of its BREP."""
-    buffer = io.BytesIO()
-    cad.export_brep(shape, buffer, binary=True, triangulation=False)
-    return sha256(buffer.getvalue()).hexdigest()[:16]
+    """The version of the geometry of a solid, the same in every process: the
+    hash of its measured solids, faces, edges and corners. The BREP itself will
+    not do: the kernel writes it in the order of addresses in memory."""
+    kinds = (("solid", shape.solids(), BRepGProp.VolumeProperties_s),
+             ("face", shape.faces(), BRepGProp.SurfaceProperties_s),
+             ("edge", shape.edges(), BRepGProp.LinearProperties_s))
+    rows = [(kind, str(item.geom_type), *_measured(measure, item))
+            for kind, items, measure in kinds for item in items]
+    rows += [("inside", *_inside(face)) for face in shape.faces()]
+    rows += [("corner", *_rounded(*corner)) for corner in shape.vertices()]
+    return sha256(repr(sorted(rows)).encode()).hexdigest()[:16]
 
 
 def solid(id, shape, body=None):

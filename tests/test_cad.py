@@ -2,6 +2,8 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import tempfile
+import subprocess
+import sys
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -49,6 +51,34 @@ class Touching(unittest.TestCase):
     def test_a_lid_on_its_box_shows_the_gap_and_not_a_word(self):
         self.assertEqual(what_is_wrong(dict(reason="no_overlap", gap_mm=0.0, required_mm=0.6)),
                          dict(gap_mm=0.0, required_mm=0.6))
+
+
+class Version(unittest.TestCase):
+    """Issue 11: the kernel writes the same solid in another order every time."""
+
+    def test_a_rounded_solid_has_one_version_in_every_process(self):
+        code = ("import build123d as b; from agent3d import cad; s = b.Box(30, 20, 10); "
+                "print(cad.version(b.offset(b.fillet(s.edges(), 2), amount=1)))")
+        runs = [subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+                for _ in range(3)]
+        self.assertEqual(len({run.communicate()[0] for run in runs}), 1)
+        self.assertEqual([run.returncode for run in runs], [0, 0, 0])
+
+    def test_a_small_change_gives_another_version(self):
+        block = cad.box(0, 30, 0, 20, 0, 10)
+        hole = lambda x, d=4: block - cad.cylinder(d, -1, 11).moved(bd.Location((x, 10, 0)))
+        shapes = (block, cad.box(0, 30, 0, 20, 0, 10.001), hole(10), hole(10.001), hole(20),
+                  hole(10, 4.001), block.moved(bd.Location((0, 0, .001))),
+                  block.rotate(bd.Axis.Z, 90), bd.fillet(block.edges()[:1], 1),
+                  bd.fillet(block.edges()[1:2], 1), bd.chamfer(block.edges()[:1], 1))
+        self.assertEqual(len({cad.version(shape) for shape in shapes}), len(shapes))
+
+    def test_a_bulge_that_balances_itself_out_gives_another_version(self):
+        def wavy(height):  # the edge, the area and the moments do not tell the sign
+            wave = [[(x == y) * 2 - 1 if x % 2 and y % 2 else 0 for y in range(5)] for x in range(5)]
+            return bd.Face.make_bezier_surface([[bd.Vector(5 * x, 5 * y, height * wave[x][y])
+                                                 for y in range(5)] for x in range(5)])
+        self.assertNotEqual(cad.version(wavy(3)), cad.version(wavy(-3)))
 
 
 class CachedSolids(unittest.TestCase):
