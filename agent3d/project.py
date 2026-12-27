@@ -19,7 +19,7 @@ from . import screws, wires
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal
 from .boxes import AXES, along, is_number, validate_box
 from .operation import is_axis, is_point
-from .scene import Drop, KINDS, MADE, Soft
+from .scene import Drop, KINDS, MADE, PROCESSES, Soft
 
 FILE = "model3d.py"
 _FORMER = "checks.py"
@@ -220,6 +220,8 @@ def _check_scene(scene, states):
         validate_box(part.bounds)
         if part.body:
             _allowed(f"made of {part.id!r}", part.body.made, (None, *MADE))
+            _allowed(f"process of {part.id!r}", part.body.process, PROCESSES,
+                     "; a solid part made another way: made=\"machined\" with its own tol_mm")
             if not re.fullmatch("#[0-9a-fA-F]{6}", part.body.color or "#000000"):
                 raise ValueError(f"the color of {part.id!r} is not \"#rrggbb\": "
                                  f"{part.body.color!r}")
@@ -445,9 +447,9 @@ def _hinge_problem(hinge, ids, by_name):
     return None
 
 
-def _allowed(what, value, allowed):
+def _allowed(what, value, allowed, hint=""):
     if value not in allowed:
-        raise ValueError(f"unknown {what}: {value!r}; allowed: {list(allowed)}")
+        raise ValueError(f"unknown {what}: {value!r}; allowed: {list(allowed)}{hint}")
 
 
 def _contained(part):

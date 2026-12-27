@@ -4,6 +4,14 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: `export step`
+
+- [`agent3d export step`](export.md#export-step) writes the solids of a state for another CAD.
+
+## 27.12.2026: `Body.process`
+
+- `made="printed"` has always meant printed with filament; now `Body.process` says so: `"filament"`, the default. Nothing to change in a project. Another process is refused until the tool knows its rules.
+
 ## 27.12.2026: what a newcomer stumbled over
 
 - `check` names the bodies that no state holds in `never_installed`: a lid left out of every state is no longer passed over in silence. The minimal `model3d.py` has a state with the lid on.

@@ -2,6 +2,7 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from collections import Counter
+from copy import copy
 from pathlib import Path
 
 from agent3d.answer import BAD_REQUEST, Refusal
@@ -9,7 +10,7 @@ from agent3d import project
 from agent3d.commands.look import safe
 from agent3d.commands.printing import analysed, chosen, in_child, printer_of
 from agent3d.commands.moves import state_of
-from agent3d.common import build, command_line
+from agent3d.common import build, command_line, select
 
 NOT_CARRIED = ["walls, infill, layer height, supports and temperatures: set them in the slicer",
                "the material is a name only: choose the filament in the slicer",
@@ -24,6 +25,10 @@ MESHES = "Meshes of the solids, within tolerance_mm of them; "
 ROW = MESHES + "copies lie in one row, arrange them on plates in the slicer."
 PACKED = MESHES + ("packed by their boxes, not their shapes, without turning them on the bed: "
                    "the slicer may fit them on fewer plates.")
+
+NOT_PARAMETRIC = ("The exact solids of one state, a named part each, without the steps they were "
+                  "built by: a change made in the other program does not come back to model3d.py by "
+                  "itself. Read the changed file there with import_step, or repeat the change.")
 
 NOT_SIMULATED = (
     "Bodies, masses, shapes and hinges only: friction, damping, stiffness, motors, "
@@ -142,4 +147,31 @@ def mujoco(args):
             "next": [command_line(args, "rest", ("--state", state.name))]}
 
 
-FORMATS = {"3mf": threemf, "mujoco": mujoco}
+def step(args):
+    """One state of the model for another CAD: an assembly of named solids."""
+    module = project.open_project(args.project)
+    import build123d
+    from agent3d import cad
+    scene, states, _ = build(module, args)
+    state = state_of(args, "export step", scene, states)
+    parts = {p.id: p for p in scene.instances if p.id in state.installed}
+    virtual = [key for key, p in parts.items() if p.body and p.body.made == "virtual"]
+    solids = []
+    for key in select([key for key in parts if key not in virtual], args.body, "body"):
+        part = parts[key]
+        solid = copy(state.shapes.get(key, part.shape) or cad.box(*part.bounds))
+        solid.label = key
+        solid.color = build123d.Color(part.body.color) if part.body and part.body.color else None
+        solids.append(solid)
+    file = Path(args.out or f"{safe(scene.model)}-{safe(state.name)}.step")
+    if file.suffix.lower() not in (".step", ".stp"):
+        raise Refusal(BAD_REQUEST, f"--out names a .step file: {file}")
+    if not solids:
+        raise Refusal(BAD_REQUEST, f"state {state.name!r} holds no body to write")
+    build123d.export_step(build123d.Compound(label=safe(scene.model), children=solids), file)
+    return {**project.head(args, scene), "state": state.name, "file": str(file),
+            "bodies": [solid.label for solid in solids],
+            **({"left_out_virtual": virtual} if virtual else {}), "limitation": NOT_PARAMETRIC}
+
+
+FORMATS = {"3mf": threemf, "mujoco": mujoco, "step": step}

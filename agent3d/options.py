@@ -6,9 +6,9 @@ from pathlib import Path
 REPEATED = dict(action="append", default=[])
 
 OPTIONS = {
-    "format": dict(choices=["3mf", "mujoco"], metavar="FORMAT",
+    "format": dict(choices=["3mf", "mujoco", "step"], metavar="FORMAT",
                    help="what to write for: 3mf (printed bodies for a slicer), "
-                        "mujoco (MJCF and meshes)"),
+                        "mujoco (MJCF and meshes), step (exact solids for another CAD)"),
     "--project": dict(default=".", metavar="FOLDER", help="folder with model3d.py, or a .py file "
                                         "(default: the current folder)"),
     "--model": dict(metavar="NAME", help="one model of a project with MODELS"),

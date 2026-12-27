@@ -11,7 +11,7 @@ from pathlib import Path
 
 import mujoco
 import numpy as np
-from build123d import Cylinder, Pos, Rot
+from build123d import Cylinder, Pos, Rot, import_step
 
 from agent3d import Body, Hinge, Scene, State, cad, mjcf, project, rest
 from agent3d.answer import Refusal
@@ -120,6 +120,27 @@ class Masses(Case):
         (self.folder / "out" / "model.xml").write_text("<mujoco/>")
         with self.assertRaises(Refusal):
             self.export({"a": (cad.box(0, 9, 0, 9, 0, 9), 1)})
+
+
+class Step(unittest.TestCase):
+    def test_the_solids_come_back_with_their_names_places_and_volumes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder, "out.step")
+            run = subprocess.run([sys.executable, "-m", "agent3d.cli", "export", "step", "--project",
+                                  "examples/rounded", "--state", "service", "--out", str(file)],
+                                 capture_output=True, text=True, cwd=ROOT)
+            said = json.loads(run.stdout)
+            back = {solid.label: solid for solid in import_step(file).children}
+        self.assertEqual(sorted(back), sorted(said["bodies"]))
+        scene, states, _ = project.read(project.open_project(ROOT / "examples/rounded"))
+        self.assertEqual(sorted(back), sorted(states["service"].installed))
+        for part in scene.instances:
+            if part.id in back:
+                there = cad.bounds(back[part.id])
+                for here, value in zip(part.bounds, there):
+                    self.assertAlmostEqual(here, value, 2)
+                if part.shape is not None:
+                    self.assertAlmostEqual(back[part.id].volume / part.shape.volume, 1, 5)
 
 
 class Falls(Case):

@@ -12,6 +12,8 @@ from .boxes import is_number
 
 MADE = ("printed", "bought", "machined", "virtual")
 """the allowed values of Body.made"""
+PROCESSES = ("filament",)
+"""the allowed values of Body.process: what the numbers and rules for printed bodies know"""
 KINDS = ("rigid", "stop", "support")
 """the allowed values of Joint.kind"""
 PATTERNS = ("grid", "gyroid", "cubic", "triangles", "rectilinear", "concentric")
@@ -65,6 +67,8 @@ class Body:
     """a key of the reference: a printed material or a bought part"""
     made: str = None
     """printed, bought, machined or virtual"""
+    process: str = "filament"
+    """how a printed body is printed; the only one known so far"""
     tol_mm: float = None
     """the tolerance the project knows, when it knows one"""
     measured: bool = True

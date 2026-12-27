@@ -1,4 +1,4 @@
-# export: the model for a simulator
+# export: the model for a simulator or another CAD
 
 [Guide](../project-guide.md) · [model3d.py](model3d.md) · [rest](rest.md)
 
@@ -168,3 +168,18 @@ shapes too (a block with one narrow slot runs into the limit), so read `problems
 Pairs of `mated` in different simulator bodies switch off all contacts between those two bodies, not
 only between the pair: MuJoCo excludes whole bodies. `excluded_contacts` lists what is off. Of the
 carrier, only what stays filled while the hinge turns counts towards `filled_by`.
+
+## export step
+
+agent3d asks the model the main questions; the last touches may be easier by hand in FreeCAD,
+Fusion or SolidWorks.
+
+```sh
+uv run agent3d export step --state assembled --out robot.step
+uv run agent3d export step --body lid --out lid.step
+```
+
+An assembly of exact solids in millimetres, each named by its ID, with `Body.color`; `virtual`
+bodies are left out. The parameters of your code do not go along. After a change by hand,
+`model3d.py` still has the old shape and every check answers about that: read the changed file
+[there](parts.md) with `import_step`, or repeat the change in the code.

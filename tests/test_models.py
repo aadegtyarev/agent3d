@@ -180,6 +180,9 @@ def load():
             for text in seen:
                 self.assertIn(text, noise)
             self.assertNotIn("commands/check.py", noise)
+        out, _ = self.said(self.source.replace("5, 6)", '5, 6), body=Body(process="resin")'))
+        self.assertIn("allowed: ['filament']", out["reason"])
+        self.assertIn("tol_mm", out["reason"])
         out, noise = self.said(self.source.replace("5, 6)", '5, 6), body=Body(made="print")'))
         self.assertIn("'print'", out["reason"])
         self.assertEqual(noise, "")

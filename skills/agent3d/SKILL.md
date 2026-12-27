@@ -26,7 +26,7 @@ Do not write a script or calculate by hand what a command below answers. It meas
 | When it falls, does something hard hit the floor, how many g | `drop` |
 | How warm does it get, vents or a fan | `heat` |
 | Can it be printed, which side down | `printing` |
-| Files and lists: slicer, simulator, what to buy | `export 3mf`, `export mujoco`, `parts` |
+| Files and lists: slicer, another CAD, simulator, what to buy | `export 3mf`, `export step`, `export mujoco`, `parts` |
 | Look at it: PNG, a turnable HTML page, a dimensioned drawing | `picture`, `view`, `drawings` |
 | Is a `clear` really clear | `challenge` |
 
