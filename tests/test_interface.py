@@ -117,6 +117,11 @@ class Options(unittest.TestCase):
 
 
 class Start(unittest.TestCase):
+    def test_a_check_in_a_fresh_process_answers(self):
+        done = agent3d(copy_of(self, "cassette"), ["check"])
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("summary", json.loads(done.stdout))
+
     def test_alone_and_help_print_the_start(self):
         for words in ([], ["--help"]):
             done = agent3d(ROOT, words)

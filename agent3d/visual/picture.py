@@ -113,13 +113,35 @@ def posed(parts, row, group, operation):
     if operation is None or "step" not in row:
         return parts
     if operation.turns:
-        return turning.posed(parts, row, group, operation)
+        return _turned(parts, row, group, operation)
     offset = row.get("offset_mm")
     if offset is None:
         offset = _nearest_offset(parts, row, operation)
     way = Location(_way(operation, row["step"], offset))
     return [replace(part, shape=model.solid(part).moved(way)) if part.id in group else part
             for part in parts]
+
+
+def _turned(parts, row, group, operation):
+    """The same for a path with a turning step."""
+    motion = next(motion for index, _, motion, _ in turning.motions(operation)
+                  if index == row["step"])
+    pose = motion.at(_fraction(parts, row, motion))
+    return [replace(part, shape=cad.posed(model.solid(part), pose)) if part.id in group else part
+            for part in parts]
+
+
+def _fraction(parts, row, motion):
+    """How far along its step the row is, or where its pair is nearest."""
+    step = motion.step
+    if "angle_deg" in row and step.angle_deg:
+        return row["angle_deg"] / step.angle_deg
+    if "offset_mm" in row:
+        return row["offset_mm"] / step.stroke
+    solids = {part.id: model.solid(part) for part in parts}
+    moving, fixed = (solids[key] for key in row["bodies"])
+    return min(np.linspace(0, 1, 41),
+               key=lambda t: cad.posed(moving, motion.at(t)).distance_to(fixed))
 
 
 def _way(operation, number, offset):

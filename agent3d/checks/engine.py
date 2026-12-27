@@ -207,17 +207,11 @@ def _sweeps(operation):
 
     A shift only relocates the group: the way it passes is not checked.
     """
-    if not operation.steps:
-        raise ValueError("expected an operation with at least one step")
-    if operation.steps[-1].mode == "shift":
-        raise ValueError(f"operation {operation.name!r} ends with a shift: "
-                         "nothing would be checked at its end")
+    wrong = operation.problem()
+    if wrong:
+        raise ValueError(wrong[1])
     offset, distance = (0.0, 0.0, 0.0), 0.0
     for index, step in enumerate(operation.steps, start=1):
-        if step.mode not in ("sweep", "shift"):
-            raise ValueError("expected a sweep or a shift")
-        if not isfinite(step.stroke) or step.stroke <= 0:
-            raise ValueError("expected a positive finite stroke")
         way = along(step.axis, step.stroke)
         if step.mode == "sweep":
             yield index, step, offset, distance

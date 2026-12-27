@@ -1,17 +1,23 @@
 """A path with a turning step, against answers known by geometry."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import json
 import math
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from agent3d import Body, Instance, Operation, Scene, State, Step
+from agent3d.answer import Refusal
 from agent3d.checks.engine import evaluate
 from agent3d.checks.runner import run
+from agent3d.project import read
 
 try:
     import build123d as bd
     from agent3d import cad
     from agent3d.checks import challenge, turning
+    import numpy as np
 except ImportError:
     bd = None
 
@@ -120,6 +126,60 @@ class Contact(unittest.TestCase):
         self.assertIn("poses", out["unresolved"][0]["reason"])
 
 
+def hinged_lid(play):
+    """A 100 mm lid on two 3 mm pins, and its box with a rim the lid rests on."""
+    y = lambda shape: bd.Rot(90, 0, 0) * shape
+    pin = lambda at: bd.Pos(0, at, 0) * y(bd.Cylinder(1.5, 6))
+    lid = (cad.box(4, 104, -29, 29, 0, 3) + cad.box(-1.4, 5, -29, 29, -1.4, 1.4)
+           + pin(-30) + pin(30))
+    base = (cad.box(-4, 106, -33, 33, -40, -2) - cad.box(5, 100, -29, 29, -38, 0)
+            - cad.box(-5, 5, -29.3, 29.3, -8, 0) + cad.box(-4, 4, -33, -29.3, -3, 4)
+            + cad.box(-4, 4, 29.3, 33, -3, 4) + cad.box(96, 106, -33, 33, -3, 0))
+    for at in (-30, 30):
+        base -= bd.Pos(0, at, 0) * y(bd.Cylinder(1.5 + play, 6.6))
+    return lid, base
+
+
+class Hinges(unittest.TestCase):
+    def test_a_lid_on_pins_is_answered_with_any_play(self):
+        for play in (0, 0.05, 0.1, 0.2):
+            with self.subTest(play):
+                lid, base = hinged_lid(play)
+                out = answer(lid, base, turn(-120, "+Y"))
+                self.assertEqual((out["result"], out["unresolved"]), ("clear", []))
+
+    def test_a_lever_on_a_pin_meets_its_stop(self):
+        lever = bd.Pos(0, 0, 1) * bd.Cylinder(3, 8) + cad.box(0, 25, -1, 1, 3, 5)
+        stop = (cad.box(15, 18, 0, 2, 2.4, 6) + cad.box(6, 18, 0, 2, 2.0, 2.4)).rotate(bd.Axis.Z, 100)
+        seat = cad.box(-15, 15, -15, 15, -2.4, 2.4) - bd.Cylinder(3.03, 20)
+        out = answer(lever, seat + stop, turn(170))
+        row, = out["witnesses"]
+        self.assertAlmostEqual(row["angle_deg"], 100 - math.degrees(math.asin(1 / 15)), delta=0.2)
+
+
+class Honest(unittest.TestCase):
+    def test_solids_that_miss_what_the_triangles_share_are_unknown(self):
+        ball = bd.Pos(10, 0, 0) * bd.Sphere(3)
+        with patch.object(cad, "volume", lambda shape: 0.0):  # a boolean that fails
+            out = answer(ball, cad.box(-3, 3, 8, 20, -3, 3), turn(90))
+        self.assertEqual(out["result"], "unknown")
+        self.assertIn("the solids do not", out["unresolved"][0]["reason"])
+
+    def test_an_overlap_within_the_limit_is_said(self):
+        parts = tuple(cad.solid(name, shape) for name, shape in (
+            ("m", cad.box(0, 10, 0, 10, -0.02, 4)), ("f", cad.box(-20, 20, -20, 20, -3, 0))))
+        out = evaluate(Scene("m", parts), State("s", ("m", "f")), ("m",),
+                       Operation("o", (turn(10),)), limit=5.0)
+        self.assertIn("2 mm3, within the limit", out["gaps"][0]["note"])
+
+    def test_a_search_that_stops_says_that_the_gap_is_coarse(self):
+        shaft = bd.Cylinder(3, 20) + cad.box(0, 40, -1, 1, 8, 10)
+        with patch.object(turning, "EXACT_MAX", 3):
+            out = answer(shaft, bd.Cylinder(6, 8) - bd.Cylinder(3.2, 8), turn(90))
+        self.assertIn("too low", out["gaps"][0]["note"])
+        self.assertLessEqual(out["gaps"][0]["gap_mm"], 0.2)
+
+
 class Reports(unittest.TestCase):
     def scene(self, x):
         return Scene("box", (Instance("a", (0, 1, 0, 1, 0, 1)), Instance("b", (x, x + 1, 5, 6, 0, 1))))
@@ -140,13 +200,17 @@ class Reports(unittest.TestCase):
         self.assertEqual((gone["carried_over"], gone["results"]["r"]["gaps"]), ([], []))
 
     def test_the_picture_poses_the_body_at_the_found_place(self):
+        try:
+            from agent3d.visual import picture
+        except ImportError:
+            self.skipTest("the picture extra is not installed")
         parts = (cad.solid("m", bar()), cad.solid("f", post(51)))
         operation = Operation("o", (turn(180),))
         row = dict(step=1, angle_deg=90.0, bodies=["m", "f"])
-        posed = turning.posed(parts, row, ("m",), operation)
+        posed = picture.posed(parts, row, ("m",), operation)
         self.assertAlmostEqual(posed[0].shape.bounding_box().max.Y, 50, places=4)
         del row["angle_deg"]
-        nearest = turning.posed(parts, row, ("m",), operation)
+        nearest = picture.posed(parts, row, ("m",), operation)
         self.assertAlmostEqual(nearest[0].shape.distance_to(parts[1].shape), 0, places=4)
 
 
@@ -160,6 +224,28 @@ class Reports(unittest.TestCase):
 
 
 class Refused(unittest.TestCase):
+    def test_a_project_is_told_the_request_path_step_and_what_to_write(self):
+        parts = (Instance("a", (0, 1, 0, 1, 0, 1)),)
+        for step, words in ((Step("+X", 5, about=(0, 0, 0)), "add angle_deg"),
+                            (Step(turn_axis="+Z"), "add angle_deg"),
+                            (Step("Z", 5), "write one of +Z")):
+            request = dict(state="s", group=("a",), limit_mm3=0.0,
+                           paths=[Operation("swing", (Step("+X", 1), step))])
+            module = SimpleNamespace(load=lambda: (
+                Scene("m", parts), {"s": State("s", ("a",))}, {"r": request}))
+            with self.subTest(step), self.assertRaises(Refusal) as refused:
+                read(module)
+            reason = refused.exception.record["reason"]
+            self.assertIn("request 'r', path 'swing', step 2: ", reason)
+            self.assertIn(words, reason)
+
+    def test_numpy_arrays_are_taken(self):
+        step = Step(np.array((1.0, 0, 0)), np.float64(1), angle_deg=np.int64(90),
+                    about=np.array((0, 0, 0)), turn_axis=np.array((0, 0, 1)))
+        out = answer(bar(), post(80), step)
+        self.assertEqual(out["result"], "clear")
+        self.assertIn('"about": [0', json.dumps(out))
+
     def test_a_turn_needs_its_axis_and_point(self):
         for step in (Step(angle_deg=90, turn_axis="+Z"), Step(angle_deg=90, about=(0, 0, 0)),
                      turn(90, (0, 0, 0)), Step((1, 1, 0), 5)):
