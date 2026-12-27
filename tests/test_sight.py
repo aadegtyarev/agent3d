@@ -81,6 +81,32 @@ class Field(unittest.TestCase):
         self.assertEqual(idle["ignored_for_nothing"], ["behind"])
 
 
+class Fisheye(unittest.TestCase):
+    def test_the_corners_of_an_equidistant_frame(self):
+        # straight down from 100, 90 by 60: the corner lies hypot(45, 30) off the axis
+        spot = run(down((0, 0, 100), fov_deg=(90, 60), lens="fisheye"))["spot"]
+        off = math.hypot(45, 30)
+        for key, expected in (("x_mm", 100 * tan(off) * 30 / off), ("y_mm", 100 * tan(off) * 45 / off)):
+            self.assertAlmostEqual(spot[key][1], expected, delta=0.01)
+        # a flat lens of the same angles ends at 100 tan 45 = 100, not 114.9
+        self.assertAlmostEqual(run(down((0, 0, 100), fov_deg=(90, 60)))["spot"]["y_mm"][1], 100,
+                               delta=0.01)
+
+    def test_a_cut_from_one_side_and_an_eye_wider_than_180(self):
+        low = box("wall", (100, 100.1), (100 * tan(25) - 1e-6, 300), (-1, 1))
+        row, = run(ahead(lens="fisheye"), low)["bodies"]
+        self.assertAlmostEqual(row["cut_deg"]["left"], 5, delta=0.01)
+        behind = box("behind", (-101, -100), (400, 600), (-5, 5))  # about 101 off the axis
+        self.assertEqual(run(ahead(lens="fisheye", fov_deg=(220, 60), reach_mm=900), behind)["result"],
+                         "blocked")
+
+    def test_a_cone_along_up_needs_no_up(self):
+        record = run(Sight("c", (0, 0, 40), "-Z", 100, cone_deg=30, floor_mm=0.0),
+                     box("plate", (5, 20), (-1, 1), (20, 21)))  # towards +X, the top of the cone
+        self.assertEqual(record["bodies"][0]["toward_deg"], 0)
+        self.assertEqual(run(down((0, 0, 40), up="+Z", fov_deg=(20, 20)))["result"], "unknown")
+
+
 class Spot(unittest.TestCase):
     def test_a_tilted_cone(self):
         axis = (math.sin(math.radians(30)), 0, -math.cos(math.radians(30)))

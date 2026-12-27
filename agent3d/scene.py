@@ -277,6 +277,8 @@ class Sight:
     """(horizontal, vertical) full angles of a pyramid"""
     up: str | tuple = "+Z"
     """which way is up in the picture"""
+    lens: str = "flat"
+    """of fov_deg: "flat", or "fisheye" (equidistant)"""
     ignore: tuple = ()
     """the IDs of bodies that do not count: the sensor itself, its own window"""
     state: str = None

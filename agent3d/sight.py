@@ -35,10 +35,12 @@ def vector(axis):
 def frame(sight):
     """The rows right, up and forward of the picture of a sight."""
     axis, up = vector(sight.axis), vector(sight.up)
+    if np.linalg.norm(np.cross(up, axis)) < 1e-6:
+        if sight.cone_deg is None:
+            raise Unknown(f"up {sight.up!r} lies along the axis: give up=, the way that is up "
+                          "in the picture")
+        up = np.eye(3)[np.abs(axis).argmin()]  # a cone has no top: any way across will do
     up = up - (up @ axis) * axis
-    if np.linalg.norm(up) < 1e-6:
-        raise Unknown(f"up {sight.up!r} lies along the axis: give up=, the way that is up "
-                      "in the picture")
     up /= np.linalg.norm(up)
     return np.array([np.cross(axis, up), up, axis])
 
@@ -48,16 +50,29 @@ def _steps(low, high, step=STEP_DEG):
     return np.radians(np.linspace(low, high, max(math.ceil((high - low) / step), 1) + 1))
 
 
-def _picture(x, y):
-    """Unit directions through the points (x, y) of the picture plane at distance 1."""
-    local = np.stack([x, y, np.ones_like(x)], axis=-1)
-    return local / np.linalg.norm(local, axis=-1, keepdims=True)
-
-
 def _polar(theta, phi):
     """Unit directions at theta from the axis and phi clockwise from up."""
     return np.stack([np.sin(theta) * np.sin(phi), np.sin(theta) * np.cos(phi),
                      np.cos(theta) * np.ones_like(phi)], axis=-1)
+
+
+def _directions(sight, across, high):
+    """Local directions seen at these angles of a rectangular picture: of a flat
+    lens they are the angles of its planes, of a fisheye (equidistant) the angle
+    off the axis is proportional to the distance from the centre."""
+    if sight.lens == "fisheye":
+        return _polar(np.hypot(across, high), np.arctan2(across, high))
+    local = np.stack([np.tan(across), np.tan(high), np.ones_like(across)], axis=-1)
+    return local / np.linalg.norm(local, axis=-1, keepdims=True)
+
+
+def _angles(sight, local):
+    """(across, high) of local directions in the picture: _directions backwards."""
+    x, y, z = local.T
+    if sight.lens == "fisheye":
+        off = np.arctan2(np.hypot(x, y), z) / np.maximum(np.hypot(x, y), 1e-12)
+        return x * off, y * off
+    return np.arctan2(x, z), np.arctan2(y, z)
 
 
 def rays(sight):
@@ -66,10 +81,14 @@ def rays(sight):
     if sight.cone_deg is not None:
         return _cone_rays(sight.cone_deg / 2)
     across, high = (_steps(-fov / 2, fov / 2) for fov in sight.fov_deg)
-    x, y = (one.ravel() for one in np.meshgrid(np.tan(across), np.tan(high)))
-    share = (1 + x * x) * (1 + y * y) / (1 + x * x + y * y) ** 1.5
     spacing = max(math.degrees(one[1] - one[0]) for one in (across, high))
-    return _picture(x, y), share / share.sum(), spacing
+    across, high = (one.ravel() for one in np.meshgrid(across, high))
+    if sight.lens == "fisheye":
+        share = np.sinc(np.hypot(across, high) / math.pi)
+    else:
+        x, y = np.tan(across), np.tan(high)
+        share = (1 + x * x) * (1 + y * y) / (1 + x * x + y * y) ** 1.5
+    return _directions(sight, across, high), share / share.sum(), spacing
 
 
 def _cone_rays(half):
@@ -92,20 +111,20 @@ def outline(sight, count=_OUTLINE):
     if sight.cone_deg is not None:
         phi = np.linspace(0, 2 * math.pi, count, endpoint=False)
         return _polar(math.radians(sight.cone_deg / 2), phi)
-    a, b = (math.tan(math.radians(fov / 2)) for fov in sight.fov_deg)
+    a, b = np.radians(sight.fov_deg) / 2
     s = np.linspace(-1, 1, count // 4, endpoint=False)
-    x = np.concatenate([a * s, np.full_like(s, a), -a * s, np.full_like(s, -a)])
-    y = np.concatenate([np.full_like(s, b), -b * s, np.full_like(s, -b), b * s])
-    return _picture(x, y)
+    return _directions(sight, np.concatenate([a * s, np.full_like(s, a), -a * s, np.full_like(s, -a)]),
+                       np.concatenate([np.full_like(s, b), -b * s, np.full_like(s, -b), b * s]))
 
 
 def inside(sight, local):
     """Which of the local vectors point into the field."""
-    x, y, z = local.T
+    z = local[:, 2]
     if sight.cone_deg is not None:
         return z >= math.cos(math.radians(sight.cone_deg / 2)) * np.linalg.norm(local, axis=1)
-    a, b = (math.tan(math.radians(fov / 2)) for fov in sight.fov_deg)
-    return (z > 0) & (np.abs(x) <= a * z) & (np.abs(y) <= b * z)
+    across, high = _angles(sight, local)
+    a, b = np.radians(sight.fov_deg) / 2 + 1e-9
+    return (np.abs(across) <= a) & (np.abs(high) <= b) & ((sight.lens == "fisheye") | (z > 0))
 
 
 def surface(part):
@@ -157,16 +176,16 @@ def _degrees(value):
 
 def cut(sight, local):
     """How far the rays that a body stops reach into the field, from each edge."""
-    x, y, z = local.T
     if sight.cone_deg is not None:
+        x, y, z = local.T
         theta = np.arctan2(np.hypot(x, y), z)
         deep = dict(cut_deg=_degrees(sight.cone_deg / 2 - math.degrees(theta.min())))
         near = theta <= theta.min() + math.radians(STEP_DEG)  # the middle of the deepest
         side, high = x[near].mean(), y[near].mean()
         if math.hypot(side, high) > 0.01:  # clockwise from up
-            deep["toward_deg"] = round(math.degrees(math.atan2(side, high)) % 360)
+            deep["toward_deg"] = round(math.degrees(math.atan2(side, high))) % 360
         return deep
-    across, high = (np.degrees(np.arctan(one / z)) for one in (x, y))
+    across, high = np.degrees(_angles(sight, local))
     h, v = (fov / 2 for fov in sight.fov_deg)
     return dict(cut_deg={side: _degrees(value) for side, value in (
         ("left", h + across.max()), ("right", h - across.min()),

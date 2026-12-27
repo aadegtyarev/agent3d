@@ -46,8 +46,9 @@ def load():
 | `at` | the eye (x, y, z), where the rays start: the lens or the chip, not the board behind it |
 | `axis` | where it looks: a signed axis or a vector, as `Step.turn_axis` |
 | `cone_deg` | the full angle of a cone, below 180 |
-| `fov_deg` | instead of `cone_deg`: (horizontal, vertical) full angles of a pyramid, each below 180 |
-| `up` | which way is up in the picture, default `"+Z"`; it must not lie along the axis, so a sensor looking straight down names another |
+| `fov_deg` | instead of `cone_deg`: (horizontal, vertical) full angles of a pyramid (a flat lens: each below 180) or of a fisheye frame |
+| `up` | which way is up in the picture, default `"+Z"`. A pyramid needs it across the axis. A cone has no top: with `up` along the axis, `toward_deg` counts from the first of +X, +Y, +Z that is most across the axis (+X for a sensor looking straight down) |
+| `lens` | of `fov_deg`: `"flat"` (default) or `"fisheye"` |
 | `reach_mm` | how far the field must be free, measured along every ray |
 | `ignore` | IDs that do not count: the sensor itself and its own window. An ignored body hides everything it covers, so never a whole housing: cut the opening in the model. `ignored_for_nothing` names one that no ray meets |
 | `state` | the state whose bodies are in place; left out: the only one, or `--state` |
@@ -58,7 +59,7 @@ def load():
 
 **The pyramid** is the flat one of an ordinary lens: at distance 1 along the axis the picture is 2·tan(h/2) wide and 2·tan(v/2) high, h and v being the two angles of `fov_deg`. A datasheet's diagonal angle is not one of them.
 
-**A fisheye** is no flat pyramid (at 180° it would be endless). Give its diagonal angle as `cone_deg`. The cone holds every frame of that lens and more: above, below and beside the frame it also sees what the camera does not, so `blocked` by little at a side may lie outside the picture; `toward_deg` says where.
+**A fisheye** (`lens="fisheye"`) is equidistant: the angle off the axis is proportional to the distance from the centre of the picture; `h` and `v` are the full angles along its middle lines, and the corners lie `hypot(h, v) / 2` off the axis, which is below 180. With only the diagonal D of a datasheet and a 4:3 picture: `fov_deg=(0.8 * D, 0.6 * D)`, so 160° gives (128, 96). Real lenses differ from this law by some degrees. A round picture is a cone.
 
 ## The answer
 
@@ -76,7 +77,7 @@ def load():
 
 - `share_pct`: the share of the field it covers, by solid angle.
 - `nearest_mm`: its nearest point that a ray met.
-- `cut_deg` of a pyramid: for `left`, `right`, `up`, `down`, how far that edge alone would have to move inwards for the body to leave the field. The small ones are the way it cuts in; a value equal to the whole angle means that edge does not help.
+- `cut_deg` of a pyramid or a fisheye frame: for `left`, `right`, `up`, `down`, how far that edge alone would have to move inwards for the body to leave the field. The small ones are the way it cuts in; a value equal to the whole angle means that edge does not help.
 - `cut_deg` of a cone: how far the half angle would have to shrink; `toward_deg` is where it reaches deepest, clockwise from up as seen from the eye (90: right). No `toward_deg`: all round.
 
 The cuts are less than one `step_deg` short of the truth at most for a body with a straight edge.

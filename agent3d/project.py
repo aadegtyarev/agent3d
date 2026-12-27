@@ -8,6 +8,7 @@ function} in place of load(). The projects in examples/ show how.
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import importlib.util
+import math
 import re
 import sys
 from contextlib import redirect_stdout
@@ -262,13 +263,9 @@ def _sight_problem(sight, ids, states):
             return f"{name} is '+X' or a vector such as (1, 0, 0.2): {value!r}"
     if not is_number(sight.reach_mm) or sight.reach_mm <= 0:
         return f"reach_mm is more than 0: {sight.reach_mm!r}"
-    angles = sight.fov_deg if sight.cone_deg is None else (sight.cone_deg,)
-    if ((sight.cone_deg is None) == (sight.fov_deg is None)
-            or not isinstance(angles, (tuple, list))
-            or len(angles) != (2 if sight.cone_deg is None else 1)
-            or not all(is_number(angle) and 0 < angle < 180 for angle in angles)):
-        return ("give cone_deg or fov_deg=(horizontal, vertical), full angles above 0 and "
-                "below 180")
+    angle = _angle_problem(sight)
+    if angle:
+        return angle
     for name, value in (("ignore", sight.ignore), ("wheels", sight.wheels)):
         if not isinstance(value, (tuple, list)) or set(value) - ids:
             return f"{name} is a tuple of IDs of the scene: {value!r}"
@@ -283,6 +280,23 @@ def _sight_problem(sight, ids, states):
         return f"edge_deg is angles from 0 to below 90: {sight.edge_deg!r}"
     if sight.state not in (None, *states):
         return f"no state {sight.state!r}"
+    return None
+
+
+def _angle_problem(sight):
+    cone = sight.cone_deg is not None
+    angles = (sight.cone_deg,) if cone else sight.fov_deg
+    if (cone == (sight.fov_deg is not None) or not isinstance(angles, (tuple, list))
+            or len(angles) != (1 if cone else 2)
+            or not all(is_number(angle) and angle > 0 for angle in angles)):
+        return "give cone_deg or fov_deg=(horizontal, vertical), full angles above 0"
+    if sight.lens not in (("flat",) if cone else ("flat", "fisheye")):
+        return f"lens is \"flat\" or, with fov_deg, \"fisheye\": {sight.lens!r}"
+    if sight.lens == "fisheye":
+        if math.hypot(*angles) >= 360:
+            return "the corners of a fisheye picture are below 180 off the axis: hypot(h, v) < 360"
+    elif max(angles) >= 180:
+        return "angles of a cone and of a flat lens are below 180"
     return None
 
 
