@@ -12,13 +12,14 @@ from dataclasses import replace
 from agent3d import wires
 from agent3d.boxes import AXES, said
 from agent3d.forking import WORKERS
+from agent3d.operation import Step
 from agent3d.scene import in_state
 from . import knots
 from .disassemble import UNTOLD, _candidates, giving
 from .measure import guessed, waits_for_a_size
 from .engine import AT_RISK, BLOCKED, CLEAR, UNKNOWN, _needs, accept
-from .engine import _row as _terms
-from .pairs import Kept, Pairs
+from .engine import _row as _terms, narrowest
+from .pairs import STILL, Kept, Pairs
 from .paths import Paths
 
 NO_WAY = "no straight way out along the axes found"
@@ -200,6 +201,10 @@ def _gap_rows(scene, order, steps, pairs, paths):
                     still, accepted = accept(scene, [row]) if short["result"] == AT_RISK else (
                         [row], [])
                     taken += accepted
+                    if short["result"] == AT_RISK and "moves" not in step:  # a path says it
+                        for row in still:
+                            row.update(narrowest(parts[one], parts[other],
+                                                 Step(row["axis"], row["stroke_mm"]), STILL, row))
                     found += [(short["result"], row) for row in still]
 
     return found, taken

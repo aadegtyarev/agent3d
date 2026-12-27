@@ -4,7 +4,7 @@ from dataclasses import replace
 from agent3d import Screw, State
 from agent3d.scene import Pair
 
-from fault_base import BOUGHT, Case, Step, UP, box, cad, hit, move, product, solid
+from fault_base import BOUGHT, Body, Case, Step, UP, box, cad, hit, move, product, solid
 
 
 def screwed(extra=(), hole=2.5, lid_hole=3.4, boss_top=20, seat=23):
@@ -226,6 +226,22 @@ def flap_over_screw(sag):
                    shapes={"flap": cad.cad.Pos(-sag, 0, 0) * flap} if sag else {})
 
 
+def end_past_the_nut(hole):
+    """An M4 x 10 whose end stands out of its nut, drawn with the tapping hole:
+    it turns out, unless the hole above it, in a roof of the lid, is narrower than
+    its head of 7 mm."""
+    lid = cad.box(0, 30, 0, 30, 20, 23) - cad.cad.Pos(15, 15, 21.5) * cad.cad.Cylinder(2.25, 5)
+    nut = cad.box(11, 19, 11, 19, 17, 20) - cad.cad.Pos(15, 15, 18.5) * cad.cad.Cylinder(1.65, 3)
+    lid += cad.box(0, 3, 0, 30, 23, 40) + (cad.box(0, 30, 0, 30, 40, 42)
+                                           - cad.cad.Pos(15, 15, 41) * cad.cad.Cylinder(hole / 2, 2))
+    screw = Screw("screw", thread_mm=4, length_mm=10, head_mm=(7, 3), at=(15, 15, 23),
+                  axis="-Z", through={"lid": 3}, into="nut", tool_mm=(8, 5), state="closed")
+    return product([solid("nut", nut, Body(material="bought_generic", made="bought", thread=True,
+                                           hole=True)),
+                    solid("lid", lid)],
+                   screws=(screw,))
+
+
 def sat(result, *bodies):
     return hit("screw:screw", result, *bodies)
 
@@ -276,6 +292,8 @@ CASES = [
          sat("blocked", "tool:screw", "lid")),
     Case("screw_cannot_get_out", "check", long_screw_short_driver, 36.05, 35.95,
          sat("blocked", "tool:screw", "shelf")),
+    Case("end_past_nut", "check", end_past_the_nut, 10, 6,
+         hit("apart:closed", "blocked", "screw", "lid")),
     Case("flap_sags_over_screw", "check", flap_over_screw, 0, 8,
          sat("blocked", "tool:screw", "flap")),
 ]

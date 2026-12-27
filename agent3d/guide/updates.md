@@ -4,6 +4,13 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 28.12.2026: where a gap is short, and what a trial found
+
+- A row of a short gap says [`at`](check.md#the-answer), the middle of its narrowest place.
+- A `Screw` whose end stands out of a nut drawn with its tapping hole is no longer held by it: `apart:` and paths that take the screw out by itself [may turn from blocked or at risk to clear](check.md#screws). Draw the thread as it is.
+- `check` and `strength` make the folder of `--report` (and `--fields`) before computing.
+- `from agent3d import Pair`; [`cad.moved`](model3d.md) takes `id` and says what it takes.
+
 ## 28.12.2026: where sizes come from
 
 - `check` lists in `no_source` the bought bodies without `Body(source=…)`: give the link to the drawing or `"calliper"`. No verdict changes. [More](check.md#sizes-without-a-source).

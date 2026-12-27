@@ -25,6 +25,9 @@ NOISE_MM3 = 1e-6
 TOUCH_MM = 1e-4
 """solids this near touch"""
 
+CRUMB_MM = 0.05
+"""the size down to which a narrow place is looked for"""
+
 # id of a shape -> what was computed of it. The shape is kept too, so that its
 # id cannot be reused by another body.
 _MESHES, _SWEEPS = {}, {}
@@ -113,6 +116,36 @@ def shared_at(moving, fixed, ways):
         new = max((common - rest).volume(), (common - rest.translate(way)).volume())
         yield (common.volume(), new,
                (slack + more) * common.surface_area() / 2)
+
+
+def narrow_point(moving, fixed, axis, stroke, offset, gap):
+    """The middle of the narrowest place between the space the moving body passes
+    and the fixed one; gap: about how far apart the two are there."""
+    obstacle = _mesh(fixed)[0]
+    reach = gap + slack(moving, fixed) + 0.1
+    space = _space(moving, axis, stroke, offset, obstacle, reach)[0]
+    there = _nearest_part(obstacle, space, reach)
+    here = _nearest_part(space, there, reach)
+    middle = sum(np.array(part.bounding_box()) for part in (there, here)).reshape(2, 3).mean(0) / 2
+    return [round(float(value), 2) + 0.0 for value in middle]
+
+
+def _nearest_part(body, other, reach):
+    """A crumb of the body as near to the other one as the body is: halves are
+    cut off while what is left stays that near, the middle half first, so that a
+    flat narrow place gives its middle."""
+    while True:
+        low, high = np.array(body.bounding_box()).reshape(2, 3)
+        k = int(np.argmax(high - low))
+        size, way = (high - low)[k], np.eye(3)[k]
+        if not size > CRUMB_MM:  # also the nan of an empty body
+            return body
+        cut = lambda part, start, end: part.trim_by_plane(tuple(way), start).trim_by_plane(
+            tuple(-way), -end)
+        parts = [cut(body, low[k] + a * size, low[k] + b * size)
+                 for a, b in ((0.25, 0.75), (0.0, 0.5), (0.5, 1.0))]
+        gaps = [np.inf if part.is_empty() else part.min_gap(other, reach) for part in parts]
+        body = parts[next(n for n, found in enumerate(gaps) if found <= min(gaps) + 1e-5)]
 
 
 def point_in(common):

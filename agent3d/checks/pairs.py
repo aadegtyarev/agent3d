@@ -21,7 +21,7 @@ from agent3d.part_key import installed
 from agent3d.scene import TOUCH
 from .disassemble import _depth, _mated, _stroke
 from .engine import (FREE, RISK, UNRESOLVED, WITNESS, _far, _judge, _leaving, _mates,
-                     _needs, _pair)
+                     _needs, _pair, unscrews)
 
 STILL = (0.0, 0.0, 0.0)
 
@@ -118,6 +118,8 @@ class Pairs:
             key = f"{kind} {self.prints[one]} {self.prints[other]} {axis}" if known else None
             if key and kind == "overlap" and frozenset((one, other)) in self.snaps:
                 key += " snaps"  # its depth is kept with it
+            if key and kind == "mated" and unscrews(self.scene, one, other, axis):
+                key += " unscrews"
             if key and kind == "gap":  # and what the two need, not how they are made
                 need = _needs(self.parts[one], self.parts[other])
                 key += f" {need['need'] and round(need['need'], 6)} {need['missing']} {need['threaded']}"
@@ -156,7 +158,8 @@ class Pairs:
         step = self._step(one, axis)
         one, other = self.parts[one], self.parts[other]
         if kind == "mated":
-            return _mated(one, other, axis, step.stroke)
+            return _mated(one, other, axis, step.stroke,
+                          unscrews=unscrews(self.scene, one.id, other.id, axis))
         if kind == "gap":
             return _gap(one, other, step)
         found, row = _judge(replace(one, body=None), replace(other, body=None), step, 0.0,

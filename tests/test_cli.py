@@ -59,7 +59,7 @@ class CommandLine(unittest.TestCase):
         self.assertEqual([(row["result"], row["bodies"], row["what"]) for row in out["problems"]],
                          [("blocked", ["tab", "stop"], {"overlap_mm3": 4.0, "at": [4.5, 5.5, 2.0]}),
                           ("at_risk", ["body", "stop"],
-                           {"gap_mm": 1.0, "required_mm": 1.666})])
+                           {"gap_mm": 1.0, "required_mm": 1.666, "at": [4.5, 4.5, 2.0]})])
         self.assertEqual(list(out)[-4:], ["results", "limitation", "next", "checks"])
         self.assertIn("agent3d check --project examples/cassette --request drawer+X_stop",
                       out["next"])
@@ -100,6 +100,18 @@ class CommandLine(unittest.TestCase):
             self.assertNotIn("changes", json.loads(first.stdout))  # nothing to compare with
             second = run("--report", str(report))
             self.assertEqual(json.loads(second.stdout)["changes"]["count"], 0)
+
+    def test_the_folder_of_a_report_is_made(self):
+        with tempfile.TemporaryDirectory() as temp:
+            report = Path(temp) / "new" / "deeper" / "run.json"
+            done = run("--request", "drawer+X", "--report", str(report))
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertTrue(report.exists())
+            for wrong in (temp, str(report / "under_a_file.json")):
+                done = run("--report", wrong)
+                self.assertEqual(done.returncode, 2, done.stdout)
+                self.assertNotIn("Traceback", done.stderr)
+                self.assertNotIn("agent3d: requests", done.stderr)  # before the computing
 
     def test_the_answer_of_a_variant_is_of_the_edited_build(self):
         error = run("--variant", "longer_tab")

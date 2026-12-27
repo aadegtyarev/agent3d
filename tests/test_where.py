@@ -1,10 +1,11 @@
-"""Every row of an overlap says where it is: a point inside the common solid."""
+"""Every row of an overlap says where it is: a point inside the common solid; a
+row of a short gap, a point in the middle of its narrowest place."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import unittest
 
-from agent3d import Operation, Scene, State, Step, cad
-from agent3d.checks import engine
+from agent3d import Body, Operation, Scene, Screw, State, Step, cad, screws
+from agent3d.checks import apart, engine
 from agent3d.checks.disassemble import _mated
 
 
@@ -48,6 +49,51 @@ class Where(unittest.TestCase):
         long, block = cad.box(0, 10, 0, 2, 0, 2), cad.box(2, 4, 0, 2, 0, 2)
         met = _mated(cad.solid("long", long), cad.solid("block", block), "+X", 20.0)
         self.inside(met["at"], block)
+
+    def test_a_short_gap_says_where_the_way_is_narrowest(self):
+        body = Body(material="bought_generic", made="bought")
+        slider = cad.solid("slider", cad.box(0, 4, 0, 4, 0, 4), body)
+        # 0.3 mm beside the way, far from where it starts; a ball, 0.2 mm below it
+        rib = cad.solid("rib", cad.box(20, 22, 4.3, 6, 1, 3), body)
+        ball = cad.solid("ball", cad.cad.Pos(12, 2, -1.2) * cad.cad.Sphere(1), body)
+        state = State("s", installed=("slider", "rib", "ball"))
+        for axis in ("+X", (1.0, 0.0, 0.0)):
+            answer = engine.evaluate(Scene("m", (slider, rib, ball)), state, ("slider",),
+                                     Operation("out", (Step(axis, 30),)), limit=0)
+            at = {row["obstacle"]: row["at"] for row in answer["risks"]}
+            for found, wanted, near in ((at["rib"], (21, 4.15, 2), (1.1, 0.1, 1.1)),
+                                        (at["ball"], (12, 2, -0.1), (0.5, 0.5, 0.1))):
+                for value, centre, off in zip(found, wanted, near):
+                    self.assertAlmostEqual(value, centre, delta=off)
+
+    def test_a_seat_and_the_way_apart_say_it_too(self):
+        body = Body(material="bought_generic", made="bought")
+        parts = (cad.solid("plug", cad.box(0, 4, 0, 4, 0, 4), body),
+                 cad.solid("cup", cad.box(-2, 6, -2, 6, -2, 4) - cad.box(-0.1, 4.1, -0.1, 4.1, 0, 4),
+                           body))
+        state = State("s", installed=("plug", "cup"))
+        answer = apart.answer(Scene("m", parts), state, [], workers=1)
+        for row in answer["risks"]:
+            x, y, z = row["at"]
+            self.assertTrue(min(abs(x + 0.05), abs(x - 4.05), abs(y + 0.05), abs(y - 4.05)) < 0.05
+                            or abs(z) < 0.05, row)
+        self.assertTrue(answer["risks"])
+
+    def test_a_screw_turns_out_of_its_nut_though_its_end_stands_out_of_it(self):
+        nut = cad.box(-4, 4, -4, 4, -3, 0) - cad.cylinder(3.3, -3, 0)
+        plate = cad.box(-10, 10, -10, 10, 0, 4) - cad.cylinder(4.5, 0, 4)
+        steel = Body(material="bought_generic", made="bought", thread=True, hole=True)
+        screw = Screw("bolt", at=(0, 0, 4), axis="-Z", thread_mm=4, length_mm=10, head_mm=(7, 3),
+                      tool_mm=(8, 20), through={"plate": 4}, into="nut", state="s")
+        scene, states, _ = screws.expand(
+            Scene("m", (cad.solid("plate", plate), cad.solid("nut", nut, steel)), screws=(screw,)),
+            {"s": State("s", installed=("plate", "nut"))}, {})
+        answer = apart.answer(scene, states["s"], [], workers=1)
+        self.assertEqual((answer["result"], answer["knots"]), ("clear", []))
+        for axis, result in (("+Z", "clear"), ("+X", "blocked")):
+            answer = engine.evaluate(scene, states["s"], ("bolt",),
+                                     Operation("out", (Step(axis, 20),)), limit=0)
+            self.assertEqual(bool(answer["witnesses"] or answer["risks"]), axis == "+X", axis)
 
 
 if __name__ == "__main__":

@@ -77,6 +77,18 @@ def each_model(module, args, run, verdicts, failed_row, why):
     return record, BAD_REQUEST if failed else ANSWERED
 
 
+def make_folder(file):
+    """The folder of a file of the answer, made before the computing."""
+    if not file:
+        return
+    if file.is_dir():
+        raise Refusal(BAD_REQUEST, f"{file} is a folder: give a file")
+    try:
+        file.parent.mkdir(parents=True, exist_ok=True)
+    except (FileExistsError, NotADirectoryError):
+        raise Refusal(BAD_REQUEST, f"{file}: a part of the path is a file") from None
+
+
 def _prepare_folders(args):
     refuse_params(args.params)
     if args.since and not args.since.is_dir():

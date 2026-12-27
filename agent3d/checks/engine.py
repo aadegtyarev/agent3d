@@ -12,10 +12,10 @@ clearance says.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from dataclasses import replace
 from itertools import combinations
-from math import isfinite, prod
+from math import dist, isfinite, prod
 
 from agent3d import wires
-from agent3d.boxes import AXES, along, box_gap, middle, nearest_axis, peak_overlap, shifted, swept_box
+from agent3d.boxes import AXES, along, box_gap, middle, nearest_axis, opposite, peak_overlap, shifted, swept_box, unit
 from agent3d.project import state_problem
 from agent3d.scene import in_state, TOUCH
 from . import clearance, frame, mated
@@ -73,7 +73,8 @@ def evaluate(scene, state, group, operation, *, limit, probe=None):
             walked = replace(operation, steps=(replace(operation.steps[0],
                                                        axis=nearest_axis(tilted)),))
         found, not_judged = _walk(moving, obstacles, walked if tilted else operation,
-                                  limit, probe, mates, touching)
+                                  limit, probe, mates, touching, lambda index, one, other:
+                                  unscrews(scene, one, other, operation.steps[index - 1].axis))
         if tilted:
             for row in (row for rows in found.values() for row in rows):
                 row["axis"] = tilted
@@ -162,7 +163,18 @@ def _one_piece(scene, group, threads):
     return len(set(units(list(group), scene.pairs).values())) == 1 and not held & set(group)
 
 
-def _walk(moving, obstacles, operation, limit, probe, mates, by_design):
+def unscrews(scene, one, other, axis):
+    """Is moving `one` along axis a screw turning out of its thread in `other`,
+    or `other` turning off it?"""
+    way = unit(axis)
+    return any(dist(way, unit(away)) < 1e-6
+               for screw in scene.screws
+               for pair, away in (((screw.id, screw.into), opposite(screw.axis)),
+                                  ((screw.into, screw.id), screw.axis))
+               if pair == (one, other))
+
+
+def _walk(moving, obstacles, operation, limit, probe, mates, by_design, turns_out):
     """(evidence, pairs not judged) along a path of straight steps."""
     found = {kind: [] for kind in EVIDENCE}
     not_judged = 0
@@ -178,13 +190,16 @@ def _walk(moving, obstacles, operation, limit, probe, mates, by_design):
                     overlaps = "overlap_mm3" in (overlap_at_rest(drawn, fixed, 0.0) or {})
                     why = why if overlaps else touch
                 if why:
-                    kind, row = _mate(drawn, part, fixed, step, limit, offset, why)
+                    kind, row = _mate(drawn, part, fixed, step, limit, offset, why,
+                                      turns_out(index, part.id, fixed.id))
                     not_judged += 1  # no clearance applies to it
                 else:
                     kind, row = _judge(part, fixed, step, limit, probe, offset)
                     if kind is RISK and not distance:  # nothing has moved yet
                         kind, row = _leaving(part, fixed, step, limit, probe, row)
                     not_judged += kind is FREE and "required_mm" not in row
+                    if kind is RISK:
+                        row.update(narrowest(part, fixed, step, offset, row))
                 if kind is FREE:
                     continue
                 row.update(step=index, axis=step.axis)
@@ -195,12 +210,29 @@ def _walk(moving, obstacles, operation, limit, probe, mates, by_design):
     return found, not_judged
 
 
-def _mate(drawn, part, fixed, step, limit, offset, why):
+def narrowest(part, fixed, step, offset, row):
+    """{"at": [x, y, z]} of a short gap: the middle of its narrowest place on the
+    step; {} when no gap was measured. part has its bounds at the start of the
+    step and offset is how far that is from where it is drawn."""
+    if "required_mm" not in row or "detail" in row:
+        return {}
+    travelled = row.get("after_mm", 0.0)  # of a seat: what is left of the step
+    way = along(step.axis, travelled)
+    part = replace(part, bounds=shifted(part.bounds, way))
+    stroke = step.stroke - travelled
+    if part.shape is None and fixed.shape is None:
+        return dict(at=middle(swept_box(part.bounds, step.axis, stroke), fixed.bounds))
+    from .probe import narrow_point
+    return dict(at=narrow_point(part, fixed, step.axis, stroke,
+                                 tuple(o + w for o, w in zip(offset, way)), row["gap_mm"]))
+
+
+def _mate(drawn, part, fixed, step, limit, offset, why, turns):
     """A mated pair during one step: no clearance applies to it (mated.py)."""
     pair = _pair(part, fixed, step)
     if pair["gap"] > 0:
         return FREE, _row(part, fixed, pair, pair["gap"])
-    kind, said = mated.judge(drawn, fixed, step, offset, limit)
+    kind, said = mated.judge(drawn, fixed, step, offset, limit, turns)
     return kind, dict(moving=part.id, obstacle=fixed.id, gap_mm=0.0, why=why, **said)
 
 
@@ -356,7 +388,7 @@ def what_is_wrong(row):
     """A row of evidence in short: the overlap, the reason or the two gaps."""
     knot = {"knot": row["knot"]} if "knot" in row else {}
     for keys in (("overlap_mm3", "at"), ("reason", "new_mm3", "at"),
-                 ("gap_mm", "required_mm", "after_mm")):
+                 ("gap_mm", "required_mm", "after_mm", "at")):
         if keys[0] in row and row[keys[0]] != "no_overlap":
             return {**knot, **{key: row[key] for key in keys if key in row}}
     return knot

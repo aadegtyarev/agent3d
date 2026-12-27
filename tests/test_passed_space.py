@@ -3,14 +3,17 @@ give the same as a prism over every triangle."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import unittest
+from dataclasses import replace
+from itertools import product
 from unittest.mock import patch
 
 import manifold3d
 import numpy as np
 
-from agent3d import Step
+from agent3d import Instance, Step
+from agent3d.boxes import shifted
 from agent3d.cad import box, cad, solid
-from agent3d.checks import engine, triangles
+from agent3d.checks import engine, probe, triangles
 
 UNION = manifold3d.OpType.Add
 
@@ -38,6 +41,34 @@ class PassedSpace(unittest.TestCase):
                     new, old = triangles.swept(body, way), prisms(body, way)
                     self.assertAlmostEqual((old - new).volume(), 0, delta=0.01)
                     self.assertAlmostEqual((new - old).volume(), 0, delta=0.01)
+
+
+class NearPieces(unittest.TestCase):
+    """Only the pieces of the passed space near a neighbour are joined: the answer
+    is that of the whole space."""
+
+    def test_the_answer_is_that_of_the_whole_space(self):
+        whole = probe._space
+        cup = solid("cup", box(0, 20, 0, 20, 0, 3) - box(2, 18, 2, 18, 1, 4) + box(21, 22, 0, 20, 0, 12))
+        ball = solid("ball", cad.Sphere(4))
+        others = [solid("o", box(*at)) for at in ((3, 6, 3, 6, 2, 8), (40, 42, 0, 2, 0, 2),
+                                                  (-9, -8, 1, 2, 1, 2), (21.3, 24, 5, 9, 20, 22))]
+        others += [Instance("plain", (-5.3, -4.3, -1, 1, -1, 1))]
+        for moving in (cup, ball):
+            for fixed in others:
+                for axis, offset in product(("+X", "-X", "+Z"), ((0, 0, 0), (-7.5, 0, 3))):
+                    placed = replace(moving, bounds=shifted(moving.bounds, offset))
+                    ask = lambda: probe.probe(placed, fixed, axis, 30.0, 0.0, offset)
+                    near = ask()
+                    with patch.object(probe, "_space", lambda m, a, s, o, *_: whole(m, a, s, o)):
+                        full = ask()
+                    with self.subTest(moving=moving.id, fixed=fixed.bounds, axis=axis, offset=offset):
+                        self.assertEqual(near.keys(), full.keys())
+                        for key, value in full.items():
+                            if isinstance(value, str):
+                                self.assertEqual(near[key], value)
+                            else:
+                                np.testing.assert_allclose(near[key], value, atol=0.05)
 
 
 class Leaving(unittest.TestCase):

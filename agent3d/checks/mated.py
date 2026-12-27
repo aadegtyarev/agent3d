@@ -50,10 +50,11 @@ def excess(one, other, axis, stroke, offset=STILL, limit=0.0):
     return False, rest, None
 
 
-def judge(moving, fixed, step, offset, limit):
+def judge(moving, fixed, step, offset, limit, unscrews=False):
     """(the kind of evidence, what to add to the row) of a mated pair whose
     boxes meet: "mated" when the move takes it apart, "risks" when one body
-    drags through the other, "witnesses" when the overlap grows."""
+    drags through the other, "witnesses" when the overlap grows. unscrews: the
+    move turns a screw out of its thread, where what drags is the thread."""
     try:
         more, rest, _ = excess(moving, fixed, step.axis, step.stroke, offset, limit)
         if not more:
@@ -69,6 +70,8 @@ def judge(moving, fixed, step, offset, limit):
                                  rest_mm3=rest, at=grown_point(moving, fixed, way))
     if not all_seen:
         return "unresolved", dict(reason=TOO_LONG, rest_mm3=rest)
+    if unscrews:
+        return "mated", dict(rest_mm3=rest)
     new, place = elsewhere
     said = dict(reason=DRAGS, rest_mm3=rest)
     if new > NOISE_MM3:

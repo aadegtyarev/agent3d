@@ -97,6 +97,7 @@ def _run_model(module, args):
     chosen = {name: requests[name] for name in select(staged, args.request, "request")}
     stage = dict(stage=args.stage, not_checked=left_out) if args.stage else {}
     edits = None if args.variant is None else variants.edits(module, args.variant)
+    report.make_folder(args.report)
     since, earlier = report.earlier(args.since, args.report, "results", "geometry")
     if earlier:  # before the run, not after it
         report.same_model(earlier, dict(model=scene.model))

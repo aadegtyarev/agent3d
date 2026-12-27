@@ -14,6 +14,7 @@ from nanocct.gp import gp_Trsf
 
 from . import wires
 from .boxes import along, grown_box, is_number
+from .operation import is_axis
 from .scene import Body, Instance, Wire
 
 
@@ -130,8 +131,14 @@ def is_box(instance):
         volume(instance.shape), volume(box(*instance.bounds)), abs_tol=1e-6)
 
 
-def moved(instance, axis, mm):
-    return reshaped(instance, instance.shape.moved(cad.Location(along(axis, mm))))
+def moved(instance, axis, mm=None, id=None):
+    """The body shifted by mm along "+X" to "-Z" or any vector; id: that of the copy."""
+    way = tuple(axis) if hasattr(axis, "__iter__") and not isinstance(axis, str) else axis
+    if not (is_axis(way) and is_number(mm)):
+        raise ValueError('cad.moved(instance, axis, mm, id=None): axis is "+X" to "-Z" or a '
+                         f"vector (x, y, z), mm the distance along it; got {axis!r}, {mm!r}")
+    copy = reshaped(instance, instance.shape.moved(cad.Location(along(way, mm))))
+    return copy if id is None else replace(copy, id=id)
 
 
 def grown(instance, axis, mm):

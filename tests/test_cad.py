@@ -226,6 +226,18 @@ class Solids(unittest.TestCase):
             change(part, dict(axis="+Z", grow_mm=1.0))
         self.assertEqual(round(change(part, dict(axis="+Z", move_mm=1.0)).bounds[5], 6), 11)
 
+    def test_a_moved_copy_takes_its_own_id_and_wrong_arguments_say_what_is_asked(self):
+        copy = cad.moved(self.box, "+X", 50, id="b")
+        self.assertEqual((copy.id, self.box.id, round(copy.bounds[0], 6)), ("b", "a", 50))
+        self.assertEqual(cad.moved(self.box, [0, 0, 2.0], 3).bounds[4], 3)
+        for wrong in (((50, 0, 0),), ("b", "+X"), ("+X", None), ("a2", 5)):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "axis is"):
+                cad.moved(self.box, *wrong)
+
+    def test_the_root_has_every_name_of_the_scene(self):
+        from agent3d import Pair, scene
+        self.assertIs(Pair, scene.Pair)
+
 
 class Key(unittest.TestCase):
     def test_a_part_of_common_cad_operations_has_a_key(self):

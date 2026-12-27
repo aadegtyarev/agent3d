@@ -10,6 +10,7 @@
 - **Stable IDs.** `Instance.id` does not change between revisions: reports are compared by it. `MODEL` is the product's name without a revision number, otherwise `--since` refuses to compare.
 - **The real shape.** Declare a CAD body with `cad.solid(id, shape, body)`: the bounding box and the version come from the shape. A box (`Instance` with `bounds` only) is fine where the part really is a box: a rounded battery given as a box catches on corners it does not have.
 - **Making solids:** `cad.box(x0, x1, y0, y1, z0, z1)`, `cad.cylinder(diameter, z0, z1)` (on the Z axis), and any build123d operation on them: `-`, `+`, `fillet`.
+- **A moved copy:** `cad.moved(instance, axis, mm, id=None)`, `axis` `"+X"` to `"-Z"` or a vector; `id` names the copy, else it keeps the ID.
 - **What a body is made of:** `Body(material=..., made=...)`.
 
 | Field of `Body` | Meaning |

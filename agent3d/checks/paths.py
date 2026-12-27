@@ -15,7 +15,7 @@ from agent3d.boxes import AXES, along, box_gap, nearest_axis, opposite, parse_ax
 from agent3d.forking import WORKERS, forked
 from agent3d.operation import Operation, Step
 from .disassemble import _depth, _mated, _passed_from, giving, met
-from .engine import FREE, _judge, _mates, _needs, evaluate
+from .engine import FREE, _judge, _mates, _needs, evaluate, unscrews
 
 LONGEST_MM = 20.0
 """the longest first move of two; one that long is a path to declare"""
@@ -209,7 +209,9 @@ class Paths:
             if pair in opened:
                 for rows in found:
                     rows.pop((one, other), None)
-                held = next(filter(None, (_mated(moving, fixed, *leg) for leg in legs)), None)
+                held = next(filter(None, (
+                    _mated(moving, fixed, *leg, unscrews(self.scene, one, other, leg[0]))
+                    for leg in legs)), None)
                 if held:
                     blocked[one, other] = held["why"]
                     seen[one, other] = {key: held[key] for key in ("at",) if key in held}

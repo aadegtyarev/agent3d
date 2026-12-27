@@ -58,6 +58,8 @@ def _run_model(core, runner, module, args):
     within the limit, and their whole records when --case or --body asks."""
     scene, states, _ = build(module, args)
     names = _chosen(runner.pairs(scene), args)
+    report.make_folder(args.report)
+    report.make_folder(args.fields)
     since, earlier = report.earlier(args.since, args.report, "results")
     if earlier:  # before hours of computing, not after them
         report.same_model(earlier, dict(model=scene.model))
