@@ -103,11 +103,13 @@ class JoinedRunTest(unittest.TestCase):
     def test_a_neighbour_changes_the_question_of_a_body(self):
         from agent3d.strength import runner
         found = dict(max_principal_mpa=1.0, at=[0.0, 0.0, 0.0], nominal_mpa=1.0,
-                     nominal_margin_mm=1.0, beside_mpa=None, joints={})
+                     nominal_margin_mm=1.0, beside_mpa=None, smooth_share=1.0,
+                     joints={})
         edited = halves()
         edited = replace(edited, instances=(edited.instances[0], bar("right", 100.0, 190.0)))
         with mock.patch.object(core, "compute", return_value=dict(
-                results={"left": found, "right": found}, free=[], setting=0, by_chance=False)) as compute:
+                results={"left": found, "right": found}, free=[], setting=0, straight=False,
+                by_chance=False)) as compute:
             base = runner.run(halves())
             self.assertEqual(compute.call_count, 1)
             self.assertEqual(sorted(base["results"]), ["c/left", "c/right"])

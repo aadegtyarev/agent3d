@@ -12,6 +12,7 @@ is loaded comes from the scene.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import io
 import os
 import pickle
 import subprocess
@@ -51,6 +52,9 @@ NEAR_LIMIT = 0.9
 NEAR_SINGULAR = 0.5
 """the same beside a joint, a contact, a load or a sharp edge, where the mesh
 may read the stress two or three times too low"""
+FEW_SMOOTH = 0.85
+"""the share of a body away from the singular places below which its nominal is
+at risk from NEAR_SINGULAR too: in bodies this small it read up to 45% low"""
 UNKNOWN = "unknown"
 """the answer is not known: the material, the joints or the limit do not give one"""
 
@@ -109,8 +113,14 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1)
         return answer
     if found["free"]:
         answer["free"] = found["free"]
+    meshing = []
     if found["setting"]:
-        answer["meshing"] = f"the default mesh failed, setting {found['setting'] + 1} was used"
+        meshing.append(f"the default mesh failed, setting {found['setting'] + 1} was used")
+    if found["straight"]:
+        meshing.append("curved elements turned inside out, so their edges are straight: "
+                       "a round hole or a fillet is a polygon")
+    if meshing:
+        answer["meshing"] = "; ".join(meshing)
     result = found["results"][body]
     joints = _once(_joints(scene, *bodies))
     records = [(joints[index], _record(scene, joints[index], body, what))
@@ -129,20 +139,33 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1)
 
 
 def _verdict(result, limit):
-    """The status, and for at_risk the rule that gave it and what to do."""
-    peak, beside = result["max_principal_mpa"], result["beside_mpa"]
-    if peak > limit:
+    """The status, and for at_risk the rule that gave it and what to do.
+
+    The nominal is the largest stress away from the singular places; the peak
+    also takes in what is beside them.
+    """
+    peak, nominal = result["max_principal_mpa"], result["nominal_mpa"]
+    beside, share = result["beside_mpa"], result["smooth_share"]
+    near = f"within {result['nominal_margin_mm']:g} mm of a joint, a contact, a load or a sharp edge"
+    finer = "compute with a finer --mesh-mm, add a fillet or enlarge the spot"
+    if (peak if nominal is None else nominal) > limit:
         return dict(status=EXCEEDED)
-    if peak > NEAR_LIMIT * limit:
+    if peak > limit:
+        rule = (f"the peak {peak:.2f} MPa is above the limit {near}, the nominal "
+                f"{nominal:.2f} MPa is below it: a point on such an edge does not decide "
+                "by itself")
+    elif peak > NEAR_LIMIT * limit:
         rule = f"the peak {peak:.2f} MPa is above {NEAR_LIMIT} of the limit"
     elif beside is not None and beside > NEAR_SINGULAR * limit:
-        rule = (f"{beside:.2f} MPa within {result['nominal_margin_mm']:g} mm of a joint, "
-                f"a contact, a load or a sharp edge is above {NEAR_SINGULAR} of the "
-                "limit, and the mesh may read it too low")
+        rule = (f"{beside:.2f} MPa {near} is above {NEAR_SINGULAR} of the limit, and "
+                "the mesh may read it too low")
+    elif share < FEW_SMOOTH and nominal is not None and nominal > NEAR_SINGULAR * limit:
+        rule = (f"only {share:.0%} of the body is away from joints, loads and sharp "
+                f"edges, so the nominal {nominal:.2f} MPa, above {NEAR_SINGULAR} of the "
+                "limit, may read up to half too low")
     else:
         return dict(status=WITHIN)
-    return dict(status=AT_RISK, risk=f"{rule}: compute with a finer --mesh-mm, add a "
-                "fillet or enlarge the spot, and compare with nominal_mpa")
+    return dict(status=AT_RISK, risk=f"{rule}: {finer}")
 
 
 def together(scene, body):
@@ -311,12 +334,24 @@ def compute(job):
             str(Path(__file__).resolve().parents[2]), os.environ.get("PYTHONPATH")])))
         env.update(dict.fromkeys(("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"),
                                  str(job["threads"])))
+        env["MALLOC_ARENA_MAX"] = "2"  # an arena per thread would eat the memory cap
         done = subprocess.run(  # its stdout carries what it found
             [sys.executable, "-P", "-m", "agent3d.strength.ngsolve_adapter", path],
             env=env, stdout=subprocess.PIPE)
+        said = io.BytesIO(done.stdout)  # the size of the mesh, then what was found
+        if done.returncode < 0 and done.stdout:  # it died in the solve
+            return dict(unknown=f"the solver died with signal {-done.returncode}; "
+                        + out_of_memory(pickle.load(said)), by_chance=True)
         if done.returncode:
             raise RuntimeError(f"the calculation process ended with code {done.returncode}")
-        return pickle.loads(done.stdout)
+        answer = pickle.load(said)
+        return pickle.load(said) if isinstance(answer, str) else answer
+
+
+def out_of_memory(size):
+    """Why a mesh of this size was not solved."""
+    return (f"the calculation of {size} did not fit in the free memory: give a "
+            "larger --mesh-mm or fewer --workers")
 
 
 def _source(instance, path):

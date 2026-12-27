@@ -14,6 +14,7 @@ import ctypes
 import multiprocessing
 import os
 import pickle
+import resource
 import shutil
 import signal
 import sys
@@ -25,7 +26,9 @@ import netgen.occ as occ
 import ngsolve as ng
 import numpy as np
 from ngsolve import CF, IfPos, InnerProduct, Sym, Grad, Trace, Variation, ds, dx, x, y, z
+from scipy.spatial import cKDTree
 
+from .core import out_of_memory
 from .nominal import read, singular_points
 
 STIFFNESS = 1e5
@@ -53,12 +56,9 @@ SAME_WAY = np.cos(np.radians(20))
 BEARS = 1e-3
 """the share of the load below which a stop does not bear"""
 ITERATIONS = 60
-FLAT = 0.1
-"""a corner where a curved tetrahedron is flattened to this share of its
-largest is not read: the stress there is an artefact of the mapping"""
-BYTES, UNKNOWNS = 2.5e9, 141_000
-"""the memory of the factorisation of so many unknowns of a compact solid; it
-grows as their power 4/3, a thin part takes less"""
+MEMORY_SHARE = 0.8
+"""the share of the free memory that the calculations take together; the rest is
+for the system"""
 MESH_SECONDS = 90
 CROWDED, ENOUGH = 50, 60_000
 """a mesh with more than CROWDED times the tetrahedra that its volume and surface
@@ -159,10 +159,6 @@ def _die_with_parent(sig):
     ctypes.CDLL(None).prctl(1, sig)  # PR_SET_PDEATHSIG
 
 
-def _corner_rule():
-    return ng.IntegrationRule([(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)], [0] * 4)
-
-
 def _sizes(mesh, at):
     """The local size of every tetrahedron at the four mapped points of each,
     positive where it is not turned inside out."""
@@ -172,7 +168,8 @@ def _sizes(mesh, at):
 
 
 def _mesh_to(path, geo, size, settings):
-    """In a child: mesh and curve; pickle (the mesh, None) or (None, why not)."""
+    """In a child: mesh and curve; pickle (the mesh, None, whether its edges are
+    straight) or (None, why not, False)."""
     _die_with_parent(signal.SIGKILL)
     settings = dict(settings)
     if "minh" in settings:
@@ -181,13 +178,14 @@ def _mesh_to(path, geo, size, settings):
     kept = os.dup(1), os.dup(2)
     os.dup2(quiet, 1), os.dup2(quiet, 2)
     try:
-        mesh, why = ng.Mesh(geo.GenerateMesh(maxh=size, **settings)), None
+        mesh, why, straight = ng.Mesh(geo.GenerateMesh(maxh=size, **settings)), None, False
         mesh.Curve(2)
         inside = mesh.MapToAllElements(ng.IntegrationRule(ng.TET, 4), ng.VOL)
         if _sizes(mesh, inside).min() <= 0:  # the curving turned one inside out
             mesh.Curve(1)
+            straight = True
     except Exception as error:  # netgen has no narrower class
-        mesh, why = None, f"the mesher failed ({str(error).strip()[:80]})"
+        mesh, why, straight = None, f"the mesher failed ({str(error).strip()[:80]})", False
     os.dup2(kept[0], 1), os.dup2(kept[1], 2)
     if mesh:
         volume = sum(solid.mass for solid in geo.shape.solids)
@@ -197,12 +195,12 @@ def _mesh_to(path, geo, size, settings):
         elif mesh.ne > max(ENOUGH, CROWDED * (volume / size ** 3 + area / size ** 2)):
             mesh, why = None, f"{mesh.ne} tetrahedra are too many"
     with open(path, "wb") as file:
-        pickle.dump((mesh, why), file)
+        pickle.dump((mesh, why, straight), file)
 
 
 def meshed(geo, job, path):
     """(the mesh, the number of the setting that gave it, whether a setting ran
-    out of time)."""
+    out of time, whether its edges are straight)."""
     failed, late = [], False
     for n, settings in enumerate(MESH_SETTINGS):
         say(f"meshing {', '.join(job['bodies'])} at {job['size']} mm, setting {n + 1}")
@@ -220,9 +218,9 @@ def meshed(geo, job, path):
             raise RuntimeError(f"the meshing process ended with code {child.exitcode}")
         else:
             with open(path, "rb") as file:
-                mesh, why = pickle.load(file)
+                mesh, why, straight = pickle.load(file)
             if mesh:
-                return mesh, n, late
+                return mesh, n, late, straight
         failed.append(f"setting {n + 1}: {why}")
     raise Unsettled(f"no mesh of {', '.join(job['bodies'])}: {'; '.join(failed)}; "
                     "simplify the small details of the solid or give another --mesh-mm",
@@ -452,7 +450,6 @@ class Model:
         r, step, old = (self.gf.vec.CreateVector() for _ in range(3))
         say(f"solving {self.fes.ndof} unknowns, {self.mesh.ne} tetrahedra, "
             f"{len(self.pairs)} contact pairs")
-        self.fits()
         first = None
         for iteration in range(ITERATIONS):
             self.a.Apply(self.gf.vec, r)
@@ -471,17 +468,6 @@ class Model:
                 return
         raise Unsettled(f"the calculation did not converge in {iteration + 1} iterations: "
                         "check that every body is held, or change --mesh-mm")
-
-    def fits(self):
-        """Refused before the factorisation, if the memory would not hold it."""
-        need = BYTES * (self.fes.ndof / UNKNOWNS) ** (4 / 3)
-        have = available() / self.job["workers"]
-        if need > have:
-            size = np.ceil(10 * self.job["size"] * (need / have) ** 0.375) / 10
-            raise Unsettled(
-                f"the calculation of {self.fes.ndof} unknowns needs about "
-                f"{need / 1e9:.1f} GB of memory, {have / 1e9:.1f} GB is available: "
-                f"--mesh-mm {size:g} would fit", True)
 
     def descend(self, step, old):
         energy, share = self.a.Energy(self.gf.vec), 1.0
@@ -622,23 +608,32 @@ class Solved:
                 f"the stop of {joint.a!r} and {joint.b!r} does not bear, but a body "
                 f"moves over {REACH_MM:g} mm, farther than a contact is looked for")
 
-    def corners(self, name):
-        """The four corners of every tetrahedron of a body, where the gradient
-        of a quadratic field has its extremes."""
-        return self.mesh.MapToAllElements(_corner_rule(), self.material(name))
+    def surface(self, name):
+        """The vertices of the boundary triangles of a body."""
+        rule = ng.IntegrationRule([(1, 0), (0, 1), (0, 0)], [0] * 3)
+        return self.mesh.MapToAllElements(rule, self.mesh.Boundaries(_any(self.model.faces[name])))
 
     def moved(self, name):
         """The largest displacement of a body, mm."""
-        moved = np.array(self.U(self.corners(name))).reshape(-1, 3)
+        moved = np.array(self.U(self.surface(name))).reshape(-1, 3)
         return float(np.linalg.norm(moved, axis=1).max())
 
-    def stresses(self, name, at):
-        """The largest principal stress at mapped points."""
+    def stress(self, name):
+        """The stress of a body: (of the tetrahedra, which jumps between them;
+        the continuous field, its L2 projection on linear tetrahedra). No other
+        body enters the average."""
         mu, lam = self.model.constants(name)
-        strain = np.array(Sym(Grad(self.U))(at)).reshape(-1, 3, 3)
-        return np.linalg.eigvalsh(
-            lam * np.trace(strain, axis1=1, axis2=2)[:, None, None] * np.eye(3)
-            + 2 * mu * strain)[:, -1]
+        strain = Sym(Grad(self.U))
+        sigma = lam * Trace(strain) * ng.Id(3) + 2 * mu * strain
+        mine = self.material(name)
+        space = ng.MatrixValued(ng.H1(self.mesh, order=1, definedon=mine), symmetric=True)
+        u, v = space.TnT()
+        mass = ng.BilinearForm(InnerProduct(u, v) * dx(definedon=mine)).Assemble()
+        right = ng.LinearForm(InnerProduct(sigma, v) * dx(definedon=mine, bonus_intorder=2))
+        field = ng.GridFunction(space)
+        inverse = mass.mat.Inverse(space.FreeDofs(), "sparsecholesky")
+        field.vec.data = inverse * right.Assemble().vec
+        return sigma, field
 
     def singular(self, name):
         """The singular places of a body: its held and loaded faces, where its
@@ -660,27 +655,41 @@ class Solved:
                                self.job["margin"])
 
     def fields(self, name):
-        """The stress of a body: the peak and the largest beside the singular
-        places, read at the corners; the nominal, read away from them inside
-        the tetrahedra; the displacement."""
+        """The stress of a body, the largest principal one: the nominal, the
+        largest away from the singular places; the largest beside them; the
+        peak of both; the displacement.
+
+        The field is read at the vertices of the surface. Away from the singular
+        places the unaveraged stress inside the tetrahedra is read too, and the
+        larger of the two is the nominal: a small body has few elements, and the
+        average reads it low.
+        """
         singular, margin = self.singular(name), self.job["margin"]
+        sigma, field = self.stress(name)
         inside = self.mesh.MapToAllElements(ng.IntegrationRule(ng.TET, 4),
                                             self.material(name))
-        at = self.corners(name)
-        sizes = _sizes(self.mesh, self.mesh.MapToAllElements(_corner_rule(), ng.VOL))
-        mine = f"m{self.model.names.index(name)}"
-        sizes = sizes[[el.mat == mine for el in self.mesh.Elements(ng.VOL)]]
-        sound = (sizes > FLAT * sizes.max(axis=1, keepdims=True)).ravel()
-        stress, where = self.stresses(name, at)[sound], np.array(P(at)).reshape(-1, 3)[sound]
-        nominal, _ = read(self.stresses(name, inside),
-                          np.array(P(inside)).reshape(-1, 3), singular, margin)
-        _, beside = read(stress, where, singular, margin)
-        worst = int(np.argmax(stress))
-        return dict(max_principal_mpa=float(stress[worst]),
-                    at=[round(float(value), 2) + 0.0 for value in where[worst]],
-                    nominal_mpa=nominal, beside_mpa=beside,
-                    nominal_margin_mm=float(margin),
-                    displacement_mm=self.moved(name))
+        at, within = self.surface(name), np.array(P(inside)).reshape(-1, 3)
+        where = np.array(P(at)).reshape(-1, 3)
+        stress, raw = _largest(field, at), _largest(sigma, inside)
+        smooth, beside = read(stress, where, singular, margin)
+        nominal = _max(smooth, read(raw, within, singular, margin)[0])
+        peak = _max(nominal, beside)
+        place = np.concatenate([where, within])[np.argmax(np.concatenate([stress, raw]) == peak)]
+        away = (cKDTree(singular).query(within)[0] >= margin).mean() if len(singular) else 1.0
+        return dict(max_principal_mpa=peak,
+                    at=[round(float(value), 2) + 0.0 for value in place],
+                    nominal_mpa=nominal, beside_mpa=beside, smooth_share=float(away),
+                    nominal_margin_mm=float(margin), displacement_mm=self.moved(name))
+
+
+def _largest(stress, at):
+    """The largest principal stress of a tensor function at mapped points."""
+    return np.linalg.eigvalsh(np.array(stress(at)).reshape(-1, 3, 3))[:, -1]
+
+
+def _max(*values):
+    """The largest of the values that are there, or None."""
+    return max((value for value in values if value is not None), default=None)
 
 
 def available():
@@ -688,6 +697,18 @@ def available():
     with open("/proc/meminfo") as file:
         return next(int(line.split()[1]) * 1024 for line in file
                     if line.startswith("MemAvailable"))
+
+
+def _cap(workers):
+    """Let this process take no more than its share of the free memory: beyond
+    it an allocation fails, instead of the machine swapping or killing others."""
+    with open("/proc/self/statm") as file:
+        taken = int(file.read().split()[0]) * resource.getpagesize()
+    soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+    cap = taken + int(MEMORY_SHARE * available() / workers)
+    if soft != resource.RLIM_INFINITY:  # a limit set from outside stays
+        cap = min(cap, soft)
+    resource.setrlimit(resource.RLIMIT_AS, (cap, hard))
 
 
 def _any(faces):
@@ -700,23 +721,34 @@ def _rigid():
     return axes + [ng.Cross(axis, P) for axis in axes]
 
 
-def calculate(job, folder):
+def calculate(job, folder, out):
     """The stresses, forces and displacements; the folder of the job is
-    removed once the mesh is read."""
+    removed once the mesh is read. The size of the mesh goes to out before the
+    solve, so the parent can say it if the process dies."""
     geo, spots = geometry(job)
-    mesh, setting, late = meshed(geo, job, os.path.join(folder, "mesh"))
+    mesh, setting, late, straight = meshed(geo, job, os.path.join(folder, "mesh"))
     shutil.rmtree(folder)
     signal.signal(signal.SIGTERM, signal.SIG_DFL)  # nothing is left to remove
+    size = f"{mesh.ne} tetrahedra at {job['size']:g} mm"
+    pickle.dump(size, out)
+    out.flush()
     model = Model(job, mesh, spots)
-    with ng.TaskManager():
-        model.build()
-        model.solve()
-        solved = Solved(model)
-        solved.check()
-        joints = solved.joints()
-        results = {name: dict(solved.fields(name), joints=joints[name])
-                   for name, part in job["bodies"].items() if not part["fixed"]}
-        return dict(results=results, free=solved.free(), setting=setting, by_chance=late)
+    try:
+        with ng.TaskManager():  # the threads are there before the cap is measured
+            _cap(job["workers"])
+            model.build()
+            model.solve()
+            solved = Solved(model)
+            solved.check()
+            joints = solved.joints()
+            results = {name: dict(solved.fields(name), joints=joints[name])
+                       for name, part in job["bodies"].items() if not part["fixed"]}
+            return dict(results=results, free=solved.free(), setting=setting,
+                        straight=straight, by_chance=late)
+    except Exception as error:  # NGSolve says it in more than one class
+        if not isinstance(error, MemoryError) and "allocate" not in str(error):
+            raise
+        raise Unsettled(out_of_memory(size), True) from None
 
 
 def main(job_path):
@@ -738,7 +770,7 @@ def main(job_path):
     ng.ngsglobals.msg_level = 0
     ng.SetNumThreads(job["threads"])
     try:
-        answer = calculate(job, folder)
+        answer = calculate(job, folder, out)
     except Unsettled as why:
         answer = dict(unknown=str(why), by_chance=why.by_chance)
     except ValueError as why:

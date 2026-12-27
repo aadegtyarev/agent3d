@@ -254,12 +254,9 @@ MODELS = {"one": one, "two": lambda: beam(80)}
         code, first = self.run_all("--report", folder, "--workers", "2")
         _, second = self.run_all("--since", folder)
         self.assertEqual((code, first["failed"]), (0, []))
-        # the short beam stays under the limit, but not by enough at its grip
         self.assertEqual(sorted((row["model"], row["pair"], row["status"])
                                 for row in first["problems"]),
-                         [(model, f"down/{body}", status)
-                          for model, status in (("long", "exceeded"), ("short", "at_risk"))
-                          for body in ("box", "solid")])
+                         [("long", f"down/{body}", "exceeded") for body in ("box", "solid")])
         self.assertEqual(sorted(second["changes"]), [])
         self.assertEqual(second["problems"], first["problems"])
 

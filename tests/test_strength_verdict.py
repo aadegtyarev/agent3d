@@ -3,6 +3,7 @@ and how far the numbers move with the mesh and the drawing."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import math
+import pickle
 import unittest
 from unittest import mock
 
@@ -12,34 +13,68 @@ from agent3d.strength import core, runner
 from tests.test_strength import FailureTest, bar, end_load, face, in_worker, scene
 
 
-def result(peak, beside):
-    return dict(max_principal_mpa=peak, beside_mpa=beside, nominal_margin_mm=1.0)
+def result(peak, nominal, beside=None, share=1.0):
+    return dict(max_principal_mpa=peak, nominal_mpa=nominal, beside_mpa=beside,
+                smooth_share=share, nominal_margin_mm=1.0)
 
 
 class VerdictTest(unittest.TestCase):
 
+    def check(self, found, status, *words):
+        answer = core._verdict(found, 10.0)
+        self.assertEqual(answer["status"], status)
+        for word in words:
+            self.assertIn(word, answer["risk"])
+
     def test_a_peak_near_the_limit_is_at_risk_anywhere(self):
-        answer = core._verdict(result(9.1, None), 10.0)
-        self.assertEqual(answer["status"], "at_risk")
-        self.assertIn("0.9 of the limit", answer["risk"])
+        self.check(result(9.1, 9.1), "at_risk", "0.9 of the limit", "--mesh-mm")
 
     def test_beside_a_singular_place_half_the_limit_is_enough(self):
-        answer = core._verdict(result(6.0, 5.1), 10.0)
-        self.assertEqual(answer["status"], "at_risk")
-        self.assertIn("0.5 of the limit", answer["risk"])
-        self.assertIn("--mesh-mm", answer["risk"])
+        self.check(result(5.1, 2.0, beside=5.1), "at_risk", "0.5 of the limit")
 
-    def test_away_from_the_limit_and_above_it(self):
-        self.assertEqual(core._verdict(result(8.0, 4.0), 10.0), {"status": "within_limit"})
-        self.assertEqual(core._verdict(result(10.1, None), 10.0), {"status": "exceeded"})
+    def test_above_the_limit_only_at_an_edge_is_at_risk_with_both_numbers(self):
+        self.check(result(14.0, 6.0, beside=14.0), "at_risk", "14.00", "6.00",
+                   "does not decide by itself")
+
+    def test_above_the_limit_in_a_smooth_place_is_exceeded(self):
+        self.check(result(10.1, 10.1), "exceeded")
+        self.check(result(30.0, 10.1, beside=30.0), "exceeded")
+
+    def test_above_the_limit_with_no_smooth_place_is_exceeded(self):
+        self.check(result(10.1, None, beside=10.1), "exceeded")
+
+    def test_a_small_body_is_at_risk_from_half_the_limit(self):
+        self.check(result(6.0, 6.0, share=0.8), "at_risk", "80%", "too low")
+        self.check(result(6.0, 6.0, share=0.9), "within_limit")
+        self.check(result(4.0, 4.0, share=0.5), "within_limit")
 
 
 class RefusalTest(unittest.TestCase):
 
-    def test_what_memory_would_not_hold_is_not_started(self):
+    def test_what_memory_would_not_hold_is_unknown(self):
         out = in_worker("worker.available = lambda: 1e6\n" + FailureTest.JOB)
-        self.assertIn("GB of memory", out)
+        self.assertIn("did not fit in the free memory", out)
         self.assertIn("--mesh-mm", out)
+
+    def test_a_death_in_the_solve_is_unknown_with_the_size_of_the_mesh(self):
+        said = pickle.dumps("99 tetrahedra at 2 mm")
+        sce = scene([bar("beam", 0.0, 80.0)], [face("beam", 0, (0.0, 5.0, 5.0))],
+                    [end_load("beam", (80.0, 5.0, 5.0), (0.0, 0.0, -5.0))])
+        with mock.patch.object(core.subprocess, "run",
+                               return_value=mock.Mock(returncode=-9, stdout=said)):
+            answer = core.check(sce, "c", "beam", 2.0)
+        self.assertEqual(answer["status"], "unknown")
+        self.assertIn("signal 9", answer["reason"])
+        self.assertIn("99 tetrahedra", answer["reason"])
+
+    def test_straight_edges_are_said(self):
+        found = dict(results={"beam": dict(result(1.0, 1.0), at=[0, 0, 0], joints={},
+                                           displacement_mm=0.0)},
+                     free=[], setting=0, straight=True, by_chance=False)
+        sce = scene([bar("beam", 0.0, 80.0)], [face("beam", 0, (0.0, 5.0, 5.0))],
+                    [end_load("beam", (80.0, 5.0, 5.0), (0.0, 0.0, -5.0))])
+        with mock.patch.object(core, "compute", return_value=found):
+            self.assertIn("polygon", core.check(sce, "c", "beam", 2.0)["meshing"])
 
     def stopped(self, post, foot, force):
         sce = scene([bar("beam", 0.0, 80.0, z1=6.0), post],
@@ -107,10 +142,12 @@ class MeshTest(unittest.TestCase):
         sce = scene([wall], [face("wall", 0, (0.0, 10.0, 0.75))],
                     [end_load("wall", (60.0, 10.0, 0.75), (0.0, 0.0, -2.0))])
         beam = 6 * 2.0 * 57 / (20 * 1.5 ** 2)  # the stress 3 mm from the grip
+        # at the surface the wide wall holds its sides near the grip, which the
+        # beam formula does not know: 6% above it on either mesh
         with mock.patch.object(core, "NOMINAL_MM", 3.0):
             for size in (2.0, 1.0):
                 nominal = core.check(sce, "c", "wall", size)["nominal_mpa"]
-                self.assertAlmostEqual(nominal, beam, delta=0.05 * beam)
+                self.assertAlmostEqual(nominal, beam, delta=0.07 * beam)
 
     def test_a_shift_of_a_hundredth_moves_the_peak_little(self):
         def peak(gap):
