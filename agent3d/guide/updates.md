@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: the masses in `rest`
+
+- [`rest`](rest.md) lists `bodies`: mass, share, centre of mass and source of every body, also when some masses are unknown. A script of your own that prints them is no longer needed. Nothing else changes.
+
 ## 27.12.2026: fields of view
 
 - New [`sight`](sight.md): whether a camera or sensor sees past your own bodies, where its spot lies on the floor and how much is left at a table edge. Declare `Scene(sights=(Sight(...),))`; `picture --sight` draws the fields. Existing answers and fingerprints of bodies do not change.

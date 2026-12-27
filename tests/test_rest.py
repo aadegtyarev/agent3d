@@ -135,6 +135,9 @@ class Rests(unittest.TestCase):
                     Instance("b", cube, body=Body("abs", "machined")),
                     Instance("keep_out", (0, 90, 0, 90, 0, 90), body=Body(made="virtual"))])
         self.assertAlmostEqual(out["mass_g"], 1.27 / 2 + 1.04, 2)
+        self.assertEqual(out["bodies"], [
+            dict(body="b", mass_g=1.04, share_pct=62.1, com_mm=[5, 5, 5], mass_from="volume × fill"),
+            dict(body="a", mass_g=0.64, share_pct=37.9, com_mm=[5, 5, 5], mass_from="volume × fill")])
 
     def test_an_unknown_mass_gives_no_positions(self):
         cube = (0, 10, 0, 10, 0, 10)
@@ -145,6 +148,9 @@ class Rests(unittest.TestCase):
         self.assertEqual(out["result"], "unknown")
         self.assertEqual(sorted(out["without_mass"]), ["bare", "board", "odd", "printed"])
         self.assertNotIn("positions", out)
+        self.assertNotIn("mass_g", out)
+        self.assertEqual(out["bodies"], [dict(body="known", mass_g=1, com_mm=[5, 5, 5],
+                                              mass_from="mass_g")])
 
     def test_the_command_takes_the_installed_bodies_of_a_state(self):
         checks = """

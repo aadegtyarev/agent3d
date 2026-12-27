@@ -34,7 +34,7 @@ def rest(instances):
     masses = {p.id: mass_of(p) for p in parts}
     unknown = {key: why for key, why in masses.items() if isinstance(why, str)}
     if unknown:
-        return dict(result="unknown", without_mass=unknown)
+        return dict(result="unknown", without_mass=unknown, bodies=_listed(parts, masses))
     total = sum(masses.values())
     if not total:
         raise ValueError("the bodies weigh nothing")
@@ -43,7 +43,20 @@ def rest(instances):
     accuracy = _accuracy(clouds, errors)
     return dict(result="found", mass_g=round(total, 2), com_mm=_round(centre),
                 assumed_steel=[p.id for p in parts if p.body is screws.BOUGHT],
-                accuracy_mm=round(accuracy, 4), **_rests(clouds, centre, accuracy))
+                accuracy_mm=round(accuracy, 4), bodies=_listed(parts, masses, total),
+                **_rests(clouds, centre, accuracy))
+
+
+def _listed(parts, masses, total=None):
+    """The bodies of known mass, heaviest first; a share only of a whole total."""
+    known = sorted((p for p in parts if not isinstance(masses[p.id], str)),
+                   key=lambda p: (-masses[p.id], p.id))
+    return [dict(body=p.id, mass_g=round(masses[p.id], 2),
+                 **({} if total is None else {"share_pct": round(100 * masses[p.id] / total, 1)}),
+                 com_mm=_round(centroid_of(p)),
+                 mass_from="assumed steel" if p.body is screws.BOUGHT
+                 else "mass_g" if p.body.mass_g is not None else "volume × fill")
+            for p in known]
 
 
 def mass_of(part):
