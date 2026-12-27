@@ -79,7 +79,7 @@ uv run agent3d view --fields stress.npz --show strength.json --show check.json -
 
 One page with no network or server: turn, zoom (mouse or fingers), cut by three planes (the Clip tab), hide bodies in the list (Tree), pull the bodies apart (the explode button). On a narrow screen the Tools button opens the list. `--state` and `--params` work as for the picture.
 
-The page only shows finished answers; it judges nothing. What it can lay over the model is in the panel "Layers and checks" (bottom right; closed on a phone):
+A click on a body shows its name. The page only shows finished answers; it judges nothing. What it can lay over the model is in the panel "Layers and checks" (bottom right; closed on a phone):
 
 | Option | What appears |
 |---|---|
