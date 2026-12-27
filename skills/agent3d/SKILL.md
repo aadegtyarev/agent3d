@@ -13,6 +13,8 @@ Do not write a script or calculate by hand what a command below answers. It meas
 2. If agent3d is not installed (Linux x86-64, [uv](https://docs.astral.sh/uv/), Python 3.12+): `uv add --dev "agent3d @ git+https://github.com/aadegtyarev/agent3d"`, after `uv init --bare` where there is no `pyproject.toml`. It adds a dependency to the project: tell the person.
 3. **Read the guide before the first edit of `model3d.py`.** `uv run agent3d check --help` prints its path; it has a minimal `model3d.py`, the order of work and a block for the project's `AGENTS.md`. The guide belongs to the installed version, so trust it over this page and over your memory. Of the pages in `guide/`, read only that of the command you are about to use.
 
+**Who owns the shape?** If `model3d.py` reads a STEP file, an engineer works on the model in a CAD: run the checks and report what they find, do not redraw or repair the shape in code (`guide/export.md`, "After the hand-over").
+
 ## Which command answers
 
 | Question | Command |

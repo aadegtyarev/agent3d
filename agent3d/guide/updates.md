@@ -6,7 +6,8 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 ## 27.12.2026: `export step`
 
-- [`agent3d export step`](export.md#export-step) writes the solids of a state for another CAD.
+- [`agent3d export step`](export.md#export-step) writes the solids of a state for another CAD; [who owns the shape after that](export.md#after-the-hand-over).
+- Fixed the same day: of two moves of one solid (left and right hubcap) both came out under one name.
 
 ## 27.12.2026: `Body.process`
 

@@ -171,16 +171,40 @@ carrier, only what stays filled while the hinge turns counts towards `filled_by`
 
 ## export step
 
-agent3d asks the model the main questions; the last touches may be easier by hand in FreeCAD,
-Fusion or SolidWorks.
+agent3d is not a CAD. When the layout is settled, an engineer may finish the model in one.
 
 ```sh
 uv run agent3d export step --state assembled --out robot.step
 uv run agent3d export step --body lid --out lid.step
 ```
 
-An assembly of exact solids in millimetres, each named by its ID (`/` comes back as
-`_`), in the colours of `picture`; `virtual` bodies are left out. The parameters of your code do not go along. After a change by hand,
-`model3d.py` still has the old shape and every check answers about that: read the changed file
-there with [`import_step`](parts.md), its bodies by name through `.children`, or repeat the change
-in the code.
+An assembly of exact solids in millimetres, each named by its ID (`/` comes back as `_`), in the
+colours of `picture`; `virtual` bodies are left out. The code that built them does not go along.
+
+### After the hand-over
+
+There is one source of the shape at a time: your code before the hand-over, the CAD file after it.
+
+- **The way back into code does not exist.** STEP holds the finished shape, not how it was built. Do
+  not rebuild the engineer's changes in the old functions; delete the functions that drew the parts.
+- **The checks go on.** Save the file as STEP (not STL) beside `model3d.py` and take the bodies from
+  it. Every command works as before; states, requests, screws, loads and materials stay in
+  `model3d.py`, and an ID that is gone from the file is named as an error.
+- **The names must survive in the CAD:** they tie a solid to its material and its requests. A part
+  that got a new name, or a new part, is entered in `model3d.py`.
+- **A finding goes to the engineer:** which bodies, where, how much, with `picture --problem`. Do not
+  repair the shape in code, the next file would undo it.
+
+```python
+import build123d as bd
+from agent3d import Body, Scene, State, cad
+
+PRINTED = Body(material="petg", made="printed")
+BODIES = {"box": PRINTED, "lid": PRINTED}
+
+
+def solids(file):
+    return [cad.solid(one.label, one, BODIES[one.label]) for one in bd.import_step(file).children]
+```
+
+A file without an assembly has no names: take its `.solids()` and name them yourself.

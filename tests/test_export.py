@@ -12,10 +12,11 @@ from pathlib import Path
 
 import mujoco
 import numpy as np
-from build123d import Cylinder, Pos, Rot, import_step
+from build123d import Compound, Cylinder, Pos, Rot, export_step, import_step
 
 from agent3d import Body, Hinge, Scene, State, cad, mjcf, project, rest
 from agent3d.answer import Refusal
+from agent3d.commands.export import _named_solids
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "agent3d" / "guide" / "export.md"
@@ -142,6 +143,15 @@ class Step(unittest.TestCase):
                     self.assertAlmostEqual(here, value, 2)
                 if part.shape is not None:
                     self.assertAlmostEqual(back[part.id].volume / part.shape.volume, 1, 5)
+
+    def test_two_moves_of_one_solid_keep_their_own_names(self):
+        one = cad.box(0, 1, 0, 1, 0, 1)
+        parts = [cad.solid(name, Pos(x, 0, 0) * one) for name, x in (("left", 0), ("right", 5))]
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder, "twins.step")
+            export_step(Compound(children=_named_solids(
+                Scene("m", tuple(parts)), State("s", ("left", "right")), {"left", "right"})), file)
+            self.assertEqual([one.label for one in import_step(file).children], ["left", "right"])
 
     def test_a_body_without_a_colour_does_not_take_its_neighbours(self):
         model = """

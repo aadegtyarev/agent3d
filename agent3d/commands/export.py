@@ -2,7 +2,7 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from collections import Counter
-from copy import copy
+from copy import deepcopy
 from pathlib import Path
 
 from agent3d.answer import BAD_REQUEST, Refusal
@@ -180,7 +180,8 @@ def _named_solids(scene, state, wanted):
     colours, solids = model.colours(scene.instances), []
     for part in scene.instances:
         if part.id in wanted:
-            solid = copy(state.shapes.get(part.id, part.shape) or cad.box(*part.bounds))
+            # Deep: bodies that share one shape would share one name and colour.
+            solid = deepcopy(state.shapes.get(part.id, part.shape) or cad.box(*part.bounds))
             solid.label, solid.color = part.id, Color(colours[part.id])
             solids.append(solid)
     return solids

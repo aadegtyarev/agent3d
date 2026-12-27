@@ -68,4 +68,4 @@ def screw():
 
 **Parts shared by several projects** go into a separate repository as an ordinary Python package with the same kind of functions, added with `uv add "name @ git+address"`. The cache notices a new revision of the package even if the version number is the same. Take the size of a bought part from the maker's documentation or a measurement, and name the source in the function's description.
 
-**A model from another CAD** is read from STEP: `bd.import_step("model.step")`, its bodies through `.solids()`. `model3d.py` gives them IDs.
+**A model from another CAD**, or yours finished there by an engineer: [the shape comes from its STEP file](export.md#after-the-hand-over).
