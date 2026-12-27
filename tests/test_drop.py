@@ -11,7 +11,7 @@ import numpy as np
 
 from agent3d import Body, Drop, Instance, Soft, cad, rest
 from agent3d.cli import main
-from agent3d.drop import GRAVITY, Fall, answer, estimate, judge, peak_force
+from agent3d.drop import GRAVITY, Fall, Stops, answer, estimate, judge, peak_force
 
 DOWN = (0.0, 0.0, -1.0)
 
@@ -23,7 +23,7 @@ def box(name, x, y, z, mass=1.0):
 def fall(parts, drop, *directions):
     clouds, errors = rest._clouds(parts)
     units = np.array(directions, float)
-    return Fall(clouds, errors, drop, units / np.linalg.norm(units, axis=1, keepdims=True))
+    return Fall(Stops(clouds, errors, drop), units / np.linalg.norm(units, axis=1, keepdims=True))
 
 
 def drop(*soft, **kwargs):
@@ -135,6 +135,20 @@ class Sampled(unittest.TestCase):
             self.assertLessEqual(said, sampled + 0.006, case)
             self.assertAlmostEqual(said, sampled, delta=0.3, msg=case)
 
+
+    def test_a_wall_that_rides_on_a_spring_comes_under_the_thing(self):
+        parts = [box("board", (-5, 5), (-5, 5), (0, 10)), box("foot", (6, 8), (-1, 1), (-38, -36)),
+                 box("cap", (2, 12), (-5, 5), (-44, -40))]
+        soft = drop(Soft(("cap",), wall_mm=3), Soft(("foot",), axis="+Z", travel_mm=50))
+        self.assertEqual(fall(parts, soft, (0.423, 0, -0.906)).end(0)[2], {"cap": 3})
+
+    def test_the_row_names_the_body_of_a_group_that_has_the_wall_before_it(self):
+        parts = [box("ball", (-20, -10), (0, 10), (-30, 0)), box("cup", (10, 20), (0, 10), (-29, 0)),
+                 box("shell", (10, 20), (0, 10), (-40, -36))]
+        soft = drop(Soft(("ball", "cup"), axis="+Z", travel_mm=5), Soft(("shell",), wall_mm=3))
+        found = fall(parts, soft, DOWN)
+        self.assertEqual((round(float(found.travel[0]), 2), found.end(0)[0]), (13, "cup"))
+        self.assertEqual(found.end(0)[2], {"shell": 3})
 
     def test_nothing_is_below_the_least_where_walls_begin_to_count(self):
         random = np.random.default_rng(3)

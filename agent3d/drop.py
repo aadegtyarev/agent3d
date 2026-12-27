@@ -93,14 +93,19 @@ class Stops:
 
     def walls(self, key, spring):
         """(low, high of X - Y, the spring of X, what is mere touching) for every
-        walled X and the body Y = key, a sprung one swept over its travel."""
+        walled X and the body Y = key. A sprung Y is swept over its travel, and X
+        over that of every sprung group: what carries X is not known."""
         sweep = spring.travel * spring.axis if spring and spring.axis is not None else 0
         points = np.vstack([self.clouds[key], self.clouds[key] + sweep])
+        rides = np.array([s.travel * s.axis for s in self.springs
+                          if s.axis is not None and s.travel is not None])
+        down, up = ((np.minimum(rides, 0).sum(axis=0), np.maximum(rides, 0).sum(axis=0))
+                    if len(rides) else (0, 0))
         for other in self.springs:
             if other.wall and (x := other.ids[0]) != key:
                 slack = self.errors[x] + self.errors[key]
-                yield (self.clouds[x].min(axis=0) - points.max(axis=0) - slack,
-                       self.clouds[x].max(axis=0) - points.min(axis=0) + slack,
+                yield (self.clouds[x].min(axis=0) - points.max(axis=0) - slack + down,
+                       self.clouds[x].max(axis=0) - points.min(axis=0) + slack + up,
                        other, slack + rest.TOUCH_MM)
 
     def between(self, key, spring, directions):
@@ -112,15 +117,19 @@ class Stops:
             far = np.fmin.reduce(np.maximum(a, b), axis=1)
             yield other, np.maximum(near, slack) <= far
 
-    def level(self, ids, spring, directions, h):
-        """Where the floor meets a stop: the supports h and the walls before it."""
-        levels = []
+    def heights(self, ids, spring, directions):
+        """Of every body of a stop: its support and the walls before it."""
+        found = []
         for key in ids:
-            level = h[key] + self.errors[key]
+            height = _supports(self.clouds[key], directions) + self.errors[key]
             for other, before in self.between(key, spring, directions):
-                level = level + other.wall * before
-            levels.append(level)
-        level = np.max(levels, axis=0)
+                height = height + other.wall * before
+            found.append(height)
+        return np.array(found)
+
+    def level(self, ids, spring, directions):
+        """Where the floor meets a stop."""
+        level = self.heights(ids, spring, directions).max(axis=0)
         return level - spring.travel * _angle_cos(spring, directions) if spring else level
 
     def jumps(self, corners):
@@ -131,24 +140,21 @@ class Stops:
                     if (low > -slack).any() or (high < slack).any()]  # else: all round
             if rays:
                 directions = np.vstack(rays)
-                h = {key: _supports(self.clouds[key], directions) for key in ids}
-                travel = _supports(corners, directions) - self.level(ids, spring, directions, h)
+                travel = _supports(corners, directions) - self.level(ids, spring, directions)
                 yield directions[travel.argmin()]
 
 
 class Fall:
     """The bodies of a state in the directions asked about."""
 
-    def __init__(self, clouds, errors, drop, directions):
-        self.clouds, self.directions = clouds, directions
-        h = {key: _supports(cloud, directions) for key, cloud in clouds.items()}
+    def __init__(self, stops, directions):
+        self.stops, self.clouds, self.directions = stops, stops.clouds, directions
+        h = {key: _supports(cloud, directions) for key, cloud in self.clouds.items()}
         self.all = np.max(list(h.values()), axis=0)
-        self.stops = stops = Stops(clouds, errors, drop)
         self.soft = [(spring, _angle_cos(spring, directions),  # spring, cos, h
                       np.max([h[key] for key in spring.ids], axis=0)) for spring in stops.springs]
-        self.curved = max(errors.values())
-        self.names = [ids for ids, _ in stops.all]
-        levels = [stops.level(ids, spring, directions, h) for ids, spring in stops.all]
+        self.curved = max(stops.errors.values())
+        levels = [stops.level(ids, spring, directions) for ids, spring in stops.all]
         if not levels:
             raise ValueError("drop: every body is soft without travel_mm: nothing ends the fall")
         self.levels = np.array(levels)
@@ -159,7 +165,7 @@ class Fall:
         """(the body that ends the travel, its point, the walls counted before it)."""
         ids, spring = self.stops.all[int(self.levels[:, i].argmax())]
         down = self.directions[i]
-        key = max(ids, key=lambda k: (self.clouds[k] @ down).max())
+        key = ids[self.stops.heights(ids, spring, down[None])[:, 0].argmax()]
         walls = {other.ids[0]: other.wall
                  for other, before in self.stops.between(key, spring, down[None]) if before[0]}
         return key, self.clouds[key][(self.clouds[key] @ down).argmax()], walls
@@ -289,14 +295,13 @@ def _rays(low, high):
     return found[length > 1e-9] / length[length > 1e-9, None]
 
 
-def _critical(clouds, errors, drop):
+def _critical(stops):
     """The directions among which the least travel is, and the six axes."""
-    corners, _, normals = rest._hull(np.vstack(list(clouds.values())))
+    corners, _, normals = rest._hull(np.vstack(list(stops.clouds.values())))
     normals = np.unique(normals[np.isfinite(normals).all(axis=1)].round(9), axis=0)
     normals /= np.linalg.norm(normals, axis=1, keepdims=True)
-    rims = [_rim(s.axis) for s in springs(drop) if s.axis is not None]
-    jumps = list(Stops(clouds, errors, drop).jumps(corners))
-    return np.vstack([np.eye(3), -np.eye(3), normals, *rims, *jumps])
+    rims = [_rim(s.axis) for s in stops.springs if s.axis is not None]
+    return np.vstack([np.eye(3), -np.eye(3), normals, *rims, *stops.jumps(corners)])
 
 
 def _worst(fall, order, rests):
@@ -313,7 +318,7 @@ def _worst(fall, order, rests):
 def _shallow(fall, need):
     """{a hard body: the least travel before it}, of those under what is asked for."""
     least = {}
-    for names, level in zip(fall.names, fall.levels):
+    for (names, _), level in zip(fall.stops.all, fall.levels):
         travel = float(np.clip(fall.all - level, 0, None).min())
         if travel < need - 1e-6:
             least[", ".join(names)] = round(travel, 2)
@@ -336,11 +341,12 @@ def answer(parts, drop):
     positions = rest.rest(parts)["positions"] if mass else []
     meshes, errors = rest._clouds(parts)
     clouds = {key: rest._hull(cloud)[0] for key, cloud in meshes.items()}
-    critical = _critical(clouds, errors, drop)
+    stops = Stops(clouds, errors, drop)
+    critical = _critical(stops)
     downs = np.array([p["down"] for p in positions]).reshape(-1, 3)
     downs /= np.linalg.norm(downs, axis=1, keepdims=True)
     directions = np.vstack([downs, critical, _grid(GRID)])
-    fall = Fall(clouds, errors, drop, directions)
+    fall = Fall(stops, directions)
     known = [estimate(fall, i, drop, mass) for i in range(len(directions))]
     judged = [judge(float(t), one, drop) for t, one in zip(fall.travel, known)]
     results = np.array([result for result, _ in judged])
