@@ -35,7 +35,7 @@ def _row(group):
     """One line of the list."""
     first = group[0]
     body = first.body
-    mass = rest.mass(first)
+    mass = rest.mass_of(first)
     known = not isinstance(mass, str)
     edges = cad.bounds(_own(first))
     return dict(name=first.id, count=len(group), material=body.material if body else None,
