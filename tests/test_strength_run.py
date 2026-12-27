@@ -178,6 +178,31 @@ class ChangedQuestionTest(unittest.TestCase):
             self.assertEqual(again["carried_over"], [one for one in ALL if one != name])
 
 
+class NotJudgedTest(unittest.TestCase):
+    def test_a_joined_body_that_no_limit_names_is_named(self):
+        parts = tuple(Instance(key, (x, x + 10, 0, 10, 0, 10), body=PETG)
+                      for x, key in ((0, "a"), (10, "b")))
+        base = Scene(model="m", instances=parts,
+                     joints=(Joint(a="a", kind="support", at=SPOT), Joint(a="a", b="b", at=SPOT)),
+                     loads=(Load(case="one", on="a", at=SPOT, force_n=(1.0, 0.0, 0.0)),),
+                     limits={"one": (12.0, ("a",))})
+        self.assertEqual(core.unjudged(base), {"one": ["b"]})
+        named = replace(base, limits={"one": (12.0, ("a", "b"))})
+        self.assertEqual(core.unjudged(named), {})
+        with tempfile.TemporaryDirectory() as temp:
+            (Path(temp) / "model3d.py").write_text(
+                "from agent3d import *\n"
+                f"def load():\n    return {base!r}, {{}}, {{}}\n")
+            out = io.StringIO()
+            with no_computing(), contextlib.redirect_stdout(out):
+                code = cli.main(["strength", "--project", temp,
+                                 "--report", str(Path(temp) / "r.json")])
+            report = json.loads((Path(temp) / "r.json").read_text())
+        answer = json.loads(out.getvalue())
+        listed = [{"case": "one", "bodies": ["b"]}]
+        self.assertEqual((code, answer["not_judged"], report["not_judged"]), (0, listed, listed))
+
+
 class WholeProjectCommandTest(unittest.TestCase):
     """The command on examples/beam, computed for real."""
 

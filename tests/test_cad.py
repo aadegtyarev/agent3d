@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from agent3d import Operation, Scene, State, Step
-from agent3d.checks.engine import assembled, evaluate
+from agent3d.checks.engine import what_is_wrong, assembled, evaluate
 from agent3d.checks.runner import run_requests
 from agent3d.checks.variants import change
 from agent3d.build import build
@@ -43,6 +43,12 @@ class CrossSection(unittest.TestCase):
             for part in self.scene.instances))
         out = run_requests(boxes, self.states, self.requests)
         self.assertEqual(out["battery"]["result"], "blocked")
+
+
+class Touching(unittest.TestCase):
+    def test_a_lid_on_its_box_shows_the_gap_and_not_a_word(self):
+        self.assertEqual(what_is_wrong(dict(reason="no_overlap", gap_mm=0.0, required_mm=0.6)),
+                         dict(gap_mm=0.0, required_mm=0.6))
 
 
 class CachedSolids(unittest.TestCase):

@@ -10,6 +10,7 @@ from hashlib import sha256
 
 from agent3d import screws
 from agent3d.part_key import installed
+from agent3d.project import state_problem
 from agent3d.forking import WORKERS, forked
 from agent3d.report import same_model, summary
 from .engine import AT_RISK, BLOCKED, CLEAR, EVIDENCE, UNKNOWN, assembled, evaluate
@@ -76,7 +77,7 @@ def run(project, scene, states, requests, *, base=None, **options):
     in the report. Another tool, or a base that does not say, runs them all.
     """
     tool = sha256(repr(installed()).encode()).hexdigest()
-    prints = {name: _fingerprint(states, request) for name, request in requests.items()}
+    prints = {name: _fingerprint(scene, states, request) for name, request in requests.items()}
     names = list(requests)
     if base:
         same_model(base, dict(model=scene.model))
@@ -95,11 +96,12 @@ def run(project, scene, states, requests, *, base=None, **options):
                 tool=tool, fingerprints=prints)
 
 
-def _fingerprint(states, request):
+def _fingerprint(scene, states, request):
     """What a request asks, beside the bodies of the model; None when a scene
     of its own holds a solid without a version."""
     if "paths" not in request:
-        return sha256(repr(states[request["state"]]).encode()).hexdigest()[:16]
+        state = states[request["state"]]  # a body it forgets makes it unknown
+        return sha256(repr((state, state_problem(scene, state))).encode()).hexdigest()[:16]
     own = request.get("scene")
     bodies = {} if own is None else versions(own)
     if None in bodies.values():

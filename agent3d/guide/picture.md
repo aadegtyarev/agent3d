@@ -1,0 +1,69 @@
+# picture and view: showing the model
+
+[Guide](../project-guide.md) · [model3d.py](model3d.md)
+
+**A picture checks nothing:** a thin overlap or a gap is not visible on it. Judge by [`check`](check.md).
+
+```sh
+uv run agent3d picture                                        # isometric view
+uv run agent3d picture --out back.png --from 25,140           # elevation and azimuth of the camera, degrees
+uv run agent3d picture --out cut.png --cut Y=20 --from front  # a section by the plane Y = 20
+uv run agent3d picture --out inside.png --hide 'lid*' --hide plug   # without these bodies
+uv run agent3d picture --out board.png --body board --body 'tr*'    # only these
+```
+
+- **Which bodies.** `--state STATE`: those installed in it; without it the only state of the project, and all bodies when there are several.
+- **From where.** `--from`: `front` (from −Y), `back`, `left` (from −X), `right`, `top`, `bottom`, `iso` (default) or `"elevation,azimuth"`; the azimuth counts from +X towards +Y. Write a negative elevation with `=`: `--from=-30,45`. The projection is parallel.
+- **A section.** `--cut X=…`, `Y=…` or `Z=…`: the half on the camera's side is removed, the cut faces are painted in a dark shade of the body.
+- **A problem.** For a request with a finding (`blocked`, `at_risk`, `unknown`): `uv run agent3d picture --problem REQUEST`. It runs the request and shows its worst pair, the one `check` names first in `problems`, in the pose of the path where it was found, or, if a gap has no such pose, where the pair is closest: the two bodies red and blue, the others transparent, the common volume yellow and labelled; without an overlap the gap of the answer is labelled. The other pairs are in `problem.other_pairs`. A request without findings has nothing to show (code 2). Without `--out` the file name is made of the model and the request.
+- **The answer** names the file (`--out` without an extension gets `.png`), the drawn bodies with their colours, `hidden` (not taken) and `cut_away` (cut off whole). The picture lists the bodies while there are at most 16. Nothing to draw (`--body`, `--hide`) is a refusal, as in `view`.
+
+No window or screen is needed (server, SSH). On Linux without them VTK needs the system's `libEGL` or `libOSMesa`; without both the answer is a refusal that names them (code 2).
+
+Colours: `Body(color="#rrggbb")`. Do not add bodies for the picture only: every body of the model goes into the checks and into printing.
+
+## Several views and sheets
+
+```sh
+uv run agent3d picture --from front --from left --from top   # one picture: a grid of views, each named
+uv run agent3d picture --sheet face                          # the sheet face of SHEETS in model3d.py
+uv run agent3d picture --sheet '*' --out pictures            # all sheets into a folder
+```
+
+With `--sheet`, `--out` ending in `.png` is the file of one sheet (refused with several sheets), anything else is a folder whose files are named after the sheets; without `--out` they are named after the sheets in the current folder. Two sheets whose names would give one file are rejected.
+
+With repeated `--from` the model, state, section and set of bodies are common; such pictures and sheets carry no list of bodies and no axes, what is drawn is in the answer.
+
+## Sheets of several views
+
+Labelled views to show to the owner are described in `model3d.py` by the dictionary `SHEETS`; you need no PyVista scripts of your own:
+
+```python
+from agent3d import Label, Panel, Segment, Sheet
+
+SHEETS = {"face": Sheet(title="Face: camera and sensor", columns=2, panels=[
+    Panel("front", view="front", marks=(Label("lid", "lid"),)),
+    Panel("section through the camera", view="left", cut="X=0",
+          marks=(Segment((0, 0, 10), (0, 20, 25), "+63°", "#d64541"), Label("spot", (0, 20, 0)))),
+    Panel("lid off", hide="lid*"),
+    Panel("paw in two positions", overlay=("stowed", "down"),
+          marks=(Segment((-60, 0, 0), (60, 0, 0), "floor"),)),
+])}
+```
+
+- **A panel** is one view. `view`, `cut`, `state`, `bodies`, `hide` mean the same as `--from`, `--cut`, `--state`, `--body`, `--hide`; `model` is a model of `MODELS` (or `--model`), `params` as `--params`. A panel's own `model` and `params` beat `--model` and `--params`. A panel with nothing is an ordinary picture. `caption` is its title, a line break `\n` is kept.
+- **`frame=((x0, x1), (y0, y1), (z0, z1))`** is a close-up: this box of the model fills the panel.
+- **Marks**, with points in model coordinates, mm. `Label(text, where)` is a note at the side with an arrow to a body (ID) or a point; the arrow goes to the visible part of a body, and for a fully hidden one to its middle, ending in a **hollow dot**; such labels are named in the panel's `hidden_labels` and in `notes`. A label or segment wholly outside the panel (with `frame`) is a refusal. Long text wraps; labels with no room are named in `crowded_labels`. `Segment(a, b, text, colour)` is a line seen through everything: a sensor ray, the floor line, a threshold. Rays and spots are computed by the project: it knows its sensor.
+- **Overlaid poses:** `overlay` is a list of states (strings) or parameters (dictionaries, added to the panel's `params`). A body with the same geometry in all of them is drawn once, solid; the others are translucent in each of their positions. A label on a moving body points to the first position of the list where it is visible; mark another position with a point.
+- **A model is built once,** however many panels show it.
+- **The answer** is the file and, per panel, model, state, bodies, view, section, cut off (`cut_away`) and translucent (`see_through`). A mark on a body that is not in the panel, a wrong point, view or section is a refusal with the names of the sheet and panel (`sheet`, `panel`). The file name is the sheet's name.
+
+`agent3d list` names the sheets in `sheets`.
+
+## View in 3D
+
+```sh
+uv run agent3d view --out model.html                  # open the file in a browser, on a phone too
+```
+
+One page with no network or server: turn, zoom (mouse or fingers), cut by three planes (the Clip tab), hide bodies in the list (Tree). On a narrow screen the Tools button opens the list. `--state` and `--params` work as for the picture. Inside are [three-cad-viewer](https://github.com/bernhard-42/three-cad-viewer) (MIT) and the triangles of the bodies: about 2 MB plus the model.

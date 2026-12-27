@@ -68,6 +68,10 @@ class _Parser(argparse.ArgumentParser):
 
     readable = False
 
+    def __init__(self, **kwargs):
+        # A shortened option is a typo, not a choice: it is refused.
+        super().__init__(allow_abbrev=False, **kwargs)
+
     def error(self, message):
         refusal = Refusal(BAD_REQUEST, message, next=[f"{self.prog} --help"])
         emit(refusal.record, readable=self.readable, refused=True)
@@ -79,12 +83,18 @@ class _Top(_Parser):
         return start()
 
 
+PAGES = {"list": "model3d", "view": "picture"}
+"""command -> its page of the guide, where the two names differ"""
+
+
 def _epilog(name):
     _, _, _, example, lines = COMMANDS[name]
     exits = EXITS + (", 3 not confirmed." if name == "challenge" else ".")
     return "\n".join([f"examples (in examples/{example} of the repository):",
                       *(f"  agent3d {name} {line}".rstrip() for line in lines),
-                      "", exits, project.GUIDE])
+                      "", exits,
+                      f"Page of this command: {project.PAGES / (PAGES.get(name, name) + '.md')}",
+                      project.GUIDE])
 
 
 def parser():

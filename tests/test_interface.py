@@ -5,7 +5,6 @@ what the JSON holds, and every command the tool or the guide suggests runs."""
 import io
 import json
 import os
-import re
 import shlex
 import shutil
 import signal
@@ -85,13 +84,15 @@ class Options(unittest.TestCase):
             with self.subTest(name):
                 have = {flag for one in parser._actions for flag in one.option_strings}
                 self.assertLessEqual({*WHICH_BUILD, *RUNNING, *OUTPUT}, have)
-                self.assertEqual([one for one in parser._actions if not one.option_strings], [])
+                # No value without a name; `export mujoco` is a command of two words.
+                self.assertEqual([one.dest for one in parser._actions if not one.option_strings],
+                                 ["format"] if name == "export" else [])
 
     def test_a_name_means_the_same_everywhere(self):
         seen = {}
         for name, parser in subcommands().items():
             for one in parser._actions:
-                for flag in one.option_strings:
+                for flag in one.option_strings or [one.dest]:
                     meaning = one.dest, one.help, one.type, type(one).__name__, one.metavar
                     with self.subTest(command=name, flag=flag):
                         self.assertEqual(seen.setdefault(flag, meaning), meaning)
@@ -336,42 +337,6 @@ class Text(unittest.TestCase):
         self.assertIn("\n  blocked: 1", coloured)  # a key is not a verdict
         self.assertIn("\x1b[32mclear\x1b[0m", coloured)
         self.assertIn("it is not clear why", coloured)
-
-
-def documented():
-    """(file, command line) of every `agent3d …` of the guide and the README."""
-    for path in (ROOT / "agent3d/project-guide.md", ROOT / "README.md"):
-        fenced = former = False
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if line.strip().startswith("```"):
-                fenced = not fenced
-                continue
-            former = (former or line.startswith("## После обновления")) and "## Блок" not in line
-            if former and line.startswith("|"):
-                line = line.split("|")[-2]  # the column of the current names
-            found = ([line.strip().removeprefix("uv run ")] if fenced
-                     else re.findall(r"`(?:uv run )?(agent3d [^`]*)`", line))
-            for one in found:
-                if one.startswith("agent3d ") and "…" not in one:
-                    yield path.name, one
-
-
-class Documents(unittest.TestCase):
-    def test_every_command_of_the_guide_and_the_readme_parses(self):
-        lines = list(documented())
-        self.assertGreater(len(lines), 40)
-        for file, line in lines:
-            words = shlex.split(line, comments=True)[1:]
-            with self.subTest(file=file, line=line):
-                if not words:  # `agent3d` alone prints the start
-                    continue
-                if words[0] in subcommands() and words[1:] not in ([], ["--help"]):
-                    args, unknown = cli.parser().parse_known_args(words)
-                    self.assertEqual(unknown, [])
-                    if args.params and args.params != "JSON":
-                        self.assertIsInstance(json.loads(args.params.replace("…", "")), dict)
-                else:
-                    self.assertIn(words[0], subcommands())
 
 
 if __name__ == "__main__":

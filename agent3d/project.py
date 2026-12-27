@@ -23,6 +23,7 @@ from .scene import KINDS, MADE
 FILE = "model3d.py"
 _FORMER = "checks.py"
 GUIDE = f"How to write model3d.py and read the answers: {Path(__file__).with_name('project-guide.md')}"
+PAGES = Path(__file__).with_name("guide")
 
 _NEEDED = {"state", "group", "paths", "limit_mm3"}
 _OPTIONAL = {"scene", "every_path", "screw"}

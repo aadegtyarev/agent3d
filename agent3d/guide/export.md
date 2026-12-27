@@ -1,4 +1,6 @@
-# Export for a simulator: `agent3d export mujoco`
+# export: the model for a simulator
+
+[Guide](../project-guide.md) · [model3d.py](model3d.md) · [rest](rest.md)
 
 Motion, contacts, friction and motors are the work of a simulator. agent3d does not simulate: it
 prepares the model, so that the project does not keep a second description of its robot by hand.
@@ -18,7 +20,7 @@ uv run agent3d export mujoco --state assembled --out robot-mujoco
 - The bodies of the state are **one free rigid body** called `root` (a `freejoint` of the same name),
   except those a `Hinge` names. Its frame is the origin and the axes of your model.
 - Mass, centre of mass and the full inertia tensor come from the solids and `Body.mass_g`, or
-  material and `fill`, exactly as [`agent3d rest`](../project-guide.md) counts them. While any mass is
+  material and `fill`, exactly as [`agent3d rest`](rest.md#masses) counts them. While any mass is
   unknown the answer is `unknown` with `without_mass`, and nothing is written.
 - `made="virtual"` bodies are left out. A `Screw` goes with the body that holds its thread.
 - Pairs that the state names in `mated` and that fall into two simulator bodies are excluded from
@@ -98,7 +100,7 @@ def load():
 
 `run.py` (`uv run --with mujoco python run.py`):
 
-```python
+```py
 import mujoco
 
 model = mujoco.MjModel.from_xml_path("robot.xml")
@@ -130,8 +132,8 @@ A geom is named by the body ID; several pieces are `ID.1`, `ID.2`, …
 | `hull` | the same, for the convex hull of the solid: rounded and chamfered bodies |
 | `pieces` | everything else: convex pieces by [CoACD](https://github.com/SarahWeiii/CoACD), at most 32 |
 
-A primitive or the hull is also taken when it sticks out no further than the pieces would: a ribbed
-tyre stays a cylinder.
+A primitive or the hull is also taken instead of pieces when it holds the whole body and sticks out
+at most 0.5 mm further than they would: a ribbed tyre stays a cylinder.
 
 `shapes` of the answer says for every body how far the shapes depart from the solid:
 
@@ -146,4 +148,5 @@ and is not good enough, replace it in your file (`MjSpec`), or draw the body sim
 `soft_as_rigid` names the TPU bodies: they are rigid here. Contact softness is `solref` and `solimp`,
 yours.
 
-A hollow body of many details may take a minute or two.
+A hollow body with many openings, such as a robot's shell, may take some minutes and a gigabyte of
+memory.

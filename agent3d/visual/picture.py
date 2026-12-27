@@ -100,7 +100,7 @@ def draw(plot, shape, colour, cut=None, opacity=1.0, edges="#222222"):
 
 def problem(record):
     """(the worst pair of an answer of a request, the other pairs)."""
-    pairs = bad_pairs(record)
+    pairs = [pair for pair in bad_pairs(record) if len(pair[1]) == 2]
     if not pairs:
         raise Refusal(BAD_REQUEST, "there is no pair to show", result=record["result"])
     (result, bodies, row), *others = pairs

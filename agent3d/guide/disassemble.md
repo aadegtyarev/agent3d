@@ -1,0 +1,24 @@
+# disassemble: in what order it comes apart
+
+[Guide](../project-guide.md) · [model3d.py](model3d.md)
+
+```sh
+uv run agent3d disassemble --state closed
+```
+
+How the product in this state comes apart by straight moves along the axes. Assembly is the same order reversed.
+
+- `verdict` in one line: `everything comes apart`, `stuck: …` or `one body: nothing to take apart`.
+- `steps` in order: what to take (`bodies`), where (`axis`, `stroke_mm`), what must be taken before (`after`). A step's `result` is `clear` or `at_risk`; with the latter `at_risk` names the bodies and the reason: the gap is below the required clearance, or the clearance is unknown (such as an unknown material). Such a pair does not count as an obstacle.
+- `stuck`: who remains and what is in its way in each direction, with the reason: `overlap`, `more overlap than at rest` (a `mated` pair), `no_pose_witness`, `CAD error` (could not be decided). It is either a real lock, or a move the tool does not know: a turn, a bend, sideways and then up. Only single bodies are named: what is in the way of a whole group `stuck` does not show.
+- Pairs of `mated` are not named in `at_risk`: no clearance applies to them.
+
+What to declare in the model:
+
+- The group comes from `group` of requests without their own `scene`: declare as a request what can only be taken off together.
+- **Wires and everything flexible** go into `excluded` of the state, otherwise they lock their neighbours.
+- **What is drawn overlapping** (a screw in its hole, a plug in its socket) is named in `mated`: otherwise the pair locks both bodies. A direction is free for such a pair only if on the whole way they never share more volume than in place (tolerance: 1 % and a layer as thick as the accuracy of the triangles).
+
+Glue, solder and tightening are not modelled: the answer will "take off" a glued body.
+
+A direction found here can be moved into a request: `Operation("take off", (Step(axis, stroke_mm),))`, and [`check`](check.md) watches it after edits.

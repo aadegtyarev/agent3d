@@ -201,8 +201,8 @@ class Shapes(Case):
 class Command(Case):
     def test_the_example_of_the_guide_runs(self):
         model3d, robot, run = [block for language, block in re.findall(
-            r"```(python|xml)\n(.*?)```", GUIDE.read_text(), re.S)
-            if "Hinge(\"wheel_l\", (\"tyre_l\", \"hub_l\")" not in block]
+            r"```(python|py|xml)\n(.*?)```", GUIDE.read_text(), re.S)
+            if "def load" in block or language != "python"]
         for name, text in (("model3d.py", model3d), ("robot.xml", robot), ("run.py", run)):
             (self.folder / name).write_text(text)
         done = subprocess.run([sys.executable, "-m", "agent3d.cli", "export", "mujoco",

@@ -36,5 +36,5 @@ agent3d = "agent3d.cli:main"
 include = ["agent3d*"]
 
 [tool.setuptools.package-data]
-agent3d = ["materials.json", "project-guide.md",
+agent3d = ["materials.json", "project-guide.md", "guide/*.md",
            "visual/page.html", "visual/vendor/*"]

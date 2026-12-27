@@ -108,9 +108,10 @@ class OneBuild(_Project):
 
     def test_a_variant_is_applied_to_the_build(self):
         _, out = self.run_command("--params", '{"gap": 16}', "--variant", "closer")
-        self.assertEqual(out["variant"]["results"], {"assembled:assembled": "clear"})
+        self.assertEqual((out["variant"], out["results"]),
+                         ("closer", {"assembled:assembled": "clear"}))
         _, out = self.run_command("--variant", "closer")
-        self.assertEqual(out["variant"]["results"], {"assembled:assembled": "blocked"})
+        self.assertEqual(out["results"], {"assembled:assembled": "blocked"})
 
     def test_every_command_takes_the_variant_and_answers_of_it(self):
         for command in ("list", "disassemble"):

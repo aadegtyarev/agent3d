@@ -146,7 +146,7 @@ def bad_pairs(record):
     for kind, result in ((WITNESS, BLOCKED), (UNRESOLVED, UNKNOWN), (RISK, AT_RISK)):
         for row in sorted(record.get(kind) or (), key=lambda row: (
                 -row.get("overlap_mm3", 0), row.get("gap_mm", 0))):
-            bodies = list(row.get("bodies") or (row["moving"], row["obstacle"]))
+            bodies = list(row["bodies"] if "bodies" in row else (row["moving"], row["obstacle"]))
             found.setdefault(tuple(bodies), (result, bodies, row))
     return list(found.values())
 
@@ -154,7 +154,7 @@ def bad_pairs(record):
 def what_is_wrong(row):
     """A row of evidence in short: the overlap, the reason or the two gaps."""
     for keys in (("overlap_mm3",), ("reason",), ("gap_mm", "required_mm")):
-        if keys[0] in row:
+        if keys[0] in row and row[keys[0]] != "no_overlap":
             return {key: row[key] for key in keys if key in row}
     return {}
 

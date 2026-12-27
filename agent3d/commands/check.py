@@ -2,7 +2,6 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
-from copy import copy
 
 from agent3d import project, report
 from agent3d.answer import ANSWERED, DOUBTED
@@ -54,39 +53,41 @@ def check(args):
 
 def _run_model(module, args):
     """(the answer about one build, the number of its bodies): run the selected
-    requests; compare with an earlier run and with a what-if."""
+    requests and compare with an earlier run. With --variant the answer is of
+    the edited build and is compared with the ordinary one."""
     scene, states, requests = project.read(module, args.params, args.model)
     chosen = {name: requests[name] for name in select(requests, args.request, "request")}
     edits = None if args.variant is None else variants.edits(module, args.variant)
-    base_args = copy(args)
-    base_args.variant = None  # the answer is of the build, the variant stands beside
     since, earlier = report.earlier(args.since, args.report, "results", "geometry")
     if earlier:  # before the run, not after it
         report.same_model(earlier, dict(model=scene.model))
+    if since and since.get("variant"):
+        since = None  # nothing of a what-if is carried into another run
     # A request named by the caller is run, whether it changed or not.
     current = runner.run(args.project, scene, states, chosen,
                          base=None if args.request else since, **options(args))
-    current.update(project.head(base_args, scene), params=args.params)
+    recalculated = report.recalculated(since, current)
+    if edits is not None:
+        earlier = dict(current, params=args.params)  # the ordinary build
+        scene = variants.apply(scene, edits)
+        chosen = variants.apply_to_requests(chosen, edits)
+        current = runner.run(args.project, scene, states, chosen, base=earlier,
+                             **options(args))
+    current.update(project.head(args, scene), params=args.params)
     current["measure_first"], current["measure_not_needed"] = measure_first(
         current["results"], scene.instances)
-    out = _answer(base_args, scene, current, since, earlier)
-    if edits is not None:
-        out["variant"] = dict(name=args.variant, **_what_if(
-            args, current, variants.apply(scene, edits), states,
-            variants.apply_to_requests(chosen, edits)))
+    out = {**_answer(args, scene, current, earlier), **recalculated}
     if args.report:
         args.report.write_text(json.dumps(current, ensure_ascii=False, indent=2),
                                encoding="utf-8")
         out["report"] = str(args.report)
-    worse = out.get("variant", {}).get("problems", ())
-    ready = (_show(args, worse) if BLOCKED in {row["result"] for row in worse} else
-             _next(base_args, out["problems"], scene, states, chosen, current))
+    ready = _next(args, out["problems"], scene, states, chosen, current)
     out.update(results=report.verdicts(current, "result"), limitation=LIMITATION,
                **({"next": ready} if ready else {}))
     return out, len(scene.instances)
 
 
-def _answer(args, scene, current, since, earlier):
+def _answer(args, scene, current, earlier):
     """The verdicts, then the bad pairs; the whole evidence only when asked
     for by --request."""
     return {**project.head(args, scene), "summary": current["summary"],
@@ -94,18 +95,9 @@ def _answer(args, scene, current, since, earlier):
             **_details(args, current["results"]),
             **report.counts(current),
             **({"changes": report.diff(earlier, current)} if earlier else {}),
-            **report.recalculated(since, current), **report.other_build(earlier, args),
+            **report.other_build(earlier, args),
             "measure_first": current["measure_first"],
             **({"measure_not_needed": current["measure_not_needed"]} if args.request else {})}
-
-
-def _what_if(args, current, scene, states, requests):
-    """A run of the edited scene next to the current one."""
-    other = runner.run(args.project, scene, states, requests, base=current, **options(args))
-    return dict(model=scene.model, summary=other["summary"],
-                problems=_problems(other["results"]), **_details(args, other["results"]),
-                **report.counts(other), changes=report.diff(current, other),
-                results=report.verdicts(other, "result"))
 
 
 def _details(args, records):

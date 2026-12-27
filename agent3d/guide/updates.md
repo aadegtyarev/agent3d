@@ -1,0 +1,139 @@
+# Updates: what changed for projects
+
+[Guide](../project-guide.md)
+
+After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
+
+## 27.12.2026: the model for a simulator
+
+- **[`agent3d export mujoco`](export.md)** writes the MuJoCo model of a state: rigid bodies, masses and inertia from the solids, contact shapes, and the hinges declared with `Hinge` in `Scene(hinges=…)`. Replace a hand-written description of bodies and masses for MuJoCo with an include of it; friction, motors and control stay in your own file. Nothing else changes.
+
+## 27.12.2026: answers that could be read as a pass
+
+- **`check --variant NAME` answers about the edited build,** as the other commands do: `summary`, `problems`, `results`, `measure_first` at the top, `variant` is the name, `changes` is against the ordinary build. Before, the top was about the ordinary build. A script that read `variant.summary`, `variant.problems` or `variant.results` reads them at the top now. A `--report` of a variant holds the edited build; `--since` carries nothing out of it.
+- **`strength` names in `not_judged`** the bodies computed with a loaded group that no limit of the case names. Name them in `limits`: until then nobody has said whether they hold.
+- A state that names not all bodies gave `KeyError` in `check`; its `assembled:` request is `unknown` now.
+- A shortened option is refused: write it whole.
+
+## 27.12.2026: the guide moved into pages
+
+- The guide is in English, one page per command; [its entry](../project-guide.md) keeps the old path, links to the old sections no longer lead anywhere.
+- Replace [the block in `AGENTS.md`](../project-guide.md#the-block-for-a-projects-agentsmd) with the new one, keeping your project's own rules.
+
+## 27.12.2026: strength recalculated, no more extras
+
+- **Install:** replace `agent3d[all]` (or another extra) in `pyproject.toml` with `agent3d`, then `uv lock --upgrade-package agent3d && uv sync`.
+- **The strength calculation was rewritten (NGSolve): recalculate all earlier strength reports** (`uv run agent3d strength --report strength.json`). Do not trust earlier numbers for bodies with a stop: the force was applied at the point `at` (on a wide pad the error was a quarter, on a narrow support several times).
+- **A stop between bodies needs no point:** `Joint(a, b, kind="stop")`, without `at`, `radius` and `gap_mm`. An old record is accepted if the declared gap (0 if not given) differs from the drawn one by at most 0.05 mm (`note` in the answer), otherwise `unknown`. Several stops of one pair of bodies are one record. A stop on the ground did not change.
+- **A new strength verdict `at_risk`.** A script that counts everything but `exceeded` and `unknown` as a pass needs a fix. How far to trust the numbers: [accuracy](strength.md#accuracy).
+- New `unknown`s where there was an answer before (bodies overlap as drawn, a contact is missed, no convergence, no memory, joints on one area): see [verdicts](strength.md#verdicts).
+
+## 27.12.2026: sheets of pictures, drawings, turning
+
+- [`SHEETS`](picture.md#sheets-of-several-views) in `model3d.py` and repeated `--from` put several labelled views on one sheet. Replace your own sheet scripts with them. `agent3d list` names the sheets in `sheets`.
+- **The command `sheets` is now [`agent3d drawings`](drawings.md)**, so as not to confuse it with sheets of pictures. Change it in `AGENTS.md`, CI and scripts. The answer key `sheets` became `drawings`, the default folder `<model>-drawings`, the module `agent3d.drawings`.
+- `Step` got `angle_deg`, `about`, `turn_axis`: [paths with turning](check.md#paths-with-turning). Straight paths and their answers did not change.
+- A wrong step of a path (bad axis, no travel, `about` without `angle_deg`) is now rejected when the project is read, naming the request, path and step number.
+- In the answer over all models with `--report` the folder is named once, in `report`; `notes` no longer holds the reports of the models.
+- The first run after an update computes everything again.
+
+## 27.12.2026: the new command line
+
+Several models in a project, `--params` in all commands, pictures and view. One move, step by step:
+
+1. **Update the package** (no extras, see above).
+2. **Change the commands** in `AGENTS.md`, CI and scripts. Old names do not work; the tool says what to type instead.
+
+| Was | Now |
+|---|---|
+| `agent3d check --run-all …` | `agent3d check …` |
+| `agent3d strength --run-all …` | `agent3d strength …` |
+| `agent3d check --pattern 'service:*'` | `agent3d check --request 'service:*'` |
+| `agent3d check --list` | `agent3d list` |
+| `agent3d strength --list` | `agent3d list` |
+| a loop over model files with a report each | `agent3d check --report reports/checks` |
+| `agent3d disassemble closed` | `agent3d disassemble --state closed` |
+| `agent3d rest closed` | `agent3d rest --state closed` |
+| `agent3d sheets drawings` | `agent3d drawings --out drawings` |
+| `agent3d picture view.png` | `agent3d picture --out view.png` |
+| `agent3d picture view.png --only 'lid*'` | `agent3d picture --out view.png --body 'lid*'` |
+| `agent3d view model.html` | `agent3d view --out model.html` |
+
+Find what to change:
+
+```sh
+git grep -nE -e '--run-all|--pattern|--only|--list|agent3d (rest|disassemble|sheets|picture|view) |answers|not_clear|not_within_limit|disagreements|missed_faults|not_verified'
+```
+
+3. **Fix the reading of answers,** if a script reads them.
+
+| Was in the answer | Now |
+|---|---|
+| `answers` (`check --request`) | `details` |
+| `not_clear` (`check`) | `problems`; whole: `details` with `--request` |
+| `not_within_limit` (`strength`) | `problems`; whole: `details` with `--case`, `--body` |
+| `measure_not_needed` | only with `--request` and in the report |
+| `measure_first`: `requests`, `spare_mm`, `towards`, `spare_of_both`, `overlap_as_modelled` | `helps_requests`, `may_grow_mm`, `towards_body`, `shared_with_other`, `already_overlaps_in` |
+| all models: `not_clear`, `models.NAME` | `problems` with a `model` column, `models` a table, `changes`, `notes` |
+| `challenge`: `disagreements`, `missed_faults`, `not_verified` | `problems` with `result` `disagreement`, `missed_fault`, `not_verified`; whole: `details` |
+| `challenge`: `challenged` | `summary.challenged` (a number); per request: `details` |
+
+- **A terminal now gets text,** not JSON; a pipe or a file still gets JSON, `--json` asks for it.
+- **The answer is short:** `summary`, `problems`, the rest, `results` last. Evidence only with `--request` and in the report. The form of a `--report` file is the same (plus `measure_first` and `measure_not_needed`), `--since` reads earlier reports. `params` is in the answer only if given.
+- **New keys:** `verdict` of `challenge` and `disassemble`, `without_faults` of `challenge`, `next`, `folder` of drawings, `hidden` of `view`, `position` in positions of `rest`, `compared_with_variant`. `strength` without declared cases has `note`.
+- **`check`:** no `workers` key; `changes` only if there was something to compare with.
+- **`strength`:** the answer about one pair has the same form as about all, `limitation` at the top instead of `note` in records. `--report` with `--case` and `--body` writes a report of the run. A pair that cannot be computed is `unknown` with code 0, not code 2.
+
+4. **Several models** of one project: move the build into [`MODELS`](model3d.md#several-models) instead of identical files, remove `load()` and the wrapper files, replace the loop with one command with `--report FOLDER`. An earlier report `name.json` fits into that folder as is. Rename a module variable `MODELS` that meant something else.
+5. **Recalculate reports:** all strength reports. Do not trust reports and answers of `--run-all --params` of the earlier version: they were about the build of `load()`, not of `--params`, and `--variant` edited the build of `load()` too. The `assembly` block is gone: to compare with the usual build, give its report to `--since`.
+6. **Replace your own picture scripts** with [`picture` and `view`](picture.md).
+7. **Replace the block in `AGENTS.md`** with [the current one](../project-guide.md#the-block-for-a-projects-agentsmd).
+
+Also: `strength` got `--params` and [`--workers`](strength.md#running); all commands accept `--variant`, `--workers` and `--timeout`; `build()` returns a part from its cache file on the first build too.
+
+## The move to agent3d
+
+`model-assembly-checker` became `agent3d`: one package, one command. No old names remain.
+
+| Was | Now |
+|---|---|
+| dependency `model-assembly-checker[…]`, repository `aadegtyarev/model-assembly-checker` | `agent3d`, repository `aadegtyarev/agent3d` |
+| `from model_assembly_checker import …`, `model_assembly_checker.cad`, `.build`, `.boxes` | `from agent3d import …`, `agent3d.cad`, `.build`, `.boxes` |
+| `model_assembly_checker.assembly.…` | `agent3d.checks.…` |
+| `model_assembly_checker.sheet`, `.dimensions` | `agent3d.drawings.sheet`, `agent3d.drawings.dimensions` |
+| the file `checks.py` | `model3d.py` |
+| `assembly-check` with `--list`, `--run-all`, `--request`, `--pattern` | `agent3d check`, `agent3d list` |
+| `assembly-check --disassemble STATE` | `agent3d disassemble --state STATE` |
+| `assembly-check --challenge` | `agent3d challenge` |
+| `assembly-check --rest STATE` | `agent3d rest --state STATE` |
+| `assembly-check --drawings FOLDER` | `agent3d drawings --out FOLDER` |
+| `strength-check` | `agent3d strength`, `agent3d list` |
+
+From the root of the project:
+
+1. Replace the dependency:
+
+   ```sh
+   uv remove --dev model-assembly-checker
+   uv add --dev "agent3d @ git+https://github.com/aadegtyarev/agent3d"
+   ```
+
+2. Rename the project's file where it lies: `git mv checks.py model3d.py` (outside git, `mv`). Its contents (`load`, `assemble`, `PARAMETERS`, `VARIANTS`) do not change.
+3. Find everything with old names and replace by the table (code, CI, scripts, documents). Leave records of past calculations (version, issue number, old command) alone:
+
+   ```sh
+   git grep -nE 'model[_-]assembly[_-]checker|assembly-check|strength-check|checks\.py|(from|import) checks\b'
+   ```
+
+   Replace `from checks import …` in your files with `from model3d import …`.
+4. Replace the block about assembly checks in `AGENTS.md` with [the current one](../project-guide.md#the-block-for-a-projects-agentsmd).
+5. Check: `uv run agent3d check --report checks.json`. Repeat for each project with its `--project` and report. The first run with an earlier report in `--since` computes everything again (`recalculated_all`); the cache of parts is built once more.
+
+## Before the move
+
+Names here are the current ones.
+
+- **27.12.2026:** touching of turned bodies no longer gives `unknown` "the triangles overlap and the solids do not" (recalculate such reports and remove workaround gaps and turns); new [`rest`](rest.md), [`drawings`](drawings.md) and [`challenge`](challenge.md); `free` in strength now names every body without a rigid path to the ground, those held by stops only too.
+- **26.12.2026:** do not trust earlier `clear`s for moving round or filleted bodies, check again: an old version could pass a body through a wall. New `assembled:` requests, `disassemble`, `measure_first` and the [`Screw`](check.md#screws) record. To move to it, make a record per screw with its old ID and remove its body, its lines in `installed` and `mated`, its screwdriver access requests and its `Joint`s; keep it in `absent` of states where it is out. Describing by hand still works.
+- **26.12.2026, strength:** joined bodies are computed together if one is joined to the ground, so declare everything that holds each body of the group; patches of joints are checked (patches of one body with common nodes are allowed only across the thickness of a layer, a support's patch must not reach joints and stops); a stop waits for its gap for one body too, so do not trust earlier `within_limit` for bodies with a stop; a gap that disagrees with the geometry is `unknown` and the direction of a stop comes from the faces (check `direction`); joints are in `joints`, the top-level `stop` and `gap` are gone.
+- Take bought parts from [ready sets](parts.md#fasteners-and-bearings), screws with the full diameter of the shank.
