@@ -8,6 +8,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "build123d" },
+    { name = "lib3mf" },
     { name = "manifold3d" },
     { name = "ngsolve", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "numpy" },
@@ -23,6 +24,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "build123d", specifier = ">=0.15" },
+    { name = "lib3mf", specifier = ">=2.4" },
     { name = "manifold3d", specifier = ">=4.0" },
     { name = "ngsolve", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", specifier = ">=6.2.2608" },
     { name = "numpy", specifier = ">=1.26" },

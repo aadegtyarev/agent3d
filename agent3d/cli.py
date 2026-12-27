@@ -7,7 +7,7 @@ import sys
 
 from agent3d import project
 from agent3d.answer import BAD_REQUEST, PLATFORM, Refusal, emit, run_command
-from agent3d.commands import check, look, moves
+from agent3d.commands import check, export, look, moves, printing
 from agent3d.options import GONE_COMMANDS, add, add_common, former
 from agent3d.strength import cli as strength
 
@@ -15,7 +15,8 @@ ABOUT = "agent3d answers questions about a product from its 3D model (model3d.py
 GROUPS = {"Look": ("list", "picture", "view"),
           "Check": ("check", "disassemble", "rest"),
           "Calculate": ("strength",),
-          "Before printing": ("challenge", "drawings")}
+          "Before printing": ("challenge", "drawings", "printing", "parts"),
+          "Hand over": ("export",)}
 EXITS = "Exit codes: 0 answered, 1 no such name in the project, 2 invalid command or project"
 
 # name: (function, what for, the options of its own, an example project, examples)
@@ -44,6 +45,12 @@ COMMANDS = {
                   ("--request",), "rounded", ("", "--request battery")),
     "drawings": (look.drawings, "write a dimensioned SVG drawing of every printed body",
                ("--body", "--out", "--page"), "rounded", ("", "--body lid --out lid")),
+    "printing": (printing.printing, "which side goes on the bed, and what will not print",
+                 ("--body",), "rounded", ("", "--body lid --json")),
+    "parts": (printing.parts_list, "what to print and what to buy, also as a CSV table",
+              ("--out",), "cassette", ("", "--out parts.csv")),
+    "export": (export.export, "write a file for another program: 3mf for a slicer",
+               ("format", "--body", "--out"), "rounded", ("3mf", "3mf --out plate.3mf")),
 }
 
 
@@ -79,7 +86,7 @@ class _Top(_Parser):
         return start()
 
 
-PAGES = {"list": "model3d", "view": "picture"}
+PAGES = {"list": "model3d", "view": "picture", "parts": "printing", "export": "printing"}
 """command -> its page of the guide, where the two names differ"""
 
 

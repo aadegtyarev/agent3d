@@ -58,6 +58,23 @@ class Body:
     color: str = field(default=None, repr=False, compare=False)
     """"#rrggbb" in pictures and the viewer; no answer depends on it, so a
     change of it recalculates nothing"""
+    print_down: object = field(default=None, repr=False, compare=False)
+    """the side of a printed body that goes on the bed: "-Z", "+X"… or three
+    numbers, in the axes of the scene; None: the tool proposes one"""
+
+
+@dataclass(frozen=True)
+class Printer:
+    """The printer of a project: PRINTER = Printer(...) in model3d.py."""
+    bed_mm: tuple = (220, 220, 250)
+    """(x, y, z) of what it prints"""
+    nozzle_mm: float = 0.4
+    overhang_deg: float = 45.0
+    """the steepest overhang it prints without support, from the vertical"""
+    wall_mm: float = None
+    """the thinnest wall asked for; None: two lines of the nozzle"""
+    gap_mm: float = 0.3
+    """the narrowest gap or hole that still comes out open"""
 
 
 @dataclass(frozen=True)

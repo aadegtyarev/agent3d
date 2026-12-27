@@ -10,17 +10,17 @@ One meaning, one name in every command.
 | `--workers N`, `--timeout SECONDS` | processes and time limit | all accept them; `--workers` acts in `check`, `challenge`, `disassemble`, `strength`, `--timeout` in the first three; both in `picture --problem` |
 | `--json`, `--text` | form of the output | all |
 | `--state NAME` | a state; may be left out if there is only one (`picture` and `view` draw every body when there are several) | `rest`, `disassemble`, `picture`, `view` |
-| `--body PATTERN` | bodies: an ID or a pattern such as `'lid*'`, may be repeated | `drawings`, `strength`, `picture`, `view` |
+| `--body PATTERN` | bodies: an ID or a pattern such as `'lid*'`, may be repeated | `drawings`, `strength`, `picture`, `view`, `printing`, `export` |
 | `--hide PATTERN` | bodies not to draw | `picture`, `view` |
 | `--from VIEW` | where to look from; repeated: one picture of all these views | `picture` |
 | `--sheet PATTERN` | [a sheet of `SHEETS`](picture.md#sheets-of-several-views), may be repeated | `picture` |
 | `--request PATTERN` | requests | `check`, `challenge` |
 | `--case PATTERN` | cases of loading | `strength` |
-| `--out PATH` | where to write; without it a name made of the model (for `picture --problem` also of the request) in the current folder, given in the answer | `drawings` (a folder), `picture`, `view` |
+| `--out PATH` | where to write; without it a name made of the model (for `picture --problem` also of the request) in the current folder, given in the answer | `drawings` (a folder), `picture`, `view`, `parts` (CSV), `export` (a `.3mf` file or a folder) |
 | `--report FILE`, `--since FILE` | JSON reports | `check`, `strength` |
 
 - **The project.** `model3d.py` is looked for in the current folder; otherwise `--project folder` or `--project file.py`.
-- **No selection means everything:** `check`, `challenge`, `strength`, `drawings` take all requests, pairs and printed bodies.
+- **No selection means everything:** `check`, `challenge`, `strength`, `drawings` take all requests, pairs and printed bodies, as do `printing` and `export`.
 - **A name beats a pattern:** a value equal to a name takes only that; otherwise it is a pattern. One that finds nothing is refused (code 1).
 - **Output.** Text in a terminal, JSON in a pipe or a file; `--text` and `--json` set it. The text is drawn from the same JSON, so it has the same keys; long lists are cut, `--json` has them whole. A refusal in text goes to stderr. `NO_COLOR` turns colour off.
 - **`next`** in an answer or a refusal holds one to three ready commands for the next step. They are written as `agent3d …`: in a uv project type `uv run` before them.

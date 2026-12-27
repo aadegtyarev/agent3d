@@ -12,7 +12,7 @@ flowchart TD
     R --> L["Look: list, picture (PyVista),<br/>view (three-cad-viewer)"]
     R --> C["Check: check, disassemble, rest<br/>(build123d solids, Manifold)"]
     R --> S["Calculate: strength<br/>(NGSolve)"]
-    R --> P["Before printing:<br/>challenge, drawings<br/>(build123d)"]
+    R --> P["Before printing:<br/>challenge, drawings, printing,<br/>parts, export 3mf<br/>(build123d, Manifold, lib3mf)"]
     L --> A["answer: JSON or text,<br/>PNG, HTML, SVG, report files"]
     C --> A
     S --> A
@@ -34,7 +34,7 @@ Both lead here:
 2. **Lay out.** Shell and contents together: [`agent3d check`](guide/check.md) (does everything fit and go together), [`agent3d disassemble`](guide/disassemble.md) (can what gets replaced be taken out).
 3. **It does not fit: find a compromise.** Show the owner a picture of the place that is in the way (`agent3d picture --problem REQUEST`) and two or three ways out, each with its price: move parts, take another one, enlarge the enclosure by so many millimetres, change the shape here. The owner chooses. Then step 1 again.
 4. **Detail.** Real walls, fixings, screws; `check` after every edit. Loaded: [`agent3d strength`](guide/strength.md). Can fall: [`agent3d rest`](guide/rest.md).
-5. **Before printing.** [`agent3d challenge`](guide/challenge.md); measure the parts in [`measure_first`](guide/check.md#what-to-measure-first); [`agent3d drawings`](guide/drawings.md) gives sheets to compare the print with.
+5. **Before printing.** [`agent3d challenge`](guide/challenge.md); measure the parts in [`measure_first`](guide/check.md#what-to-measure-first); [`agent3d printing`](guide/printing.md) (which side down, what will not print), then `agent3d export 3mf` for the slicer and `agent3d parts` for what to buy; [`agent3d drawings`](guide/drawings.md) gives sheets to compare the print with.
 
 Do not change the outer look silently to make the layout work: that is the owner's decision. Skip the steps you do not need: a stand needs no calculation of falling.
 
@@ -132,6 +132,9 @@ uv run agent3d check --request plug      # one request, the whole answer
 | `agent3d strength` | Do the parts hold the load? | [strength](guide/strength.md) |
 | `agent3d challenge` | Do `clear` and `at_risk` survive a second calculation? | [challenge](guide/challenge.md) |
 | `agent3d drawings` | What should a printed part measure? | [drawings](guide/drawings.md) |
+| `agent3d printing` | Which side down, and what will not print? | [printing](guide/printing.md) |
+| `agent3d export 3mf` | The file for the slicer | [printing](guide/printing.md#export-3mf) |
+| `agent3d parts` | What to print and what to buy? | [printing](guide/printing.md#parts) |
 
 `agent3d` alone prints where to start, `agent3d COMMAND --help` gives examples. The options shared by the commands: [command line](guide/cli.md). The file the commands read: [model3d.py](guide/model3d.md), [parts and the cache](guide/parts.md).
 
@@ -165,6 +168,7 @@ uv run agent3d check --request plug      # one request, the whole answer
 - After an edit of the model: `uv run agent3d check --since checks.json`; before publishing and printing: `uv run agent3d check --report checks.json`.
 - Before printing: `uv run agent3d challenge`; code 3 (`verdict` `not_confirmed` or `nothing_challenged`) is not a pass; `without_faults` and `not_challenged` are what stayed unchallenged. A second agent that knows what the product is for and does not see the tool's answers reviews the model.
 - With `MODELS` in `model3d.py`, `check` and `strength` without `--model` take all models, and `--report` and `--since` are folders, not files: write `reports/checks` instead of `checks.json`, `reports/strength` instead of `strength.json`. `failed` and everything in `problems` is not a pass. The other commands except `list` need `--model NAME`.
+- Before printing also: `uv run agent3d printing`; show its `problems` and sides to the owner, write the chosen side as `print_down`.
 - If the project declares loads: after an edit `uv run agent3d strength --since strength.json`; before publishing and printing `uv run agent3d strength --report strength.json`.
 - Take names of models, states, bodies and requests from `uv run agent3d list`, and a command's options from its `--help`.
 - Do not write your own scripts for these tasks (assembly, disassembly, strength, resting positions, dimensioned sheets, pictures and viewing). If something is missing, open an issue in [the tool's repository](https://github.com/aadegtyarev/agent3d/issues).

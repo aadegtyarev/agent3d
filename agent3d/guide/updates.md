@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: before printing
+
+- New [`printing`, `export 3mf` and `parts`](printing.md). Declare `PRINTER = Printer(...)` in `model3d.py` if the bed or the nozzle is not 220×220×250 and 0.4, and add the line about printing to [the block in `AGENTS.md`](../project-guide.md#the-block-for-a-projects-agentsmd). Existing answers and reports do not change.
+
 ## 27.12.2026: the version of a body no longer changes by itself
 
 - `geometry` in reports is now taken from the measured faces, edges and corners (to 0.00001 mm): the same model gives the same reports in every run, and `--since` carries its answers over. The first run after the update recalculates everything once; commit the reports after it.

@@ -59,4 +59,4 @@ def command_line(args, command, *options):
                 ("--variant", args.variant))
     words = [word for flag, value in (*build_of, *options) if value is not None
              for word in _option(flag, value)]
-    return shlex.join(["agent3d", command, *words])
+    return shlex.join(["agent3d", *command.split(), *words])

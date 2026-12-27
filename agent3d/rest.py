@@ -31,7 +31,7 @@ def rest(instances):
     parts = [p for p in instances if not (p.body and p.body.made == "virtual")]
     if not parts:
         raise ValueError("no body to put on the floor")
-    masses = {p.id: _mass(p) for p in parts}
+    masses = {p.id: mass(p) for p in parts}
     unknown = {key: why for key, why in masses.items() if isinstance(why, str)}
     if unknown:
         return dict(result="unknown", without_mass=unknown)
@@ -46,7 +46,7 @@ def rest(instances):
                 accuracy_mm=round(accuracy, 4), **_rests(clouds, centre, accuracy))
 
 
-def _mass(part):
+def mass(part):
     """Grams, or why they are not known."""
     body = part.body
     if body is None:

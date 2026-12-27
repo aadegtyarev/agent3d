@@ -84,13 +84,15 @@ class Options(unittest.TestCase):
             with self.subTest(name):
                 have = {flag for one in parser._actions for flag in one.option_strings}
                 self.assertLessEqual({*WHICH_BUILD, *RUNNING, *OUTPUT}, have)
-                self.assertEqual([one for one in parser._actions if not one.option_strings], [])
+                # No value without a name; `export mujoco` is a command of two words.
+                self.assertEqual([one.dest for one in parser._actions if not one.option_strings],
+                                 ["format"] if name == "export" else [])
 
     def test_a_name_means_the_same_everywhere(self):
         seen = {}
         for name, parser in subcommands().items():
             for one in parser._actions:
-                for flag in one.option_strings:
+                for flag in one.option_strings or [one.dest]:
                     meaning = one.dest, one.help, one.type, type(one).__name__, one.metavar
                     with self.subTest(command=name, flag=flag):
                         self.assertEqual(seen.setdefault(flag, meaning), meaning)
