@@ -45,6 +45,18 @@ uv run agent3d check      # can it be assembled and serviced
 
 The [guide](agent3d/project-guide.md) has the rest: where to begin, the file, a page per command, [what changed after an update](agent3d/guide/updates.md).
 
+## What is supported
+
+| | Supported | Not supported |
+|---|---|---|
+| Computer | Linux on x86-64 | ARM, Windows, macOS |
+| Way of making | printing with filament | resin, powder, moulding: such a part is checked for assembly only |
+| Slicer | **PrusaSlicer only** | any other opens the meshes of the 3MF, but walls, infill and layer height are to be set there by hand |
+| CAD | build123d, and any CAD through STEP, both ways | changes made in a CAD do not come back into the code |
+| Simulator | MuJoCo | others |
+
+We add what we need ourselves. Need another slicer? It is one small module like [`agent3d/printing/prusaslicer.py`](agent3d/printing/prusaslicer.py), and a pull request is welcome.
+
 ## Examples
 
 ```sh

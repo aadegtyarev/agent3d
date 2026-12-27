@@ -89,13 +89,15 @@ An empty `problems` is not a promise: slice and look.
 
 ## export 3mf
 
+**PrusaSlicer is the only supported slicer.** Another one opens the meshes, but knows nothing of walls, infill and layer height: set them there by hand and tell the person so.
+
 Named meshes in millimetres, watertight, in the side `printing` puts first; the name of the material and the colour of the plastic (`Body.print_color`, else the colour in [picture](picture.md)) are in the file. `tolerance_mm` is how far the triangles may be from the solids. `at_risk` names the parts that `printing` does not pass. `--body PATTERN` takes one part or a few.
 
 **Plates.** `--out` a folder (default `<model>-3mf`) gets a file per plate, each of one `material` and colour of the plastic (`Body.print_color`, else `color`) (`petg-1.3mf`, `tpu-ff0000-1.3mf`): the parts lie on the bed of `Printer` without overlap, 5 mm apart, and `plates` says how many files there are. They are packed by their boxes and not turned on the bed, so the slicer may manage with fewer. A part too large for the bed has a plate of its own; `at_risk` names it. The next export into the folder removes its own plates first; a folder with any other 3MF file (also a plate that a slicer has saved again) is refused.
 
 **One file.** `--out name.3mf` holds everything asked for, copies in one row from the front left corner: arrange them on plates in the slicer.
 
-**Settings** (`carried`). The 3MF standard has no place for walls or infill. The `print_settings` of the bodies go into PrusaSlicer's own file inside (`Metadata/Slic3r_PE_model.config`, per object); other slicers ignore it and open the meshes. PrusaSlicer is the one slicer supported this way. In such a file every copy is an object of its own, because the slicer gives settings to only one copy of a shared object. `without_settings` names the bodies that have none.
+**Settings** (`carried`). The 3MF standard has no place for walls or infill. The `print_settings` of the bodies go into PrusaSlicer's own file inside (`Metadata/Slic3r_PE_model.config`, per object). In such a file every copy is an object of its own, because the slicer gives settings to only one copy of a shared object. `without_settings` names the bodies that have none.
 
 **Not in the file** (`not_carried`): supports, temperatures, speeds, the height of the first layer; without `print_settings` also walls, infill and layer height. Set them in the slicer.
 

@@ -144,7 +144,7 @@ uv run agent3d check --request plug      # one request, the whole answer
 | `agent3d export mujoco` | The model for the MuJoCo simulator: bodies, masses, shapes, hinges | [export](guide/export.md) |
 | `agent3d printing` | Which side down, and what will not print? | [printing](guide/printing.md) |
 | `agent3d export step` | The exact solids, to finish by hand in another CAD | [export](guide/export.md#export-step) |
-| `agent3d export 3mf` | The file for the slicer | [printing](guide/printing.md#export-3mf) |
+| `agent3d export 3mf` | The file for PrusaSlicer, the only supported slicer | [printing](guide/printing.md#export-3mf) |
 | `agent3d parts` | What to print and what to buy? | [printing](guide/printing.md#parts) |
 
 `agent3d` alone prints where to start, `agent3d COMMAND --help` gives examples. The options shared by the commands: [command line](guide/cli.md). The file the commands read: [model3d.py](guide/model3d.md), [parts and the cache](guide/parts.md), [wires](guide/wires.md).
