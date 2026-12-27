@@ -159,12 +159,27 @@ def _inside(point):
     return 0 <= point[0] <= SIZE[0] and 0 <= point[1] <= SIZE[1]
 
 
+def _crosses(a, b):
+    """Whether the segment a-b has a point in the panel: the part of 0..1 along
+    it that is inside all four sides is not empty."""
+    start, end = 0.0, 1.0
+    for axis in (0, 1):
+        way = b[axis] - a[axis]
+        if not way:
+            if not 0 <= a[axis] <= SIZE[axis]:
+                return False
+            continue
+        low, high = sorted(((0 - a[axis]) / way, (SIZE[axis] - a[axis]) / way))
+        start, end = max(start, low), min(end, high)
+    return start <= end
+
+
 def _find(panel, pixel):
     """([(a, b, mark)] of the segments, [(target, mark, hidden)] of the labels),
     in pixels. A mark that would not be seen is refused."""
     segments = [(pixel(m["a"]), pixel(m["b"]), m) for m in panel["marks"] if "a" in m]
     for a, b, mark in segments:
-        if not any(_inside(np.add(a, np.subtract(b, a) * t)) for t in np.linspace(0, 1, 201)):
+        if not _crosses(a, b):
             raise Refusal(BAD_REQUEST, "a segment is outside the panel: widen its frame",
                           segment=mark["text"] or f"{mark['a']} - {mark['b']}", **panel["at"])
     labels = [m for m in panel["marks"] if "at" in m]

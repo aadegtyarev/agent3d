@@ -166,6 +166,13 @@ class Sheets(unittest.TestCase):
     def test_list_names_the_sheets(self):
         self.assertEqual(self.run_command("list")[1]["sheets"], ["hidden", "outside", "poses", "tuple", "views", "wrong"])
 
+    def test_a_segment_is_outside_only_when_it_misses_the_panel(self):
+        width, height = compose.SIZE
+        self.assertTrue(compose._crosses((-10, 11), (11, -10)))  # it clips a corner
+        self.assertTrue(compose._crosses((-100, 5), (width + 100, 5)))
+        self.assertFalse(compose._crosses((-10, 9), (9, -10)))
+        self.assertFalse(compose._crosses((5, height + 1), (50, height + 1)))
+
     def test_boxes_of_text_do_not_cover_each_other(self):
         taken = []
         boxes = [compose._place((80, 20), 100, 100, taken)[0] for _ in range(5)]

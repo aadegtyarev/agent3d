@@ -6,6 +6,7 @@ checked against the model; visual/compose.py draws it."""
 import json
 import math
 import re
+import traceback
 from argparse import Namespace
 from dataclasses import asdict
 from pathlib import Path
@@ -19,6 +20,7 @@ from agent3d.pictures import Label, Panel, Segment, Sheet, sheets_of
 from agent3d.visual import compose, model, picture
 
 _SEE_THROUGH = 0.35
+_SAME_MM3 = 0.01
 # field of a panel -> (the types it takes, what to write)
 _FIELDS = dict(caption=(str, "a text"),
                model=((str, type(None)), "a name of MODELS"),
@@ -96,6 +98,7 @@ def _sheet(module, args, sheet, out, builds, name=None):
     except (TypeError, ValueError, AttributeError) as error:
         if not at:
             raise
+        traceback.print_exc()  # it may be a bug of the tool, not of the project
         raise Refusal(BAD_REQUEST, f"{type(error).__name__}: {error}",
                       **({"sheet": name} if name else {}), **at) from error
     return {"file": out, "panels": [dict(record, **notes) for record, notes in zip(told, found)]}
@@ -164,15 +167,30 @@ def _assembly(module, args, panel, pose, builds):
                 bodies={part.id: (model.solid(part), colours[part.id]) for part in parts})
 
 
+def _same(a, b):
+    """The same solid, however it was made: the version says so at once, but a
+    rebuilt fillet may get another one, so then by the common volume."""
+    if cad.version(a) == cad.version(b):
+        return True
+    if any(abs(x - y) > 0.01 for one, other in zip(picture.box_of([a]), picture.box_of([b]))
+           for x, y in zip(one, other)):
+        return False
+    common = a & b
+    shared = 0.0 if common is None else common.volume
+    return max(a.volume, b.volume) - shared <= _SAME_MM3
+
+
 def _merged(assemblies):
     """[(ID, solid, colour, opacity)]: a body that is the same in every assembly
-    once and opaque, else each of its places see-through. The same is the same
-    cad.version, taken here in one process: between processes it may differ."""
+    once and opaque, else each of its places see-through."""
     for key in dict.fromkeys(key for one in assemblies for key in one["bodies"]):
         found = [one["bodies"][key] for one in assemblies if key in one["bodies"]]
-        places = {cad.version(solid): (solid, colour) for solid, colour in found}
+        places = []
+        for solid, colour in found:
+            if not any(_same(solid, other) for other, _ in places):
+                places.append((solid, colour))
         opaque = len(found) == len(assemblies) and len(places) == 1
-        for solid, colour in places.values():
+        for solid, colour in places:
             yield key, solid, colour, 1.0 if opaque else _SEE_THROUGH
 
 
