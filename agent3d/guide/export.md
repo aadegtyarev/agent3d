@@ -179,7 +179,8 @@ uv run agent3d export step --state assembled --out robot.step
 uv run agent3d export step --body lid --out lid.step
 ```
 
-An assembly of exact solids in millimetres, each named by its ID, with `Body.color`; `virtual`
-bodies are left out. The parameters of your code do not go along. After a change by hand,
+An assembly of exact solids in millimetres, each named by its ID (`/` comes back as
+`_`), in the colours of `picture`; `virtual` bodies are left out. The parameters of your code do not go along. After a change by hand,
 `model3d.py` still has the old shape and every check answers about that: read the changed file
-[there](parts.md) with `import_step`, or repeat the change in the code.
+there with [`import_step`](parts.md), its bodies by name through `.children`, or repeat the change
+in the code.

@@ -221,7 +221,7 @@ def _check_scene(scene, states):
         if part.body:
             _allowed(f"made of {part.id!r}", part.body.made, (None, *MADE))
             _allowed(f"process of {part.id!r}", part.body.process, PROCESSES,
-                     "; a solid part made another way: made=\"machined\" with its own tol_mm")
+                     "; a solid part made another way: made=\"machined\" with tol_mm and size_tol_mm")
             if not re.fullmatch("#[0-9a-fA-F]{6}", part.body.color or "#000000"):
                 raise ValueError(f"the color of {part.id!r} is not \"#rrggbb\": "
                                  f"{part.body.color!r}")

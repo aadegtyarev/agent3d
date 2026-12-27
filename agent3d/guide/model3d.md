@@ -15,7 +15,7 @@
 | Field of `Body` | Meaning |
 |---|---|
 | `made` | `printed`, `bought`, `machined` or `virtual`; another value is rejected |
-| `process` | how a `printed` body is printed: `filament`, the default and the only one known. Clearances, mass by layers, `printing` and `export 3mf` are all about filament. A resin or moulded part for now: `made="machined"` with its own `tol_mm` and density; it is checked for assembly, and nothing is said about making it |
+| `process` | how a `printed` body is printed: `filament`, the default and the only one known. Clearances, mass by layers, `printing` and `export 3mf` are all about filament. A resin or moulded part for now: `made="machined"` with its own `tol_mm`, `size_tol_mm` (for `stack`) and `mass_g`. It is then checked for assembly; do not ask `printing` about it, the rules there are filament's |
 | `material` | printed `petg`, `pla`, `abs`, `tpu`; bought `bought_generic`, `pouch_cell`, `cell_18650`, `pcb_fr4`; the full list is `agent3d/materials.json`. With an unknown material the answer is never `clear`, unless a machined part names its tolerance class |
 | `it_grade`, `iso2768` | for `machined`: an ISO 286 grade, or `f`, `m`, `c` of ISO 2768; without them and without numbers of the material the pair is `unknown` |
 | `size_tol_mm` | the ± of any size of this body, read by [`stack`](stack.md) only |

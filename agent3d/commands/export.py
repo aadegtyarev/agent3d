@@ -151,27 +151,39 @@ def step(args):
     """One state of the model for another CAD: an assembly of named solids."""
     module = project.open_project(args.project)
     import build123d
-    from agent3d import cad
     scene, states, _ = build(module, args)
     state = state_of(args, "export step", scene, states)
-    parts = {p.id: p for p in scene.instances if p.id in state.installed}
-    virtual = [key for key, p in parts.items() if p.body and p.body.made == "virtual"]
-    solids = []
-    for key in select([key for key in parts if key not in virtual], args.body, "body"):
-        part = parts[key]
-        solid = copy(state.shapes.get(key, part.shape) or cad.box(*part.bounds))
-        solid.label = key
-        solid.color = build123d.Color(part.body.color) if part.body and part.body.color else None
-        solids.append(solid)
-    file = Path(args.out or f"{safe(scene.model)}-{safe(state.name)}.step")
+    virtual = [p.id for p in scene.instances
+               if p.id in state.installed and p.body and p.body.made == "virtual"]
+    wanted = select(state.installed, args.body, f"body of state {state.name!r}")
+    solids = _named_solids(scene, state, set(wanted) - set(virtual))
+    file = Path(args.out or "-".join(map(safe, (scene.model, state.name, *args.body))) + ".step")
     if file.suffix.lower() not in (".step", ".stp"):
         raise Refusal(BAD_REQUEST, f"--out names a .step file: {file}")
     if not solids:
-        raise Refusal(BAD_REQUEST, f"state {state.name!r} holds no body to write")
-    build123d.export_step(build123d.Compound(label=safe(scene.model), children=solids), file)
+        raise Refusal(BAD_REQUEST, "nothing to write: only virtual bodies or none at all")
+    try:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        build123d.export_step(build123d.Compound(label=safe(scene.model), children=solids), file)
+    except (OSError, RuntimeError) as error:
+        raise Refusal(BAD_REQUEST, f"{file} cannot be written: {error}") from None
     return {**project.head(args, scene), "state": state.name, "file": str(file),
             "bodies": [solid.label for solid in solids],
             **({"left_out_virtual": virtual} if virtual else {}), "limitation": NOT_PARAMETRIC}
+
+
+def _named_solids(scene, state, wanted):
+    """Copies of the solids as they stand in the state, named and coloured."""
+    from build123d import Color
+    from agent3d import cad
+    from agent3d.visual import model
+    colours, solids = model.colours(scene.instances), []
+    for part in scene.instances:
+        if part.id in wanted:
+            solid = copy(state.shapes.get(part.id, part.shape) or cad.box(*part.bounds))
+            solid.label, solid.color = part.id, Color(colours[part.id])
+            solids.append(solid)
+    return solids
 
 
 FORMATS = {"3mf": threemf, "mujoco": mujoco, "step": step}

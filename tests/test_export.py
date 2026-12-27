@@ -2,6 +2,7 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
+import os
 import re
 import subprocess
 import sys
@@ -141,6 +142,30 @@ class Step(unittest.TestCase):
                     self.assertAlmostEqual(here, value, 2)
                 if part.shape is not None:
                     self.assertAlmostEqual(back[part.id].volume / part.shape.volume, 1, 5)
+
+    def test_a_body_without_a_colour_does_not_take_its_neighbours(self):
+        model = """
+from agent3d import *
+def load():
+    parts = [Instance(k, (x, x + 1, 0, 1, 0, 1), body=Body(made=m, color=c))
+             for k, x, m, c in (("a", 0, "bought", None), ("b", 3, "bought", "#0000ff"),
+                                ("c", 6, "bought", None), ("v", 9, "virtual", None))]
+    return Scene("m", tuple(parts)), {"s": State("s", ("a", "b", "c", "v"))}, {}
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "model3d.py").write_text(model)
+            ask = lambda *more: subprocess.run(
+                [sys.executable, "-m", "agent3d.cli", "export", "step", "--project", folder, *more],
+                capture_output=True, text=True, cwd=folder, env={**os.environ, "PYTHONPATH": str(ROOT)})
+            said = json.loads(ask("--out", "new/m.step").stdout)
+            self.assertEqual((said["bodies"], said["left_out_virtual"]), (["a", "b", "c"], ["v"]))
+            seen = {tuple(round(v, 2) for v in one.color) for one
+                    in import_step(Path(folder, "new/m.step")).children}
+            self.assertEqual(len(seen), 3)
+            Path(folder, "taken.step").mkdir()
+            refused = ask("--out", "taken.step")
+            self.assertEqual((refused.returncode, refused.stderr), (2, ""))
+            self.assertIn("taken.step", json.loads(refused.stdout)["reason"])
 
 
 class Falls(Case):
