@@ -64,7 +64,7 @@ def screw():
 
 ## Bought and shared parts
 
-**Boards, connectors, power, drives:** look first in [model-parts](https://github.com/aadegtyarev/model-parts) (a private repository), where each part names the source and reliability of its sizes. Add a new bought part there too.
+**Boards, connectors, power, drives:** look first in [model-parts](https://github.com/aadegtyarev/model-parts), where each part names the source and reliability of its sizes. Add a new bought part there too.
 
 **Parts shared by several projects** go into a separate repository as an ordinary Python package with the same kind of functions, added with `uv add "name @ git+address"`. The cache notices a new revision of the package even if the version number is the same. Take the size of a bought part from the maker's documentation or a measurement, and name the source in the function's description.
 

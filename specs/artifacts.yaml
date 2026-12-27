@@ -1,7 +1,5 @@
-workspace: https://art.adsrv.ru
 project:
   id: D-PyCbjAszzCbos9vpAb7w
-  url: https://art.adsrv.ru/p/D-PyCbjAszzCbos9vpAb7w
 artifacts:
 - source: specs/product/checker-tool.md
   format: md
@@ -9,7 +7,6 @@ artifacts:
   title: 'Идея: универсальная проверка сборки по модели'
   id: 7xrUHHbKCWO3u-qXEWm61A
   revision: 14dd0f7b96c99c6e5bfcd00f9f606893
-  origin: https://art.adsrv.ru/a/p2DbQ6LYZ_5opISHd43uAw
 - source: specs/requirements.md
   format: md
   section: 2 · Спецификации

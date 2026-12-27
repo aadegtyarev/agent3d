@@ -2,7 +2,7 @@
   "name": "agent3d",
   "description": "Checks a product from its 3D model before it is made: fit, assembly, wires, strength, heat, sensors, printing.",
   "author": {
-    "name": "aadegtyarev",
+    "name": "Degtyarev Alexandr",
     "url": "https://github.com/aadegtyarev"
   },
   "repository": "https://github.com/aadegtyarev/agent3d",

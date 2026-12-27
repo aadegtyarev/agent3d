@@ -5,10 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "agent3d"
 version = "0.1.0"
-description = "Tasks of an agent on a product from its 3D model: assembly, strength, rest, sheets"
+description = "Checks a product from its 3D model before it is made: assembly, wires, strength, heat, printing"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "AGPL-3.0-or-later"
+authors = [{ name = "Degtyarev Alexandr", email = "adegtyarev.ap@gmail.com" }]
 # One install: the CAD kernel, the solver and the renderer come together, so
 # that no command finds a part missing. NGSolve (LGPL) has wheels for Linux on
 # x86-64, the only supported platform.

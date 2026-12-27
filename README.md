@@ -2,7 +2,7 @@
 
 Checks of a product from its 3D model before it is made, for an agent. A project describes its bodies, states and operations in `model3d.py`, and one command, `agent3d`, answers: can it be assembled and serviced, in what order it comes apart, do the parts hold the load, how it lies after a fall, what a printed part should measure, and what it looks like. Every answer says what it does not prove.
 
-**Status: private, in development.**
+**Status: in development.** What it answers is tested, but a project may have to change a line of `model3d.py` after an update: [what changed](agent3d/guide/updates.md).
 
 ![A found problem: the tab of a drawer runs into a stop, the common volume in yellow](docs/picture.png)
 
@@ -85,4 +85,4 @@ Requirements and decisions are in [specs/](specs/README.md) (in Russian), the de
 
 ## Licence
 
-AGPL-3.0-or-later, text in [LICENSE](LICENSE). The dependencies are compatible with it: NGSolve and Netgen are LGPL-2.1, the OpenCASCADE kernel LGPL-2.1 with an exception, the others permissive. NGSolve has Linux wheels for x86_64 only.
+Copyright (C) 2026 Degtyarev Alexandr. AGPL-3.0-or-later, text in [LICENSE](LICENSE): a changed version that you pass on or let others use over a network must be open too. The dependencies are compatible with it: dijkstra3d is GPL-3.0-or-later, NGSolve and Netgen are LGPL-2.1, the OpenCASCADE kernel LGPL-2.1 with an exception, the others permissive. NGSolve has Linux wheels for x86_64 only.
