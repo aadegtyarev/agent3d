@@ -140,6 +140,24 @@ class Screw:
 
 
 @dataclass(frozen=True)
+class Hinge:
+    """Bodies that turn together about one axis. Read by `export mujoco` only:
+    no check knows it. Everything no hinge names is one rigid body, free."""
+    name: str
+    """the name of the joint and of the body in the simulator"""
+    bodies: tuple
+    """the IDs of the instances that turn; those a state lacks are left out"""
+    about: tuple
+    """a point of the axis, as Step.about"""
+    turn_axis: str | tuple
+    """a signed axis or a vector, as Step.turn_axis"""
+    range_deg: tuple = None
+    """(lowest, highest) from where the bodies are drawn; None: turns freely"""
+    on: str = None
+    """the name of the hinge that carries this one; None: the free body"""
+
+
+@dataclass(frozen=True)
 class Scene:
     model: str
     instances: tuple = ()
@@ -151,6 +169,8 @@ class Scene:
     """case of loading -> (the limit in MPa, the IDs of the bodies it is for)"""
     screws: tuple = ()
     """the Screws of the model"""
+    hinges: tuple = ()
+    """the Hinges of the model"""
 
 
 @dataclass(frozen=True)

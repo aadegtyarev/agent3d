@@ -63,25 +63,25 @@ class Step:
         return None
 
     def _turn_problem(self):
-        if not _is_point(self.about):
+        if not is_point(self.about):
             return "a turning step takes about=(x, y, z), a point of its axis"
-        if not _is_axis(self.turn_axis):
+        if not is_axis(self.turn_axis):
             return (f"invalid turn_axis: {self.turn_axis!r}; write '+Y' or a vector such as "
                     "(0, 1, 0)")
         if not is_number(self.stroke) or self.stroke < 0:
             return "expected a nonnegative finite stroke"
-        if self.stroke and not _is_axis(self.axis):
+        if self.stroke and not is_axis(self.axis):
             return (f"invalid axis: {self.axis!r}; a stroke goes along '-X' or a vector such "
                     "as (-1, 0, 0.2)")
         return None
 
 
-def _is_point(value):
+def is_point(value):
     return isinstance(value, tuple) and len(value) == 3 and all(map(is_number, value))
 
 
-def _is_axis(value):
-    return value in AXES if isinstance(value, str) else _is_point(value) and any(value)
+def is_axis(value):
+    return value in AXES if isinstance(value, str) else is_point(value) and any(value)
 
 
 @dataclass(frozen=True)

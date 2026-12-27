@@ -31,7 +31,7 @@ def rest(instances):
     parts = [p for p in instances if not (p.body and p.body.made == "virtual")]
     if not parts:
         raise ValueError("no body to put on the floor")
-    masses = {p.id: _mass(p) for p in parts}
+    masses = {p.id: mass_of(p) for p in parts}
     unknown = {key: why for key, why in masses.items() if isinstance(why, str)}
     if unknown:
         return dict(result="unknown", without_mass=unknown)
@@ -39,14 +39,14 @@ def rest(instances):
     if not total:
         raise ValueError("the bodies weigh nothing")
     clouds, errors = _clouds(parts)  # refuses a shape without a volume
-    centre = sum(masses[p.id] * _centroid(p) for p in parts) / total
+    centre = sum(masses[p.id] * centroid_of(p) for p in parts) / total
     accuracy = _accuracy(clouds, errors)
     return dict(result="found", mass_g=round(total, 2), com_mm=_round(centre),
                 assumed_steel=[p.id for p in parts if p.body is screws.BOUGHT],
                 accuracy_mm=round(accuracy, 4), **_rests(clouds, centre, accuracy))
 
 
-def _mass(part):
+def mass_of(part):
     """Grams, or why they are not known."""
     body = part.body
     if body is None:
@@ -72,7 +72,7 @@ def _volume(part):
     return cad.volume(part.shape)
 
 
-def _centroid(part):
+def centroid_of(part):
     if part.shape is None:
         return np.reshape(part.bounds, (3, 2)).mean(axis=1)
     return np.array(tuple(part.shape.center(CenterOf.MASS)))

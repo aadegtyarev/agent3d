@@ -1,0 +1,149 @@
+# Export for a simulator: `agent3d export mujoco`
+
+Motion, contacts, friction and motors are the work of a simulator. agent3d does not simulate: it
+prepares the model, so that the project does not keep a second description of its robot by hand.
+Only [MuJoCo](https://mujoco.org) is supported.
+
+```sh
+uv run agent3d export mujoco --state assembled --out robot-mujoco
+```
+
+`--state` may be left out when there is one state; `--out` defaults to `<model>-mujoco`. `--model`,
+`--params` and `--variant` mean what they mean in every command.
+
+## What you get
+
+`model.xml` (MJCF) and `meshes/`, in metres and kilograms, named by the IDs of your bodies.
+
+- The bodies of the state are **one free rigid body** called `root` (a `freejoint` of the same name),
+  except those a `Hinge` names. Its frame is the origin and the axes of your model.
+- Mass, centre of mass and the full inertia tensor come from the solids and `Body.mass_g`, or
+  material and `fill`, exactly as [`agent3d rest`](../project-guide.md) counts them. While any mass is
+  unknown the answer is `unknown` with `without_mass`, and nothing is written.
+- `made="virtual"` bodies are left out. A `Screw` goes with the body that holds its thread.
+- Pairs that the state names in `mated` and that fall into two simulator bodies are excluded from
+  contacts.
+
+**Not written, because the 3D model does not know it:** friction, damping, stiffness, armature,
+motors, sensors, control, the floor. MuJoCo's defaults stand there until you set them.
+
+The export writes `model.xml` again every time. Do not edit it: include it from a file of your own.
+It refuses to replace a `model.xml` it did not write.
+
+## What turns
+
+Declare it on the scene of `model3d.py`; no check reads it.
+
+```python
+Hinge("wheel_l", ("tyre_l", "hub_l"), about=(0, 27, 0), turn_axis="+Y")
+Hinge("shin", ("shin",), (10, 0, -40), "+Y", range_deg=(-30, 90), on="thigh")
+```
+
+- `name` — the name of the joint and of the simulator body.
+- `bodies` — the IDs that turn together. Those the state does not have are left out, so one hinge may
+  name the bodies of several poses.
+- `about`, `turn_axis` — a point of the axis and its direction, as in `Step`; the right-hand rule.
+- `range_deg` — `(lowest, highest)`, **counted from the pose drawn in the model**: that pose is 0.
+- `on` — the hinge that carries this one; left out: `root`.
+
+Slides are not supported. Gears, linkages and two wheels on one motor are `<equality>` of your file.
+
+## Your file around the export
+
+`model3d.py`:
+
+```python
+from build123d import Cylinder, Pos, Rot, Sphere
+
+from agent3d import Body, Hinge, Scene, State, cad
+
+
+def load():
+    body = Body(material="petg", made="printed", fill=0.5)
+    wheel = Body(material="tpu", made="printed", fill=0.5)
+    parts = [cad.solid("chassis", cad.box(-60, 40, -20, 20, -10, 15), body),
+             cad.solid("caster", Pos(-45, 0, -20) * Sphere(10), body),
+             cad.solid("tyre_l", Pos(0, 27, 0) * Rot(90, 0, 0) * Cylinder(30, 10), wheel),
+             cad.solid("tyre_r", Pos(0, -27, 0) * Rot(90, 0, 0) * Cylinder(30, 10), wheel)]
+    hinges = (Hinge("wheel_l", ("tyre_l",), (0, 27, 0), "+Y"),
+              Hinge("wheel_r", ("tyre_r",), (0, -27, 0), "+Y"))
+    scene = Scene(model="cart", instances=tuple(parts), hinges=hinges)
+    state = State("assembled", installed=tuple(p.id for p in parts),
+                  mated={("caster", "chassis"): "glued into the chassis"})
+    return scene, {"assembled": state}, {}
+```
+
+`robot.xml`, yours. The floor goes at `lowest_z_m` of the answer:
+
+```xml
+<mujoco model="cart-on-a-floor">
+  <include file="robot-mujoco/model.xml"/>
+  <worldbody>
+    <geom name="floor" type="plane" size="2 2 0.1" pos="0 0 -0.0301"/>
+  </worldbody>
+  <contact>
+    <pair geom1="tyre_l" geom2="floor" friction="0.7 0.7 0.005 0.0001 0.0001"/>
+    <pair geom1="tyre_r" geom2="floor" friction="0.7 0.7 0.005 0.0001 0.0001"/>
+    <pair geom1="caster" geom2="floor" condim="1"/>
+  </contact>
+  <actuator>
+    <velocity name="left" joint="wheel_l" kv="0.05" forcerange="-0.3 0.3"/>
+    <velocity name="right" joint="wheel_r" kv="0.05" forcerange="-0.3 0.3"/>
+  </actuator>
+  <sensor>
+    <jointvel name="left_speed" joint="wheel_l"/>
+  </sensor>
+</mujoco>
+```
+
+`run.py` (`uv run --with mujoco python run.py`):
+
+```python
+import mujoco
+
+model = mujoco.MjModel.from_xml_path("robot.xml")
+data = mujoco.MjData(model)
+data.ctrl[:] = 5  # rad/s
+for _ in range(1000):
+    mujoco.mj_step(model, data)
+print("driven forward, m:", round(float(data.body("root").xpos[0]), 3))
+```
+
+`MjSpec.attach` works too, when you want the robot at another place or with a prefix.
+
+Things MuJoCo does that surprise:
+
+- Friction of a contact is the **larger** of the two geoms, and ours have the default 1: a slippery
+  floor changes nothing by itself. Set it with `<pair>`, as above, or with `priority` on your geom.
+- A body does not collide with the one that carries it (a leg passes through the hull of `root`).
+  `<option><flag filterparent="disable"/></option>` turns that off.
+
+## Shapes that touch
+
+MuJoCo replaces a mesh by its convex hull, which closes every hollow. So each body has a mesh to look
+at, without contacts, and separate shapes for contacts (group 3, hidden in the viewer by default).
+A geom is named by the body ID; several pieces are `ID.1`, `ID.2`, …
+
+| `shape` | When |
+|---|---|
+| `box`, `cylinder`, `sphere` | the solid is one, or what the primitive adds to it is filled by bodies that never collide with it (its simulator body and the one that carries it): a tyre round its hub on an axle is a cylinder (`filled_by`) |
+| `hull` | the same, for the convex hull of the solid: rounded and chamfered bodies |
+| `pieces` | everything else: convex pieces by [CoACD](https://github.com/SarahWeiii/CoACD), at most 32 |
+
+A primitive or the hull is also taken when it sticks out no further than the pieces would: a ribbed
+tyre stays a cylinder.
+
+`shapes` of the answer says for every body how far the shapes depart from the solid:
+
+- `added_mm3` — empty space that became solid; `extra_mm` — how far the shapes stick out;
+- `lost_mm3` — solid that no shape covers; `missing_mm` — how far the solid sticks out of the shapes.
+
+**Read them before you trust a contact.** Pieces approximate: thin walls, ribs, small slots and
+clearances of a millimetre or two may be gone. `start_overlaps` lists bodies of different simulator
+bodies whose shapes already overlap at the start: MuJoCo will push them apart. Where a shape matters
+and is not good enough, replace it in your file (`MjSpec`), or draw the body simpler in the model.
+
+`soft_as_rigid` names the TPU bodies: they are rigid here. Contact softness is `solref` and `solimp`,
+yours.
+
+A hollow body of many details may take a minute or two.

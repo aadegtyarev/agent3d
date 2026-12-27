@@ -7,7 +7,7 @@ import sys
 
 from agent3d import project
 from agent3d.answer import BAD_REQUEST, PLATFORM, Refusal, emit, run_command
-from agent3d.commands import check, look, moves
+from agent3d.commands import check, export, look, moves
 from agent3d.options import GONE_COMMANDS, add, add_common, former
 from agent3d.strength import cli as strength
 
@@ -15,7 +15,8 @@ ABOUT = "agent3d answers questions about a product from its 3D model (model3d.py
 GROUPS = {"Look": ("list", "picture", "view"),
           "Check": ("check", "disassemble", "rest"),
           "Calculate": ("strength",),
-          "Before printing": ("challenge", "drawings")}
+          "Before printing": ("challenge", "drawings"),
+          "Hand over": ("export",)}
 EXITS = "Exit codes: 0 answered, 1 no such name in the project, 2 invalid command or project"
 
 # name: (function, what for, the options of its own, an example project, examples)
@@ -44,6 +45,9 @@ COMMANDS = {
                   ("--request",), "rounded", ("", "--request battery")),
     "drawings": (look.drawings, "write a dimensioned SVG drawing of every printed body",
                ("--body", "--out", "--page"), "rounded", ("", "--body lid --out lid")),
+    "export": (export.export, "write the model for a simulator: bodies, masses, shapes, hinges",
+               ("format", "--state", "--out"), "rounded",
+               ("mujoco", "mujoco --state service --out rounded-sim")),
 }
 
 

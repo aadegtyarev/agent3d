@@ -19,11 +19,15 @@ dependencies = [
   "numpy>=1.26",
   "scipy>=1.11",
   "pyvista>=0.45",
+  # Convex pieces of hollow bodies for `export mujoco` (MIT).
+  "coacd>=1.0.9",
 ]
 
 [dependency-groups]
 # tools/sdd/check_specs.py reads YAML.
-dev = ["pyyaml>=6"]
+dev = ["pyyaml>=6",
+  # The tests load the exported model into the real simulator (Apache-2.0).
+  "mujoco>=3.3"]
 
 [project.scripts]
 agent3d = "agent3d.cli:main"
