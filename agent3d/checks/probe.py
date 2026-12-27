@@ -37,10 +37,11 @@ def probe(moving, fixed, axis, stroke, limit, offset=(0.0, 0.0, 0.0), upto=FAR_M
     closer is decided by the solids, in the poses where they may meet. upto: a
     larger gap is of no interest; at 0 neither is the exact volume shared.
     """
-    space, slack = _space(moving, axis, stroke, offset)
     obstacle, more = _mesh(fixed)
-    slack += more
-    gap = _gap(space, obstacle, slack + 1e-3 + upto)
+    slack = more + (_mesh(moving)[1] if moving.shape is not None else 0.0)
+    reach = slack + 1e-3 + upto
+    space, _ = _space(moving, axis, stroke, offset, obstacle, reach)
+    gap = _gap(space, obstacle, reach)
     if gap > slack:
         return dict(reason="no_overlap", gap_mm=gap - slack)
     common = space ^ obstacle
@@ -244,15 +245,25 @@ def _mesh(part):
     return _MESHES[id(part.shape)][0]
 
 
-def _space(moving, axis, stroke, offset):
-    """(the space the moving body passes through in one step, its slack)."""
+def _space(moving, axis, stroke, offset, near=None, reach=0.0):
+    """(the space the moving body passes through in one step, its slack); near:
+    only its pieces whose boxes come within reach of the box of that body."""
     if moving.shape is None:
         return triangles.box(swept_box(moving.bounds, axis, stroke)), 0.0
     body, slack = _mesh(moving)
     key = id(moving.shape), axis, stroke
     if key not in _SWEEPS:
-        _SWEEPS[key] = triangles.swept(body, along(axis, stroke))
-    return _SWEEPS[key].translate(offset), slack
+        pieces = triangles.swept_pieces(body, along(axis, stroke))
+        _SWEEPS[key] = pieces, np.array([piece.bounding_box() for piece in pieces]), {}
+    pieces, boxes, spaces = _SWEEPS[key]
+    wanted = np.ones(len(pieces), bool)
+    if near is not None:
+        low, high = np.array(near.bounding_box()).reshape(2, 3) - offset
+        wanted = ((boxes[:, :3] <= high + reach) & (boxes[:, 3:] >= low - reach)).all(axis=1)
+    kept = wanted.tobytes()
+    if kept not in spaces:
+        spaces[kept] = triangles.joined([pieces[n] for n in np.flatnonzero(wanted)])
+    return spaces[kept].translate(offset), slack
 
 
 def _pose(moving, axis, distance, offset):

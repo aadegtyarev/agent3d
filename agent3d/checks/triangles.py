@@ -71,15 +71,24 @@ def box(bounds):
 
 
 def swept(body, way):
-    """The space a body passes through along a vector: the body at both ends
-    and what lies between over every part of its surface that faces the way."""
+    """The space a body passes through along a vector."""
+    return joined(swept_pieces(body, way))
+
+
+def joined(pieces):
+    return manifold3d.Manifold.batch_boolean(pieces, _UNION)
+
+
+def swept_pieces(body, way):
+    """The space a body passes through along a vector, in pieces: the body at both
+    ends and what lies between over every part of its surface that faces the way."""
     way = np.array(way, float)
     mesh = body.to_mesh64()
     corners, triangles = np.asarray(mesh.vert_properties)[:, :3], np.asarray(mesh.tri_verts)
     a, b, c = (corners[column] for column in triangles.T)
     facing = triangles[np.cross(b - a, c - a) @ way > 0]
     between = [piece for patch in _patches(facing) for piece in _drawn_out(corners, patch, way)]
-    return manifold3d.Manifold.batch_boolean([body, body.translate(way), *between], _UNION)
+    return [body, body.translate(way), *between]
 
 
 def _patches(triangles):
