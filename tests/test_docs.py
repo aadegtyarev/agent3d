@@ -11,7 +11,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import agent3d
 from agent3d import cli
+from agent3d.options import GONE, OPTIONS
 
 ROOT = Path(__file__).resolve().parents[1]
 ENTRY = ROOT / "agent3d/project-guide.md"
@@ -33,6 +35,11 @@ def split(path):
         else:
             prose.append(line)
     return prose, blocks
+
+
+def whole(code):
+    """A block that is a model3d.py by itself."""
+    return bool(re.search(r"^(def load\(|MODELS = )", code, re.M))
 
 
 def commands(path):
@@ -74,18 +81,48 @@ class Documents(unittest.TestCase):
                     if args.params:
                         self.assertIsInstance(json.loads(args.params), dict)
 
+    def test_every_option_named_in_the_text_exists(self):
+        for path in PAGES:
+            # The updates name the options that are gone.
+            known = {*OPTIONS, "--help", *(GONE if path.name == "updates.md" else ())}
+            for flag in re.findall(r"`(--[a-z][\w-]*)", "\n".join(split(path)[0])):
+                with self.subTest(page=path.name, option=flag):
+                    self.assertIn(flag, known)
+
+    def test_a_fragment_of_python_runs_with_stub_names(self):
+        ran = 0
+        for path in PAGES:
+            for language, code in split(path)[1]:
+                # bd_warehouse is the project's dependency, not ours.
+                if language == "python" and not whole(code) and "bd_warehouse" not in code:
+                    ran += 1
+                    with self.subTest(page=path.name, code=code.splitlines()[0]):
+                        names = {name: getattr(agent3d, name) for name in dir(agent3d)}
+                        exec(code, dict(names, MODEL="m", instances=()))
+        self.assertGreater(ran, 6)
+
     def test_every_whole_model3d_of_the_guide_runs(self):
         files = [code for path in PAGES for language, code in split(path)[1]
-                 if language == "python" and re.search(r"^(def load\(|MODELS = )", code, re.M)]
-        self.assertEqual(len(files), 2)
-        for code in files:
+                 if language == "python" and whole(code)]
+        # The minimal file, the two models, the beam: what check counts in each.
+        expected = [{"clear": 3}, {"clear": 1, "blocked": 1}, {"clear": 1}]
+        self.assertEqual(len(files), len(expected))
+        for code, summary in zip(files, expected):
             with self.subTest(code.splitlines()[0]), tempfile.TemporaryDirectory() as folder:
                 Path(folder, "model3d.py").write_text(code, encoding="utf-8")
                 run = subprocess.run([sys.executable, "-m", "agent3d.cli", "check",
                                       "--project", folder], capture_output=True, text=True,
                                      cwd=ROOT)
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-                self.assertEqual(json.loads(run.stdout).get("failed", []), [])
+                answer = json.loads(run.stdout)
+                self.assertEqual((answer["summary"], answer.get("failed", [])), (summary, []))
+                if "loads=" in code:
+                    strength = subprocess.run(
+                        [sys.executable, "-m", "agent3d.cli", "strength", "--project", folder,
+                         "--mesh-mm", "5"], capture_output=True, text=True, cwd=ROOT)
+                    answer = json.loads(strength.stdout)
+                    self.assertEqual(sum(answer["summary"].values()), 1, strength.stdout)
+                    self.assertNotIn("unknown", answer["summary"])
 
     def test_every_link_and_anchor_resolves(self):
         for path in PAGES:

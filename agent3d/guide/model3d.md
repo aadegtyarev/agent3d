@@ -9,6 +9,7 @@
 - **All bodies, the bought ones too,** in one coordinate system, in millimetres.
 - **Stable IDs.** `Instance.id` does not change between revisions: reports are compared by it. `MODEL` is the product's name without a revision number, otherwise `--since` refuses to compare.
 - **The real shape.** Declare a CAD body with `cad.solid(id, shape, body)`: the bounding box and the version come from the shape. A box (`Instance` with `bounds` only) is fine where the part really is a box: a rounded battery given as a box catches on corners it does not have.
+- **Making solids:** `cad.box(x0, x1, y0, y1, z0, z1)`, `cad.cylinder(diameter, z0, z1)` (on the Z axis), and any build123d operation on them: `-`, `+`, `fillet`.
 - **What a body is made of:** `Body(material=..., made=...)`.
 
 | Field of `Body` | Meaning |
@@ -24,7 +25,7 @@
 | `measured` | `False`: the size or position is not measured, so 1 mm (or your `unmeasured_mm`) is added to the required clearance |
 | `drawn_margin_mm` | the part of that allowance already drawn into the model, so it is not counted twice |
 
-`material_data` beats the reference, and what it lacks comes from the reference; if neither has it, the pair is `unknown`. The clearance reads the upper keys, strength reads `force`:
+`material_data` is merged with the reference by top-level key: a key you give replaces the reference's value, the others stay. So your `force` replaces the whole `force` of the reference. If neither has a number, the pair is `unknown`. The clearance reads the upper keys, strength reads `force`:
 
 ```python
 material_data={"surface_mm": 0.1, "shrink_xy": 0.003, "force": {"youngs_mpa": 2000, "poisson": 0.38}}
@@ -47,6 +48,7 @@ A request is `dict(state, group, paths, limit_mm3)`: a state, the group that mov
 
 - **Servicing:** paths in order of preference, one free path is enough.
 - **A connector:** one request with six paths and `every_path=True`; the answer lists the free sides in `free_paths`.
+- **Without `every_path`** the search stops at the first clear path. A request is `clear` if one side is free: read `free_paths`.
 
 A path is an `Operation(name, steps)`.
 
@@ -60,7 +62,7 @@ Declare each screw once, as a [`Screw` record](check.md#screws) in `Scene.screws
 
 ## Loads
 
-`joints`, `loads` and `limits` of `Scene` are for [strength](strength.md); `examples/beam/model3d.py` shows them.
+`joints`, `loads` and `limits` of `Scene` are for [strength](strength.md#declaring-loads), which shows a whole file.
 
 ## Names
 
@@ -68,10 +70,38 @@ Declare each screw once, as a [`Screw` record](check.md#screws) in `Scene.screws
 
 ## Variants, parameters, own scenes
 
-- **What-if variants:** `VARIANTS = {name: [edits]}`, run with `--variant name`. `grow_mm` grows a box, `move_mm` moves any body.
-- **Sizes as parameters:** `assemble(params)` together with `PARAMETERS = {name: description}`, run with [`--params`](cli.md#another-build---params).
-- **A request's own scene:** `scene` in the request, made of bodies with the same IDs.
-- **Sheets of pictures:** [`SHEETS`](picture.md#sheets-of-several-views).
+**What-if variants** are lists of edits, run with `--variant name`:
+
+```python
+VARIANTS = {"board_thicker": [dict(instance="board", axis="+Z", grow_mm=3.0)],
+            "board_moved": [dict(instance="board", axis="-X", move_mm=2.0)]}
+```
+
+- An edit names a body, a signed axis and either `grow_mm` or `move_mm`.
+- `move_mm` moves any body; `grow_mm` only a body that is exactly a box.
+- One edit per body in a variant. A [screw](check.md#screws) cannot be edited.
+- The answer is about the edited build; [`check`](check.md#variants) also says what differs from the ordinary one.
+
+**Sizes as parameters.** `assemble(params)` returns the same `(scene, states, requests)` as `load()`; `PARAMETERS = {name: description}` is what `list` shows. It is run with [`--params`](cli.md#another-build---params):
+
+- `params` is the JSON object of `--params`, only what was given: the project holds the defaults, and `load()` is normally `return assemble({})`.
+- Refuse an unknown name or a bad value with `ValueError`: its text becomes the answer (code 2).
+- `Scene.model` does not change with the parameters, or reports are not compared.
+
+```python
+PARAMETERS = {"wall": "thickness of the walls, mm"}
+
+
+def assemble(params):
+    unknown = set(params) - set(PARAMETERS)
+    if unknown:
+        raise ValueError(f"unknown parameters: {sorted(unknown)}")
+    wall = float(params.get("wall", 2.0))
+```
+
+**A request's own scene:** `scene` in the request, made of bodies with the same IDs.
+
+**Sheets of pictures:** [`SHEETS`](picture.md#sheets-of-several-views).
 
 ## Several models
 

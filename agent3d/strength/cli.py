@@ -58,10 +58,16 @@ def _run_model(core, runner, module, args):
     current = dict(project.head(args, scene), params=args.params, **runner.run(
         scene, args.mesh_mm, since, workers=args.workers or 1, only=names))
     records = current["results"]
+    cases = {record["case"] for record in records.values()} if names else None
+    unjudged = [dict(case=case, bodies=bodies) for case, bodies in core.unjudged(scene).items()
+                if cases is None or case in cases]
+    if unjudged:
+        current["not_judged"] = unjudged
     problems = _problems(core, records)
     changes = report.diff(earlier, current, item="pair", verdict="status") if earlier else None
     out = {**project.head(args, scene), **({} if records else {"note": NOTHING}),
            "summary": current["summary"], "problems": problems,
+           **({"not_judged": unjudged} if unjudged else {}),
            **({"details": {name: {key: value for key, value in record.items() if key != "note"}
                            for name, record in sorted(records.items(), key=lambda item: (
                                ORDER.index(item[1]["status"]), item[0]))}} if names else {}),

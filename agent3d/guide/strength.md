@@ -12,10 +12,41 @@ uv run agent3d strength --case steady --body beam       # one pair
 
 ## Declaring loads
 
-`joints`, `loads` and `limits` of `Scene`; example: `examples/beam/model3d.py`.
+`joints`, `loads` and `limits` of `Scene`. A whole `model3d.py` that runs as it is:
 
+```python
+"""A cantilever beam: uv run agent3d strength"""
+from agent3d import Body, Instance, Joint, Load, Scene, State
+
+PETG = Body(material="petg", made="printed", hole=False)
+
+
+def load():
+    scene = Scene(
+        "beam", (Instance("beam", (0, 100, 0, 10, 0, 10), body=PETG),),
+        # Held at the left end: the faces within 8 mm of the point.
+        joints=(Joint(a="beam", kind="support", at=((0, 5, 5), 8)),),
+        # 5 N down on the right end.
+        loads=(Load(case="push", on="beam", at=((100, 5, 5), 8), force_n=(0, 0, -5),
+                    state="loaded", source="by hand"),),
+        # case -> (limit in MPa, the bodies it is for)
+        limits={"push": (12.0, ("beam",))})
+    return scene, {"loaded": State("loaded", installed=("beam",))}, {}
+```
+
+| Field of `Load` | Meaning |
+|---|---|
+| `case` | the name of the case, the same as its key in `limits` |
+| `on` | the ID of the body |
+| `at` | `((x, y, z), r)`: the spot of the contact, mm |
+| `force_n` | the force, N, in the scene's coordinates |
+| `state` | a declared state; may be left out |
+| `source` | where the force comes from; goes into the answer |
+| `moment_n_mm` | the moment about the centre of the spot, N·mm; left out for a bare force |
+| `window` | faces that carry the load instead of the spot: a band `{"axis": (x, y, z), "centre": a point of the axis, "r_mm": (inner, outer), "along_mm": (from, to)}` |
+
+- `limits` is `{case: (limit in MPa, (body IDs))}`.
 - `Joint.kind` is `rigid`, `stop` or `support`.
-- `Load.state` is a declared state or not set; `Load.source` goes into the answer.
 - A body has one load in one case; every support must take faces.
 - `nominal_mpa` is the largest stress not closer than `nominal_margin_mm` to a clamp, a load, a contact and re-entrant corners. The peak `max_principal_mpa` takes what is closer too, and grows with a finer mesh.
 
@@ -38,6 +69,7 @@ Joint(a="base", kind="support", at=((0.0, 10.0, 5.0), 12.0))  # the ground
 ## Running
 
 - **A pair** `case/part` exists for every load, every part named in the limits of a case, and every part of a group of [joined bodies](#joined-bodies) under load. A part without a load outside such a group is `unknown`.
+- **`not_judged`** lists per case the bodies that were computed with a loaded group, but that no limit of the case names and no load is on: nothing says whether they hold. Name them in the limit of the case. It is not a failure code; over all models it is in `notes`.
 - **The answer** is `summary`, then `problems`: a row per pair that is not `within_limit` (`pair`, `status`, `peak_mpa`, `limit_mpa`, `reason`), and `results` by pair. With `--case` or `--body` also `details`: the whole records of the chosen pairs (stresses, place of the peak, forces in joints). All records are in the `--report` file.
 - **`--since`** recomputes a pair if any of these changed: the shape of the part or of the other body of its stop (the measured gap), the load, the joints, the limit, the elastic properties of the material (for [joined bodies](#joined-bodies) all of this over the whole group), `--mesh-mm`, the tool itself or the calculation packages (ngsolve, netgen-mesher, numpy, scipy, manifold3d). Other answers are carried over. A part whose version cannot be told, and a pair that failed with an error, are always computed.
 - **`--since` does not change the report.** Add `--report strength.json`, and the next run compares with the new one.
@@ -51,7 +83,7 @@ The field is `status`.
 
 | `status` | Meaning |
 |---|---|
-| `exceeded` | the nominal stress is above the limit: exceeded in a smooth place |
+| `exceeded` | the nominal stress is above the limit, so it is exceeded in a smooth place; in a body with no smooth place the peak decides |
 | `at_risk` | the limit is exceeded only at a joint, contact, load or sharp edge (round it, enlarge the patch, refine the mesh), or the peak is above 0.9 of the limit, or the stress at such a place is above 0.3 of the limit, or the body is small (less than 85 % of it is farther than `nominal_margin_mm` from such places) and the nominal is above 0.5 of the limit; the rule with its numbers is in `risk` |
 | `within_limit` | the rest |
 | `unknown` | no answer, the reason is in `reason` |
@@ -82,7 +114,8 @@ Compared with CalculiX on a fine mesh, the tool's mesh at 2 mm:
 | small supports under a contact patch, where stresses are small | up to 45 % |
 
 - The stress is taken from a field averaged over the body. In a smooth place it agrees with the reference within percent.
-- **At the edge of a patch, a contact and on a sharp edge the peak at 2 mm is too low: in beams and lids by up to 2.5 times, in small pillar supports by up to 5.** So `at_risk` there starts at 0.3 of the limit, and for a small support even `within_limit` at a contact is no proof: compute it with a finer mesh. A point on such an edge decides nothing.
+- **At the edge of a patch, a contact and on a sharp edge the peak at 2 mm is too low: in beams and lids by up to 2.5 times, in small pillar supports by up to 5.** So `at_risk` there starts at 0.3 of the limit, and for a small support even `within_limit` at a contact is no proof: compute it with a finer mesh. One value read at such an edge proves neither failure nor safety.
 - A shift of a part by 0.01 mm changes the mesh and may change the peak by 10 %, a turn of a part by 30 %.
-- No friction, bolt tightening or large displacements.
+- No friction, bolt tightening, large displacements, plasticity, creep or fatigue.
+- Only the largest tension is judged: not crushing, buckling, or the weaker bond between printed layers.
 - The answer is about one body or a group of joined bodies in one case of loading. A repeated calculation of the same model gives the same numbers. If the stress is right at the limit, take it that there is no margin and change the part.

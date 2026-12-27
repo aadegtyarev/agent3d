@@ -23,7 +23,8 @@ One meaning, one name in every command.
 - **No selection means everything:** `check`, `challenge`, `strength`, `drawings` take all requests, pairs and printed bodies.
 - **A name beats a pattern:** a value equal to a name takes only that; otherwise it is a pattern. One that finds nothing is refused (code 1).
 - **Output.** Text in a terminal, JSON in a pipe or a file; `--text` and `--json` set it. The text is drawn from the same JSON, so it has the same keys; long lists are cut, `--json` has them whole. A refusal in text goes to stderr. `NO_COLOR` turns colour off.
-- **`next`** in an answer or a refusal holds one to three ready commands for the next step.
+- **`next`** in an answer or a refusal holds one to three ready commands for the next step. They are written as `agent3d …`: in a uv project type `uv run` before them.
+- **Options are written whole:** a shortened one is refused.
 - **Progress** of a long calculation goes to stderr, only if that is a terminal.
 
 Verdicts and exit codes: [reading an answer](../project-guide.md#reading-an-answer).

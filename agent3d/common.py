@@ -51,12 +51,12 @@ def _option(flag, value):
     return [f"{flag}={value}"] if value.startswith("-") else [flag, value]
 
 
-def command_line(args, command, *options, variant=True):
+def command_line(args, command, *options):
     """A command about the same build, ready to run; options are (flag, value)."""
     build_of = (("--project", None if args.project == "." else args.project),
                 ("--model", args.model),
                 ("--params", json.dumps(args.params) if args.params else None),
-                ("--variant", args.variant if variant else None))
+                ("--variant", args.variant))
     words = [word for flag, value in (*build_of, *options) if value is not None
              for word in _option(flag, value)]
     return shlex.join(["agent3d", command, *words])

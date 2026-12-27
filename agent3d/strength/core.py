@@ -183,6 +183,19 @@ def reached(scene):
             if _limit(scene, load.case, body) is not None}
 
 
+def unjudged(scene):
+    """case -> the bodies computed with a loaded group that no limit of the
+    case names and no load of it is on: nothing says whether they hold."""
+    named = {(load.case, load.on) for load in scene.loads}
+    named |= {(case, body) for case, (_, bodies) in scene.limits.items() for body in bodies}
+    found = {}
+    for load in scene.loads:
+        for body in together(scene, load.on):
+            if (load.case, body) not in named:
+                found.setdefault(load.case, set()).add(body)
+    return {case: sorted(bodies) for case, bodies in sorted(found.items())}
+
+
 def question(scene, case, body):
     """Everything of the scene that the answer of check() depends on: what
     check() reads anew must be added here, or --since keeps a stale answer.

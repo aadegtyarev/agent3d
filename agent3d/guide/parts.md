@@ -17,7 +17,7 @@ The tool writes the reason to stderr.
 
 **The version of a body.** With fillets and boolean operations the version of a shape changes from run to run (the order inside the CAD kernel), and `--since` recalculates such parts for nothing. Build them through `build()`: the result is read from the cache on the first run too, so the version is the same as later. The one thing the cache does not notice is a change of a file that an installed library reads.
 
-**A part looks stale:** delete `.cache/` and run again.
+**When to delete `.cache/`:** a part looks stale, or a file that an installed library reads has changed. It is safe at any time: the next run builds the parts again.
 
 ## Your own parts
 

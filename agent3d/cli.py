@@ -64,6 +64,10 @@ class _Parser(argparse.ArgumentParser):
 
     readable = False
 
+    def __init__(self, **kwargs):
+        # A shortened option is a typo, not a choice: it is refused.
+        super().__init__(allow_abbrev=False, **kwargs)
+
     def error(self, message):
         refusal = Refusal(BAD_REQUEST, message, next=[f"{self.prog} --help"])
         emit(refusal.record, readable=self.readable, refused=True)

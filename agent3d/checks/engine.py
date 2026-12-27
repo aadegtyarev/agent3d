@@ -146,7 +146,7 @@ def bad_pairs(record):
     for kind, result in ((WITNESS, BLOCKED), (UNRESOLVED, UNKNOWN), (RISK, AT_RISK)):
         for row in sorted(record.get(kind) or (), key=lambda row: (
                 -row.get("overlap_mm3", 0), row.get("gap_mm", 0))):
-            bodies = list(row.get("bodies") or (row["moving"], row["obstacle"]))
+            bodies = list(row["bodies"] if "bodies" in row else (row["moving"], row["obstacle"]))
             found.setdefault(tuple(bodies), (result, bodies, row))
     return list(found.values())
 

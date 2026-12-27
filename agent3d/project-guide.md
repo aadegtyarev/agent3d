@@ -8,7 +8,7 @@ agent3d answers only about what `model3d.py` declares, and every answer says wha
 
 ```mermaid
 flowchart TD
-    M["model3d.py of the project<br/>bodies, states, requests, cases of loading<br/>solids by build123d"] --> R["reading the project<br/>parts cached in .cache/"]
+    M["model3d.py of the project<br/>bodies, states, requests, cases of loading<br/>solids by build123d"] --> R["reading the project<br/>parts made by build() cached in .cache/"]
     R --> L["Look: list, picture (PyVista),<br/>view (three-cad-viewer)"]
     R --> C["Check: check, disassemble, rest<br/>(build123d solids, Manifold)"]
     R --> S["Calculate: strength<br/>(NGSolve)"]
@@ -164,7 +164,7 @@ uv run agent3d check --request plug      # one request, the whole answer
 - Names of module-level functions and constants are unique across the project: `LID_WALL`, not `WALL` in every file.
 - After an edit of the model: `uv run agent3d check --since checks.json`; before publishing and printing: `uv run agent3d check --report checks.json`.
 - Before printing: `uv run agent3d challenge`; code 3 (`verdict` `not_confirmed` or `nothing_challenged`) is not a pass; `without_faults` and `not_challenged` are what stayed unchallenged. A second agent that knows what the product is for and does not see the tool's answers reviews the model.
-- With `MODELS` in `model3d.py`, `check` and `strength` without `--model` take all models, and `--report` and `--since` are folders, not files: write `reports/checks` instead of `checks.json`, `reports/strength` instead of `strength.json`. `failed` and everything in `problems` is not a pass. The other commands need `--model NAME`.
+- With `MODELS` in `model3d.py`, `check` and `strength` without `--model` take all models, and `--report` and `--since` are folders, not files: write `reports/checks` instead of `checks.json`, `reports/strength` instead of `strength.json`. `failed` and everything in `problems` is not a pass. The other commands except `list` need `--model NAME`.
 - If the project declares loads: after an edit `uv run agent3d strength --since strength.json`; before publishing and printing `uv run agent3d strength --report strength.json`.
 - Take names of models, states, bodies and requests from `uv run agent3d list`, and a command's options from its `--help`.
 - Do not write your own scripts for these tasks (assembly, disassembly, strength, resting positions, dimensioned sheets, pictures and viewing). If something is missing, open an issue in [the tool's repository](https://github.com/aadegtyarev/agent3d/issues).

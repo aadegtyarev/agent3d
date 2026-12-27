@@ -92,14 +92,26 @@ class CommandLine(unittest.TestCase):
             second = run("--report", str(report))
             self.assertEqual(json.loads(second.stdout)["changes"]["count"], 0)
 
-    def test_a_variant_is_compared_with_the_base_run(self):
+    def test_the_answer_of_a_variant_is_of_the_edited_build(self):
         error = run("--variant", "longer_tab")
         self.assertEqual(error.returncode, 0, error.stderr)
         out = json.loads(error.stdout)
-        self.assertEqual(out["variant"]["name"], "longer_tab")
-        rows = out["variant"]["changes"]["changed"]
-        self.assertEqual([row["request"] for row in rows],
+        self.assertEqual((out["variant"], out["compared_with_variant"]),
+                         ("longer_tab", "default build"))
+        self.assertEqual(out["results"]["drawer_any_side"], "at_risk")
+        self.assertEqual(out["summary"], {"clear": 4, "blocked": 1, "at_risk": 1})
+        self.assertEqual([row["request"] for row in out["changes"]["changed"]],
                          ["drawer+X_stop", "drawer_any_side"])
+
+    def test_nothing_of_the_report_of_a_variant_is_carried_over(self):
+        with tempfile.TemporaryDirectory() as temp:
+            report = Path(temp) / "variant.json"
+            run("--variant", "longer_tab", "--report", str(report))
+            self.assertEqual(json.loads(report.read_text())["variant"], "longer_tab")
+            out = json.loads(run("--since", str(report)).stdout)
+        self.assertEqual((out["checked"], out["carried_over"]), (6, 0))
+        self.assertEqual(out["compared_with_variant"], "longer_tab")
+        self.assertEqual(out["results"]["drawer_any_side"], "clear")
 
     def test_an_unknown_variant_is_reported(self):
         error = run("--variant", "NOPE")
@@ -154,8 +166,7 @@ class CommandLine(unittest.TestCase):
     def test_a_variant_and_the_parameters_keep_the_selection(self):
         out = json.loads(run("--request", "drawer+X_stop", "--variant",
                              "longer_tab", "--params", '{"tab_mm": 8}').stdout)
-        for part in (out, out["variant"]):
-            self.assertEqual(list(part["results"]), ["drawer+X_stop"])
+        self.assertEqual(list(out["results"]), ["drawer+X_stop"])
 
     def test_a_variant_keeps_the_count_of_the_run_it_is_compared_with(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -163,8 +174,9 @@ class CommandLine(unittest.TestCase):
             run("--report", str(report))
             out = json.loads(run("--since", str(report),
                                  "--variant", "longer_tab").stdout)
-            self.assertEqual((out["checked"], out["carried_over"]), (0, 6))
-            self.assertGreater(out["variant"]["checked"], 0)
+        # The counts are of the variant, computed from the ordinary run.
+        self.assertGreater(out["checked"], 0)
+        self.assertEqual(out["checked"] + out["carried_over"], 6)
 
     def test_the_current_folder_is_the_default_project(self):
         done = subprocess.run([sys.executable, "-m", "agent3d.cli", "check"],
@@ -262,11 +274,9 @@ class ProjectOfItsOwn(unittest.TestCase):
 
     def test_the_checks_import_the_model_beside_them(self):
         code, out = self.run_checks(CHECKS, "--variant", "wall_closer")
-        self.assertEqual((code, out["summary"]), (0, {"clear": 1}))
         # The variant reaches the request that carries a scene of its own.
-        self.assertEqual(out["results"], {"out": "clear"})
-        self.assertEqual(out["variant"]["results"], {"out": "blocked"})
-        self.assertEqual(out["variant"]["problems"][0]["bodies"], ["part", "wall"])
+        self.assertEqual((code, out["results"]), (0, {"out": "blocked"}))
+        self.assertEqual(out["problems"][0]["bodies"], ["part", "wall"])
 
     def since(self, checks, edited, *args):
         """A run of the checks, then --since it with the edited ones."""
@@ -315,10 +325,25 @@ class ProjectOfItsOwn(unittest.TestCase):
                 self.assertEqual(out["checked"], 1)
                 self.assertIn("another version", out["recalculated_all"])
 
+    def test_a_state_that_forgets_a_body_is_unknown_also_after_since(self):
+        one = """
+from agent3d import Instance, Scene, State
+
+def load():
+    parts = (Instance("a", (0, 1, 0, 1, 0, 1)),)
+    return Scene("m", parts), {"s": State("s", installed=("a",))}, {}
+"""
+        two = one.replace("(0, 1, 0, 1, 0, 1)),)",
+                          '(0, 1, 0, 1, 0, 1)), Instance("b", (3, 4, 0, 1, 0, 1)))')
+        # No request uses the state, and it does not name the new body.
+        out = self.since(one, two)
+        self.assertEqual(out["results"], {"assembled:s": "unknown"})
+        self.assertIn("neither installs", out["problems"][0]["what"]["reason"])
+
     def test_an_empty_variant_is_reported(self):
         code, out = self.run_checks(CHECKS.replace('[dict(instance="wall", axis="-X", move_mm=20.0)]', "[]"),
                                     "--variant", "wall_closer")
-        self.assertEqual((code, out["variant"]["results"]), (0, {"out": "clear"}))
+        self.assertEqual((code, out["results"]), (0, {"out": "clear"}))
 
     def test_what_the_checks_print_does_not_break_the_answer(self):
         noisy = "print('hello')\n" + CHECKS.replace("def load():", "def load():\n    print('loading')")

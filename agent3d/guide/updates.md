@@ -4,6 +4,13 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: answers that could be read as a pass
+
+- **`check --variant NAME` answers about the edited build,** as the other commands do: `summary`, `problems`, `results`, `measure_first` at the top, `variant` is the name, `changes` is against the ordinary build. Before, the top was about the ordinary build. A script that read `variant.summary`, `variant.problems` or `variant.results` reads them at the top now. A `--report` of a variant holds the edited build; `--since` carries nothing out of it.
+- **`strength` names in `not_judged`** the bodies computed with a loaded group that no limit of the case names. Name them in `limits`: until then nobody has said whether they hold.
+- A state that names not all bodies gave `KeyError` in `check`; its `assembled:` request is `unknown` now.
+- A shortened option is refused: write it whole.
+
 ## 27.12.2026: the guide moved into pages
 
 - The guide is in English, one page per command; [its entry](../project-guide.md) keeps the old path, links to the old sections no longer lead anywhere.

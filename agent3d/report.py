@@ -107,7 +107,7 @@ def _model_row(name, one, verdicts):
                 **{verdict: one["out"]["summary"].get(verdict, 0) for verdict in verdicts})
 
 
-_NOTES = ("note", "recalculated_all", "compared_with_params", "compared_with_variant")
+_NOTES = ("note", "not_judged", "recalculated_all", "compared_with_params", "compared_with_variant")
 
 
 def _of_model(args, name):

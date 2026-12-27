@@ -28,6 +28,9 @@ A path takes the worst of its pairs: `blocked`, then `unknown`, then `at_risk`, 
 
 The required clearance depends on [what the bodies are made of](model3d.md#bodies). `measured=False` adds to it.
 
+- **A body without `Body`** has no required clearance: `clear` then judges only overlap, and `clearance_not_evaluated` counts such pairs.
+- **`at_risk` with `reason: no_overlap`** means no overlap was found, but the gap is below the required clearance; `--request` shows `gap_mm` and `required_mm`. `gap_mm` 0 is touching: a lid on its box always gives it. Accept it on purpose and write that down.
+
 ## The answer
 
 The answer is short: `summary`, then `problems`, one row per bad pair of the requests that are not `clear`.
@@ -42,13 +45,17 @@ The answer is short: `summary`, then `problems`, one row per bad pair of the req
 
 Then `checked`, `carried_over`, `changes` (if there was something to compare with), `measure_first` and `results` (name → verdict, for programs; the text gives only the count).
 
-**All the evidence** (the terms of the clearance, the steps, all paths) is only about requests named in `--request` (a name or a pattern): it is in `details`, bad ones first (`paths` only when there are several), with `measure_not_needed`. The tool suggests this command in `next`. The `--report` file has everything. A variant's details are in `variant`.
+**All the evidence** (the terms of the required clearance, the steps, all paths) is only about requests named in `--request` (a name or a pattern): it is in `details`, bad ones first (`paths` only when there are several), with `measure_not_needed`. The tool suggests this command in `next`. The `--report` file has everything.
 
 - One function picks the bad pairs for `problems` and for the picture: overlaps first (by volume), then the undecided, then the gaps from the smallest; a threaded pair is not among them.
 - `witnesses`, `risks`, `unresolved`, `paths` and the fields below come from `details` (`--request`) and from the report.
 - In text, empty values are left out and numbers have up to 4 significant digits (more when a gap would otherwise look equal to the required one); JSON has them as they are.
 - `clearance_not_evaluated`: the number of pairs where one body has no `Body`: no clearance was applied, only geometry judged.
 - `threaded`: threaded pairs, counted neither as free nor as an obstacle.
+
+## Variants
+
+`check --variant NAME` answers about the edited build, like every command: `summary`, `problems`, `results`, `measure_first` are of that build, and `variant` names it at the top. `changes` is against the ordinary build (`compared_with_variant`: `default build`). The `--report` file holds the edited build and says which variant; `--since` carries nothing out of such a report into any run. How to declare variants: [model3d](model3d.md#variants-parameters-own-scenes).
 
 ## Overlaps as assembled, and mated
 
@@ -62,7 +69,7 @@ State("closed", installed=("board", "plug"), mated={("plug", "board"): "the plug
 
 A thread drawn into its hole is an overlap too: name the screw and the part in `mated` (a [`Screw`](#screws) record does this itself). The answer shows the overlap volume of each such pair in `mated`: a sharp rise means that more than the thread went into the part.
 
-Bodies of `excluded` take no part in this check. A state used only by requests with their own `scene` is not checked, and a state that does not name all bodies is `unknown`. `mated` does not act on movement.
+Bodies of `excluded` take no part in this check. A state used only by requests with their own `scene` is not checked, and the `assembled:` request of a state that does not name all bodies is `unknown`. `mated` does not act on movement.
 
 ## Paths with turning
 
@@ -75,7 +82,7 @@ Step("-X", 15, angle_deg=2.6, about=(0, 0, 0), turn_axis="+Y")  # a move and a t
 
 - **The axis of the turn** goes through the point `about` along `turn_axis`, a signed axis or any vector `(x, y, z)`. The angle follows the right-hand rule, may be negative and above 360.
 - **`about` is in model coordinates, where the axis is at the start of this step.** During a move the axis travels with the group. Give a hinge inside an enclosure that has already moved or turned its new place.
-- Move and turn go evenly and together. With a turn, `axis` may also be a vector: `Step((-1, 0, 0.2), 15, angle_deg=…)` is a climb up a slope. Straight steps are written as before and may be in the same path.
+- Move and turn go evenly and together. With a turn, `axis` may also be a vector: `Step((-1, 0, 0.2), 15, angle_deg=…)` is a climb up a slope. A straight step needs no angle and may be in the same path.
 - **The whole arc is checked,** not separate poses: a step is split until the largest possible displacement of points between poses is below the gap. Below 0.01 mm of displacement the exact solids in the pose decide: an overlap deeper than 0.01 mm is not missed. An overlap below 0.000001 mm³ is not counted, such as the very tip of a thin needle.
 - **`unknown` "the triangles overlap and the solids do not"**: the CAD kernel did not confirm the overlap the triangles show. This is not `clear`: check the pair in CAD or simplify the body.
 - **An overlap** is in `witnesses`: `angle_deg` and `offset_mm` are how far the group has turned and moved from the start of the step where the overlap **begins** (to 0.1°). `overlap_mm3` is the volume in that very pose, and it is small: the bodies have only entered each other. The angle of the first touch of a paw on the floor is `angle_deg` of the row with the floor: draw the floor as a body and read this request (`check --request NAME`).
@@ -85,7 +92,7 @@ Step("-X", 15, angle_deg=2.6, about=(0, 0, 0), turn_axis="+Y")  # a move and a t
 - **`unknown` "more than 4000 poses"**: a contact creeps along a long path and every pose would have to be computed, such as a wheel rolling on a floor body. `excluded` removes **the whole body from all checks**: with the floor or a seat go the wall and the stop on it. So:
   - draw what slides by design as a separate body and exclude only that, keeping walls and stops;
   - or make two requests: in the state of the first the floor is `excluded` (the wheel is checked against everything else), in the state of the second the wheel is `absent` and not in `group` (everything else is checked against the floor). Only the wheel–floor pair stays unchecked.
-- **The clearance** follows the same rules as for moves; sizes for shrinkage are taken from the body as it stands in the model.
+- **The required clearance** follows the same rules as for moves; sizes for shrinkage are taken from the body as it stands in the model.
 - `picture --problem` puts the bodies into the found pose. [`challenge`](challenge.md) **does not challenge** such paths and names them in `not_challenged` and `not_checked.turning`; [`disassemble`](disassemble.md) knows straight moves only.
 - How the thing **lies** at another hinge angle is for [`rest`](rest.md): make the angle a parameter of `assemble()` and pass `--params`.
 
@@ -109,7 +116,7 @@ From the record the tool itself makes:
 - **A body** with the screw's ID: head and shank at the full thread diameter, bought, with a thread. Give your own shape in `shape` (axis Z, the plane under the head at z = 0, the shank down, as [bd_warehouse](parts.md#fasteners-and-bearings) builds it) and your own material in `body`. `head_mm` is needed with your own shape too: screwdriver access is computed from it.
 - **A place in the states.** Where a state says nothing about the screw, it is installed if `into` and all `through` are, otherwise absent. A state where the screw is already out names it in `absent`: without that it holds the lid.
 - **A `mated` pair** with `into`.
-- **A request `screw:ID`**: can the screwdriver reach in the state `state`, and does the screw sit right. For access a cylinder from the seat outwards is checked: diameter the larger of head and tool, length the head plus the larger of `tool_mm[1]` and `length_mm` (the screw must get out over its own length). Touching is no obstacle and no clearance is added: put it into `tool_mm`. `tool_mm[0]` is the shank or bit that enters the slot, not the handle. The request shows in `agent3d list`.
+- **A request `screw:ID`**: can the screwdriver reach in the state `state`, and does the screw sit right. For access a cylinder from the seat outwards is checked: diameter the larger of head and tool, length the head plus the larger of `tool_mm[1]` and `length_mm` (the screw must get out over its own length). Touching is no obstacle and no required clearance is added: put it into `tool_mm`. `tool_mm[0]` is the shank or bit that enters the slot, not the handle. The request shows in `agent3d list`.
 - **Joints for strength**, if loads are declared: a rigid [`Joint`](strength.md#joined-bodies) between neighbours along the screw, where they meet, with the radius of the head. If the project joined this pair at the same place itself (within the radius of the head, or without `at`), its joint is used.
 
 The same request calls the seating `blocked`, with the reason in `witnesses`, when:
@@ -144,5 +151,5 @@ A hole that is too narrow in `through` is found by `assembled:`.
 - **Completeness:** only what `model3d.py` declares is checked.
 - **Accuracy:** the clearances are typical, not your printer's; the accuracy of the CAD kernel is not established.
 - **Gaps** of bodies with curved surfaces are understated by the accuracy of the triangles, which grows with size. For spheres and cylinders up to 50 mm it is about 0.1 mm per pair, for splines and flattened bodies of that size up to 0.7 mm, for such bodies about a metre in size up to 5 mm. An extra `at_risk` of large curved bodies may come from this: check the distance in CAD. Gaps are measured up to 20 mm: `gap_mm` 20 means "20 or more".
-- **Touching on the way.** If bodies come closer than that accuracy, exact solids decide in a few poses of the path. An overlap thinner than the accuracy between these poses may go unnoticed, and the answer shows `gap_mm` 0. To keep such an answer from being `clear`, give the bodies a `body`: then a clearance is required and it is `at_risk`.
+- **Touching on the way.** If bodies come closer than that accuracy, exact solids decide in a few poses of the path. An overlap thinner than the accuracy between these poses may go unnoticed, and the answer shows `gap_mm` 0. To keep such an answer from being `clear`, give the bodies a `body`: then a required clearance applies and it is `at_risk`.
 - **A body must be closed.** An inside-out body and a surface without volume give `unknown`.

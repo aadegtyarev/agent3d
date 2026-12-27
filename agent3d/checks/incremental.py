@@ -37,7 +37,7 @@ def dependencies(record):
     for path in (record, *record.get("paths", ())):
         for kind in (*EVIDENCE, "gaps"):
             for row in path.get(kind) or ():
-                bodies.update(row.get("bodies") or (row["moving"], row["obstacle"]))
+                bodies.update(row["bodies"] if "bodies" in row else (row["moving"], row["obstacle"]))
     return bodies
 
 
