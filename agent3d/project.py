@@ -15,7 +15,7 @@ from contextlib import redirect_stdout
 from hashlib import sha256
 from pathlib import Path
 
-from . import screws, wires
+from . import journal, screws, wires
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal
 from .boxes import AXES, along, is_number, validate_box
 from .operation import is_axis, is_point
@@ -67,7 +67,8 @@ def open_project(path="."):
 def _entry_problem(module):
     """What is wrong with how the project gives its models, or None."""
     if not hasattr(module, "MODELS"):
-        return None if callable(getattr(module, "load", None)) else "has no load() or MODELS"
+        return _skipped(module) if callable(getattr(module, "load", None)) \
+            else "has no load() or MODELS"
     if hasattr(module, "load"):
         return "has both load() and MODELS: keep one"
     models = module.MODELS
@@ -77,7 +78,16 @@ def _entry_problem(module):
         return "MODELS must be {name: function}, each name fit to be a file name"
     if len({name.casefold() for name in models}) < len(models):
         return "MODELS has names that differ only by case: their reports would share a file"
-    return _twins(models)
+    return _twins(models) or _skipped(module)
+
+
+def _skipped(module):
+    """What is wrong with NOT_NEEDED = {check: why the product does not need it}."""
+    given, names = getattr(module, "NOT_NEEDED", {}), journal.CHECKS
+    if isinstance(given, dict) and all(name in names and isinstance(why, str) and why.strip()
+                                       for name, why in given.items()):
+        return None
+    return f"NOT_NEEDED is {{check: why}}, the checks are {', '.join(names)}"
 
 
 def _twins(models):
@@ -180,9 +190,10 @@ def read(module, params=None, model=None):
         _check_paths(name, request["paths"])
     added = _assembled(scene, states, requests)
     judged = [one["state"] for one in added.values()]
-    return scene, states, {**requests, **added,
-                           **wires.requests(scene, states, requests, judged),
-                           **_apart(module, scene, states, requests, judged)}
+    requests = {**requests, **added, **wires.requests(scene, states, requests, judged),
+                **_apart(module, scene, states, requests, judged)}
+    journal.seen(module, model, scene, states, requests)
+    return scene, states, requests
 
 
 def _check_pairs(scene, own):

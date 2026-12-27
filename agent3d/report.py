@@ -9,6 +9,7 @@ verdict of a record stands under a key that each command names.
 import json
 from copy import copy
 
+from . import journal
 from .answer import ANSWERED, BAD_REQUEST, Refusal, trace
 from .project import refuse_params
 
@@ -65,12 +66,14 @@ def each_model(module, args, run, verdicts, failed_row, why):
     changed = [{"model": name, **row} for name, one in answers.items()
                for row in one["out"].get("changes", {}).get("changed", ())]
     notes = {name: one["note"] for name, one in done.items() if one["note"]}
+    checks = {name: one["out"]["checks"] for name, one in answers.items() if "checks" in one["out"]}
     record = {"project": args.project,
               **({"report": str(args.report)} if args.report else {}),
               "summary": {verdict: count for verdict, count in total.items() if count},
               "problems": problems, "failed": failed, "models": rows,
               **({"changes": changed} if args.since or args.report else {}),
-              **({"notes": notes} if notes else {})}
+              **({"notes": notes} if notes else {}),
+              **({"checks": checks} if checks else {})}
     return record, BAD_REQUEST if failed else ANSWERED
 
 
@@ -89,6 +92,7 @@ def _one_model(module, args, run):
     """The answer of one model, or why it failed, and what to note about it."""
     try:
         out, bodies = run(module, args)
+        journal.note(args, out)
     except (Exception, SystemExit) as error:
         trace(error)
         return dict(failed=f"{type(error).__name__}: {error}", note=_set_aside(args.report))
@@ -106,7 +110,7 @@ def _model_row(name, one, verdicts):
                 **{verdict: one["out"]["summary"].get(verdict, 0) for verdict in verdicts})
 
 
-_NOTES = ("stage", "not_checked", "note", "never_installed", "declared_bases", "not_judged",
+_NOTES = ("journal", "stage", "not_checked", "note", "never_installed", "declared_bases", "not_judged",
           "recalculated_all",
           "compared_with_params", "compared_with_variant")
 

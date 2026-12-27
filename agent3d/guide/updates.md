@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: `check` says what has not been checked
+
+- A full `check` ends with [`checks`](check.md#what-has-not-been-checked): which checking commands passed, what to look at and what to run for the model as it is. New optional `NOT_NEEDED` in `model3d.py`. The results are kept in `.cache/`: nothing run before the update is listed. No other answer changes.
+
 ## 27.12.2026: the page of `view`
 
 - **The page of [`view`](picture.md#view-in-3d) is made for a phone.** It opens with the model alone; "Take apart" is one slider over the whole order, a tap on a body takes out that body or puts it back; "Findings (N)" holds the marks and the list, accepted gaps grey and not counted. The paths of requests are under "Other moves". The button that pulled all bodies apart at once is still in the top bar. Make the page again to get it.

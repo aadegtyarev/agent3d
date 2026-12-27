@@ -5,7 +5,7 @@ import argparse
 import json
 import sys
 
-from agent3d import project
+from agent3d import journal, project
 from agent3d.answer import BAD_REQUEST, PLATFORM, Refusal, emit, run_command
 from agent3d.commands import check, export, look, moves, printing
 from agent3d.options import GONE_COMMANDS, add, add_common, former
@@ -140,7 +140,9 @@ def _params(text):
 
 def _command(args):
     args.params = _params(args.params)
-    return args.run(args)
+    out = args.run(args)
+    journal.note(args, out[0] if isinstance(out, tuple) else out)
+    return out
 
 
 def main(argv=None):

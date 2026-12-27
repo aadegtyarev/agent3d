@@ -166,7 +166,7 @@ class Examples(unittest.TestCase):
 
     def test_the_answer_of_the_cassette_fits_a_screen(self):
         done = run(copy_of(self, "cassette"), ["check", "--text"])
-        self.assertLessEqual(len(done.stdout.splitlines()), 24)
+        self.assertLessEqual(len(done.stdout.splitlines()), 27)
 
     def test_what_next_suggests_runs(self):
         folder = copy_of(self, "cassette")

@@ -112,6 +112,8 @@ Declare each screw once, as a [`Screw` record](check.md#screws) in `Scene.screws
 
 `PRINTER = Printer(...)` in `model3d.py`, once for all models: [printing](printing.md#the-printer).
 
+`NOT_NEEDED = {"drop": "why"}`: the checks the product does not need, so that `check` stops [reminding of them](check.md#what-has-not-been-checked).
+
 ## Loads
 
 `joints`, `loads` and `limits` of `Scene` are for [strength](strength.md#declaring-loads), which shows a whole file.

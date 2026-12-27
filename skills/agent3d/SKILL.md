@@ -35,7 +35,7 @@ Do not write a script or calculate by hand what a command below answers. It meas
 | Look at it: PNG, a turnable HTML page, a dimensioned drawing | `picture`, `view`, `drawings` |
 | Is a `clear` really clear | `challenge` |
 
-While the design is young, `check --stage look` or `layout` checks less and says what it left out; before printing always the full `check`.
+While the design is young, `check --stage look` or `layout` checks less and says what it left out; before printing always the full `check`: its last key, `checks`, names what has not been run for the model as it is.
 
 `uv run agent3d COMMAND --help` lists the options. `--json` gives JSON in a terminal too; to a pipe it is JSON anyway.
 

@@ -24,6 +24,28 @@ uv run agent3d check --since checks.json    # after an edit: only what it touche
 
 The answer of a stage names it in `stage` and what it left out in `not_checked`: a pass of an early stage is not a pass. Before printing always run without `--stage`.
 
+## What has not been checked
+
+A full `check` (no `--stage`, `--request`, `--variant` or `--params`) ends with `checks`: what the other checking commands say **about the model as it is now**. It forbids nothing and changes no exit code; read it before printing and run what matters, or tell the owner what stays unchecked.
+
+| Key | Meaning |
+|---|---|
+| `passed` | run on this model, nothing found. `rest (read it)`: it answered, and its answer has no verdict |
+| `look_at` | run on this model and not passed: the number of `problems`, or the verdict (`short`, `unknown`). A run of a part that found something is named with its options |
+| `run` | `never`; `outdated`: the model or the tool has changed since; `only …`: only a part was run (`--request`, `--state`, `--body`, `--case`, `--chain`, `--sight`, `--mesh-mm`); `not run for …`: a command that takes one state (`heat`, `drop`, `rest`, `sight`, `stack`) has no run yet for these states |
+| `nothing_declared` | `model3d.py` gives the command nothing: no printed body, loads, `heat`, `drop`, `sights`, `chains`, or nothing for `challenge` to compare. This is not a pass |
+| `not_needed` | `model3d.py` says so, with the reason; a result of this model is shown instead |
+
+Say once what the product does not need:
+
+```python
+NOT_NEEDED = {"drop": "it stands on a shelf", "strength": "nothing bears a load"}
+```
+
+Any change of the bodies (shape, material, mass, print settings, colour), states, requests, loads, `PRINTER` or other records of the scene makes every mark outdated, as does an update of the tool or of an installed package. The tool does not guess which answers an edit touches: `--since` does that for `check` itself. A run with `--variant` or `--params` is of another build and does not count.
+
+The marks are in `.cache/journal/` beside `model3d.py`, a file per model and command; of two runs of one command at once one is kept. `.cache/` is not committed: a fresh clone, or a deleted cache, has run nothing. An answer that could not be recorded says `journal: not_kept` (the folder cannot be written) or `failed`.
+
 ## Does it come apart
 
 For the states that hold most the tool adds a request `apart:state name` by itself: it takes the state apart, one body or declared `group` at a time, as [`disassemble`](disassemble.md) does. Assembly is the same order reversed. A state is not asked only when another holds all its bodies with the same `shapes` and `mated` between them and excludes none of them: in `results` it reads `in apart:…`, the request that answers. What leaves as one step (a declared `group`) is then taken apart itself, by the same moves; those steps name it in `within`, and `after` of every step names all that had to be off first. It is a `problem` like any other:

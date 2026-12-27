@@ -1,0 +1,191 @@
+"""Which checks have been run for the model as it is.
+
+The result of every checking command is kept in .cache/journal/ beside
+model3d.py with the fingerprint of the model it was made for; the full `check`
+ends with what passed, what to look at and what to run.
+"""
+# Copyright (C) 2026 the agent3d authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import json
+import os
+import sys
+from dataclasses import fields, is_dataclass, replace
+from hashlib import sha256
+from pathlib import Path
+
+from .part_key import installed
+from .render import PASSED
+from .screws import declared
+
+CHECKS = ("printing", "strength", "heat", "drop", "rest", "sight", "stack", "challenge")
+_PARTS = ("request", "state", "body", "case", "chain", "sight", "mesh_mm", "variant", "params",
+          "stage")
+"""the options that make a run one of a part, not of the whole"""
+_GOOD = ("passed", "read")
+"""results that nothing speaks against; read: an answer without a verdict"""
+
+_READ = {}
+"""model name or None -> what project.read() has just given"""
+
+
+def seen(module, model, scene, states, requests):
+    """Called by project.read(): the model that the running command answers about."""
+    _READ[model] = module, scene, states, requests
+
+
+def note(args, out):
+    """Keep the result of a checking command; end a full `check` with the list.
+    A failure here never loses the answer: it says so in one word."""
+    if args.command not in ("check", *CHECKS) or args.model not in _READ:
+        return
+    try:
+        _note(args, out, *_READ.pop(args.model))
+    except Exception:
+        out["journal"] = "failed"
+
+
+def _note(args, out, module, scene, states, requests):
+    if getattr(module, "__file__", None) is None:
+        return
+    file = Path(module.__file__)
+    stem = ".".join(filter(None, (file.stem, args.model)))
+    kept = file.parent / ".cache" / "journal" / stem
+    now = _fingerprint(module, scene, states, requests)
+    part = _part(args, states)
+    if not _keep(kept, args.command, part, [now, _result(args.command, out)]):
+        out["journal"] = "not_kept"
+    if args.command == "check" and not part:
+        out["checks"] = _standing(kept, now, scene, states, requests,
+                                  getattr(module, "NOT_NEEDED", {}))
+
+
+def _result(command, out):
+    """"passed", "read", else what was found."""
+    if command == "printing":  # its rows are not verdicts
+        found = sum(count for result, count in out["summary"].items() if result != "clear")
+    else:
+        found = len(out.get("problems", ())) or "not_judged" * bool(out.get("not_judged"))
+    if found:
+        return str(found)
+    verdict = out.get("verdict", out.get("result", "passed"))
+    if verdict == "found":  # rest
+        return "read"
+    return "passed" if verdict in (*PASSED, "no_disagreement") else verdict
+
+
+def _part(args, states):
+    """The options of a run that did not take the whole, as typed; "" for a full one."""
+    given = {name: getattr(args, name, None) for name in _PARTS}
+    if list(declared(states)) == [given["state"]]:
+        given["state"] = None
+    return " ".join(f"--{name.replace('_', '-')} {one}" for name, value in given.items() if value
+                    for one in (value if isinstance(value, list) else [value]))
+
+
+def _fingerprint(module, scene, states, requests):
+    """Of all that decides an answer: the model as read, the printer, the tool."""
+    states = {name: replace(state, installed=sorted(state.installed))  # a set
+              for name, state in states.items()}
+    asked = {name: {key: value for key, value in one.items() if key != "kept"}
+             for name, one in requests.items()}
+    said = _plain((sys.version_info[:2], installed(), getattr(module, "PRINTER", None),
+                   scene, states, asked))
+    return sha256(repr(said).encode()).hexdigest()[:20]
+
+
+def _plain(value):
+    """The value with every field, a solid by the hash of the solid itself (not
+    by what the model says of it), the same in every process. What it does not
+    know keeps its repr: at worst never the same again."""
+    if isinstance(value, (str, int, float, bool, type(None))):
+        return value
+    if is_dataclass(value):
+        return type(value).__name__, [(one.name, _plain(getattr(value, one.name)))
+                                      for one in fields(value)]
+    if isinstance(value, dict):
+        return sorted(repr((_plain(key), _plain(one))) for key, one in value.items())
+    if isinstance(value, (set, frozenset)):
+        return sorted(repr(_plain(one)) for one in value)
+    if isinstance(value, (list, tuple)):
+        return [_plain(one) for one in value]
+    if hasattr(value, "solids"):
+        from . import cad
+        return cad.version(value)
+    return repr(value)
+
+
+def _keep(kept, command, part, run):
+    """Add the run to the file of one model and command, replaced whole: two
+    runs at once leave one of the two. False when it cannot be written."""
+    file = Path(f"{kept}.{command}.json")
+    new = Path(f"{file}.{os.getpid()}")
+    try:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        new.write_text(json.dumps({**_load(file), part: run}), encoding="utf-8")
+        new.replace(file)
+        return True
+    except OSError:
+        return False
+
+
+def _load(file):
+    """{part: (fingerprint, result)}; nothing of a file that is missing, cut
+    short or of another form."""
+    try:
+        return {part: (str(print_), str(result)) for part, (print_, result)
+                in json.loads(file.read_text(encoding="utf-8")).items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def _needed(command, scene, states):
+    """The states that each need a run of their own: the command takes one, and
+    the model has several."""
+    from .project import state_problem
+    takes_one = dict(heat=True, rest=True, drop=scene.drop and scene.drop.state is None,
+                     stack=any(chain.state is None for chain in scene.chains),
+                     sight=any(sight.state is None for sight in scene.sights))
+    if not takes_one.get(command) or len(declared(states)) < 2:
+        return []
+    return [name for name, state in declared(states).items() if not state_problem(scene, state)]
+
+
+def _undeclared(scene, states, requests):
+    """The checks that model3d.py gives nothing to."""
+    from .checks.engine import comparable
+    given = dict(printing=any(p.body and p.body.made == "printed" for p in scene.instances),
+                 strength=scene.loads or scene.limits, heat=scene.heat, drop=scene.drop,
+                 sight=scene.sights, stack=scene.chains,
+                 challenge=any(comparable(scene, states, one) for one in requests.values()))
+    return {command for command, one in given.items() if not one}
+
+
+def _standing(kept, now, scene, states, requests, not_needed):
+    """{what to do about it: the checks}, of this model as it is."""
+    out = {key: [] for key in ("passed", "look_at", "run", "nothing_declared", "not_needed")}
+    undeclared = _undeclared(scene, states, requests)
+    for command in CHECKS:
+        runs = {part: run for part, run in _load(Path(f"{kept}.{command}.json")).items()
+                if "--variant" not in part and "--params" not in part}  # other builds
+        current = {part: result for part, (print_, result) in runs.items() if print_ == now}
+        if command in undeclared and current.get("") == "nothing_challenged":
+            del current[""]
+        full, needed = current.pop("", None), _needed(command, scene, states)
+        missing = [name for name in needed if f"--state {name}" not in current]
+        bad = [f"{command} {part} {result}" for part, result in current.items()
+               if result not in _GOOD]
+        if full in _GOOD if full else needed and not missing and not bad:
+            out["passed"].append(f"{command} (read it)" if command == "rest" else command)
+        out["look_at"] += [f"{command} {full}"] if full not in (None, *_GOOD) else bad
+        if full is not None or needed and not missing:
+            continue
+        if current:
+            out["run"].append(f"{command} (not run for {' '.join(missing)})" if needed else
+                              f"{command} (only {'; '.join(current)})")
+        elif command in not_needed:
+            out["not_needed"].append(f"{command} ({not_needed[command]})")
+        elif command in undeclared:
+            out["nothing_declared"].append(command)
+        else:
+            out["run"].append(f"{command} ({'outdated' if runs else 'never'})")
+    return {key: ", ".join(found) for key, found in out.items() if found}

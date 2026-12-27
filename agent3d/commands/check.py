@@ -75,6 +75,8 @@ def check(args):
         module, args, _run_model, ("clear", "at_risk", "blocked", "unknown"),
         dict(request=None, result="failed", bodies=[], at=None), "what")
     record["limitation"] = LIMITATION
+    if "checks" in record:
+        record["checks"] = record.pop("checks")  # the answer ends with it
     troubled = [*record["failed"], *(row["model"] for row in record["problems"])]
     if troubled:
         record["next"] = [command_line(args, "check", ("--model", troubled[0]))]
