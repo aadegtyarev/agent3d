@@ -53,6 +53,9 @@ SAME_WAY = np.cos(np.radians(20))
 BEARS = 1e-3
 """the share of the load below which a stop does not bear"""
 ITERATIONS = 60
+FLAT = 0.1
+"""a corner where a curved tetrahedron is flattened to this share of its
+largest is not read: the stress there is an artefact of the mapping"""
 BYTES, UNKNOWNS = 2.5e9, 141_000
 """the memory of the factorisation of so many unknowns of a compact solid; it
 grows as their power 4/3, a thin part takes less"""
@@ -156,6 +159,18 @@ def _die_with_parent(sig):
     ctypes.CDLL(None).prctl(1, sig)  # PR_SET_PDEATHSIG
 
 
+def _corner_rule():
+    return ng.IntegrationRule([(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)], [0] * 4)
+
+
+def _sizes(mesh, at):
+    """The local size of every tetrahedron at the four mapped points of each,
+    positive where it is not turned inside out."""
+    jacobians = np.array(ng.specialcf.JacobianMatrix(3)(at)).reshape(mesh.ne, -1, 3, 3)
+    size = np.linalg.det(jacobians)
+    return size * np.sign(np.median(size))  # netgen orients them one way
+
+
 def _mesh_to(path, geo, size, settings):
     """In a child: mesh and curve; pickle (the mesh, None) or (None, why not)."""
     _die_with_parent(signal.SIGKILL)
@@ -168,6 +183,9 @@ def _mesh_to(path, geo, size, settings):
     try:
         mesh, why = ng.Mesh(geo.GenerateMesh(maxh=size, **settings)), None
         mesh.Curve(2)
+        inside = mesh.MapToAllElements(ng.IntegrationRule(ng.TET, 4), ng.VOL)
+        if _sizes(mesh, inside).min() <= 0:  # the curving turned one inside out
+            mesh.Curve(1)
     except Exception as error:  # netgen has no narrower class
         mesh, why = None, f"the mesher failed ({str(error).strip()[:80]})"
     os.dup2(kept[0], 1), os.dup2(kept[1], 2)
@@ -607,8 +625,7 @@ class Solved:
     def corners(self, name):
         """The four corners of every tetrahedron of a body, where the gradient
         of a quadratic field has its extremes."""
-        rule = ng.IntegrationRule([(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)], [0] * 4)
-        return self.mesh.MapToAllElements(rule, self.material(name))
+        return self.mesh.MapToAllElements(_corner_rule(), self.material(name))
 
     def moved(self, name):
         """The largest displacement of a body, mm."""
@@ -645,13 +662,18 @@ class Solved:
     def fields(self, name):
         """The stress of a body: the peak and the largest beside the singular
         places, read at the corners; the nominal, read away from them inside
-        the tetrahedra, where one badly shaped corner does not speak; the
-        displacement."""
+        the tetrahedra; the displacement."""
         singular, margin = self.singular(name), self.job["margin"]
         inside = self.mesh.MapToAllElements(ng.IntegrationRule(ng.TET, 4),
                                             self.material(name))
-        stress, where = self.sample(name, self.corners(name))
-        nominal, _ = read(*self.sample(name, inside), singular, margin)
+        at = self.corners(name)
+        sizes = _sizes(self.mesh, self.mesh.MapToAllElements(_corner_rule(), ng.VOL))
+        mine = f"m{self.model.names.index(name)}"
+        sizes = sizes[[el.mat == mine for el in self.mesh.Elements(ng.VOL)]]
+        sound = (sizes > FLAT * sizes.max(axis=1, keepdims=True)).ravel()
+        stress, where = self.stresses(name, at)[sound], np.array(P(at)).reshape(-1, 3)[sound]
+        nominal, _ = read(self.stresses(name, inside),
+                          np.array(P(inside)).reshape(-1, 3), singular, margin)
         _, beside = read(stress, where, singular, margin)
         worst = int(np.argmax(stress))
         return dict(max_principal_mpa=float(stress[worst]),
@@ -659,10 +681,6 @@ class Solved:
                     nominal_mpa=nominal, beside_mpa=beside,
                     nominal_margin_mm=float(margin),
                     displacement_mm=self.moved(name))
-
-    def sample(self, name, at):
-        """(the largest principal stress, the point) at mapped points."""
-        return self.stresses(name, at), np.array(P(at)).reshape(-1, 3)
 
 
 def available():
