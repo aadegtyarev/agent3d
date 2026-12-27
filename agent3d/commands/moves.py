@@ -9,6 +9,7 @@ from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.checks.disassemble import disassemble as take_apart
 from agent3d.common import build, command_line, select
 from agent3d.commands.check import options
+from agent3d.scene import in_state
 
 AT_REST = ("Slow tipping without a push or momentum: the bodies of the state as one rigid "
            "thing on a flat hard floor, no slipping, wheels locked, motors not counted.")
@@ -42,7 +43,8 @@ def rest(args):
     scene, states, _ = build(module, args)
     state = state_of(args, "rest", scene, states)
     return {**project.head(args, scene), "state": state.name,
-            **lie([part for part in scene.instances if part.id in state.installed]),
+            **lie([part for part in in_state(scene, state).instances
+                   if part.id in state.installed]),
             "limitation": AT_REST}
 
 
@@ -103,7 +105,7 @@ def _chain(args, chains, scene, states, chain):
     state = states[chain.state] if chain.state else state_of(args, "stack", scene, states)
     out = set(state.excluded) | {screw.id for screw in scene.screws}
     out |= {part.id for part in scene.instances if part.wire}
-    parts = {part.id: part for part in scene.instances
+    parts = {part.id: part for part in in_state(scene, state).instances
              if part.id in state.installed and part.id not in out}
     record, point = chains.answer(parts, chain)
     return {**record, "state": state.name}, point

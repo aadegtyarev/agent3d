@@ -79,6 +79,7 @@ def _run_model(module, args):
     if edits is not None:
         earlier = dict(current, params=args.params)  # the ordinary build
         scene = variants.apply(scene, edits)
+        states = variants.apply_to_states(states, edits)
         chosen = variants.apply_to_requests(chosen, edits)
         current = runner.run(args.project, scene, states, chosen, base=earlier,
                              **options(args))

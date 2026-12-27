@@ -72,6 +72,8 @@ State("closed", installed=("board", "plug"), mated={("plug", "board"): "the plug
 
 A thread drawn into its hole is an overlap too: name the screw and the part in `mated` (a [`Screw`](#screws) record does this itself). The answer shows the overlap volume of each such pair in `mated`: a sharp rise means that more than the thread went into the part.
 
+A part that stands in another shape than drawn (a squeezed soft one) is better given its [shape in the state](model3d.md#a-bodys-shape-in-a-state) than a `mated` pair or `excluded`.
+
 Bodies of `excluded` take no part in this check. A state used only by requests with their own `scene` is not checked, and the `assembled:` request of a state that does not name all bodies is `unknown`.
 
 **On a straight path** no clearance applies to a `mated` pair, and it is judged by how its overlap changes (turning paths know no `mated`: the overlap blocks them):

@@ -105,9 +105,9 @@ class Documents(unittest.TestCase):
     def test_every_whole_model3d_of_the_guide_runs(self):
         files = [code for path in PAGES for language, code in split(path)[1]
                  if language == "python" and whole(code)]
-        # The minimal file, the cart of the export, the two models, the box of
-        # the chain, the beam, the lamp with its wires.
-        expected = [{"clear": 3}, {"clear": 1}, {"clear": 1, "blocked": 1}, {"clear": 1},
+        # The minimal file, the cart of the export, the cup on a cushion, the two
+        # models, the box of the chain, the beam, the lamp with its wires.
+        expected = [{"clear": 3}, {"clear": 1}, {"clear": 3}, {"clear": 1, "blocked": 1}, {"clear": 1},
                     {"clear": 1}, {"clear": 2, "at_risk": 1, "blocked": 1}]
         self.assertEqual(len(files), len(expected))
         for code, summary in zip(files, expected):

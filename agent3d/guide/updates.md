@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: the shape of a body in a state
+
+- **[`State(shapes={ID: solid})`](model3d.md#a-bodys-shape-in-a-state):** the body as it stands in that state, such as a soft part squeezed or buckled. Where a soft part is in `excluded` because it gives way, give it its shape in that state and remove it from `excluded`. Models without `shapes` answer as before.
+
 ## 27.12.2026: seats a move leaves, `mated` on a path
 
 - **A part lifted off its support is no longer `at_risk` with `gap_mm: 0`** on a straight path of `check` and in `disassemble`: the gap is measured once the move has left the seat ([how](check.md#how-a-pair-is-judged)). Remove your accepted `at_risk` of such seats. Where one is still `at_risk`, its `gap_mm` is now a real shortage.

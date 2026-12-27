@@ -15,6 +15,7 @@ from agent3d.pictures import sheets_of
 from agent3d.commands.check import options
 from agent3d.commands.moves import state_of
 from agent3d.forking import forked
+from agent3d.scene import in_state
 
 NOT_FOR_MAKING = ("Sheets to compare a print with: no tolerances, sections or title block, "
                  "and not every size; each sheet and not_dimensioned say what is left out.")
@@ -77,7 +78,8 @@ def shown(args, command, scene, states):
     if args.state is None and len(states) != 1:
         return None, list(scene.instances)
     state = state_of(args, command, scene, states)
-    return state.name, [part for part in scene.instances if part.id in state.installed]
+    return state.name, [part for part in in_state(scene, state).instances
+                        if part.id in state.installed]
 
 
 def filtered(args, scene, parts, always=()):
@@ -134,6 +136,8 @@ def picture(args):
         name, parts = shown(args, "picture", scene, states)
     parts, hidden = _drawn(args, scene, parts, pair)
     layer = _stress(args, scene, parts, told) if args.fields else None
+    if layer:
+        told.update(_drawn_only(states, name, layer["fields"]))
     stem = safe(scene.model) + (f"-{safe(args.problem)}" if args.problem else "")
     stem += f"-{safe(layer['title'])}" if layer else ""
     out = args.out or stem
@@ -197,7 +201,8 @@ def _problem(args, scene, states, request):
     record = runner.run_requests(scene, states, {args.problem: request},
                                  **options(args))[args.problem]
     row, others = draw.problem(record)
-    scene, name = request.get("scene", scene), request["state"]
+    name = request["state"]
+    scene = in_state(request.get("scene", scene), states[name])
     parts = [p for p in scene.instances
              if p.id in states[name].installed or p.id == request.get("wire")]
     operation = next((o for o in request.get("paths", ())
@@ -209,13 +214,21 @@ def _problem(args, scene, states, request):
     return scene, name, parts, dict(problem=told), row.get("gap_mm")
 
 
-def _over(args, scene, states, requests, drawn):
+def _drawn_only(states, name, fields):
+    """Says which stress fields are of the drawn body, not of its shape in the state."""
+    shaped = sorted(set(fields) & set(states[name].shapes)) if name else []
+    return {"shapes_not_used": shaped} if shaped else {}
+
+
+def _over(args, scene, states, requests, drawn, name):
     """(what the page lays over the model, what the answer says of it)."""
     from agent3d.visual import findings, layers
-    data, stale = {}, []
+    data, stale, unused = {}, [], None
     if args.fields:
         fresh, stale = _fields(args, scene)
         data["surfaces"], data["layers"] = layers.for_page(fresh, drawn)
+        shaped = _drawn_only(states, name, [entry["body"] for entry in fresh.values()])
+        unused = shaped.get("shapes_not_used")
     elif args.case:
         raise Refusal(BAD_REQUEST, "--case of view is a case of --fields: give both")
     data["findings"], data["paths"], data["notes"], shown_layers = findings.read(
@@ -223,6 +236,9 @@ def _over(args, scene, states, requests, drawn):
     data["layers"] = data.get("layers", []) + shown_layers
     if stale:
         data["notes"].append(f"stress not shown, older than the model: {', '.join(stale)}")
+    if unused:
+        data["notes"].append("stress is of the drawn shape, not of the state's: "
+                             + ", ".join(unused))
     told = dict(layers=[layer["title"] for layer in data.get("layers", ())],
                 findings=len(data["findings"]), paths=[path["title"] for path in data["paths"]],
                 notes=data["notes"])
@@ -236,7 +252,7 @@ def view(args):
     name, parts = shown(args, "view", scene, states)
     parts, hidden = _drawn(args, scene, parts)
     colours = model.colours(scene.instances)
-    data, told = _over(args, scene, states, requests, {p.id for p in parts})
+    data, told = _over(args, scene, states, requests, {p.id for p in parts}, name)
     out = args.out or f"{safe(scene.model)}.html"
     size = page.write(out, scene.model, parts, colours, data)
     return {**project.head(args, scene), "file": out, "state": name, "bytes": size, **told,

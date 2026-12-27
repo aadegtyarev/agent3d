@@ -32,6 +32,14 @@ def command(args):
     return record, code
 
 
+def _shapes_not_used(states, records):
+    """The computed bodies that a state gives another shape: strength computes
+    them as drawn."""
+    bodies = {record["body"] for record in records.values()}
+    shaped = sorted(bodies & {key for state in states.values() for key in state.shapes})
+    return {"shapes_not_used": shaped} if shaped else {}
+
+
 def _chosen(pairs, args):
     """The selected pairs, None for all."""
     if not (args.case or args.body):
@@ -48,7 +56,7 @@ def _chosen(pairs, args):
 def _run_model(core, runner, module, args):
     """(the answer about one build, the number of its bodies): the pairs not
     within the limit, and their whole records when --case or --body asks."""
-    scene, _, _ = build(module, args)
+    scene, states, _ = build(module, args)
     names = _chosen(runner.pairs(scene), args)
     since, earlier = report.earlier(args.since, args.report, "results")
     if earlier:  # before hours of computing, not after them
@@ -73,6 +81,7 @@ def _run_model(core, runner, module, args):
     out = {**project.head(args, scene), **({} if records else {"note": NOTHING}),
            "summary": current["summary"], "problems": problems,
            **({"not_judged": unjudged} if unjudged else {}),
+           **_shapes_not_used(states, records),
            **({"details": {name: {key: value for key, value in record.items() if key != "note"}
                            for name, record in sorted(records.items(), key=lambda item: (
                                ORDER.index(item[1]["status"]), item[0]))}} if names else {}),

@@ -23,6 +23,7 @@ from nanocct.TopoDS import TopoDS_Shape
 
 from agent3d import cad, wires
 from agent3d.forking import forked
+from agent3d.scene import in_state
 from . import engine, runner
 
 STEP_MM = 0.5
@@ -106,10 +107,10 @@ def _request(scene, states, request):
     out = dict(result=record["result"], poses=0, step_mm=0.0, faults=0, faults_skipped=[],
                disagreements=[], missed_faults=[], not_verified=[])
     state = states[request["state"]]
+    scene = in_state(request.get("scene", scene), state)
     if "paths" not in request:
         _at_rest(scene, state, out)
         return out
-    scene = request.get("scene", scene)
     for path, operation in zip(record["paths"], request["paths"]):
         if operation.turns:
             out["turning"] = True
@@ -271,7 +272,8 @@ def _plant(scene, state, request, operation, nearest, out):
             answer = engine.evaluate(
                 replace(scene, instances=tuple(wrong if part is fixed else part
                                                for part in scene.instances)),
-                state, request["group"], operation, limit=near["limit"])
+                # The shapes of the state are in the scene: not to undo the fault.
+                replace(state, shapes={}), request["group"], operation, limit=near["limit"])
         except Exception as error:
             out["not_verified"].append(dict(row, detail=str(error)))
             continue

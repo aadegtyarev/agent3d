@@ -16,6 +16,7 @@ from math import ceil
 from agent3d.boxes import AXES, parse_axis
 from agent3d.forking import WORKERS, forked
 from agent3d.operation import Operation, Step
+from agent3d.scene import in_state
 from . import mated
 from .engine import AT_RISK, CLEAR, evaluate
 
@@ -25,6 +26,7 @@ UNTOLD = ("no_pose_witness", "CAD error")
 
 def disassemble(scene, state, groups, *, workers=WORKERS, timeout=None):
     """(the steps in order, what blocks the bodies that are left)."""
+    scene = in_state(scene, state)
     order = [key for key in state.installed if key not in state.excluded]
     candidates = _candidates(order, groups)
     jobs = [(group, axis) for group in candidates for axis in AXES]

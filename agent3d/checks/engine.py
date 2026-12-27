@@ -17,6 +17,7 @@ from math import isfinite, prod
 from agent3d import wires
 from agent3d.boxes import along, box_gap, peak_overlap, shifted, swept_box
 from agent3d.project import state_problem
+from agent3d.scene import in_state
 from . import clearance, mated
 
 BLOCKED = "blocked"
@@ -152,7 +153,7 @@ def assembled(scene, state, *, limit=0.0):
     not either, and its overlap is shown.
     """
     why = {frozenset(pair): reason for pair, reason in state.mated.items()}
-    parts = [part for part in scene.instances
+    parts = [part for part in in_state(scene, state).instances
              if part.id in state.installed and part.id not in state.excluded]
     problem = state_problem(scene, state)
     found = {WITNESS: [], UNRESOLVED: [dict(bodies=[], reason=problem)] if problem else [],
@@ -222,7 +223,7 @@ def comparable(scene, states, request):
     if "wire" in request:
         return False
     if "paths" not in request:
-        parts = [part for part in scene.instances
+        parts = [part for part in in_state(scene, state).instances
                  if part.id in state.installed and part.id not in state.excluded]
         mated = set(map(frozenset, state.mated))
         return any(box_gap(one.bounds, other.bounds) <= 0
@@ -252,7 +253,7 @@ def within_reach(scene, state, group, operation, touched):
 
 def _bodies(scene, state, group):
     """The moving bodies and the obstacles of a state, boxes first."""
-    parts = {part.id: part for part in scene.instances}
+    parts = {part.id: part for part in in_state(scene, state).instances}
     obstacles = [parts[key] for key in state.installed
                  if key not in group and key not in state.excluded]
     obstacles.sort(key=lambda part: part.shape is not None)
