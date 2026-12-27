@@ -160,7 +160,7 @@ def load():
             for state, code in (("open", 0), ("no", 1)):
                 out = StringIO()
                 with redirect_stdout(out):
-                    self.assertEqual(main(["rest", state, "--project", folder]), code)
+                    self.assertEqual(main(["rest", "--state", state, "--project", folder]), code)
                 if not code:
                     answer = json.loads(out.getvalue())
         self.assertEqual(answer["mass_g"], 1)

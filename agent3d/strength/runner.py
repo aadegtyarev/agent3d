@@ -15,7 +15,7 @@ from importlib import metadata
 from threadpoolctl import threadpool_limits
 
 from agent3d.answer import Refusal
-from agent3d.forking import forked
+from agent3d.forking import forked, progress
 from agent3d.part_key import tool_hash
 from agent3d.report import same_model, summary
 from . import core, fem
@@ -38,14 +38,17 @@ def pairs(scene):
     return named
 
 
-def run(scene, size_mm=None, base=None, workers=1):
-    """The report of the whole project; base is an earlier report."""
+def run(scene, size_mm=None, base=None, workers=1, only=None):
+    """The report of the whole project, or of the pairs named in only; base is
+    an earlier report."""
     if base:
         same_model(base, dict(model=scene.model))
     size_mm = fem.MESH_MM if size_mm is None else size_mm
     computed_with = [tool_hash(), size_mm, *map(metadata.version, SOLVING)]
     known = base.get("fingerprints", {}) if base else {}
     declared = pairs(scene)
+    if only is not None:
+        declared = {name: declared[name] for name in only}
     results, prints, carried, groups = {}, {}, [], {}
     for name, (case, body) in declared.items():
         prints[name] = _fingerprint(scene, case, body, computed_with)
@@ -70,12 +73,17 @@ def _computed(scene, size_mm, groups, workers):
     one worker asked for nothing is solved in the parent, even a single group:
     the solver's threads do not survive a later fork, which then hangs."""
     if workers <= 1 or not groups:
-        done = [_answers(scene, size_mm, group) for group in groups]
+        done = []
+        for group in groups:
+            progress(len(done), len(groups), "solutions")
+            done.append(_answers(scene, size_mm, group))
+        if groups:
+            progress(len(done), len(groups), "solutions")
     else:
         workers = min(workers, len(groups))
         threads = max(1, min(fem.THREADS, os.cpu_count() // workers))
         done = forked(lambda index: _answers(scene, size_mm, groups[index], threads),
-                      range(len(groups)), workers=workers).values()
+                      range(len(groups)), workers=workers, what="solutions").values()
     return {name: answer for answers in done for name, answer in answers.items()}
 
 

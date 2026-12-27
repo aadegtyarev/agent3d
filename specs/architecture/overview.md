@@ -21,7 +21,8 @@ tests: []
 
 | Место | Что делает |
 |---|---|
-| `agent3d/` | общее: сцена, операция, бруски, тела build123d для `model3d.py` (`cad.py`), справочник, ответ и коды возврата, загрузка и проверка проекта (`project.py`), винты одной записью (`screws.py`), кэш деталей (`build.py`) и ключ детали (`part_key.py`), отчёт прогона (`report.py`), дочерние процессы (`forking.py`), положения на полу (`rest.py`), командная строка `agent3d` (`cli.py`) |
+| `agent3d/` | общее: сцена, операция, бруски, тела build123d для `model3d.py` (`cad.py`), справочник, ответ и коды возврата, загрузка и проверка проекта (`project.py`), винты одной записью (`screws.py`), кэш деталей (`build.py`) и ключ детали (`part_key.py`), отчёт прогона (`report.py`), дочерние процессы (`forking.py`), положения на полу (`rest.py`), командная строка `agent3d`: разбор и справка (`cli.py`), параметры (`options.py`), общее команд (`common.py`), печать JSON или текста (`answer.py`, `render.py`) |
+| `agent3d/commands/` | по команде на функцию: `check` и `challenge`, `disassemble` и `rest`, `list`, `sheets`, `picture`, `view`; каждая возвращает словарь |
 | `agent3d/checks/` | проверка сборки: ядро пары (`engine.py`), запас (`clearance.py`), пара с CAD-телом (`probe.py`, `triangles.py`, `sweep.py`), прогон (`runner.py`), `--since` (`incremental.py`), варианты, порядок разборки (`disassemble.py`), перепроверка перед печатью (`challenge.py`), что измерить первым (`measure.py`) |
 | `agent3d/strength/` | проверка прочности: ответ и вопрос пары (`core.py`), прогон всех пар и `--since` (`runner.py`), сетка и решатель (`fem.py`), номинал (`nominal.py`), параметры и ответ подкоманды (`cli.py`) |
 | `agent3d/sheets/` | листы с размерами: что образмерить по точной геометрии (`dimensions.py`), раскладка и SVG (`sheet.py`) |

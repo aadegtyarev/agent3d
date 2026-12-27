@@ -465,10 +465,8 @@ class CommandLineTest(unittest.TestCase):
                               cwd=Path(__file__).resolve().parents[1])
         return done.returncode, json.loads(done.stdout or "null"), done.stderr
 
-    def test_without_the_extra_the_list_works_and_a_check_names_it(self):
+    def test_without_the_extra_a_check_names_it(self):
         without = ("numpy", "gmsh")
-        code, out, err = self.run_cli("--project", "examples/beam", "--list", without=without)
-        self.assertEqual((code, out["model"]), (0, "beam"), err)
         code, out, err = self.run_cli("--project", "examples/beam", "--case", "steady",
                                       "--body", "beam", without=without)
         self.assertEqual((code, out["status"]), (2, "invalid_request"), err)
@@ -481,12 +479,12 @@ class CommandLineTest(unittest.TestCase):
         self.assertEqual((code, out["status"]), (1, "not_found"))
 
     def test_a_folder_without_checks_is_an_invalid_request(self):
-        code, out, _ = self.run_cli("--list")
+        code, out, _ = self.run_cli()
         self.assertEqual((code, out["status"]), (2, "invalid_request"))
         self.assertIn("model3d.py", out["reason"])
 
     @NEEDS_FEM
-    def test_a_load_that_holds_no_face_is_an_invalid_request(self):
+    def test_a_load_that_holds_no_face_is_unknown(self):
         import tempfile
         checks = """
 from dataclasses import replace
@@ -504,8 +502,8 @@ def load():
             (Path(temp) / "model3d.py").write_text(checks)
             code, out, err = self.run_cli("--project", temp, "--case", "steady",
                                           "--body", "beam", "--mesh-mm", "6")
-        self.assertEqual((code, out["status"]), (2, "invalid_request"), err)
-        self.assertIn("spot", out["reason"])
+        self.assertEqual((code, out["not_clear"]["steady/beam"]["status"]), (0, "unknown"), err)
+        self.assertIn("spot", out["not_clear"]["steady/beam"]["reason"])
 
 
 class DependenciesTest(unittest.TestCase):

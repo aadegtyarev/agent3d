@@ -193,8 +193,7 @@ class WholeProjectCommandTest(unittest.TestCase):
     def run_all(self, *args):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = cli.main(["strength", "--project", str(REPOSITORY / "examples/beam"), "--run-all",
-                             "--mesh-mm", "6", *args])
+            code = cli.main(["strength", "--project", str(REPOSITORY / "examples/beam"), "--mesh-mm", "6", *args])
         return code, json.loads(out.getvalue())
 
     def test_the_beam_is_checked_whole_and_then_carried_over(self):
@@ -208,10 +207,17 @@ class WholeProjectCommandTest(unittest.TestCase):
         self.assertEqual((code, again), (0, 0))
         self.assertEqual(first["results"],
                          {"pull/beam": "within_limit", "steady/beam": "exceeded"})
-        self.assertEqual(list(first["not_within_limit"]), ["steady/beam"])
+        self.assertEqual(list(first["not_clear"]), ["steady/beam"])
         self.assertEqual(sorted(report["results"]), ["pull/beam", "steady/beam"])
         self.assertEqual((second["checked"], second["carried_over"],
                           second["changes"]["count"]), (0, 2, 0))
+        code, one = self.run_all("--case", "pull", "--body", "beam")
+        self.assertEqual((code, list(one["asked_and_clear"]), one["not_clear"]),
+                         (0, ["pull/beam"], {}))
+        code, some = self.run_all("--case", "st*")
+        self.assertEqual((list(some["results"]), list(some["not_clear"])),
+                         (["steady/beam"], ["steady/beam"]))
+        self.assertEqual(self.run_all("--body", "ghost")[0], 1)
         self.assertEqual(second["results"], first["results"])
 
 

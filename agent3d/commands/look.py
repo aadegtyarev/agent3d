@@ -1,0 +1,140 @@
+"""What is in a project and what it looks like: `agent3d list`, `picture`,
+`view` and `sheets`."""
+# Copyright (C) 2026 the agent3d authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import re
+
+from agent3d import project
+from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
+from agent3d.checks import runner
+from agent3d.common import build, command_line, extra, select
+from agent3d.commands.check import options
+from agent3d.commands.moves import state_of
+
+NOT_A_DRAWING = ("Sheets to compare a print with: no tolerances, sections or title block, "
+                 "and not every size; each sheet and not_dimensioned say what is left out.")
+SEEN = ("To look at, not to judge: overlaps and gaps are answered by check. Curved "
+        "surfaces are drawn by triangles.")
+
+
+def listing(args):
+    """What the project holds: the names the other commands take."""
+    module = project.open_project(args.project)
+    declared = dict(variants=sorted(getattr(module, "VARIANTS", {})),
+                    parameters=getattr(module, "PARAMETERS", {}))
+    models = sorted(getattr(module, "MODELS", {}))
+    if models and args.model is None:
+        project.refuse_params(args.params)
+        return {"project": args.project, "models": models, **declared,
+                "next": [command_line(args, "list", "--model", models[0])]}
+    scene, states, requests = build(module, args)
+    return {**project.head(args, scene), **({"models": models} if models else {}),
+            "states": {name: sorted(state.installed) for name, state in states.items()},
+            "bodies": [part.id for part in scene.instances],
+            "requests": sorted(requests), **declared,
+            "cases": [{"case": case, "limit_mpa": entry[0], "bodies": list(entry[1])}
+                      for case, entry in sorted(scene.limits.items())]}
+
+
+def _stem(scene):
+    """The default name of a file made of a model."""
+    return re.sub(r"[^\w.-]+", "_", scene.model).strip("._") or "model"
+
+
+def sheets(args):
+    module = project.open_project(args.project)
+    scene, _, _ = build(module, args)
+    ids = [part.id for part in scene.instances]
+    named = set(select(ids, args.body, "body")) if args.body else {
+        part.id for part in scene.instances
+        if part.body is not None and part.body.made == "printed"}
+    if not named:
+        raise Refusal(BAD_REQUEST, 'no body is made="printed"; name one with --body')
+    try:
+        from agent3d.sheets import sheet
+    except ImportError as error:
+        raise extra("sheets", "cad", error)
+    folder = args.out or f"{_stem(scene)}-sheets"
+    written = sheet.write([part for part in scene.instances if part.id in named], folder,
+                          args.page or "A4")
+    return {**project.head(args, scene), "folder": folder, "sheets": written,
+            "limitation": NOT_A_DRAWING}
+
+
+def _shown(args, command, scene, states):
+    """(state name, the bodies of --state): by default the only state, or every
+    body when there are several."""
+    if args.state is None and len(states) != 1:
+        return None, list(scene.instances)
+    state = state_of(args, command, scene, states)
+    return state.name, [part for part in scene.instances if part.id in state.installed]
+
+
+def _filtered(args, scene, parts, always=()):
+    """The bodies that --body and --hide leave of those shown."""
+    ids = [part.id for part in scene.instances]
+    kept = set(select(ids, args.body, "body"))
+    if args.hide:
+        kept -= set(select(ids, args.hide, "body"))
+    kept.update(always)
+    return [part for part in parts if part.id in kept]
+
+
+def picture(args):
+    module = project.open_project(args.project)
+    try:
+        from agent3d.visual import model, picture as draw
+    except ImportError as error:
+        raise extra("picture", "picture", error)
+    scene, states, requests = build(module, args)
+    told, pair = {}, ()
+    if args.problem:
+        if args.state:
+            raise Refusal(BAD_REQUEST, "--problem shows the state of its request: drop --state")
+        if args.problem not in requests:
+            raise Refusal(NOT_FOUND, "no such request for this project", request=args.problem)
+        scene, name, parts, pair, told = _problem(args, scene, states, requests[args.problem])
+    else:
+        name, parts = _shown(args, "picture", scene, states)
+    every = scene.instances
+    parts = _filtered(args, scene, parts, always=pair)
+    out = args.out or f"{_stem(scene)}.png"
+    drawn, cut_away = draw.write(out, parts, model.colours(every), view=args.view,
+                                 cut=args.cut, pair=pair)
+    return {**project.head(args, scene), "file": out, **told, "state": name,
+            "view": args.view, "cut": args.cut, "bodies": drawn, "cut_away": cut_away,
+            "hidden": sorted({p.id for p in every} - {p.id for p in parts}),
+            "limitation": SEEN}
+
+
+def _problem(args, scene, states, request):
+    """(scene, state name, the bodies posed, the pair, what to say) of a request."""
+    from agent3d.visual import picture as draw
+    record = runner.run_requests(scene, states, {args.problem: request},
+                                 **options(args))[args.problem]
+    row, others = draw.problem(record)
+    scene, name = request.get("scene", scene), request["state"]
+    parts = [p for p in scene.instances if p.id in states[name].installed]
+    operation = next((o for o in request.get("paths", ())
+                      if o.name == record.get("operation")), None)
+    parts = draw.posed(parts, row, request.get("group", ()), operation)
+    shown = ("bodies", "overlap_mm3", "gap_mm", "reason", "axis", "path_mm")
+    return scene, name, parts, tuple(row["bodies"]), dict(problem=dict(
+        request=args.problem, result=record["result"], other_pairs=others,
+        **{key: row[key] for key in shown if key in row}))
+
+
+def view(args):
+    module = project.open_project(args.project)
+    try:
+        from agent3d.visual import model, page
+    except ImportError as error:
+        raise extra("view", "cad", error)
+    scene, states, _ = build(module, args)
+    name, parts = _shown(args, "view", scene, states)
+    parts = _filtered(args, scene, parts)
+    colours = model.colours(scene.instances)
+    out = args.out or f"{_stem(scene)}.html"
+    size = page.write(out, scene.model, parts, colours)
+    return {**project.head(args, scene), "file": out, "state": name, "bytes": size,
+            "bodies": {p.id: colours[p.id] for p in parts}, "limitation": SEEN}

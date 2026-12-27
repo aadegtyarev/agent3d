@@ -1,0 +1,79 @@
+"""The options of the command line: one meaning, one name, defined once."""
+# Copyright (C) 2026 the agent3d authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+from pathlib import Path
+
+REPEATED = dict(action="append", default=[])
+
+OPTIONS = {
+    "--project": dict(default=".", help="folder with model3d.py, or a .py file "
+                                        "(default: the current folder)"),
+    "--model": dict(metavar="NAME", help="one model of a project with MODELS"),
+    "--params": dict(metavar="JSON", help="another build of the model, for example "
+                                          "'{\"RI\": 90}' (needs assemble() in model3d.py)"),
+    "--variant": dict(metavar="NAME", help="a what-if question of the project (VARIANTS): the "
+                                           "build with its edits; check compares the two"),
+    "--state": dict(metavar="NAME", help="a state of the project; left out: the only one. With "
+                                         "several, picture and view draw every body"),
+    "--body": dict(REPEATED, metavar="PATTERN",
+                   help="body ID or pattern such as 'lid*'; may be repeated"),
+    "--hide": dict(REPEATED, metavar="PATTERN",
+                   help="body ID or pattern not to draw; may be repeated"),
+    "--request": dict(REPEATED, metavar="PATTERN",
+                      help="request name or pattern such as 'service:*'; may be repeated"),
+    "--case": dict(REPEATED, metavar="PATTERN",
+                   help="case of loading or pattern; may be repeated"),
+    "--out": dict(metavar="PATH", help="where to write (default: a name made of the model, in "
+                                       "the current folder)"),
+    "--report": dict(type=Path, metavar="FILE",
+                     help="write the run to this JSON file; an earlier run in it is compared "
+                          "first (all MODELS: a folder)"),
+    "--since": dict(type=Path, metavar="FILE",
+                    help="an earlier report: compute only what changed since it "
+                         "(all MODELS: its folder)"),
+    "--workers": dict(type=int, metavar="N",
+                      help="parallel processes (default: up to 8; strength 1, a large body "
+                           "takes gigabytes); used by check, challenge, disassemble, strength"),
+    "--timeout": dict(type=float, metavar="SECONDS",
+                      help="how long a run may take (default 900); used by check, challenge, "
+                           "disassemble"),
+    "--json": dict(action="store_true", help="print JSON (the default outside a terminal)"),
+    "--text": dict(action="store_true", help="print text (the default in a terminal)"),
+}
+WHICH_BUILD = ("--project", "--model", "--params", "--variant")
+RUNNING = ("--workers", "--timeout")
+OUTPUT = ("--json", "--text")
+
+GONE = {"--run-all": "leave it out, without a selection everything is done",
+        "--pattern": "write --request PATTERN",
+        "--only": "write --body PATTERN",
+        "--list": "type: agent3d list"}
+"""former options -> what to type now"""
+WAS_POSITIONAL = {"rest": "--state", "disassemble": "--state", "sheets": "--out",
+                  "picture": "--out", "view": "--out"}
+"""command -> the option that replaced its argument without a name"""
+
+
+def add(target, *names):
+    for name in names:
+        target.add_argument(name, **OPTIONS[name])
+
+
+def add_common(parser):
+    """The options every command takes."""
+    add(parser.add_argument_group("which build"), *WHICH_BUILD)
+    running = parser.add_argument_group("running and output")
+    add(running, *RUNNING)
+    add(running.add_mutually_exclusive_group(), *OUTPUT)
+
+
+def former(command, unknown):
+    """What to say about arguments the parser does not know."""
+    for word in unknown:
+        flag = word.split("=")[0]
+        if flag in GONE:
+            return f"{flag} is gone: {GONE[flag]}"
+    if command in WAS_POSITIONAL and not unknown[0].startswith("-"):
+        return (f"{command} takes {unknown[0]!r} only by name: "
+                f"write {WAS_POSITIONAL[command]} {unknown[0]}")
+    return f"unrecognized arguments: {' '.join(unknown)}"

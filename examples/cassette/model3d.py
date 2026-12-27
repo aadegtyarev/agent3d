@@ -1,7 +1,7 @@
 """An example project: a synthetic drawer with a protruding tab.
 
 The bodies are boxes and no CAD kernel is needed. Run it from the root of
-the repository: agent3d check --project examples/cassette --run-all
+the repository: agent3d check --project examples/cassette
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).

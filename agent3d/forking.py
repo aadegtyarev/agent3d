@@ -8,7 +8,8 @@ thread while children are forked.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import multiprocessing
 import os
-from concurrent.futures import ProcessPoolExecutor
+import sys
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from contextlib import contextmanager
 
 WORKERS = min(8, os.cpu_count() or 1)
@@ -17,7 +18,14 @@ WORKERS = min(8, os.cpu_count() or 1)
 _FUNCTION = None
 
 
-def forked(function, names, *, workers=WORKERS, timeout=None):
+def progress(done, total, what):
+    """One line on stderr that a person watching a long run sees change."""
+    if sys.stderr.isatty():
+        print(f"\r{what}: {done} of {total} done, {total - done} left ", end="\n" if
+              done == total else "", file=sys.stderr, flush=True)
+
+
+def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
     """{name: function(name)}, computed in forked children. A run past the
     timeout kills them; a child that dies is reported as BrokenProcessPool."""
     global _FUNCTION
@@ -27,7 +35,13 @@ def forked(function, names, *, workers=WORKERS, timeout=None):
             pool = ProcessPoolExecutor(max(1, min(workers, len(names))),
                                        mp_context=multiprocessing.get_context("fork"))
             try:
-                return dict(zip(names, pool.map(_call, names, timeout=timeout)))
+                runs = {pool.submit(_call, name): name for name in names}
+                progress(0, len(runs), what)
+                done = {}
+                for number, run in enumerate(as_completed(runs, timeout=timeout), 1):
+                    done[runs[run]] = run.result()
+                    progress(number, len(runs), what)
+                return {name: done[name] for name in names}
             except TimeoutError:
                 for child in multiprocessing.active_children():
                     child.kill()

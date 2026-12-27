@@ -8,7 +8,17 @@ by the CAD kernel; a solid that is not a box can only be moved.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from dataclasses import replace
 
+from agent3d.answer import NOT_FOUND, Refusal
 from agent3d.boxes import along, grown_box, is_number, shifted
+
+
+def edits(module, name):
+    """The edits of a variant of a project."""
+    known = getattr(module, "VARIANTS", {})
+    if name not in known:
+        raise Refusal(NOT_FOUND, "no such variant of this project", variant=name,
+                      variants=sorted(known))
+    return known[name]
 
 
 def apply(scene, edits):

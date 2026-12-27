@@ -59,7 +59,7 @@ def _run(parts, workers):
     """Call every part: in forked workers when that can help."""
     if min(workers, len(parts)) < 2 or multiprocessing.parent_process() is not None:
         return {name: function() for name, function in parts.items()}
-    return forked(lambda name: parts[name](), list(parts), workers=workers)
+    return forked(lambda name: parts[name](), list(parts), workers=workers, what="parts built")
 
 
 def _store(file, result):

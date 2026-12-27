@@ -91,41 +91,39 @@ class OneBuild(_Project):
 
     def test_run_all_and_a_request_answer_about_the_same_build(self):
         report = str(self.folder / "r.json")
-        code, run = self.run_command(*self.params, "--run-all", "--report", report)
+        code, run = self.run_command(*self.params, "--report", report)
         _, one = self.run_command(*self.params, "--request", "assembled:assembled")
         self.assertEqual(code, 0)
         for out in (run, one, self.read(report)):
             self.assertEqual((out["model"], out["params"]),
                              ("pet-kroha4", {"concept": "kroha4"}))
         self.assertNotIn("assembly", run)
-        self.assertEqual(self.run_command(*self.params, "--list")[1]["model"], "pet-kroha4")
+        self.assertEqual(self.run_command(*self.params, command="list")[1]["model"], "pet-kroha4")
 
     def test_an_earlier_report_of_other_params(self):
         report = str(self.folder / "r.json")
-        self.run_command("--run-all", "--report", report)
-        code, out = self.run_command(*self.params, "--run-all", "--since", report)
+        self.run_command("--report", report)
+        code, out = self.run_command(*self.params, "--since", report)
         self.assertEqual(code, 2)
         self.assertIn("is of the model", out["reason"])
         # The same name: the changed body is computed again, not carried over.
-        code, out = self.run_command("--params", '{"gap": 5}', "--run-all", "--since", report)
+        code, out = self.run_command("--params", '{"gap": 5}', "--since", report)
         self.assertEqual((out["checked"], out["results"], out["compared_with_params"]),
                          (1, {"assembled:assembled": "blocked"}, {}))
 
     def test_a_variant_is_applied_to_the_build(self):
-        _, out = self.run_command("--params", '{"gap": 16}', "--run-all", "--variant", "closer")
+        _, out = self.run_command("--params", '{"gap": 16}', "--variant", "closer")
         self.assertEqual(out["variant"]["results"], {"assembled:assembled": "clear"})
-        _, out = self.run_command("--run-all", "--variant", "closer")
+        _, out = self.run_command("--variant", "closer")
         self.assertEqual(out["variant"]["results"], {"assembled:assembled": "blocked"})
 
-    def test_nothing_is_silently_ignored(self):
-        for args, command in ((("--list", "--run-all"), "check"),
-                              (("--list", "--request", "x"), "check"),
-                              (("--model", "kroha4", "--run-all"), "check"),
-                              (("--list", "--case", "c"), "strength"),
-                              (("--case", "c", "--body", "a", "--workers", "2"), "strength")):
-            with self.subTest(args):
-                self.assertEqual(self.run_command(*args, command=command)[0], 2)
-        _, out = self.run_command(*self.params, "--list", command="strength")
+    def test_every_command_takes_the_variant_and_answers_of_it(self):
+        for command in ("list", "disassemble"):
+            _, out = self.run_command("--variant", "closer", command=command)
+            self.assertEqual(out["variant"], "closer")
+        _, out = self.run_command("--variant", "closer", command="disassemble")
+        self.assertEqual(len(out["stuck"]), 2)  # moved into each other
+        _, out = self.run_command(*self.params, command="list")
         self.assertEqual(out["model"], "pet-kroha4")
 
 
@@ -135,7 +133,7 @@ class SeveralModels(_Project):
 
     def test_all_models_one_after_another_with_a_folder_of_reports(self):
         folder = self.folder / "reports"
-        code, out = self.run_command("--run-all", "--report", str(folder))
+        code, out = self.run_command("--report", str(folder))
         self.assertEqual((code, out["failed"], out["not_clear"]), (2, ["broken"], ["bad"]))
         models = out["models"]
         self.assertEqual(models["good"]["summary"], {"clear": 1})
@@ -144,7 +142,7 @@ class SeveralModels(_Project):
         self.assertNotIn("changes", models["good"])  # nothing to compare with
         self.assertEqual(sorted(p.name for p in folder.iterdir()), ["bad.json", "good.json"])
         (folder / "good.json").rename(self.folder / "kept.json")
-        code, out = self.run_command("--run-all", "--since", str(folder))
+        code, out = self.run_command("--since", str(folder))
         bad = out["models"]["bad"]
         self.assertEqual((bad["checked"], bad["changes"]["count"], bad["model_name"]),
                          (0, 0, "bad"))
@@ -155,16 +153,17 @@ class SeveralModels(_Project):
         folder = self.folder / "reports"
         folder.mkdir()
         (folder / "broken.json").write_text("{}")
-        _, out = self.run_command("--run-all", "--report", str(folder))
+        _, out = self.run_command("--report", str(folder))
         self.assertEqual(out["models"]["broken"]["old_report"], str(folder / "broken.json.old"))
         self.assertFalse((folder / "broken.json").exists())
 
     def test_what_is_refused_before_any_model_runs(self):
         (self.folder / "file").write_text("x")
         for args, reason in ((("--report", str(self.folder / "file")), "is a file"),
+                             (("--request", "x"), "--request is of one model"),
                              (("--variant", "v"), "--variant is of one model")):
             with self.subTest(reason):
-                code, out = self.run_command("--run-all", *args)
+                code, out = self.run_command(*args)
                 self.assertEqual(code, 2)
                 self.assertIn(reason, out["reason"])
 
@@ -174,7 +173,7 @@ class SeveralModels(_Project):
                 ('{"a": pet("a", 12), "A": pet("A", 12)}', "differ only by case")):
             with self.subTest(reason):
                 (self.folder / "model3d.py").write_text(MODELS + f"MODELS = {models}\n")
-                code, out = self.run_command("--run-all")
+                code, out = self.run_command()
                 self.assertEqual(code, 2)
                 self.assertIn(reason, out["reason"])
         for models in ('{n: partial(lambda m: pet(m, 12)(), n) for n in "ab"}',
@@ -183,21 +182,21 @@ class SeveralModels(_Project):
             with self.subTest(models):
                 (self.folder / "model3d.py").write_text(
                     MODELS + f"from functools import partial\nMODELS = {models}\n")
-                self.assertEqual(self.run_command("--run-all")[0], 0)
+                self.assertEqual(self.run_command()[0], 0)
 
     def test_the_exit_code_of_models_that_build(self):
         (self.folder / "model3d.py").write_text(MODELS.replace(', "broken": broken', ""))
-        code, out = self.run_command("--run-all")
+        code, out = self.run_command()
         self.assertEqual((code, out["failed"]), (0, []))
 
     def test_one_model_by_name(self):
-        code, out = self.run_command("--model", "bad", "--run-all")
+        code, out = self.run_command("--model", "bad")
         self.assertEqual((code, out["model"], out["results"]),
                          (0, "pet-bad", {"assembled:s": "blocked"}))
-        self.assertEqual(self.run_command("s", "--model", "good", command="disassemble")[0], 0)
+        self.assertEqual(self.run_command("--model", "good", command="disassemble")[0], 0)
         for command, file in (("picture", "p.png"), ("view", "v.html")):
             with self.subTest(command):
-                code, out = self.run_command(str(self.folder / file), "--model", "bad",
+                code, out = self.run_command("--out", str(self.folder / file), "--model", "bad",
                                              command=command)
                 if "extra" not in out.get("reason", ""):  # drawn, or not installed
                     self.assertEqual((code, out["model"], out["model_name"]),
@@ -205,25 +204,24 @@ class SeveralModels(_Project):
 
     def test_what_needs_a_model_says_their_names(self):
         for args, command, expected in (
-                (("--list",), "check", 2),
                 (("--request", "assembled:s"), "check", 2),
-                (("--run-all", "--request", "assembled:s"), "check", 2),
-                (("s",), "rest", 2),
-                (("x.png",), "picture", 2),
-                (("--list",), "strength", 2),
-                (("--model", "nope", "--list"), "check", 1),
-                (("--model", "nope", "--run-all"), "strength", 1)):
+                ((), "rest", 2),
+                ((), "picture", 2),
+                (("--case", "c"), "strength", 2),
+                (("--model", "nope"), "list", 1),
+                (("--model", "nope"), "check", 1),
+                (("--model", "nope"), "strength", 1)):
             with self.subTest(args=args, command=command):
                 code, out = self.run_command(*args, command=command)
                 self.assertEqual((code, out["models"]), (expected, ["bad", "broken", "good"]))
-        code, out = self.run_command("--run-all", "--params", '{"x": 1}')
+        code, out = self.run_command("--params", '{"x": 1}')
         self.assertEqual(code, 2)
         self.assertIn("MODELS", out["reason"])
-        self.assertEqual(self.run_command("--run-all", "--since", "no-such")[0], 2)
+        self.assertEqual(self.run_command("--since", "no-such")[0], 2)
 
     def test_load_and_models_together_are_refused(self):
         (self.folder / "model3d.py").write_text(MODELS + "\ndef load():\n    pass\n")
-        code, out = self.run_command("--run-all")
+        code, out = self.run_command()
         self.assertEqual(code, 2)
         self.assertIn("both load() and MODELS", out["reason"])
 
@@ -234,15 +232,15 @@ class Strength(_Project):
     source = BEAMS
 
     def run_all(self, *args):
-        return self.run_command("--run-all", "--mesh-mm", "5", *args, command="strength")
+        return self.run_command("--mesh-mm", "5", *args, command="strength")
 
     def test_workers_give_the_same_answers(self):
         (_, one), (code, two) = (self.run_all("--model", "long", "--workers", n) for n in "12")
         self.assertEqual(code, 0)
         self.assertEqual(list(one["results"].items()), list(two["results"].items()))
         self.assertEqual(sorted(one["results"]), ["down/box", "down/solid"])
-        for name, record in one["not_within_limit"].items():
-            other = two["not_within_limit"][name]
+        for name, record in one["not_clear"].items():
+            other = two["not_clear"][name]
             self.assertAlmostEqual(record["max_principal_mpa"], other["max_principal_mpa"],
                                    delta=0.05 * record["max_principal_mpa"])
 
@@ -264,8 +262,8 @@ MODELS = {"one": one, "two": lambda: beam(80)}
         folder = str(self.folder / "reports")
         code, first = self.run_all("--report", folder, "--workers", "2")
         _, second = self.run_all("--since", folder)
-        self.assertEqual((code, first["failed"], first["not_within_limit"]), (0, [], ["long"]))
-        self.assertEqual(sorted(first["models"]["long"]["not_within_limit"]),
+        self.assertEqual((code, first["failed"], first["not_clear"]), (0, [], ["long"]))
+        self.assertEqual(sorted(first["models"]["long"]["not_clear"]),
                          ["down/box", "down/solid"])
         self.assertEqual([m["carried_over"] for m in second["models"].values()], [2, 2])
 

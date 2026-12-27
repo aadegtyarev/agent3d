@@ -63,7 +63,7 @@ def run_requests(scene, states, requests, *, workers=WORKERS, timeout=TIMEOUT):
     if not requests:
         return {}
     return forked(lambda name: answer(scene, states, requests[name]), sorted(requests),
-                  workers=workers, timeout=timeout)
+                  workers=workers, timeout=timeout, what="requests")
 
 
 def run(project, scene, states, requests, *, base=None, **options):

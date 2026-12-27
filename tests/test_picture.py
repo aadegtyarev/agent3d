@@ -63,7 +63,7 @@ class Seen(unittest.TestCase):
     def run_command(self, command, name, *args):
         out = io.StringIO()
         with redirect_stdout(out):
-            code = main([command, str(self.folder / name), "--project", str(self.folder), *args])
+            code = main([command, "--out", str(self.folder / name), "--project", str(self.folder), *args])
         return code, json.loads(out.getvalue())
 
     def picture(self, *args):
@@ -72,14 +72,14 @@ class Seen(unittest.TestCase):
         return out, np.array(Image.open(self.folder / "out.png").convert("RGB"))
 
     def test_a_cap_on_a_disc_is_seen_whole(self):
-        args = ["--from", "25,140", "--only", "cap", "--only", "low", "--only", "high"]
+        args = ["--from", "25,140", "--body", "cap", "--body", "low", "--body", "high"]
         alone = red(self.picture(*args)[1]).sum()
-        on_disc = red(self.picture(*args, "--only", "disc")[1]).sum()
+        on_disc = red(self.picture(*args, "--body", "disc")[1]).sum()
         self.assertGreater(alone, 1000)
         self.assertAlmostEqual(on_disc / alone, 1, delta=0.02)
 
     def test_a_section_is_filled_and_coloured(self):
-        image = self.picture("--only", "shell", "--cut", "Y=0", "--from", "front")[1]
+        image = self.picture("--body", "shell", "--cut", "Y=0", "--from", "front")[1]
         section = (image == (153, 0, 0)).all(axis=2)  # 0.6 of the colour, unlit
         rows, columns = np.nonzero(section)
         top, middle = rows.min(), (columns.min() + columns.max()) // 2
@@ -88,7 +88,7 @@ class Seen(unittest.TestCase):
         self.assertFalse(section[top + wall * 5 // 2, middle], "the hollow is not a cut face")
 
     def test_bodies_are_hidden_and_chosen(self):
-        out, _ = self.picture("--only", "?a*", "--hide", "bar")
+        out, _ = self.picture("--body", "?a*", "--hide", "bar")
         self.assertEqual(sorted(out["bodies"]), ["cap"])
         self.assertIn("disc", out["hidden"])
         code, out = self.run_command("picture", "out.png", "--hide", "nothing")
@@ -109,7 +109,7 @@ class Seen(unittest.TestCase):
             if display:
                 env["DISPLAY"] = display
             done = subprocess.run(
-                [sys.executable, "-m", "agent3d.cli", "picture", str(self.folder / "x.png"),
+                [sys.executable, "-m", "agent3d.cli", "picture", "--out", str(self.folder / "x.png"),
                  "--project", str(self.folder)], capture_output=True, text=True, env=env)
             self.assertEqual(done.returncode, 0, done.stderr)
             self.assertEqual(json.loads(done.stdout)["model"], "wheel")

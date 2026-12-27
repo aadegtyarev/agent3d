@@ -48,7 +48,7 @@ def challenge(scene, states, requests, **options):
     """Challenge the requests: what was done for each and what was found. A
     request with nothing to compare is not challenged."""
     done = forked(lambda name: _request(scene, states, requests[name]), sorted(requests),
-                  **options) if requests else {}
+                  what="requests challenged", **options) if requests else {}
     found = {kind: [dict(request=name, **row) for name, one in done.items()
                     for row in one.pop(kind, ())]
              for kind in ("disagreements", "missed_faults", "not_verified")}

@@ -229,17 +229,16 @@ def load():
                     capture_output=True, text=True, cwd=ROOT)
                 return done.returncode, json.loads(done.stdout)
 
-            code, out = run(f"{folder}/out")
+            code, out = run("--out", f"{folder}/out")
             self.assertEqual(code, 0, out)
             self.assertEqual([(Path(s["file"]).name, s["bodies"]) for s in out["sheets"]],
                              [("clip_left.svg", ["clip/left", "clip/right"])])
             self.assertEqual(out["sheets"][0]["not_dimensioned"], [])
             self.assertTrue(re.match(r"<svg [^>]*width=\"\d+mm\"", Path(out["sheets"][0]["file"]).read_text()))
-            self.assertEqual(run(f"{folder}/one", "--body", "cell")[1]["sheets"][0]["bodies"],
+            self.assertEqual(run("--out", f"{folder}/one", "--body", "c?ll")[1]["sheets"][0]["bodies"],
                              ["cell"])
-            self.assertEqual(run(f"{folder}/one", "--body", "NOPE")[0], 1)
+            self.assertEqual(run("--out", f"{folder}/one", "--body", "NOPE")[0], 1)
             self.assertEqual(run("--body", "cell", command="check")[0], 2)
-            self.assertEqual(run(f"{folder}/one", "--run-all")[0], 2)
-            self.assertEqual(run("")[0], 2)
-            code, out = run(f"{folder}/big", "--page", "A3")
+            self.assertEqual(run(f"{folder}/one")[0], 2)  # the folder is named by --out
+            code, out = run("--out", f"{folder}/big", "--page", "A3")
             self.assertEqual((code, out["sheets"][0]["page"]), (0, "A3"))
