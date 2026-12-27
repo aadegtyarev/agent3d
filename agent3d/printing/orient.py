@@ -62,6 +62,21 @@ def _own_turn(part):
     return np.array([[move.Value(i, j) for j in (1, 2, 3)] for i in (1, 2, 3)])
 
 
+def own_down(part):
+    """The side the project puts on the bed, else the one the body stands on as
+    drawn, as a vector in the frame of the part."""
+    down = declared(part)
+    return _own_turn(part).T @ (np.array(along("-Z", 1.0)) if down is None else down)
+
+
+def stood(part):
+    """The body as a Manifold standing on z = 0 on its own_down side."""
+    down = declared(part)
+    solid = mesh(part)[0].transform(np.column_stack(
+        [_turn("-Z" if down is None else down), np.zeros(3)]))
+    return solid.translate([0, 0, -solid.bounding_box()[2]])
+
+
 def _named(vector):
     """"-Z" for an axis, else three numbers."""
     for side in AXES:

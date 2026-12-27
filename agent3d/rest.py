@@ -13,6 +13,7 @@ from scipy.optimize import nnls
 from scipy.spatial import cKDTree
 
 from . import cad, materials, screws
+from .printing import fill as printed
 from .checks import triangles
 from .boxes import AXES, along
 
@@ -34,7 +35,8 @@ def rest(instances):
     masses = {p.id: mass_of(p) for p in parts}
     unknown = {key: why for key, why in masses.items() if isinstance(why, str)}
     if unknown:
-        return dict(result="unknown", without_mass=unknown, bodies=_listed(parts, masses))
+        return dict(result="unknown", without_mass=unknown, bodies=_listed(parts, masses),
+                    **printed.note(parts))
     total = sum(masses.values())
     if not total:
         raise ValueError("the bodies weigh nothing")
@@ -44,7 +46,7 @@ def rest(instances):
     return dict(result="found", mass_g=round(total, 2), com_mm=_round(centre),
                 assumed_steel=[p.id for p in parts if p.body is screws.BOUGHT],
                 accuracy_mm=round(accuracy, 4), bodies=_listed(parts, masses, total),
-                **_rests(clouds, centre, accuracy))
+                **printed.note(parts), **_rests(clouds, centre, accuracy))
 
 
 def _listed(parts, masses, total=None):
@@ -54,9 +56,16 @@ def _listed(parts, masses, total=None):
     return [dict(body=p.id, mass_g=round(masses[p.id], 2),
                  **({} if total is None else {"share_pct": round(100 * masses[p.id] / total, 1)}),
                  com_mm=_round(centroid_of(p)),
-                 mass_from="assumed steel" if p.body is screws.BOUGHT
-                 else "mass_g" if p.body.mass_g is not None else "volume × fill")
+                 mass_from=_source(p.body))
             for p in known]
+
+
+def _source(body):
+    if body is screws.BOUGHT:
+        return "assumed steel"
+    if body.mass_g is not None:
+        return "mass_g"
+    return "volume × fill" if body.print_settings is None else "print_settings"
 
 
 def mass_of(part):
@@ -69,14 +78,15 @@ def mass_of(part):
     if body.mass_g is not None:
         return materials.nonnegative(body.mass_g, f"mass_g of {part.id!r}")
     fill = 1.0 if body.fill is None and body.made == "machined" else body.fill
-    if fill is None:
+    if fill is None and body.print_settings is None:
         return "a wire: give g_per_m" if part.wire else "needs mass_g or fill"
-    if not 0 < materials.nonnegative(fill, f"fill of {part.id!r}") <= 1:
+    if fill is not None and not 0 < materials.nonnegative(fill, f"fill of {part.id!r}") <= 1:
         raise ValueError(f"fill of {part.id!r} is a share from 0 to 1: {fill!r}")
     density = ((materials.entry(body) or {}).get("force") or {}).get("density_g_cm3")
     if density is None:
         return f"no density of material {body.material!r}"
-    return _volume(part) / 1000 * fill * materials.nonnegative(density, "density_g_cm3")
+    mm3 = _volume(part) * fill if body.print_settings is None else printed.of(part)
+    return mm3 / 1000 * materials.nonnegative(density, "density_g_cm3")
 
 
 def _volume(part):

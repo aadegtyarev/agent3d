@@ -190,5 +190,7 @@ def parts_list(args):
     printed = {one for row in found["print"] for one in row["bodies"]}
     return {**project.head(args, scene), "state": state, "file": out,
             "printed_g": None if None in weighed else round(sum(weighed), 1),
-            **found, "note": None if state else _poses(printed, states), "limitation": parts.NOT_RECOGNISED + " Mass of a printed part is its "
-            "volume times the declared fill and the density, or mass_g: not the slicer's."}
+            **found, **parts.mass_note(scene, state, states),
+            "note": None if state else _poses(printed, states),
+            "limitation": parts.NOT_RECOGNISED + " Mass of a printed part is mass_g, or an "
+            "estimate from print_settings or fill and the density: not the slicer's."}

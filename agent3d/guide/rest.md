@@ -10,12 +10,12 @@ Where the thing comes to lie after a fall and whether it stands up by itself: th
 
 ## Masses
 
-The mass of a body is `Body.mass_g`, otherwise density of the material × volume × `Body.fill`.
+The mass of a body is `Body.mass_g`, otherwise density of the material × volume × `Body.fill`, or the plastic of its [`print_settings`](printing.md#print-settings-of-a-body) (then `mass_estimate` says how far to trust it; `drop`, `export mujoco`, `parts` and `heat` take the same mass).
 
 | Body | What it needs |
 |---|---|
 | `machined` | `fill` is 1 by default |
-| `printed` without `mass_g` | `fill` (walls and infill: weigh the part or take it from the slicer) |
+| `printed` without `mass_g` | `print_settings`, or `fill` |
 | `bought` | `mass_g` |
 | a `Screw` without its own `body` | nothing: it counts as steel (7.85 g/cm³ over the drawn volume), and the answer names such bodies in `assumed_steel` |
 
@@ -28,7 +28,7 @@ The mass of a body is `Body.mass_g`, otherwise density of the material × volume
 
 With `result: "found"`, `mass_g` and `com_mm` are the mass and the centre of mass.
 
-`bodies`, heaviest first, is where they come from, a row per body: `mass_g`, `share_pct` of the total, `com_mm` (the centroid of its volume) and `mass_from` (`mass_g`, `volume × fill` or `assumed steel`). The text shows the 20 heaviest, `--json` all.
+`bodies`, heaviest first, is where they come from, a row per body: `mass_g`, `share_pct` of the total, `com_mm` (the centroid of its volume) and `mass_from` (`mass_g`, `volume × fill`, `print_settings` or `assumed steel`). The text shows the 20 heaviest, `--json` all.
 
 `positions` are all the stable positions, from the lowest centre of mass:
 

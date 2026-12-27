@@ -6,6 +6,7 @@
 uv run agent3d printing                       # which side down, and what will not print
 uv run agent3d export 3mf --out plate.3mf     # one file with every copy, for the slicer
 uv run agent3d export 3mf --out printed       # a folder, one file per part
+uv run agent3d export 3mf --plates            # a file per plate, material and colour
 uv run agent3d parts --out parts.csv          # what to print and what to buy
 ```
 
@@ -25,6 +26,27 @@ PRINTER = Printer(bed_mm=(220, 220, 250), nozzle_mm=0.4,
 ```
 
 `Printer` is imported from `agent3d`.
+
+## Print settings of a body
+
+Instead of `fill`, say how a printed body is sliced, once, on the body. The mass comes from it and `export 3mf` hands it to the slicer; do not set it again there by hand.
+
+```python
+PETG = Body("petg", "printed", print_down="-Z",
+            print_settings=PrintSettings(walls=3, infill=0.25))
+```
+
+| `PrintSettings` | Default | Meaning |
+|---|---|---|
+| `walls` | 2 | lines round the outline |
+| `top`, `bottom` | 5, 4 | solid layers |
+| `infill` | 0.15 | share of material inside, 0…1 |
+| `pattern` | `"gyroid"` | `grid`, `gyroid`, `cubic`, `triangles`, `honeycomb`, `rectilinear`, `concentric` |
+| `line_mm`, `layer_mm` | 0.45, 0.2 | width of a line, height of a layer; for another nozzle than 0.4 give both |
+
+`PrintSettings` is imported from `agent3d`. `fill` and `print_settings` on one body are refused.
+
+**Mass from them** is counted by layers in the side `print_down`, else as the body is drawn (the answer names those in `mass_as_drawn`; declare the side, or `export 3mf` may lay them another way than the mass assumed). Walls, solid layers on top and bottom, infill in the rest; small patches, anchors and bridges roughly. It is an estimate: against PrusaSlicer 2.9 on our test shapes half were within 2 %, 9 in 10 within 6 %, the worst 15 % off (one wall, 5 % infill). Supports, skirt, brim and purge are not in it. A weighed `mass_g` overrides it.
 
 ## What printing answers
 
@@ -68,12 +90,16 @@ An empty `problems` is not a promise: slice and look.
 
 ## export 3mf
 
-A file holds named meshes in millimetres, watertight, in the side `printing` puts first, copies in one row from the front left corner: arrange them on plates in the slicer. The name of the material and the colour of `Body` (or of [picture](picture.md)) are in the file. `tolerance_mm` is how far the triangles may be from the solids. `--out name.3mf` writes one file, otherwise a folder (default `<model>-3mf`) with a file per part holding all its copies. `at_risk` names the parts that `printing` does not pass.
+A file holds named meshes in millimetres, watertight, in the side `printing` puts first, copies in one row from the front left corner (with `--plates`, laid out on the bed). The name of the material and the colour of `Body` (or of [picture](picture.md)) are in the file. `tolerance_mm` is how far the triangles may be from the solids. `--out name.3mf` writes one file, otherwise a folder (default `<model>-3mf`) with a file per part holding all its copies. `at_risk` names the parts that `printing` does not pass.
 
-**Not in the file** (`not_carried`): walls, infill, layer height, supports, temperatures. The standard has no place for them, set them in the slicer.
+**Settings.** The 3MF standard has no place for walls or infill. The `print_settings` of the bodies go into PrusaSlicer's own file inside (`Metadata/Slic3r_PE_model.config`, per object); other slicers ignore it and open the meshes. PrusaSlicer is the one slicer supported this way. In such a file every copy is an object of its own, because the slicer gives settings to only one copy of a shared object. `without_settings` names the bodies that have none.
+
+**Not in the file** (`not_carried`): supports, temperatures, speeds, the height of the first layer; without `print_settings` also walls, infill and layer height. Set them in the slicer.
+
+**Plates.** `--plates` writes a folder with a file per plate, each of one `material` and `Body.color` (`petg-1.3mf`, `tpu-ff0000-1.3mf`): the parts lie on the bed of `Printer` without overlap, 5 mm apart, and `plates` says how many files there are. They are packed by their boxes and not turned on the bed, so the slicer may manage with fewer. A part too large for the bed has a plate of its own; `at_risk` names it.
 
 ## parts
 
-`print`: the printed parts with count, material, mass and size. Mass is `mass_g` of the body, else its volume × `fill` × density, else empty; it is not the slicer's estimate. `buy`: [screws](check.md#screws) by size, and bodies with `made="bought"`. `other`: machined bodies and bodies with no `made`. The same lists go into a CSV file for a spreadsheet (`--out`, default `<model>-parts.csv`), bodies separated by `; `.
+`print`: the printed parts with count, material, mass, size and, where declared, `print_settings`. Mass is as [`rest`](rest.md) takes it, else empty; it is not the slicer's estimate. `buy`: [screws](check.md#screws) by size, and bodies with `made="bought"`. `other`: machined bodies and bodies with no `made`. The same lists go into a CSV file for a spreadsheet (`--out`, default `<model>-parts.csv`), bodies separated by `; `.
 
 Identical parts are counted together: the same solid moved, or turned by a move of the CAD model (`shape.moved`, `Pos`, `Rot`). Copies built apart in another turn, mirrored parts and boxes turned by their sizes are separate lines.

@@ -15,6 +15,7 @@ import numpy as np
 import pyvista
 
 from . import collision, rest, wires
+from .printing import fill
 from .answer import BAD_REQUEST, Refusal
 from .boxes import along
 from .checks import triangles
@@ -59,7 +60,7 @@ def write(scene, state, folder, cache=None, timeout=collision.TIMEOUT):
                 start_overlaps=_overlaps(scene, state, groups, shapes),
                 excluded_contacts=_excluded(state, groups),
                 assumed_steel=[p.id for p in parts if p.body is rest.screws.BOUGHT],
-                **_left_out(wires.installed(scene, state)))
+                **fill.note(parts), **_left_out(wires.installed(scene, state)))
 
 
 def _left_out(loose):

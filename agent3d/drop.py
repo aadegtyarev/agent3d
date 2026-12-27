@@ -23,6 +23,7 @@ from typing import NamedTuple
 import numpy as np
 
 from . import rest
+from .printing import fill
 from .sight import vector
 
 YIELD_DEG = 45
@@ -357,6 +358,7 @@ def answer(parts, drop):
         record["mass_g"] = round(mass, 2)
     if why:
         record["not_known"] = why
+    record.update(fill.note(parts))
     if absent := [key for soft in drop.soft for key in soft.bodies if key not in clouds]:
         record["soft_absent"] = absent
     if record["result"] == "unknown":

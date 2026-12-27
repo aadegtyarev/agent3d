@@ -6,6 +6,7 @@ import csv
 from build123d import Location
 
 from agent3d import cad, rest, screws, wires
+from agent3d.printing import fill
 
 NOT_RECOGNISED = ("Identical means the same solid moved, or turned by a move of the CAD "
                   "model. Copies built apart in another turn, and mirrored parts, are "
@@ -26,7 +27,8 @@ def same(instances):
     found = {}
     for part in instances:
         body = part.body
-        made = (body.made, body.material, body.mass_g, body.fill) if body else None
+        made = (body.made, body.material, body.mass_g, body.fill, body.print_settings) \
+            if body else None
         found.setdefault((cad.version(_own(part)), made), []).append(part)
     return list(found.values())
 
@@ -51,11 +53,25 @@ def _row(group, state):
     mass = rest.mass_of(first)
     known = not isinstance(mass, str)
     edges = cad.bounds(_own(first))
+    settings = body.print_settings if body else None
     return dict(name=first.id, count=len(group), material=body.material if body else None,
                 mass_g=round(float(mass), 1) if known else None,
                 total_g=round(float(mass) * len(group), 1) if known else None,
                 size_mm=[round(edges[i], 1) for i in (1, 3, 5)],
-                bodies=[part.id for part in group], counted_in=state)
+                bodies=[part.id for part in group], counted_in=state,
+                **({"print_settings": _told(settings)} if settings else {}))
+
+
+def _told(s):
+    """PrintSettings in one line, as a list to print from says them."""
+    return (f"walls {s.walls}, top {s.top}, bottom {s.bottom}, infill {s.infill:.0%} "
+            f"{s.pattern}, layer {s.layer_mm:g}, line {s.line_mm:g}")
+
+
+def mass_note(scene, state=None, states=None):
+    """What the lists say of the masses that come from print_settings."""
+    there = set(states[state].installed) if state else None
+    return fill.note([p for p in scene.instances if there is None or p.id in there])
 
 
 def _screws(screws):
@@ -114,7 +130,8 @@ def write_csv(path, found):
     """One table of all the lists, for a spreadsheet."""
     # utf-8-sig: a spreadsheet then reads the letters as they are.
     with open(path, "w", newline="", encoding="utf-8-sig") as file:
-        table = csv.DictWriter(file, COLUMNS)
+        settings = any("print_settings" in row for rows in found.values() for row in rows)
+        table = csv.DictWriter(file, COLUMNS + ("print_settings",) * settings)
         table.writeheader()
         for name, rows in found.items():
             for row in rows:

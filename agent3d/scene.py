@@ -8,10 +8,48 @@ installed but not obstacles, and why the rest are absent.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from dataclasses import dataclass, field, replace
 
+from .boxes import is_number
+
 MADE = ("printed", "bought", "machined", "virtual")
 """the allowed values of Body.made"""
 KINDS = ("rigid", "stop", "support")
 """the allowed values of Joint.kind"""
+PATTERNS = ("grid", "gyroid", "cubic", "triangles", "honeycomb", "rectilinear", "concentric")
+"""the allowed values of PrintSettings.pattern: infill names that slicers share"""
+
+
+@dataclass(frozen=True)
+class PrintSettings:
+    """How one printed body is filled: Body(print_settings=PrintSettings(...))."""
+    walls: int = 2
+    """lines round the outline"""
+    top: int = 5
+    """solid layers under a surface that faces up"""
+    bottom: int = 4
+    """solid layers over a surface that faces down"""
+    infill: float = 0.15
+    """the share of material in the rest, 0 to 1"""
+    pattern: str = "gyroid"
+    line_mm: float = 0.45
+    """the width of one extruded line"""
+    layer_mm: float = 0.2
+    """the height of one layer"""
+
+    def __post_init__(self):
+        for name in ("walls", "top", "bottom"):
+            value = getattr(self, name)
+            if type(value) is not int or not 0 <= value <= 100:
+                raise ValueError(f"PrintSettings.{name}: expected a count from 0 to 100: {value!r}")
+        for name, low, high in (("infill", 0, 1), ("line_mm", 0.1, 2), ("layer_mm", 0.05, 1)):
+            value = getattr(self, name)
+            if not is_number(value) or not low <= value <= high:
+                raise ValueError(f"PrintSettings.{name}: expected {low} to {high}: {value!r}")
+        if self.layer_mm >= self.line_mm:
+            raise ValueError(f"PrintSettings: layer_mm {self.layer_mm} is not below "
+                             f"line_mm {self.line_mm}")
+        if self.pattern not in PATTERNS:
+            raise ValueError(f"PrintSettings.pattern: expected one of {', '.join(PATTERNS)}: "
+                             f"{self.pattern!r}")
 
 
 @dataclass(frozen=True)
@@ -58,6 +96,9 @@ class Body:
     """the mass of the body, when weighed or given by a datasheet"""
     fill: float = None
     """without mass_g: the share of the solid that is material, 0 to 1"""
+    print_settings: PrintSettings = field(default=None, repr=False, compare=False)
+    """of a printed body, instead of fill: the mass is counted from them and
+    `export 3mf` hands them to the slicer"""
     color: str = field(default=None, repr=False, compare=False)
     """"#rrggbb" in pictures and the viewer; no answer depends on it, so a
     change of it recalculates nothing"""
@@ -69,6 +110,16 @@ class Body:
     `heat` only, as max_c"""
     max_c: float = field(default=None, repr=False, compare=False)
     """the highest temperature the body may reach, °C"""
+
+    def __post_init__(self):
+        if self.print_settings is None:
+            return
+        if not isinstance(self.print_settings, PrintSettings):
+            raise ValueError(f"Body.print_settings is not a PrintSettings(...): {self.print_settings!r}")
+        if self.fill is not None:
+            raise ValueError("Body: give fill or print_settings, not both")
+        if self.made not in (None, "printed"):
+            raise ValueError(f"Body: print_settings on a body made {self.made!r}")
 
 
 @dataclass(frozen=True)

@@ -5,6 +5,8 @@ laid on the bed. Written by lib3mf, the library of the 3MF Consortium."""
 import numpy as np
 from lib3mf import Lib3MF
 
+from agent3d.printing import prusaslicer
+
 GAP_MM = 5.0
 """between the bodies on the bed"""
 
@@ -21,22 +23,32 @@ def row_of(sizes, bed):
     return places
 
 
-def write(path, items, bed):
+def write(path, items, bed, places=None):
     """items: [{name, vertices, faces (of a body on z = 0 at x, y = 0),
-    material, color, count}]. Copies are one mesh placed several times."""
+    material, color, count, settings}]. Copies are one mesh placed several
+    times, at places [(x, y)] in the order of the copies, or in one row."""
     wrapper = Lib3MF.Wrapper()
     model = wrapper.CreateModel()
     model.SetUnit(Lib3MF.ModelUnit.MilliMeter)
     materials = model.AddBaseMaterialGroup()
-    places = iter(row_of([np.ptp(i["vertices"], axis=0)[:2]
-                          for i in items for _ in range(i["count"])], bed))
+    places = iter(places or row_of([np.ptp(i["vertices"], axis=0)[:2]
+                                    for i in items for _ in range(i["count"])], bed))
+    filled = any(item["settings"] for item in items)
+    objects = []
     for item in items:
-        mesh = _mesh(model, item)
         colour = wrapper.RGBAToColor(*bytes.fromhex(item["color"].lstrip("#")), 255)
         index = materials.AddMaterial(item["material"] or "unknown", colour)
-        mesh.SetObjectLevelProperty(materials.GetResourceID(), index)
-        for _ in range(item["count"]):
-            model.AddBuildItem(mesh, _shift(wrapper, *next(places)))
+        # The slicer gives the settings to one placing of an object only: a
+        # file with settings has an object per copy.
+        for count in [1] * item["count"] if filled else [item["count"]]:
+            mesh = _mesh(model, item)
+            mesh.SetObjectLevelProperty(materials.GetResourceID(), index)
+            for _ in range(count):
+                model.AddBuildItem(mesh, _shift(wrapper, *next(places)))
+            objects.append((mesh.GetModelResourceID(), item["name"], len(item["faces"]),
+                            item["settings"]))
+    if filled:
+        prusaslicer.attach(model, objects)
     model.QueryWriter("3mf").WriteToFile(str(path))
 
 

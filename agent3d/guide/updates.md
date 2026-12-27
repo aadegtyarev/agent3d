@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: print settings and plates
+
+- New [`Body(print_settings=PrintSettings(...))`](printing.md#print-settings-of-a-body), instead of `fill`: the mass in `rest`, `parts`, `drop` and `export mujoco` is counted from walls, solid layers and infill, and `export 3mf` puts them into the file for PrusaSlicer. Move to it what you set by hand in the slicer and in `fill`. New `export 3mf --plates`: a file per plate, material and colour. Without `print_settings` the answers are as before.
+
 ## 27.12.2026: falls
 
 - New [`drop`](drop.md): is there enough soft travel before anything hard meets the floor, whichever way it falls, and what g that gives. Declare `Scene(drop=Drop(..., soft=(Soft(...),)))`. It replaces reading the soft layer off sections by eye. Existing answers and fingerprints of bodies do not change.

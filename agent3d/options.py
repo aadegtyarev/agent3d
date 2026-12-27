@@ -20,6 +20,8 @@ OPTIONS = {
                                          "several, picture and view draw every body"),
     "--body": dict(REPEATED, metavar="PATTERN",
                    help="body ID or pattern such as 'lid*'; may be repeated"),
+    "--plates": dict(action="store_true",
+                     help="3mf: a file for every plate of one material and colour"),
     "--hide": dict(REPEATED, metavar="PATTERN",
                    help="body ID or pattern not to draw; may be repeated"),
     "--request": dict(REPEATED, metavar="PATTERN",

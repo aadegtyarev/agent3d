@@ -16,6 +16,7 @@ dependencies = [
     { name = "ngsolve", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "numpy" },
     { name = "pyvista" },
+    { name = "rectpack" },
     { name = "scipy" },
 ]
 
@@ -36,6 +37,7 @@ requires-dist = [
     { name = "ngsolve", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", specifier = ">=6.2.2608" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pyvista", specifier = ">=0.45" },
+    { name = "rectpack", specifier = ">=0.2.2" },
     { name = "scipy", specifier = ">=1.11" },
 ]
 
@@ -1561,6 +1563,12 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/26/16/4ac78656daf5b8882e19d779e85039bc70869a01ef8d855f9c7caf9d0319/pyyaml-6.0.5-cp315-cp315t-win_amd64.whl", hash = "sha256:0ca525bb8f626a083c253ec7ce5ab1df26e9452055511fab49b936b080a012fd", size = 163718, upload-time = "2026-12-15T00:32:38.68Z" },
     { url = "https://files.pythonhosted.org/packages/bb/39/75ea031221bd3a4529c1004e500591678965377152abb2c6fd6a6d8cbf26/pyyaml-6.0.5-cp315-cp315t-win_arm64.whl", hash = "sha256:36eb9133875df9c67a76d2896f6ca8bfd02202e7b1b133ded8986c585e7a02a3", size = 157506, upload-time = "2026-12-15T00:32:39.681Z" },
 ]
+
+[[package]]
+name = "rectpack"
+version = "0.2.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/d6/72/b965bbfcfe5bcd486bbfc10a73345d51551971457ac2b84f786bfc6d86db/rectpack-0.2.2.tar.gz", hash = "sha256:15e383505fdfbaeb55ec640a5825d9ca2ce89019a6cdd552d6e57ec36c68ba2a", size = 17888, upload-time = "2021-11-24T21:12:56.557Z" }
 
 [[package]]
 name = "requests"
