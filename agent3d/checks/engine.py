@@ -164,14 +164,13 @@ def _one_piece(scene, group, threads):
 
 
 def unscrews(scene, one, other, axis):
-    """Is moving `one` along axis a screw turning out of its thread in `other`,
-    or `other` turning off it?"""
+    """The ID of the screw that moving `one` along axis turns out of its thread
+    in `other`, or `other` turning off it; else None."""
     way = unit(axis)
-    return any(dist(way, unit(away)) < 1e-6
-               for screw in scene.screws
-               for pair, away in (((screw.id, screw.into), opposite(screw.axis)),
-                                  ((screw.into, screw.id), screw.axis))
-               if pair == (one, other))
+    return next((screw.id for screw in scene.screws
+                 for pair, away in (((screw.id, screw.into), opposite(screw.axis)),
+                                    ((screw.into, screw.id), screw.axis))
+                 if pair == (one, other) and dist(way, unit(away)) < 1e-6), None)
 
 
 def _walk(moving, obstacles, operation, limit, probe, mates, by_design, turns_out):

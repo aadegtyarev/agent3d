@@ -50,12 +50,29 @@ def excess(one, other, axis, stroke, offset=STILL, limit=0.0):
     return False, rest, None
 
 
-def judge(moving, fixed, step, offset, limit, unscrews=False):
+def turns_out(moving, fixed, axis, stroke, offset, screw, limit=0.0):
+    """Does the move of a screw out of its thread pass nothing of the holder
+    beyond what they share at rest? The volume at rest, or None. The other side,
+    the holder across the end of the screw, is the thread and is not looked at:
+    the head may run into the holder by less than the thread shares with it."""
+    if moving.id != screw:
+        moving, fixed, axis = fixed, moving, opposite(axis)
+        offset = tuple(-v for v in offset)
+    moving, fixed, axis, offset = frame.straight(moving, fixed, axis, offset)
+    rest, new, inexact = _passed(moving, fixed, axis, stroke, offset)
+    return rest if new <= max(inexact + NOISE_MM3, limit) else None
+
+
+def judge(moving, fixed, step, offset, limit, screw=None):
     """(the kind of evidence, what to add to the row) of a mated pair whose
     boxes meet: "mated" when the move takes it apart, "risks" when one body
-    drags through the other, "witnesses" when the overlap grows. unscrews: the
-    move turns a screw out of its thread, where what drags is the thread."""
+    drags through the other, "witnesses" when the overlap grows. screw: the ID
+    of the one of the two that this move turns out of its thread."""
     try:
+        if screw:
+            rest = turns_out(moving, fixed, step.axis, step.stroke, offset, screw, limit)
+            if rest is not None:
+                return "mated", dict(rest_mm3=rest)
         more, rest, _ = excess(moving, fixed, step.axis, step.stroke, offset, limit)
         if not more:
             return "mated", dict(rest_mm3=rest)
@@ -70,8 +87,6 @@ def judge(moving, fixed, step, offset, limit, unscrews=False):
                                  rest_mm3=rest, at=grown_point(moving, fixed, way))
     if not all_seen:
         return "unresolved", dict(reason=TOO_LONG, rest_mm3=rest)
-    if unscrews:
-        return "mated", dict(rest_mm3=rest)
     new, place = elsewhere
     said = dict(reason=DRAGS, rest_mm3=rest)
     if new > NOISE_MM3:

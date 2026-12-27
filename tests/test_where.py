@@ -5,6 +5,7 @@ row of a short gap, a point in the middle of its narrowest place."""
 import unittest
 
 from agent3d import Body, Operation, Scene, Screw, State, Step, cad, screws
+from agent3d.boxes import along
 from agent3d.checks import apart, engine
 from agent3d.checks.disassemble import _mated
 
@@ -94,6 +95,33 @@ class Where(unittest.TestCase):
             answer = engine.evaluate(scene, states["s"], ("bolt",),
                                      Operation("out", (Step(axis, 20),)), limit=0)
             self.assertEqual(bool(answer["witnesses"] or answer["risks"]), axis == "+X", axis)
+
+    def test_a_head_that_hits_less_than_the_thread_shares_is_still_found(self):
+        steel = Body(material="bought_generic", made="bought", thread=True, hole=True)
+        screw = Screw("bolt", at=(0, 0, 0), axis="-Z", thread_mm=4, length_mm=10, head_mm=(7, 3),
+                      tool_mm=(8, 5), through={}, into="nut", state="s")
+        for hole in (5, 6.4):  # a roof over the whole head, over its rim
+            frame = (cad.box(-8, 8, -8, 8, -14, 31) - cad.box(-5, 5, -5, 5, 0, 30)
+                     - cad.cylinder(3.3, -12, 0) - cad.cylinder(hole, 29, 32))
+            scene, states, _ = screws.expand(
+                Scene("m", (cad.solid("nut", frame, steel),), screws=(screw,)),
+                {"s": State("s", installed=("nut",))}, {})
+            self.assertNotEqual(apart.answer(scene, states["s"], [], workers=1)["result"], "clear")
+            answer = engine.evaluate(scene, states["s"], ("bolt",),
+                                     Operation("out", (Step("+Z", 60),)), limit=0)
+            self.assertNotEqual(answer["result"], "clear")
+
+    def test_a_knot_judged_the_other_way_round_says_its_own_point(self):
+        core = cad.box(-3, 3, -3, 3, -3, 3)
+        cage = cad.box(-11, 10, -10, 10, -10, 10) - cad.box(-6, 6, -6, 6, -6, 6)
+        for names in (("a", "b"), ("b", "a")):  # the order of the pair follows the shapes
+            parts = (cad.solid(names[0], core), cad.solid(names[1], cage))
+            solids = {part.id: part.shape for part in parts}
+            answer = apart.answer(Scene("m", parts), State("s", installed=("a", "b")), [], workers=1)
+            self.assertTrue(answer["witnesses"])
+            for row in answer["witnesses"]:
+                travel = cad.cad.Location(along(row["axis"], row["offset_mm"]))
+                self.inside(row["at"], solids[row["obstacle"]], solids[row["moving"]].moved(travel))
 
 
 if __name__ == "__main__":

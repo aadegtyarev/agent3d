@@ -14,7 +14,7 @@ from hashlib import sha256
 from dataclasses import replace
 from itertools import combinations
 
-from agent3d.boxes import AXES, box_gap, opposite, swept_box
+from agent3d.boxes import AXES, along, box_gap, opposite, swept_box
 from agent3d.forking import forked
 from agent3d.operation import Step
 from agent3d.part_key import installed
@@ -139,7 +139,9 @@ class Pairs:
         self.kept.save()  # a run that is cut short keeps what it has
 
     def _put(self, key, places, met):
-        self.matrix.update(dict.fromkeys(places, met))
+        """met is of the first place; the second is the same seen the other way round."""
+        first, second = places
+        self.matrix.update({first: met, second: _reversed(met, first[3])})
         if key:
             self.kept.asked[key] = met
 
@@ -159,7 +161,7 @@ class Pairs:
         one, other = self.parts[one], self.parts[other]
         if kind == "mated":
             return _mated(one, other, axis, step.stroke,
-                          unscrews=unscrews(self.scene, one.id, other.id, axis))
+                          screw=unscrews(self.scene, one.id, other.id, axis))
         if kind == "gap":
             return _gap(one, other, step)
         found, row = _judge(replace(one, body=None), replace(other, body=None), step, 0.0,
@@ -172,6 +174,18 @@ class Pairs:
         if frozenset((one.id, other.id)) in self.snaps:
             met["depth_mm"] = _depth(one, other, axis, step.stroke)
         return met
+
+
+def _reversed(met, axis):
+    """The evidence with the other body moving: its point is in the body that
+    stays, one travel back. Without the travel no point is said."""
+    if not met or "at" not in met:
+        return met
+    said = {key: value for key, value in met.items() if key != "at"}
+    if "offset_mm" in met:
+        said["at"] = [round(value - step, 2) + 0.0
+                      for value, step in zip(met["at"], along(axis, met["offset_mm"]))]
+    return said
 
 
 def _print(part):

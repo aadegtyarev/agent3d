@@ -6,7 +6,6 @@ from dataclasses import replace
 from math import ceil
 
 from agent3d.boxes import parse_axis, shifted
-from agent3d.operation import Step
 from . import frame, mated
 
 # What the geometry cannot tell of a pair; any other doubt is only a risk.
@@ -49,23 +48,19 @@ def _pair(row):
     return row["moving"], row["obstacle"]
 
 
-def _mated(one, other, axis, stroke, start=(0.0, 0.0, 0.0), unscrews=False):
+def _mated(one, other, axis, stroke, start=(0.0, 0.0, 0.0), screw=None):
     """{why, at} when a pair that overlaps by design blocks a direction: pulled
     apart, the two must not share more than they do where they stand (a screw
     leaves its thread and does not go sideways). start is where the move of
-    `one` begins, off its place; unscrews: the move turns a screw out of its
-    thread, which only a growing overlap blocks."""
+    `one` begins, off its place; screw: the ID of the one of the two that the
+    move turns out of its thread."""
     try:
+        if screw and mated.turns_out(one, other, axis, stroke, start, screw) is not None:
+            return None
         more, _, at = mated.excess(one, other, axis, stroke, start)
-        more = more and not (unscrews and _turns_out(one, other, axis, stroke, start))
     except Exception as error:
         return dict(why=f"CAD error: {error}")
     return dict(why="more overlap than at rest", at=at) if more else None
-
-
-def _turns_out(one, other, axis, stroke, start):
-    one, other, axis, start = frame.straight(one, other, axis, start)
-    return mated.judge(one, other, Step(axis, stroke), start, 0.0, True)[0] == "mated"
 
 
 def _depth(one, other, axis, stroke, start=(0.0, 0.0, 0.0)):
