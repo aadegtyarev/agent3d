@@ -25,8 +25,9 @@ AT_RISK = "at_risk"
 CLEAR = "clear"
 
 # Where the evidence of a pair goes in the answer. A free pair leaves none.
-WITNESS, RISK, UNRESOLVED, THREADED = EVIDENCE = (
-    "witnesses", "risks", "unresolved", "threaded")
+# The last one, like a thread, changes no verdict; it is said only when found.
+WITNESS, RISK, UNRESOLVED, THREADED, SEATS = EVIDENCE = (
+    "witnesses", "risks", "unresolved", "threaded", "seats")
 FREE = None
 
 THREAD_REASON = ("threaded connection: the margin rule does not apply to it, "
@@ -54,7 +55,9 @@ def evaluate(scene, state, group, operation, *, limit, probe=None):
     if operation.turns:
         found, not_judged, gaps = _turning().walk(moving, obstacles, operation, limit, probe)
     else:
-        (found, not_judged), gaps = _walk(moving, obstacles, operation, limit, probe), None
+        found, not_judged = _walk(moving, obstacles, operation, limit, probe)
+        gaps = None
+    found = {kind: rows for kind, rows in found.items() if rows or kind != SEATS}
 
     result = (BLOCKED if found[WITNESS] else UNKNOWN if found[UNRESOLVED]
               else AT_RISK if found[RISK] else CLEAR)
@@ -83,6 +86,8 @@ def _walk(moving, obstacles, operation, limit, probe):
         for part in _placed(moving, offset):
             for fixed in obstacles:
                 kind, row = _judge(part, fixed, step, limit, probe, offset)
+                if kind is RISK and not distance:  # nothing has moved yet
+                    kind, row = _leaving(part, fixed, step, limit, probe, row)
                 if kind is FREE:
                     not_judged += "required_mm" not in row
                     continue
@@ -92,6 +97,37 @@ def _walk(moving, obstacles, operation, limit, probe):
                     row["path_mm"] = distance + row["offset_mm"]
                 found[kind].append(row)
     return found, not_judged
+
+
+def _leaving(part, fixed, step, limit, probe, row):
+    """A pair at risk that only touches where it stands is a seat the move may
+    leave: it is measured again after twice the required clearance of travel.
+
+    The row then says the gap of the rest of the step and after how far.
+    """
+    shift = 2 * row.get("required_mm", 0.0)
+    if not (0 < shift < step.stroke) or "detail" in row or not _touching(part, fixed):
+        return RISK, row
+    way = along(step.axis, shift)
+    rest = replace(step, stroke=step.stroke - shift)
+    kind, after = _judge(replace(part, bounds=shifted(part.bounds, way)), fixed,
+                         rest, limit, probe, way)
+    if kind is UNRESOLVED or "detail" in after:
+        return RISK, row
+    if kind is WITNESS:
+        return kind, dict(after, offset_mm=shift + after["offset_mm"])
+    return SEATS if kind is FREE else kind, dict(after, after_mm=shift)
+
+
+def _touching(part, fixed):
+    """Do the two touch where they are drawn? Not known: no."""
+    if part.shape is None and fixed.shape is None:
+        return box_gap(part.bounds, fixed.bounds) <= 1e-6
+    try:
+        from .probe import touching
+        return touching(part, fixed)
+    except Exception:
+        return False
 
 
 def assembled(scene, state, *, limit=0.0):
@@ -159,7 +195,7 @@ def bad_pairs(record):
 
 def what_is_wrong(row):
     """A row of evidence in short: the overlap, the reason or the two gaps."""
-    for keys in (("overlap_mm3",), ("reason",), ("gap_mm", "required_mm")):
+    for keys in (("overlap_mm3",), ("reason",), ("gap_mm", "required_mm", "after_mm")):
         if keys[0] in row and row[keys[0]] != "no_overlap":
             return {key: row[key] for key in keys if key in row}
     return {}

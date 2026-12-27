@@ -19,7 +19,7 @@ flowchart TD
     P["a moving body and an obstacle, along one path"] --> O{"confirmed overlap<br/>above limit_mm3?"}
     O -->|yes| B["blocked"]
     O -->|cannot be decided| U["unknown"]
-    O -->|no| G{"gap below<br/>required_mm?"}
+    O -->|no| G{"gap below required_mm,<br/>seats left aside?"}
     G -->|yes| R["at_risk"]
     G -->|no| C["clear"]
 ```
@@ -29,7 +29,8 @@ A path takes the worst of its pairs: `blocked`, then `unknown`, then `at_risk`, 
 The required clearance depends on [what the bodies are made of](model3d.md#bodies). `measured=False` adds to it.
 
 - **A body without `Body`** has no required clearance: `clear` then judges only overlap, and `clearance_not_evaluated` counts such pairs.
-- **`at_risk` with `gap_mm: 0`** is touching: the bodies meet without an overlap. A lid on its box always gives it. Accept it on purpose and write that down.
+- **`at_risk` with `gap_mm: 0`** is touching: the bodies meet without an overlap, such as a part that slides along its support. Accept it on purpose and write that down.
+- **A seat the move leaves** is not a shortage (straight paths, before anything has moved). A pair that touches where it stands, without an overlap, is measured again over the rest of the step, after the first 2 × `required_mm` of travel. A gap of `required_mm` or more there: no finding, and the pair is listed in `seats` with that `gap_mm` and `after_mm`. Less: `at_risk`, and `gap_mm` and `after_mm` say the gap once the seat is left. A step no longer than 2 × `required_mm`, a later step of the path and a path with turning keep `gap_mm` 0. What the two bodies come near only within that first travel (a low rib beside the seat) is not seen as a shortage; an overlap there still is.
 
 ## The answer
 
@@ -41,7 +42,7 @@ The answer is short: `summary`, then `problems`, one row per bad pair of the req
 | `result` | the verdict of this pair; the verdict of a request is the worst of its rows |
 | `bodies` | the two bodies |
 | `at` | the path where the pair was found (`assembled:` has none), and at which millimetre of it, when the pose is known |
-| `what` | `overlap_mm3`, or `gap_mm` and `required_mm`, or `reason` |
+| `what` | `overlap_mm3`, or `gap_mm` and `required_mm` (and `after_mm`, for a seat), or `reason` |
 
 Then `checked`, `carried_over`, `changes` (if there was something to compare with), `measure_first` and `results` (name → verdict, for programs; the text gives only the count).
 
@@ -52,6 +53,7 @@ Then `checked`, `carried_over`, `changes` (if there was something to compare wit
 - In text, empty values are left out and numbers have up to 4 significant digits (more when a gap would otherwise look equal to the required one); JSON has them as they are.
 - `clearance_not_evaluated`: the number of pairs where one body has no `Body`: no clearance was applied, only geometry judged.
 - `threaded`: threaded pairs, counted neither as free nor as an obstacle.
+- `seats`: pairs that only touched at the start and are clear once the move has left them; only when there are any.
 
 ## Variants
 

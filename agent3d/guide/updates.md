@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: seats a move leaves
+
+- **A part lifted off its support is no longer `at_risk` with `gap_mm: 0`** on a straight path of `check` and in `disassemble`: the gap is measured once the move has left the seat ([how](check.md#how-a-pair-is-judged)). Remove your accepted `at_risk` of such seats. Where one is still `at_risk`, its `gap_mm` is now a real shortage.
+
 ## 27.12.2026: wires
 
 - New [`cad.wire`](wires.md): a tube through your points as a body of the assembly; `check` answers `wire:ID` about bend and length and lists the lengths in `wires`; `parts` buys them; `picture --problem wire:ID` marks the place. If you drew wires as solids of your own, replace them and remove them from `excluded`: `disassemble` leaves them out by itself. Name connectors, not printed walls, as `ends`. Models without wires answer as before; the first `--since` after the update recalculates everything once.

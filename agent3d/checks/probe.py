@@ -18,6 +18,9 @@ FAR_MM = 20.0
 NOISE_MM3 = 1e-6
 """the volume the kernel may find between bodies that only touch"""
 
+TOUCH_MM = 1e-4
+"""solids this near touch"""
+
 # id of a shape -> what was computed of it. The shape is kept too, so that its
 # id cannot be reused by another body.
 _MESHES, _SWEEPS = {}, {}
@@ -83,6 +86,11 @@ def shared(moving, fixed, axis, stroke):
     skin = sum(min(piece.volume(), (slack + more) * piece.surface_area() / 2)
                for piece in (passed - rest).decompose())
     return rest.volume(), passed.volume(), skin
+
+
+def touching(one, other):
+    """Do the solids touch or overlap where they stand?"""
+    return _solid(one).distance_to(_solid(other)) <= TOUCH_MM
 
 
 def _apart(moving, obstacle, slack, axis, distance, offset):

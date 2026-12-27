@@ -5,6 +5,7 @@ import unittest
 from dataclasses import replace
 from types import SimpleNamespace
 
+from agent3d import cad
 from agent3d.checks.engine import assembled, evaluate
 from agent3d.operation import Operation, Step
 from agent3d.project import read
@@ -273,6 +274,85 @@ class Rejected(unittest.TestCase):
         threaded = [(row["moving"], row["obstacle"]) for row in out["threaded"]]
         self.assertEqual(threaded, [("screw", "part")])
         self.assertIn("thread", out["threaded"][0]["reason"])
+
+
+PRINTED = Body(material="petg", made="printed", hole=False)
+
+
+def solids(*shapes, **state_of):
+    """A scene of printed solids, the first one moving: a, b, c…"""
+    parts = tuple(cad.solid(name, shape, PRINTED) for name, shape in zip("abc", shapes))
+    return Scene("m", parts), State("s", tuple(p.id for p in parts), **state_of)
+
+
+def move(pair, *steps):
+    scene, state = pair
+    steps = tuple(Step(axis, stroke) for axis, stroke in steps)
+    return evaluate(scene, state, ("a",), Operation("move", steps), limit=0)
+
+
+def boxes(*bounds, **state_of):
+    """The same with bodies that are exactly their box."""
+    parts = tuple(Instance(name, one, body=PRINTED) for name, one in zip("abc", bounds))
+    return Scene("m", parts), State("s", tuple(p.id for p in parts), **state_of)
+
+
+class Seats(unittest.TestCase):
+    """A pair that only touches where the path starts and separates on it."""
+    BASE = (0, 10, 0, 10, 0, 2)
+    ON = (0, 10, 0, 10, 2, 4)
+
+    def test_lifting_off_a_seat_is_clear_and_listed(self):
+        for pair in (boxes(self.ON, self.BASE),
+                     solids(cad.box(*self.ON), cad.box(*self.BASE))):
+            out = move(pair, ("+Z", 10))
+            self.assertEqual((out["result"], out["risks"]), ("clear", []))
+            seat, = out["seats"]
+            self.assertAlmostEqual(seat["after_mm"], 2 * seat["required_mm"])
+            self.assertAlmostEqual(seat["gap_mm"], seat["after_mm"])
+
+    def test_a_curved_body_leaves_its_seat(self):
+        ball = cad.ball((5, 5, 5), 3)
+        out = move(solids(ball, cad.box(*self.BASE)), ("+Z", 10))
+        self.assertEqual((out["result"], len(out["seats"])), ("clear", 1))
+
+    def test_a_wall_beside_the_seat_is_still_a_shortage_and_says_its_gap(self):
+        base = cad.box(*self.BASE) + cad.box(10.2, 11, 0, 10, 0, 20)
+        out = move(solids(cad.box(*self.ON), base), ("+Z", 10))
+        self.assertEqual(out["result"], "at_risk")
+        risk, = out["risks"]
+        self.assertAlmostEqual(risk["gap_mm"], 0.2, places=3)
+        self.assertGreater(risk["after_mm"], 0)
+
+    def test_sliding_along_a_seat_stays_at_risk(self):
+        for pair in (boxes(self.ON, self.BASE),
+                     solids(cad.box(*self.ON), cad.box(*self.BASE))):
+            out = move(pair, ("+X", 5))
+            self.assertEqual((out["result"], out["risks"][0]["gap_mm"]), ("at_risk", 0.0))
+            self.assertNotIn("seats", out)
+
+    def test_a_seat_too_steep_for_the_move_stays_at_risk(self):
+        # The seat is inclined 80 deg: lifting 2 x required gives a gap of 0.35 x required.
+        import build123d as bd
+
+        def half(z):
+            return bd.Rot(0, 80, 0) * bd.Pos(0, 0, z) * bd.Box(6, 6, 2)
+        out = move(solids(half(1), half(-1)), ("+Z", 10))
+        self.assertEqual(out["result"], "at_risk")
+        risk, = out["risks"]
+        self.assertAlmostEqual(risk["gap_mm"], risk["after_mm"] * 0.17365, places=3)
+
+    def test_a_step_no_longer_than_the_travel_decides_nothing(self):
+        out = move(boxes(self.ON, self.BASE), ("+Z", 0.5))
+        self.assertEqual((out["result"], out["risks"][0]["gap_mm"]), ("at_risk", 0.0))
+
+    def test_a_later_step_has_no_seat(self):
+        out = move(boxes(self.ON, self.BASE), ("+Z", 5), ("-Z", 5), ("+Z", 5))
+        self.assertEqual(out["result"], "at_risk")
+
+    def test_an_overlap_on_the_way_stays_blocked(self):
+        hook = cad.box(*self.BASE) + cad.box(10, 12, 0, 10, 0, 12) + cad.box(8, 12, 0, 10, 10, 12)
+        self.assertEqual(move(solids(cad.box(*self.ON), hook), ("+Z", 10))["result"], "blocked")
 
 
 if __name__ == "__main__":
