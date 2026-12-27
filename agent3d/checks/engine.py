@@ -14,7 +14,6 @@ from dataclasses import replace
 from itertools import combinations
 from math import isfinite, prod
 
-from agent3d.answer import extra
 from agent3d.boxes import along, box_gap, peak_overlap, shifted, swept_box
 from agent3d.project import state_problem
 from . import clearance
@@ -225,10 +224,7 @@ def _placed(moving, offset):
 
 
 def _turning():
-    try:
-        from . import turning
-    except ImportError as error:
-        raise extra("a path with a turning step", "cad", error)
+    from . import turning
     return turning
 
 
