@@ -6,7 +6,7 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 ## 27.12.2026: the list over the model on a phone
 
-- [`view`](picture.md): on a narrow screen the list of bodies has a light background at once, not only after a touch. Make the page again to get it.
+- [`view`](picture.md): on a narrow screen the list of bodies has a light background at once, not only after a touch. The idle list of face, edge and vertex is gone, and the panel of layers no longer covers the slider of the exploded view. Make the page again to get it.
 
 ## 27.12.2026: falls
 
