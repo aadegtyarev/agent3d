@@ -39,10 +39,10 @@ UNKNOWN = ("Solder and tightening are not known to the tool, glue only where the
            "This is one possible order, found by geometry.")
 
 
-def order(record, instances, screws):
+def order(record, instances, screws, pairs=()):
     """[(group, its start, its steps)] in the order of assembly: the groups put
     together aside first, the product (group None) last. A step is {bodies,
-    moves, what, puts, snapped}; identical parts put in one after another the
+    moves, what, puts, snapped, held}; identical parts put in one after another the
     same way are one step."""
     what = _identical(instances, screws)
     scopes = {}  # the group -> its steps of taking apart, the last first
@@ -50,8 +50,14 @@ def order(record, instances, screws):
         scopes.setdefault(frozenset(step.get("within", ())), []).append(step)
     scopes[frozenset()] = scopes.pop(frozenset(), [])  # the product comes last
     letters = {group: chr(ord("A") + n) for n, group in enumerate(filter(None, scopes))}
-    return [(letters.get(group), *_scope(group, taken, instances, what, letters))
-            for group, taken in scopes.items()]
+    found = [(letters.get(group), *_scope(group, taken, instances, what, letters))
+             for group, taken in scopes.items()]
+    for pair in pairs:  # said where the second of the two is put in
+        meet = [step for _, _, steps in found for step in steps
+                if len({pair.part, pair.to} & set(step["bodies"])) == 1]
+        if pair.kind == "held" and meet and pair.why not in meet[-1]["held"]:
+            meet[-1]["held"].append(pair.why)
+    return found
 
 
 def _scope(group, taken, instances, what, letters):
@@ -62,7 +68,7 @@ def _scope(group, taken, instances, what, letters):
         kin = what.get(bodies[0]) if len(bodies) == 1 else None
         alike = kin and (kin, [axis for axis, _ in moves], moves[:-1], "snapped" in step)
         if not (alike and steps and steps[-1]["alike"] == alike):
-            steps.append(dict(bodies=[], moves=moves, alike=alike, what=kin[1] if kin else "",
+            steps.append(dict(bodies=[], moves=moves, alike=alike, what=kin[1] if kin else "", held=[],
                               snapped="snapped" in step, puts=letters.get(frozenset(bodies))))
         steps[-1]["bodies"] += bodies
     moved = {one for step in steps for one in step["bodies"]}
@@ -391,6 +397,8 @@ def _caption(number, group, step, made, listed):
         said.append((f"in {len(step['moves'])} moves, the last one {round(step['moves'][0][1], 1):g} mm", ""))
     if step["snapped"]:
         said.append(("snaps in", ""))
+    if step["held"]:
+        said.append((f"held by: {'; '.join(step['held'])}", ""))
     return said
 
 

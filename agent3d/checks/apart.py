@@ -22,6 +22,8 @@ from .pairs import Kept, Pairs
 from .paths import Paths
 
 NO_WAY = "no straight way out along the axes found"
+HOLDS = ("snaps", "held")
+"""the Pairs that keep a part on; what is glued moves as one with it"""
 WIRE_LEFT = "a wire"
 
 
@@ -37,11 +39,14 @@ def held(scene, state):
     return [key for key in state.installed if key not in state.excluded and key not in loose]
 
 
-def answer(scene, state, groups, *, requested=(), kept=None, workers=WORKERS, timeout=None):
+def answer(scene, state, groups, *, requested=(), kept=None, whole=True, workers=WORKERS,
+           timeout=None):
     """The record of one state: steps, stuck and knots, and the bad pairs as
-    rows of evidence. scene is the one in the state."""
+    rows of evidence; of a whole product also what nothing holds. scene is the
+    one in the state."""
     order, steps, stuck, found, pairs, paths = _taken(
         scene, state, groups, requested, kept, workers=workers, timeout=timeout)
+    loose = _not_held(scene, state, order, groups, pairs, paths) if whole else []
     left_out = _left_out(scene, state, order)
     gaps, accepted = _gap_rows(scene, order, steps, pairs, paths)
     # A gap that only a measurement settles is not a problem of the design.
@@ -53,11 +58,12 @@ def answer(scene, state, groups, *, requested=(), kept=None, workers=WORKERS, ti
                                                ("risks", AT_RISK)) if by_kind[kind]), CLEAR)
     record = dict(model=scene.model, state=state.name, result=result, **by_kind,
                   steps=steps, stuck=stuck, knots=found,
+                  **({"not_held": loose} if loose else {}),
                   **({"left_out": left_out} if left_out else {}),
                   **({"unmeasured": unmeasured, "to_measure": guessed(unmeasured)}
                      if unmeasured else {}),
                   clearance_not_evaluated=0, **({"accepted": accepted} if accepted else {}))
-    record["good_to_print"] = result == CLEAR and not (stuck or found or unmeasured
+    record["good_to_print"] = result == CLEAR and not (stuck or found or unmeasured or loose
                                                       or unjudged(record))
     return record
 
@@ -86,6 +92,30 @@ def _taken(scene, state, groups, requested, kept, **running):
     steps, stuck, found = taken()
     kept.save()
     return order, steps, stuck, found, pairs, paths
+
+
+def _not_held(scene, state, order, groups, pairs, paths):
+    """[{bodies, leaves}] of the units and groups that leave the complete state,
+    with nothing taken off, and that nothing declared holds: a Pair of HOLDS or a
+    mated one (a thread, an interference fit) with a body outside. The biggest
+    unit is what the others are held to: it is not asked, nor is a group around
+    one that is already named or around the biggest."""
+    unit = knots.units(order, scene.pairs)
+    biggest = lambda bodies: set(max((unit[key] for key in bodies), key=paths.size, default=()))
+    base = biggest(order)
+    ties = [{p.part, p.to} for p in scene.pairs if p.kind in HOLDS] + list(map(set, state.mated))
+    ties = [tie for tie in ties if tie <= set(order)]
+    found, named = [], set()
+    for group in _candidates(order, groups, unit):
+        bodies = set(group)
+        if bodies & base or biggest(group) <= named or any(len(tie & bodies) == 1 for tie in ties):
+            continue
+        ways = {axis: way for (_, axis), way in pairs.computed([group]).items()}
+        ways.update((name, way) for (of, name), way in paths.requested().items() if of == group)
+        if leaves := [name for name, way in ways.items() if not way["blocked"]]:
+            found.append(dict(bodies=list(group), leaves=leaves))
+            named |= bodies
+    return found
 
 
 def _left_out(scene, state, order):
@@ -144,7 +174,8 @@ def _gap_rows(scene, order, steps, pairs, paths):
     unknown gap, the rows of the gaps the project accepted). Not
     of a Pair of the scene, nor of a screw and what it passes: that
     hole is the screw's own (screws.py)."""
-    declared = {frozenset((p.part, p.to)) for p in scene.pairs if p.kind != "accepted"}
+    declared = {frozenset((p.part, p.to)) for p in scene.pairs
+                if p.kind not in ("accepted", "held")}
     declared |= {frozenset((screw.id, part)) for screw in scene.screws for part in screw.through}
     parts = {part.id: part for part in scene.instances}
     found, taken, standing = [], [], {}

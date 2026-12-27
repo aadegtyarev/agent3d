@@ -82,6 +82,7 @@ def run_requests(scene, states, requests, *, workers=WORKERS, timeout=TIMEOUT):
             files[request["kept"]] = Kept(request["kept"])
         found[name] = apart.answer(in_state(scene, state), state, request["apart"],
                                    requested=request["paths_of"], kept=files[request["kept"]],
+                                   whole=request["whole"],
                                    workers=workers, timeout=timeout)
         if request.get("stands_for"):
             found[name]["stands_for"] = request["stands_for"]
@@ -150,6 +151,7 @@ def _fingerprint(scene, states, request):
         if "apart" in request:
             # What the question reads beside its bodies and the Pairs.
             asked += (request["apart"], request["paths_of"], request["stands_for"],
+                      request.get("whole"),
                       tuple(replace(screw, shape=None) for screw in scene.screws),
                       tuple((part.id, part.wire) for part in scene.instances if part.wire))
         asked += pairs

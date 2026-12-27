@@ -19,6 +19,7 @@ from agent3d.visual import findings
 # A cantilever under a load, and a lid that turns into a post.
 MODEL = '''
 from agent3d import Body, Instance, Joint, Load, Operation, Scene, State, Step
+from agent3d.scene import Pair
 
 PETG = Body(material="petg", made="printed", hole=False)
 FORCE = -5
@@ -31,7 +32,8 @@ def load():
                   joints=(Joint(a="beam", kind="support", at=((0, 105, 5), 8)),),
                   loads=(Load(case="push", on="beam", at=((60, 105, 5), 8),
                               force_n=(0, 0, FORCE), source="by hand"),),
-                  limits={"push": (12.0, ("beam",))})
+                  limits={"push": (12.0, ("beam",))},
+                  pairs=(Pair("beam", "lid", "held", "a jig"), Pair("post", "lid", "held", "a jig")))
     states = {"all": State("all", installed=("beam", "lid", "post"))}
     turn = Operation("open", (Step(angle_deg=100, about=(0, 0, 8), turn_axis="+X"),))
     return scene, states, {"open": dict(state="all", group=("lid",), paths=[turn],

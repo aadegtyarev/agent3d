@@ -4,7 +4,7 @@ import math
 from build123d import Polyline, Pos, extrude, make_face
 
 from agent3d import Body, Chain, Enclosure, Joint, Load, PrintSettings, Scene, Sight, State
-
+from agent3d.scene import Pair
 from fault_base import BOUGHT, Case, PRINTED, UP, box, cad, hit, move, product, solid
 
 
@@ -276,7 +276,8 @@ def printed_instruction(gap):
     drawn only of a gap that is enough."""
     tray = cad.box(0, 24, 0, 20, 0, 10) - cad.box(2, 22, 2, 18, 2, 11)
     return product([solid("tray", tray), solid("block", cad.box(2 + gap, 22 - gap, 2 + gap,
-                                                              18 - gap, 2, 8))])
+                                                              18 - gap, 2, 8))],
+                   pairs=(Pair("block", "tray", "held", "its weight"),))
 
 
 CASES = [

@@ -333,7 +333,7 @@ class Hollows(Case):
 class Command(Case):
     def test_the_example_of_the_guide_runs(self):
         model3d, robot, run = [block for language, block in re.findall(
-            r"```(python|py|xml)\n(.*?)```", GUIDE.read_text(), re.S)
+            r"```(python|py|xml)\n(.*?)```", GUIDE.read_text(encoding="utf-8"), re.S)
             if "def load" in block or language != "python"]
         for name, text in (("model3d.py", model3d), ("robot.xml", robot), ("run.py", run)):
             (self.folder / name).write_text(text)

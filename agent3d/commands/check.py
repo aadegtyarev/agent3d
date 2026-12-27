@@ -154,6 +154,7 @@ def _answer(args, scene, current, earlier):
             "problems": _problems(current["results"]),
             **_not_printable(current["results"]),
             **accepted_pairs(current["results"]), **_snapped(current["results"]),
+            **_not_held(current["results"]),
             **({"never_installed": current["never_installed"]}
                if current["never_installed"] else {}),
             **({"declared_bases": current["declared_bases"]}
@@ -173,6 +174,9 @@ def _not_printable(records):
            for key, why in record.get("left_out", {}).items()}
     why = [f"{len(bodies)} bodies to measure first: gaps on the way out are short beside "
            "guessed sizes (measure_first)"] if bodies else []
+    if loose := _not_held(records):
+        why.append(f"nothing declared holds the parts of {len(loose['not_held'])} rows of "
+                   'not_held: draw the fastening or say it, Pair(part, to, "held", why)')
     if held := {key for record in records.values() for key in apart.unjudged(record)}:
         why.append(f"{len(held)} bodies left out of the question (left_out)")
     return {**({"not_good_to_print": "; ".join(why)} if why else {}),
@@ -196,6 +200,15 @@ def _snapped(records):
             for row in step.get("snapped", ()):
                 found.setdefault(tuple(sorted(row["bodies"])), dict(request=name, **row))
     return {"snapped": list(found.values())} if found else {}
+
+
+def _not_held(records):
+    """The parts that nothing holds, each said once over the states."""
+    found = {}
+    for name, record in sorted(records.items()):
+        for row in record.get("not_held", ()):
+            found.setdefault(tuple(row["bodies"]), dict(request=name, **row))
+    return {"not_held": list(found.values())} if found else {}
 
 
 def _details(args, records):

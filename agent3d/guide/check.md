@@ -58,6 +58,14 @@ For the states that hold most the tool adds a request `apart:state name` by itse
 
 Short gaps are one row per move: the worst pair, the other neighbours by name in `also`; the report and `--request apart:…` keep every pair. A gap that a request of the project already names on the same pair and axis, as small or smaller, is not said twice; nor is a row that two states share. A short gap above 0 beside a body that was never measured is no problem of the design yet: the body goes to [`measure_first`](#what-to-measure-first), `not_good_to_print` says how many wait, and `good_to_print` stays false. `picture --problem apart:state:BODY` draws the pair that moves `BODY`. The details (`--request apart:…`, or the report) hold `steps`, `knots`, `stuck` and `good_to_print`: true only with no knot, no short or unknown gap, nothing left to measure and nothing left out but wires. Left out are excluded bodies, bodies without `Body` (their clearance is not judged) and wires: the answer lists them in `left_out`. A wire alone does not hold the order back: it is laid by hand, and its own checks are [`wire:`](wires.md). Only then is the order one to print: [`picture --assembly`](picture.md#the-order-of-assembly).
 
+### Is every part held
+
+The same question finds a forgotten fastening: a part, or a declared `group`, that leaves the finished product with nothing taken off first, and that nothing declared holds. Each is a row of `not_held` (`bodies`, `leaves`: the free ways), not a problem: the model may simply not say what holds it, and `good_to_print` stays false until it does.
+
+- **Holds:** what geometry locks (a screwed-down lid cannot lift past the heads), a [`mated`](#overlaps-as-assembled-and-mated) pair (a thread, an interference fit), `glued` (one body), `snaps` and `held`. **Does not:** `slides`, `accepted`, a flat contact.
+- **Answer each row:** draw the fastening, or say it once: `Pair("lid", "box", "held", "two magnets")`: friction, its weight, a cable tie, a screw that is not drawn. It holds both of the two, and the [instruction](picture.md#the-order-of-assembly) says it at the step: "held by: two magnets".
+- The biggest part (by its box) is what the others are held to: it is not asked. A group is not asked when its biggest part is already named, and a state with bodies taken off is not asked at all. Only straight ways and the declared paths, no forces and no shaking: whether the magnet is strong enough is for [`drop`](drop.md) and a simulator.
+
 ### The moves it tries
 
 - A straight move along each axis, out of the product.
@@ -75,6 +83,7 @@ What two bodies are to each other belongs to the product, so it is said once, in
 | `glued` | the first is glued or moulded into the second: the two are one body, and so is all that is glued to either. A knob glued to a screw turns it |
 | `slides` | they touch by design (a rail, a ledge, a ball in its cup, a tyre on its hub) |
 | `snaps` | one gives way (a catch, a flexing part) |
+| `held` | something not drawn keeps the two together ([is every part held](#is-every-part-held)); ways and gaps are judged as without it |
 | `accepted` | a gap below the required one that you keep: `Pair("lid", "rail", "accepted", "a sliding fit, tried on a print", gap_mm=0.2)` |
 
 `glued` and `slides` say the two **touch**: no clearance is asked between them, and a move that drives one into the other is a finding, listed otherwise in the `mated` of a request. An overlap where they stand is a finding as for any pair, unless the pair is also in `State.mated`, the word for an overlap meant by design: so a later edit that draws the lid into its rail is named. Touching anywhere between the two is accepted, not only on the rail that was meant.
@@ -129,6 +138,8 @@ The answer is short: `summary`, then `problems`, one row per bad pair of the req
 | `bodies` | the two bodies |
 | `at` | the path where the pair was found (`assembled:` has none), and at which millimetre of it, when the pose is known |
 | `what` | `overlap_mm3`, or `gap_mm` and `required_mm` (and `after_mm`, for a seat), or `reason` |
+
+[`not_held`](#is-every-part-held) (only if there are any): the parts that nothing holds.
 
 `never_installed` (only if there are any) names the bodies that no state holds: nothing was checked against them, whatever `summary` says.
 

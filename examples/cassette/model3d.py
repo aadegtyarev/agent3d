@@ -6,6 +6,7 @@ the repository: agent3d check --project examples/cassette
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from agent3d import Body, Instance, Operation, Scene, State, Step
+from agent3d.scene import Pair
 
 MODEL = "cassette"
 STROKE = 12.0
@@ -46,7 +47,9 @@ def assemble(params=None):
     body = Instance("body", (0, 1, 0, 4, 0, 4), body=BODY)
     tab_body = Instance("tab", (0, 1, 4, tab, 0, 4), body=BODY)
     stop = Instance("stop", (4, 5, 5, 6, 0, 4), body=STOP)
-    scene = Scene(model=MODEL, instances=(body, tab_body, stop))
+    scene = Scene(model=MODEL, instances=(body, tab_body, stop), pairs=(
+        Pair("tab", "body", "held", "a dovetail on the drawer, which is not drawn"),
+        Pair("stop", "body", "held", "screwed to the cabinet, which is not drawn")))
     states = {
         "empty": State(name="empty", installed=("body", "tab"),
                        absent={"stop": "the stop is not installed"}),

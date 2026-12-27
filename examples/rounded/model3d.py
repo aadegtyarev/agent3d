@@ -11,6 +11,7 @@ import build123d
 from agent3d import Body, Drop, Operation, Scene, Sight, State, Step
 from agent3d import cad
 from agent3d.build import build
+from agent3d.scene import Pair
 
 MODEL = "rounded"
 RADIUS = 4.0
@@ -49,7 +50,8 @@ def load():
         sights=(Sight("eye", at=(70, 10, 30), axis=(-1, 0, -1), cone_deg=30, reach_mm=80,
                       floor_mm=0.0, state="service"),),
         # A fall with nothing soft: agent3d drop answers short.
-        drop=Drop(height_mm=500, travel_mm=3))
+        drop=Drop(height_mm=500, travel_mm=3),
+        pairs=(Pair("rib", "battery", "held", "part of the housing, which is not drawn"),))
     states = {"service": State("service", installed=("battery", "rib"),
                                absent={"lid": "taken off before the battery"})}
     requests = {"battery": dict(state="service", group=("battery",), limit_mm3=0.0,

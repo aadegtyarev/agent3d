@@ -32,7 +32,9 @@ def assemble(params):
                   core=cad.box(56, 85, 6, 34, 6, 14), tight=cad.box(100, 120, 0, 20, 0, 5),
                   nail=cad.box(120 + gap, 125, 0, 20, 0, 5))
     parts = tuple(cad.solid(n, s, petg) for n, s in shapes.items())
-    scene = Scene("tower", parts, pairs=(Pair("badge", "base", "glued", "tape"),))
+    scene = Scene("tower", parts, pairs=(
+        Pair("badge", "base", "glued", "tape"),
+        *(Pair(one, "cup", "held", "a jig") for one in ("base", "core", "tight", "nail", "holder"))))
     states = {"all": State("all", installed=tuple(shapes))}
     group = dict(state="all", group=("holder", "pin"), limit_mm3=0,
                  paths=[Operation("up", (Step("+Z", 40),))])
@@ -55,13 +57,16 @@ class Order(unittest.TestCase):
         steps = [dict(bodies=bodies, axis=axis, stroke_mm=50) for bodies, axis in taken]
         steps.append(dict(bodies=["pin"], axis="+X", stroke_mm=9, within=["cup", "pin"],
                           moves=[["+Z", 3], ["+X", 9]], snapped=[{}]))
-        sequences = booklet.order(dict(steps=steps), parts, ())
+        pairs = (Pair("d", "a", "held", "a magnet"), Pair("pin", "cup", "held", "a tie"))
+        sequences = booklet.order(dict(steps=steps), parts, (), pairs)
         (group, start, inner), (product, _, outer) = sequences
         self.assertEqual((group, start, product), ("A", ["cup"], None))
         self.assertEqual((inner[0]["moves"], inner[0]["snapped"]), ([("+Z", 3), ("+X", 9)], True))
         self.assertEqual([step["bodies"] for step in outer],
                          [["cup", "pin"], ["d"], ["long"], ["c"], ["b", "a"]])
         self.assertEqual(outer[0]["puts"], "A")
+        self.assertEqual([step["held"] for step in (*inner, *outer)],
+                         [["a tie"], [], [], [], [], ["a magnet"]], "at the second of the two")
 
     def test_what_is_glued_is_said_with_why(self):
         pairs = (Pair("a", "c", "glued", "tape"), Pair("b", "c", "glued", "tape"),

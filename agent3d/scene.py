@@ -401,7 +401,7 @@ class Drop:
     """the state whose bodies are in place; None: the only one, or --state"""
 
 
-PAIRS = ("glued", "slides", "snaps", "accepted")
+PAIRS = ("glued", "slides", "snaps", "accepted", "held")
 TOUCH = ("glued", "slides")
 """the kinds that touch by design: no clearance is asked, an overlap is still one"""
 
@@ -415,7 +415,9 @@ class Pair:
     ball in its cup); touching is no finding, a growing overlap is. snaps: one
     gives way (a catch, a soft part); the order of disassembly takes any move
     that parts them, also one that drives the one into the other. accepted: a
-    gap below the clearance that is taken as it is, down to `gap_mm`.
+    gap below the clearance that is taken as it is, down to `gap_mm`. held:
+    something the model does not draw keeps the two together (a magnet,
+    friction, weight, a cable tie); it changes no judgement of a way or a gap.
     """
     part: str
     to: str

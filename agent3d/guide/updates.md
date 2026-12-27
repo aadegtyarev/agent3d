@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: `check` asks whether every part is held
+
+- A full `check` may get a new list, [`not_held`](check.md#is-every-part-held): parts that leave the finished product with nothing taken off and that nothing declared holds. `good_to_print` is false meanwhile. Draw the fastening or declare the new `Pair(part, to, "held", why)`. No verdict changes.
+
 ## 27.12.2026: the order of assembly in pictures
 
 - New [`picture --assembly`](picture.md#the-order-of-assembly): pages to print from the order that [`check`](check.md#does-it-come-apart) finds, refused unless it says `good_to_print` and the last full `check` of this version of the model passed.

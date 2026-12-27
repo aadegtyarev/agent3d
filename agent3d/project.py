@@ -267,6 +267,8 @@ def _apart(module, scene, states, requests, judged):
     kept = file and Path(file).parent / ".cache" / re.sub(r"[^\w.-]", "_",
                                                          f"apart.{scene.model}.json")
     return {APART + name: dict(state=name, apart=groups, paths_of=paths, stands_for=stands[name],
+                               # A state with bodies taken off is not asked what holds them.
+                               whole=not any(held[name] < held[other] for other in names),
                                kept=kept, states=len(most))
             for name in most}
 

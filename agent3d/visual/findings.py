@@ -191,17 +191,22 @@ def orders(records, states, drawn):
     apart, and whether it is good to print."""
     paths, notes = [], []
     for record in records:
-        name, short = record["state"], len(record["risks"]) + len(record["unresolved"])
-        said = "good to print" if record["good_to_print"] else (
-            f"NOT good to print: {len(record['stuck'])} bodies held, "
-            f"{short} pairs with a short or unknown gap, "
-            f"{len(record.get('to_measure', ()))} bodies to measure, "
-            f"{len(apart.unjudged(record))} left out")
+        name = record["state"]
+        said = "good to print" if record["good_to_print"] else f"NOT good to print: {_open(record)}"
         found = _order(f"order, {name}: {said}", record, states[name], drawn)
         paths += found
         if not found:  # else the title of the path says it
             notes.append(f"order of {name}: {said} (agent3d check says why)")
     return paths, notes + _reshaped({record["state"] for record in records}, states)
+
+
+def _open(record):
+    """How much of each keeps an order from being good to print, in words."""
+    count = {"bodies stuck": record["stuck"],
+             "pairs with a short or unknown gap": [*record["risks"], *record["unresolved"]],
+             "bodies to measure": record.get("to_measure", ()),
+             "left out": apart.unjudged(record), "not held": record.get("not_held", ())}
+    return ", ".join(f"{len(found)} {what}" for what, found in count.items() if found)
 
 
 def moves_of(step):
@@ -218,6 +223,7 @@ def unsettled(record):
         short_gaps=[f"{' / '.join(pair)}: {_words(row, pair)}"
                     for row in gaps for pair in [[row["moving"], row["obstacle"]]]],
         to_measure=record.get("to_measure", []),
+        not_held=[" + ".join(row["bodies"]) for row in record.get("not_held", ())],
         left_out=[f"{key}: {why}" for key, why in apart.unjudged(record).items()])
     return {key: [*all_of[:5], *([f"and {len(all_of) - 5} more"] if len(all_of) > 5 else [])]
             for key, all_of in found.items() if all_of}

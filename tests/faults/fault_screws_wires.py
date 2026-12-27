@@ -1,5 +1,6 @@
 """check: screws and wires."""
 from agent3d import Screw, State
+from agent3d.scene import Pair
 
 from fault_base import BOUGHT, Case, Step, UP, box, cad, hit, move, product, solid
 
@@ -12,6 +13,16 @@ def screwed(extra=(), hole=2.5, lid_hole=3.4, boss_top=20, seat=23):
     screw = Screw("screw", thread_mm=3, length_mm=10, head_mm=(5.5, 3), at=(10, 15, seat),
                   axis="-Z", through={"lid": 3}, into="base", tool_mm=(6, 50), state="closed")
     return product([solid("base", base), solid("lid", lid), *extra], screws=(screw,))
+
+
+def lid_fastened(by):
+    """The same lid on its boss: with the screw, a declared magnet, or nothing."""
+    scene, _, _ = screwed()
+    if by == "screw":
+        return screwed()
+    parts = [part for part in scene.instances if part.id != "screw"]
+    held = (Pair("lid", "base", "held", "a magnet"),) if by == "magnet" else ()
+    return product(parts, pairs=held)
 
 
 def lid_off(held):
@@ -182,6 +193,8 @@ def sat(result, *bodies):
 
 SHUT = "assembled:closed"
 CASES = [
+    Case("screw_forgotten", "check", lid_fastened, "screw", "none", ("not_held", "lid")),
+    Case("magnet_not_said", "check", lid_fastened, "magnet", "none", ("not_held", "lid")),
     Case("tool_under_shelf", "check", shelf_over, 76.05, 75.95, sat("blocked", "tool:screw", "shelf")),
     Case("tool_by_wall", "check", wall_beside, 0.05, -0.05, sat("blocked", "tool:screw", "wall")),
     # Guide: a thread farther than 0.1 mm from the shank holds nothing.

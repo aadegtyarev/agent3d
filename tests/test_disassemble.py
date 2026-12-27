@@ -284,6 +284,7 @@ class Review(unittest.TestCase):
         scene, state = scene_of({"a": (0, 10, 0, 10, 0, 5), "b": (0, 10, 0, 10, 20, 25)})
         scene = replace(scene, instances=tuple(replace(part, body=Body(material="petg", made="printed", hole=False))
                                                for part in scene.instances))
+        scene = replace(scene, pairs=(Pair("b", "a", "held", "a magnet"),))
         for excluded, good in (({}, True), ({"b": "soft"}, False)):
             record = answer(scene, replace(state, excluded=excluded), [], workers=1)
             self.assertEqual((record["good_to_print"], list(record.get("left_out", {}))),

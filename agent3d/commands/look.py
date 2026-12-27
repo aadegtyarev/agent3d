@@ -186,7 +186,7 @@ def _assembly(args, module):
     record, = _orders(args, scene, states, requests, state.name)
     open_points = _printable(args, requests, record)
     there, drawn = _assembled_bodies(scene, state)
-    sequences = booklet.order(record, there, scene.screws)
+    sequences = booklet.order(record, there, scene.screws, scene.pairs)
     solids = {part.id: model.solid(part) for part in there}
     pages, steps, prepare = apart(
         booklet.write, out, booklet.title(head, state.name, not open_points),

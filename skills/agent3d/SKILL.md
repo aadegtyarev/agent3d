@@ -23,6 +23,7 @@ Do not write a script or calculate by hand what a command below answers. It meas
 |---|---|
 | Does everything fit, go together, come out; can the screws be reached; have the wires room | `check` |
 | Does it come apart at all | `check` |
+| Is every part held, or was a fastening forgotten (`not_held`) | `check` |
 | In what order does it come apart | `disassemble`, the page of `view` |
 | Assembly instructions in pictures, to print | `check`, then `picture --assembly` |
 | Do deviations of the parts add up to a jam or a rattle | `stack` |
