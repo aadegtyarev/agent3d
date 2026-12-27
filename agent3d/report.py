@@ -67,6 +67,7 @@ def each_model(module, args, run, verdicts, failed_row, why):
                for row in one["out"].get("changes", {}).get("changed", ())]
     notes = {name: one["note"] for name, one in done.items() if one["note"]}
     record = {"project": args.project,
+              **({"report": str(args.report)} if args.report else {}),
               "summary": {verdict: count for verdict, count in total.items() if count},
               "problems": problems, "failed": failed, "models": rows,
               **({"changes": changed} if args.since or args.report else {}),
@@ -106,7 +107,7 @@ def _model_row(name, one, verdicts):
                 **{verdict: one["out"]["summary"].get(verdict, 0) for verdict in verdicts})
 
 
-_NOTES = ("note", "report", "recalculated_all", "compared_with_params", "compared_with_variant")
+_NOTES = ("note", "recalculated_all", "compared_with_params", "compared_with_variant")
 
 
 def _of_model(args, name):

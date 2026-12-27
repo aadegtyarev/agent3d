@@ -157,7 +157,17 @@ def read(module, params=None, model=None):
         problem = _problem(scene, states, request)
         if problem:
             raise ValueError(f"request {name!r}: {problem}")
+        _check_paths(name, request["paths"])
     return scene, states, {**requests, **_assembled(scene, states, requests)}
+
+
+def _check_paths(name, paths):
+    """A step that cannot be walked is refused before anything is computed."""
+    for path in paths:
+        wrong = path.problem()
+        if wrong:
+            raise Refusal(BAD_REQUEST, f"request {name!r}, path {path.name!r}, "
+                                       f"step {wrong[0]}: {wrong[1]}")
 
 
 def _assembled(scene, states, requests):

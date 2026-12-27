@@ -135,6 +135,10 @@ def _rows(name, record):
 
 def _at(record, row):
     """The path of a problem and how far along it, when that is known."""
+    if "angle_deg" in row:
+        shift = f", {scalar(row['offset_mm'])} mm" if row["offset_mm"] else ""
+        return (f"{record.get('operation')} step {row['step']} at "
+                f"{scalar(row['angle_deg'])} deg{shift}")
     if "path_mm" not in row:
         return record.get("operation")
     return f"{record.get('operation')} at {scalar(row['path_mm'])} mm"
