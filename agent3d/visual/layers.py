@@ -17,7 +17,8 @@ from matplotlib.colors import to_hex
 OVER = "#d000ff"
 GREY = "#b8b8b8"
 NOTE = ("Tension only: compression reads 0. The map is averaged; the peak of the answer "
-        "may be higher than any colour.")
+        "may be higher than any colour. At the edges of joints, contacts, loads and "
+        "sharp corners it may read 2 to 5 times too low.")
 MAP = "viridis"
 """its colours keep apart from OVER for colour-blind people too"""
 _MAP = matplotlib.colormaps[MAP]
