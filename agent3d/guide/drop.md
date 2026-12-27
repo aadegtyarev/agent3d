@@ -35,7 +35,7 @@ def load():
 
 The floor is a flat plane and the thing falls without turning. It first meets the outermost point in that direction; soft bodies give way; **the first hard point to reach the plane ends the travel**. Every installed body that is not named in `soft` is hard: screws, wires and `excluded` bodies too; `made="virtual"` is left out.
 
-The least travel over **all** directions is found exactly, on the triangles (curved surfaces count against you by up to `curved_mm`): it is at a face of the convex hull of the assembly, or at the edge of the 45° cone of a sprung group (sampled every 0.02°, off by less than 0.1 mm on a metre-wide thing). So a design that is exactly at the number on a curved surface reads `short` by up to `curved_mm`.
+The least travel over **all** directions is found exactly (with `wall_mm` see [walls](#walls)), on the triangles (curved surfaces count against you by up to `curved_mm`): it is at a face of the convex hull of the assembly, or at the edge of the 45° cone of a sprung group (sampled every 0.02°, off by less than 0.1 mm on a metre-wide thing). So a design that is exactly at the number on a curved surface reads `short` by up to `curved_mm`.
 
 ## Declaring a fall
 
@@ -55,7 +55,7 @@ The least travel over **all** directions is found exactly, on the triangles (cur
 | `bodies` | IDs. Without `axis` each is squashed by itself; with `axis` they move together |
 | `force` | ((mm, N), …): force against how far it has given, straight between the points, from (0, 0) unless a point at 0 mm says otherwise (a preload). Of **one** body; of the whole group with `axis`. The one curve is used from whichever side the body is hit |
 | `travel_mm` | how far it gives, from where the floor first meets it; then it is hard. Left out: the last mm of `force` |
-| `wall_mm` | of a squashed body: the thickness that never squeezes away, such as the wall of a hollow shell. **Every other hard body** is reached that much sooner, wherever it is: in some direction the wall does come between it and the floor. Walls add up. This errs on the safe side for parts far from the shell, so give it to hollow shells only |
+| `wall_mm` | of a squashed body: the thickness that never squeezes away, such as the wall of a hollow shell. A hard body is reached that much sooner wherever the flattened wall may come between it and the floor; walls add up. See [walls](#walls) |
 | `axis` | of rigid bodies on a spring or a cushion: the way they move when they give, "+Z" or a vector |
 
 **Say how far each soft body gives**: `travel_mm`, `force`, or `wall_mm` alone (a hollow shell that collapses until its wall); a `Soft` with none of them is refused. With `wall_mm` alone the rest of its own thickness counts as travel.
@@ -63,6 +63,12 @@ The least travel over **all** directions is found exactly, on the triangles (cur
 Travels in series do not add up: of a tyre on a sprung hub the first one used up ends the fall.
 
 **A sprung group** (a ball in a cup on a cushion) gives only when the floor pushes within 45° of its axis; friction in the guide is neglected. At an angle a between the push and the axis, giving s along the axis lets the floor come s·cos a nearer and takes s of the travel; the force on the floor is F(s) / cos a. Beyond 45° the group is hard. After `travel_mm` it is hard. Whether it hits something while it moves is for `check`.
+
+## Walls
+
+Squashing moves a soft body straight towards the thing, along the direction of the fall. So the wall of X counts for a hard Y in the directions where some point of X, moved so, meets Y. This is asked of their **boxes** along the axes (of a sprung Y: swept over its travel), so it errs on the safe side: with boxes that overlap, as of a shell and what it holds, the wall counts in every direction. Boxes that only touch do not count where the wall would be beside or behind.
+
+The least travel stays proven on the faces of the hull. The travel jumps where the wall starts to count, on the edges of the cone of the two boxes; these are sampled every 0.05°, so there it may be said too large by up to 0.0005 of the size of the thing (0.1 mm on 200 mm).
 
 ## The g
 

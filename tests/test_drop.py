@@ -87,6 +87,16 @@ class Travel(unittest.TestCase):
         behind = drop(Soft(("out",), wall_mm=3), Soft(("tyre",), travel_mm=3))
         self.assertEqual(answer(parts, behind)["least_travel_mm"], 10)  # 3 of the tyre, 10 - 3
 
+    def test_a_wall_counts_only_where_it_can_come_before_the_thing(self):
+        shell = box("shell", (-10, 10), (-10, 10), (10, 13))  # above, with an air gap
+        walls = drop(Soft(("shell",), wall_mm=3))
+        board = box("board", (-1, 1), (-1, 1), (0, 5))
+        self.assertAlmostEqual(fall([board, shell], walls, (0, 0, 1)).travel[0], 8 - 3)
+        # a ski under the shell, on a pad: the wall is not between the floor and the ski
+        ski, pad = box("ski", (8, 12), (-1, 1), (5, 10)), box("pad", (8, 12), (-1, 1), (-5, 5))
+        walls = drop(Soft(("shell",), wall_mm=3), Soft(("pad",)))
+        self.assertAlmostEqual(fall([ski, pad, shell], walls, DOWN).travel[0], 10)
+
     def test_a_sprung_foot_gives_along_its_axis_up_to_45_degrees(self):
         thin = (-0.001, 0.001)
         parts = [box("block", thin, thin, (0, 1)), box("foot", thin, thin, (-10, -9))]
@@ -122,6 +132,22 @@ class Sampled(unittest.TestCase):
             sampled = fall(parts, drop(*soft), *random.normal(size=(200000, 3))).travel.min()
             self.assertLessEqual(said, sampled + 0.006, case)
             self.assertAlmostEqual(said, sampled, delta=0.3, msg=case)
+
+
+    def test_nothing_is_below_the_least_where_walls_begin_to_count(self):
+        random = np.random.default_rng(3)
+        for case in range(6):
+            parts = []
+            for name in ("a", "b", "cup", "pad", "tyre"):
+                low = random.uniform(-40, 20, 3)
+                parts.append(box(name, *zip(low, low + random.uniform(2, 30, 3))))
+            parts.append(box("frame", *[(-45, 45)] * 3))
+            soft = (Soft(("pad",), wall_mm=4), Soft(("tyre",), wall_mm=3, travel_mm=9),
+                    Soft(("cup",), axis=random.uniform(-1, 1, 3).tolist(), travel_mm=6),
+                    Soft(("frame",)))
+            said = answer(parts, drop(*soft))["least_travel_mm"]
+            sampled = fall(parts, drop(*soft), *random.normal(size=(200000, 3))).travel.min()
+            self.assertLessEqual(said, sampled + 0.08, case)
 
 
 class Energy(unittest.TestCase):

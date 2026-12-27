@@ -10,9 +10,10 @@ point q inside the hull of the assembly h(all, d) - q·d has no minimum inside
 a region of directions where one corner of the hull is the lowest, so it is at
 a normal of a face of the hull, or on the edge of the cone of a sprung group.
 
-A wall that does not squeeze away (wall_mm) sets every other hard thing back by
-its whole thickness. Whether it can come between the floor and a thing depends
-on the direction, and any two bodies apart have one in which it does.
+A wall of X that does not squeeze away (wall_mm) sets a hard Y back where
+flattening may bring it between the floor and Y: X moves along -d only, so where
+the ray t·d, t > 0, meets X - Y, taken as the difference of their boxes. The
+travel jumps on the edges of that cone, which are sampled.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
@@ -29,6 +30,7 @@ YIELD_DEG = 45
 GRAVITY = 9.81
 GRID = 20000  # directions for the share that is short, and for the force curves
 _CIRCLE = 18000  # directions on the edge of the cone of a sprung group
+_STEP_DEG = 0.05  # between directions on the edge of the cone of a wall
 _APART_DEG, _ROWS = 30, 10
 
 
@@ -78,6 +80,57 @@ def _angle_cos(spring, directions):
     return np.where(cos >= math.cos(math.radians(YIELD_DEG)), cos, 0.0)
 
 
+class Stops:
+    """What ends a fall: every hard body, sprung group and soft one with a limit."""
+
+    def __init__(self, clouds, errors, drop):
+        self.clouds, self.errors = clouds, errors
+        self.springs = [s._replace(ids=ids) for s in springs(drop)
+                        if (ids := tuple(k for k in s.ids if k in clouds))]
+        soft = {key for spring in self.springs for key in spring.ids}
+        self.all = [((key,), None) for key in sorted(clouds.keys() - soft)] + [
+            (spring.ids, spring) for spring in self.springs if spring.travel is not None]
+
+    def walls(self, key, spring):
+        """(low, high of X - Y, wall of X, what is mere touching) for every
+        walled X and the body Y = key, a sprung one swept over its travel."""
+        sweep = spring.travel * spring.axis if spring and spring.axis is not None else 0
+        points = np.vstack([self.clouds[key], self.clouds[key] + sweep])
+        for other in self.springs:
+            if other.wall and (x := other.ids[0]) != key:
+                slack = self.errors[x] + self.errors[key]
+                yield (self.clouds[x].min(axis=0) - points.max(axis=0) - slack,
+                       self.clouds[x].max(axis=0) - points.min(axis=0) + slack,
+                       other.wall, slack + rest.TOUCH_MM)
+
+    def level(self, ids, spring, directions, h):
+        """Where the floor meets a stop: the supports h and the walls before it."""
+        levels = []
+        for key in ids:
+            level = h[key] + self.errors[key]
+            for low, high, wall, slack in self.walls(key, spring):
+                with np.errstate(divide="ignore"):
+                    a, b = (low - 1e-9) / directions, (high + 1e-9) / directions
+                near = np.fmax.reduce(np.minimum(a, b), axis=1)
+                far = np.fmin.reduce(np.maximum(a, b), axis=1)
+                level = level + wall * (np.maximum(near, slack) <= far)
+            levels.append(level)
+        level = np.max(levels, axis=0)
+        return level - spring.travel * _angle_cos(spring, directions) if spring else level
+
+    def jumps(self, corners):
+        """The worst direction of every stop on the edges of the cones of the walls."""
+        for ids, spring in self.all:
+            rays = [_rays(low, high) for key in ids
+                    for low, high, _, slack in self.walls(key, spring)
+                    if (low > -slack).any() or (high < slack).any()]  # else: all round
+            if rays:
+                directions = np.vstack(rays)
+                h = {key: _supports(self.clouds[key], directions) for key in ids}
+                travel = _supports(corners, directions) - self.level(ids, spring, directions, h)
+                yield directions[travel.argmin()]
+
+
 class Fall:
     """The bodies of a state in the directions asked about."""
 
@@ -85,23 +138,12 @@ class Fall:
         self.clouds, self.directions = clouds, directions
         h = {key: _supports(cloud, directions) for key, cloud in clouds.items()}
         self.all = np.max(list(h.values()), axis=0)
-        self.springs = [s._replace(ids=ids) for s in springs(drop)
-                        if (ids := tuple(k for k in s.ids if k in clouds))]
+        stops = Stops(clouds, errors, drop)
         self.soft = [(spring, _angle_cos(spring, directions),  # spring, cos, h
-                      np.max([h[key] for key in spring.ids], axis=0)) for spring in self.springs]
-        soft = {key for spring in self.springs for key in spring.ids}
+                      np.max([h[key] for key in spring.ids], axis=0)) for spring in stops.springs]
         self.curved = max(errors.values())
-        walls = sum(spring.wall for spring in self.springs)
-        self.names, levels = [], []
-        for key in sorted(clouds.keys() - soft):
-            self.names.append((key,))
-            levels.append(h[key] + errors[key] + walls)
-        for spring, cos, _ in self.soft:
-            if spring.travel is None:
-                continue
-            level = np.max([h[k] + errors[k] for k in spring.ids], axis=0) - spring.travel * cos
-            self.names.append(spring.ids)
-            levels.append(level + walls - spring.wall)
+        self.names = [ids for ids, _ in stops.all]
+        levels = [stops.level(ids, spring, directions, h) for ids, spring in stops.all]
         if not levels:
             raise ValueError("drop: every body is soft without travel_mm: nothing ends the fall")
         self.levels = np.array(levels)
@@ -223,13 +265,29 @@ def _rim(axis):
                       for a in np.radians([YIELD_DEG - 1e-4, YIELD_DEG + 1e-4])])
 
 
-def _critical(clouds, drop):
+def _rays(low, high):
+    """Directions along the 12 edges of a box seen from the origin."""
+    ends = np.array([[(low, high)[n >> i & 1][i] for i in range(3)] for n in range(8)])
+    ends /= np.maximum(np.linalg.norm(ends, axis=1, keepdims=True), 1e-12)
+    found = [ends]
+    for n, i in ((n, i) for n in range(8) for i in range(3) if not n >> i & 1):
+        a, b = ends[n], ends[n | 1 << i]
+        angle = math.acos(np.clip(a @ b, -1, 1))
+        t = np.linspace(0, 1, math.ceil(math.degrees(angle) / _STEP_DEG) + 2)[:, None]
+        found.append(np.sin((1 - t) * angle) * a + np.sin(t * angle) * b)
+    found = np.vstack(found)
+    length = np.linalg.norm(found, axis=1)
+    return found[length > 1e-9] / length[length > 1e-9, None]
+
+
+def _critical(clouds, errors, drop):
     """The directions among which the least travel is, and the six axes."""
-    normals = rest._hull(np.vstack(list(clouds.values())))[2]
+    corners, _, normals = rest._hull(np.vstack(list(clouds.values())))
     normals = np.unique(normals[np.isfinite(normals).all(axis=1)].round(9), axis=0)
     normals /= np.linalg.norm(normals, axis=1, keepdims=True)
     rims = [_rim(s.axis) for s in springs(drop) if s.axis is not None]
-    return np.vstack([np.eye(3), -np.eye(3), normals, *rims])
+    jumps = list(Stops(clouds, errors, drop).jumps(corners))
+    return np.vstack([np.eye(3), -np.eye(3), normals, *rims, *jumps])
 
 
 def _worst(fall, order, rests):
@@ -269,7 +327,7 @@ def answer(parts, drop):
     positions = rest.rest(parts)["positions"] if mass else []
     meshes, errors = rest._clouds(parts)
     clouds = {key: rest._hull(cloud)[0] for key, cloud in meshes.items()}
-    critical = _critical(clouds, drop)
+    critical = _critical(clouds, errors, drop)
     downs = np.array([p["down"] for p in positions]).reshape(-1, 3)
     downs /= np.linalg.norm(downs, axis=1, keepdims=True)
     directions = np.vstack([downs, critical, _grid(GRID)])
