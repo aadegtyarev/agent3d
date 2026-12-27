@@ -22,7 +22,7 @@ def export(args):
     state = state_of(args, "export mujoco", scene, states)
     folder = args.out or f"{safe(scene.model)}-mujoco"
     return {**project.head(args, scene), "state": state.name,
-            **mjcf.write(scene, state, folder, cache=Path(module.__file__).parent / ".cache",
+            **mjcf.write(scene, state, folder, cache=Path(module.__file__).parent / ".cache" / safe(args.model or scene.model),
                          timeout=args.timeout or collision.TIMEOUT),
             "limitation": LIMITATION,
             "next": [command_line(args, "rest", ("--state", state.name))]}
