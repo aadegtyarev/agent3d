@@ -21,7 +21,7 @@ POSES_MAX = 2000
 STILL = (0.0, 0.0, 0.0)
 
 DRAGS = ("mated: the overlap does not grow, but one body drags through the material "
-         "of the other (new_mm3 of it in a pose): fine for a soft lip, not for a rigid part")
+         "of the other: fine for a soft lip, not for a rigid part")
 TOO_LONG = ("mated: one body drags through the material of the other, and the contact "
             "is too long to tell whether the overlap grows")
 
@@ -109,9 +109,11 @@ def _shared_at(moving, fixed, ways):
     triangles may add) at every offset."""
     if _boxes(moving, fixed):
         rest = _meet(moving.bounds, fixed.bounds)
-        shared = (_meet(shifted(moving.bounds, way), fixed.bounds) for way in ways)
-        return ((_volume(one), _volume(one) - _volume(_meet(one, rest)), 0.0)
-                for one in shared)
+        shared = ((_meet(shifted(moving.bounds, way), fixed.bounds), way) for way in ways)
+        # New to the fixed body, or to the moving one, which carries rest along.
+        return ((_volume(one), _volume(one) - min(_volume(_meet(one, rest)),
+                                                  _volume(_meet(one, shifted(rest, way)))), 0.0)
+                for one, way in shared)
     from .probe import shared_at
     return shared_at(moving, fixed, ways)
 

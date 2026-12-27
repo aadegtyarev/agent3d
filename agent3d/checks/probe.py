@@ -97,7 +97,9 @@ def shared_at(moving, fixed, ways):
     rest = body ^ obstacle
     for way in ways:
         common = body.translate(way) ^ obstacle
-        yield (common.volume(), (common - rest).volume(),
+        # New to the fixed body, or to the moving one, which carries rest along.
+        new = max((common - rest).volume(), (common - rest.translate(way)).volume())
+        yield (common.volume(), new,
                (slack + more) * common.surface_area() / 2)
 
 
