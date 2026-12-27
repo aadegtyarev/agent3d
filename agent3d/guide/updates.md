@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: a model lost by the CAD kernel
+
+- A full run no longer fails when the CAD kernel loses a shape (`Null TopoDS_Shape`), which it does now and then without a fault of the model: the model is built once more, and stderr says so. Volumes were the same in every build that went through.
+
 ## 27.12.2026: print settings and plates
 
 - New [`Body(print_settings=PrintSettings(...))`](printing.md#print-settings-of-a-body), instead of `fill`: the mass in `rest`, `parts`, `drop` and `export mujoco` is counted from walls, solid layers and infill, and `export 3mf` puts them into the file for PrusaSlicer. Move to it what you set by hand in the slicer and in `fill`, and give such a body `print_down`.

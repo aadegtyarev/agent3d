@@ -123,6 +123,30 @@ class OneBuild(_Project):
         self.assertEqual(out["model"], "pet-kroha4")
 
 
+class LostShape(_Project):
+    """Issue 17: the CAD kernel loses a boolean operation now and then."""
+    source = """
+from agent3d import *
+LOST = [None]
+
+def load():
+    if LOST:
+        LOST.pop()
+        raise ValueError("Null TopoDS_Shape object")
+    return Scene("lost", (Instance("a", (0, 1, 0, 1, 0, 1)),)), {"s": State("s", ("a",))}, {}
+"""
+
+    def test_the_model_is_built_once_more(self):
+        self.assertEqual(self.run_command(command="list")[1]["model"], "lost")
+
+    def test_but_not_for_ever_and_not_after_another_error(self):
+        for lost, why in (("[None] * 2", "Null TopoDS_Shape object"), ("[None]", "too wide")):
+            (self.folder / "model3d.py").write_text(
+                self.source.replace("[None]", lost).replace("Null TopoDS_Shape object", why))
+            code, out = self.run_command(command="list")
+            self.assertEqual((code, why in out["reason"]), (2, True))
+
+
 class SeveralModels(_Project):
     """Issue 5: MODELS in place of load()."""
     source = MODELS

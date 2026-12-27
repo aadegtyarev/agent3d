@@ -141,6 +141,18 @@ def _assemble(module, params):
         raise Refusal(BAD_REQUEST, f"--params: ValueError: {error}") from None
 
 
+def _twice(build):
+    """The CAD kernel now and then loses a boolean operation that it does right
+    the next time (issue 17): the model is built once more, any other error stands."""
+    try:
+        return build()
+    except Exception as error:
+        if "Null TopoDS_Shape" not in str(error):
+            raise
+        print("agent3d: the CAD kernel lost a shape, building the model again", file=sys.stderr)
+        return build()
+
+
 def refuse_params(params):
     if params:
         raise Refusal(BAD_REQUEST, "a project with MODELS takes no --params: "
@@ -152,7 +164,7 @@ def read(module, params=None, model=None):
     is not validated again."""
     build = _builder(module, params, model)
     with redirect_stdout(sys.stderr):
-        scene, states, requests = build()
+        scene, states, requests = _twice(build)
         scene, states, requests = screws.expand(scene, states, requests)
         states, requests = wires.expand(scene, states, requests)
     own = [r["scene"] for r in requests.values() if "scene" in r]
