@@ -1,4 +1,4 @@
-"""`agent3d disassemble`, `rest`, `heat` and `stack`: the commands about one state."""
+"""`agent3d disassemble`, `rest`, `heat`, `stack` and `sight`: the commands about one state."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from collections import Counter
@@ -18,9 +18,13 @@ STRAIGHT = ("Straight moves along the axes only, one body or declared group at a
             "The numerical accuracy of the CAD kernel is not established.")
 
 
-def state_of(args, command, scene, states):
-    """The state of --state, else the only one, checked against the scene."""
-    name = args.state
+def state_of(args, command, scene, states, own=None):
+    """The state a record names itself (own), else that of --state, else the only
+    one; checked against the scene."""
+    if own and args.state not in (None, own):
+        raise Refusal(BAD_REQUEST, f"--state {args.state}: what is asked names the state "
+                                   f"{own!r} itself; leave --state out")
+    name = own or args.state
     if name is None and len(states) == 1:
         name, = states
     if name is None:
@@ -102,7 +106,7 @@ def stack(args):
 
 
 def _chain(args, chains, scene, states, chain):
-    state = states[chain.state] if chain.state else state_of(args, "stack", scene, states)
+    state = state_of(args, "stack", scene, states, chain.state)
     out = set(state.excluded) | {screw.id for screw in scene.screws}
     out |= {part.id for part in scene.instances if part.wire}
     parts = {part.id: part for part in in_state(scene, state).instances
@@ -115,6 +119,47 @@ def _cut(axis, point):
     """A section along the axis of a chain, through its gap."""
     across = "Y" if axis[1] == "X" else "X"
     return f"{across}={point['XYZ'.index(across)]:.4g}"
+
+
+UNLIT = ("Rays on a grid of step_deg: a body thinner than missed_below_mm at reach_mm may "
+         "pass between them, and a thin wire right across the whole field can be missed; "
+         "curved surfaces are triangles up to curved_mm off. Only the bodies drawn, "
+         "in the pose drawn, all opaque: not glare, crosstalk, a window's own "
+         "reflections or lens distortion. edge_deg: the outline of the spot over a straight "
+         "edge; not how much of it the sensor needs, its delay or the braking distance.")
+NO_SIGHTS = ('this model declares no field of view. In model3d.py: Scene(…, sights=('
+             'Sight("camera", at=(40, 0, 20), axis="+X", fov_deg=(96, 72), reach_mm=300, '
+             f'ignore=("camera",)),)); see {project.PAGES / "sight.md"}')
+
+
+def sight(args):
+    module = project.open_project(args.project)
+    from agent3d import sight as fields
+    scene, states, _ = build(module, args)
+    if not scene.sights:
+        raise Refusal(BAD_REQUEST, NO_SIGHTS)
+    wanted = select([one.name for one in scene.sights], args.sight, "sight")
+    records = [_sight(args, fields, scene, states, one)
+               for one in scene.sights if one.name in wanted]
+    problems = [{key: record[key] for key in ("sight", "result", "why") if key in record}
+                | {"bodies": [row["body"] for row in record.get("bodies", ())]}
+                for record in records if record["result"] != "clear"]
+    drawn = [command_line(args, "picture", ("--sight", row["sight"]), ("--state", row["state"]))
+             for row in records if row["result"] == "blocked"]
+    return {**project.head(args, scene),
+            "summary": dict(Counter(record["result"] for record in records)),
+            "problems": problems, "sights": records, "limitation": UNLIT,
+            **({"next": drawn[:1]} if drawn else {})}
+
+
+def _sight(args, fields, scene, states, one):
+    state = state_of(args, "sight", scene, states, one.state)
+    parts = {part.id: part for part in in_state(scene, state).instances
+             if part.id in state.installed}
+    if gone := [name for name in (*one.ignore, *one.wheels) if name not in parts]:
+        raise Refusal(BAD_REQUEST, f"sight {one.name!r} names bodies that are absent in the "
+                                   f"state {state.name!r}: {', '.join(gone)}")
+    return {**fields.answer(parts, one), "state": state.name}
 
 
 def _verdict(state, stuck):

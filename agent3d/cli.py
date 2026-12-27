@@ -13,7 +13,7 @@ from agent3d.strength import cli as strength
 
 ABOUT = "agent3d answers questions about a product from its 3D model (model3d.py)."
 GROUPS = {"Look": ("list", "picture", "view"),
-          "Check": ("check", "stack", "disassemble", "rest"),
+          "Check": ("check", "sight", "stack", "disassemble", "rest"),
           "Calculate": ("strength", "heat"),
           "Before printing": ("challenge", "drawings", "printing", "parts"),
           "Hand over": ("export",)}
@@ -25,7 +25,7 @@ COMMANDS = {
              (), "cassette", ("", "--params '{\"tab_mm\": 8}'")),
     "picture": (look.picture, "draw a PNG of the model, a section or a found problem",
                 ("--state", "--body", "--hide", "--out", "--from", "--cut", "--problem", "--sheet",
-                 "--fields", "--case"),
+                 "--fields", "--case", "--sight"),
                 "cassette", ("", "--cut Y=3 --out cut.png", "--from front --from top",
                              "--problem drawer+X_stop")),
     "view": (look.view, "write one HTML file that turns, zooms and cuts the model",
@@ -34,6 +34,8 @@ COMMANDS = {
     "check": (check.check, "can the product be assembled and serviced",
               ("--request", "--report", "--since"), "cassette",
               ("", "--request 'drawer+X*'", "--report checks.json")),
+    "sight": (moves.sight, "is a field of view free, and where does its spot lie on the floor",
+              ("--sight", "--state"), "rounded", ("", "--sight eye --json")),
     "stack": (moves.stack, "do the deviations of the parts add up to a jam or a rattle",
               ("--chain", "--state"), "warm-box", ("", "--chain 'cell*' --json")),
     "disassemble": (moves.disassemble, "how the bodies of a state come apart by straight moves",

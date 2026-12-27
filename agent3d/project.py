@@ -8,6 +8,7 @@ function} in place of load(). The projects in examples/ show how.
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import importlib.util
+import math
 import re
 import sys
 from contextlib import redirect_stdout
@@ -16,7 +17,7 @@ from pathlib import Path
 
 from . import screws, wires
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal
-from .boxes import AXES, is_number, validate_box
+from .boxes import AXES, along, is_number, validate_box
 from .operation import is_axis, is_point
 from .scene import KINDS, MADE
 
@@ -215,7 +216,8 @@ def _check_scene(scene, states):
     for joint in scene.joints:
         _allowed(f"kind of a joint of {joint.a!r}", joint.kind, KINDS)
     _check_hinges(scene.hinges, ids)
-    _check_chains(scene.chains, ids, states)
+    _check_named("chain", scene.chains, _chain_problem, ids, states)
+    _check_named("sight", scene.sights, _sight_problem, ids, states)
     for load in scene.loads:
         _allowed(f"state of a load of the case {load.case!r}", load.state, (None, *states))
 
@@ -260,13 +262,15 @@ def _form(part):
     return part.bounds, id(part.shape) if unnamed else part.geometry
 
 
-def _check_chains(chains, ids, states):
-    if len({chain.name for chain in chains}) < len(chains):
-        raise ValueError("chains: every name once")
-    for chain in chains:
-        problem = _chain_problem(chain, ids, states)
-        if problem:
-            raise ValueError(f"chain {chain.name!r}: {problem}")
+def _check_named(kind, records, problem, ids, states):
+    """The Chains or Sights of a scene: a tuple, every name once, none wrong."""
+    if not isinstance(records, (tuple, list)):
+        raise ValueError(f"{kind}s is a tuple: write {kind}s=(…,), with the comma")
+    if len({one.name for one in records}) < len(records):
+        raise ValueError(f"{kind}s: every name once")
+    for one in records:
+        if wrong := problem(one, ids, states):
+            raise ValueError(f"{kind} {one.name!r}: {wrong}")
 
 
 def _chain_problem(chain, ids, states):
@@ -284,6 +288,53 @@ def _chain_problem(chain, ids, states):
         return "give at_least_mm, at_most_mm or both, the first not above the second"
     if chain.state not in (None, *states):
         return f"no state {chain.state!r}"
+    return None
+
+
+def _sight_problem(sight, ids, states):
+    if not is_point(sight.at):
+        return f"at is a point (x, y, z): {sight.at!r}"
+    for name, value in (("axis", sight.axis), ("up", sight.up)):
+        if not is_axis(value):
+            return f"{name} is '+X' or a vector such as (1, 0, 0.2): {value!r}"
+    if not is_number(sight.reach_mm) or sight.reach_mm <= 0:
+        return f"reach_mm is more than 0: {sight.reach_mm!r}"
+    angle = _angle_problem(sight)
+    if angle:
+        return angle
+    for name, value in (("ignore", sight.ignore), ("wheels", sight.wheels)):
+        if not isinstance(value, (tuple, list)) or set(value) - ids:
+            return f"{name} is a tuple of IDs of the scene: {value!r}"
+    if set(sight.ignore) & set(sight.wheels):
+        return "a wheel is not ignored: it can stand in the field"
+    if sight.floor_mm is not None and not is_number(sight.floor_mm):
+        return f"floor_mm is a height Z: {sight.floor_mm!r}"
+    if sight.wheels and (sight.floor_mm is None or not is_axis(sight.forward)
+                         or not any(along(sight.forward, 1.0) if isinstance(sight.forward, str)
+                                    else sight.forward[:2])):
+        return "wheels need floor_mm and forward, a horizontal direction of travel"
+    if not (isinstance(sight.edge_deg, (tuple, list))
+            and all(is_number(edge) and 0 <= edge < 90 for edge in sight.edge_deg)):
+        return f"edge_deg is a tuple of angles from 0 to below 90: {sight.edge_deg!r}"
+    if sight.state not in (None, *states):
+        return f"no state {sight.state!r}"
+    return None
+
+
+def _angle_problem(sight):
+    cone = sight.cone_deg is not None
+    angles = (sight.cone_deg,) if cone else sight.fov_deg
+    if (cone == (sight.fov_deg is not None) or not isinstance(angles, (tuple, list))
+            or len(angles) != (1 if cone else 2)
+            or not all(is_number(angle) and angle > 0 for angle in angles)):
+        return "give cone_deg or fov_deg=(horizontal, vertical), full angles above 0"
+    if sight.lens not in (("flat",) if cone else ("flat", "fisheye")):
+        return f"lens is \"flat\" or, with fov_deg, \"fisheye\": {sight.lens!r}"
+    if sight.lens == "fisheye":
+        if math.hypot(*angles) >= 360:
+            return "the corners of a fisheye picture are below 180 off the axis: hypot(h, v) < 360"
+    elif max(angles) >= 180:
+        return "angles of a cone and of a flat lens are below 180"
     return None
 
 

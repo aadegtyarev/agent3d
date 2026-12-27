@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: fields of view
+
+- New [`sight`](sight.md): whether a camera or sensor sees past your own bodies, where its spot lies on the floor and how much is left at a table edge. Declare `Scene(sights=(Sight(...),))`; `picture --sight` draws the fields. Existing answers and fingerprints of bodies do not change.
+
 ## 27.12.2026: the shape of a body in a state
 
 - **[`State(shapes={ID: solid})`](model3d.md#a-bodys-shape-in-a-state):** the body as it stands in that state, such as a soft part squeezed or buckled. Where a soft part is in `excluded` because it gives way, give it its shape in that state and remove it from `excluded`. Models without `shapes` answer as before.

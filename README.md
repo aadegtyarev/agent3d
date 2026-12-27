@@ -37,6 +37,7 @@ uv run agent3d check --project examples/cassette                 # boxes only, n
 uv run agent3d check --project examples/rounded                  # build123d solids and the cache of parts
 uv run agent3d strength --project examples/beam                  # cases of loading
 uv run agent3d heat --project examples/warm-box                  # how warm it gets inside
+uv run agent3d sight --project examples/rounded                  # is a field of view free
 uv run agent3d stack --project examples/warm-box                 # do the deviations of the parts add up
 ```
 
