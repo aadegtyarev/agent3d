@@ -343,4 +343,4 @@ def _moves(operation):
 
 def _probe():
     from .probe import probe
-    return lambda *pair: probe(*pair, near=True)
+    return lambda *pair: probe(*pair, upto=0.0)

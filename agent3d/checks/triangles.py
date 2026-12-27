@@ -8,6 +8,8 @@ missed. The passed space of triangles is exact for those triangles.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import manifold3d
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from nanocct.BRep import BRep_Tool
 from nanocct.BRepMesh import BRepMesh_IncrementalMesh
 from nanocct.BRepTools import BRepTools
@@ -70,11 +72,56 @@ def box(bounds):
 
 def swept(body, way):
     """The space a body passes through along a vector: the body at both ends
-    and a prism over every triangle that faces the way."""
-    way = np.array(way)
-    triangles = body.to_mesh64()
-    corners = np.asarray(triangles.vert_properties)[:, :3][np.asarray(triangles.tri_verts)]
-    normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
-    prisms = [manifold3d.Manifold.hull_points(np.vstack([one, one + way]))
-              for one in corners[normals @ way > 0]]
-    return manifold3d.Manifold.batch_boolean([body, body.translate(way), *prisms], _UNION)
+    and what lies between over every part of its surface that faces the way."""
+    way = np.array(way, float)
+    mesh = body.to_mesh64()
+    corners, triangles = np.asarray(mesh.vert_properties)[:, :3], np.asarray(mesh.tri_verts)
+    a, b, c = (corners[column] for column in triangles.T)
+    facing = triangles[np.cross(b - a, c - a) @ way > 0]
+    between = [piece for patch in _patches(facing) for piece in _drawn_out(corners, patch, way)]
+    return manifold3d.Manifold.batch_boolean([body, body.translate(way), *between], _UNION)
+
+
+def _patches(triangles):
+    """The triangles, apart by what hangs together over common edges."""
+    edges = np.sort(triangles[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    order = np.lexsort(edges.T)
+    same = (edges[order][1:] == edges[order][:-1]).all(axis=1)
+    owner, count = order // 3, len(triangles)
+    links = coo_matrix((np.ones(same.sum()), (owner[1:][same], owner[:-1][same])), (count, count))
+    number, label = connected_components(links, directed=False)
+    return [triangles[label == n] for n in range(number)]
+
+
+def _drawn_out(corners, patch, way):
+    """The bodies between a patch and the patch moved along the way: one, if no
+    part of it is behind another, else those of its near and its far half."""
+    if len(patch) == 1:
+        return [manifold3d.Manifold.hull_points(np.vstack([corners[patch[0]], corners[patch[0]] + way]))]
+    if _seen_whole(corners[patch], way):
+        used, local = np.unique(patch, return_inverse=True)
+        local, count = local.reshape(-1, 3), len(used)
+        edges = local[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
+        inner = set(map(tuple, edges[:, ::-1]))
+        rim = np.array([edge for edge in map(tuple, edges) if edge not in inner])
+        i, j = rim.T
+        sides = np.vstack([np.stack([i, j, j + count], 1), np.stack([i, j + count, i + count], 1)])
+        body = manifold3d.Manifold(manifold3d.Mesh64(
+            np.vstack([corners[used], corners[used] + way]),
+            np.vstack([local[:, ::-1], local + count, sides]).astype(np.uint64)))
+        if body.status() == manifold3d.Error.NoError:
+            return [body]
+    order = np.argsort(corners[patch].sum(1) @ way, kind="stable")
+    return [piece for half in np.array_split(patch[order], 2) for part in _patches(half)
+            for piece in _drawn_out(corners, part, way)]
+
+
+def _seen_whole(patch, way):
+    """True when, looked at along the way, no triangle of a patch covers another."""
+    way = way / np.linalg.norm(way)
+    right = np.cross(way, np.eye(3)[np.argmin(np.abs(way))])
+    right /= np.linalg.norm(right)
+    flat = patch @ np.stack([right, np.cross(way, right)], 1)  # all counter-clockwise
+    one, two = flat[:, 1] - flat[:, 0], flat[:, 2] - flat[:, 0]
+    seen = (one[:, 0] * two[:, 1] - one[:, 1] * two[:, 0]).sum() / 2
+    return seen - manifold3d.CrossSection(list(flat)).area() <= 1e-6 * seen

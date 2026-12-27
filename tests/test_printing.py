@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
@@ -20,7 +21,7 @@ import numpy as np
 from agent3d import Body, Printer, State
 from agent3d import cad as solids
 from agent3d.answer import Refusal
-from agent3d.commands.printing import analysed, in_child
+from agent3d.commands.printing import analysed, analyses
 from agent3d.printing import layers, orient, parts
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -210,8 +211,9 @@ class Parts(unittest.TestCase):
 
     def test_a_child_that_dies_is_a_refusal_with_the_part(self):
         part = solids.solid("big", box(0, 1, 0, 1, 0, 1))
-        with self.assertRaisesRegex(Refusal, "'big' died"):
-            in_child(lambda: os._exit(11), part)
+        with (patch("agent3d.commands.printing.analysed", lambda *_: os._exit(11)),
+              self.assertRaisesRegex(Refusal, "'big' died")):
+            analyses([dict(copies=[part])], None)
 
 
 MODEL = '''

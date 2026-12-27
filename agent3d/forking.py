@@ -43,8 +43,10 @@ def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
     _FUNCTION = function
     try:
         with _single_threaded_cad():
-            pool = ProcessPoolExecutor(max(1, min(workers, len(names))),
-                                       mp_context=multiprocessing.get_context("fork"))
+            workers = max(1, min(workers, len(names)))
+            pool = ProcessPoolExecutor(workers,
+                                       mp_context=multiprocessing.get_context("fork"),
+                                       initializer=_one_thread if workers > 1 else None)
             try:
                 runs = {pool.submit(_call, name): name for name in names}
                 progress(0, len(runs), what)
@@ -61,6 +63,17 @@ def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
                 pool.shutdown(cancel_futures=True)
     finally:
         _FUNCTION = None
+
+
+def _one_thread():
+    """Manifold takes a thread per core it sees at its first boolean; children
+    that all did would mostly wait for each other. It has no setting for it."""
+    from manifold3d import Manifold
+    cores = os.sched_getaffinity(0)
+    os.sched_setaffinity(0, {min(cores)})
+    ball = Manifold.sphere(1.0, 100)
+    (ball - ball.translate((0.5, 0.0, 0.0))).volume()
+    os.sched_setaffinity(0, cores)
 
 
 def _call(name):

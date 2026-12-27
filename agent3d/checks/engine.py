@@ -214,10 +214,12 @@ def _leaving(part, fixed, step, limit, probe, row):
     if not (0 < 2 * need < step.stroke) or "detail" in row or not _touching(part, fixed):
         return RISK, row
     travels = [halves * need / 2 for halves in (1, 2, 3, 4)]
-    after = [_after(part, fixed, step, limit, probe, travel) for travel in travels]
-    for kind, said in after:
+    after = []
+    for travel in travels:
+        kind, said = _after(part, fixed, step, limit, probe, travel)
         if kind is WITNESS:
             return kind, said
+        after.append((kind, said))
     if any(kind is UNRESOLVED or "detail" in said for kind, said in after):
         return RISK, row
     short = _short(part, fixed, step.axis, need, travels, [said for _, said in after])

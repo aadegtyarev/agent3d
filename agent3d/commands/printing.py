@@ -10,13 +10,15 @@ from agent3d.boxes import is_number
 from agent3d.common import build, command_line, select
 from agent3d.commands.look import safe
 from agent3d.commands.moves import state_of
-from agent3d.forking import forked
+from agent3d.forking import WORKERS, forked
 from agent3d.scene import Printer
 
 SHOWN = 3
 """how many orientations of a body are compared in the answer"""
 SMALL_OVERHANG_MM = 2.5
 """a shorter overhang is usually printed as it is: listed, no body is at_risk"""
+PARTS_AT_ONCE = 6
+"""parts judged at the same time, each in a process with its own meshes"""
 LIMITS = ("An empty problems is not a promise that it prints; what is not looked at: "
           "the page of the command.")
 POSES = ("No state holds all of these bodies: some may be one part drawn in several "
@@ -86,16 +88,30 @@ def _jobs(args, bodies, states):
     return jobs
 
 
-def in_child(function, part):
-    """function() in a process of its own: the CAD mesher takes gigabytes for
-    a part with very many faces, and dies when it does not get them."""
+def analyses(jobs, printer):
+    """`analysed` of every job, in processes of their own: the CAD mesher takes
+    gigabytes for a part with very many faces, and dies when it does not get
+    them. Then they run again one by one, which leaves each the whole memory."""
     try:
-        return forked(lambda _: function(), [part.id], workers=1,
-                      what=f"{part.id}")[part.id]
+        return _in_children(jobs, printer, range(len(jobs)), workers=min(PARTS_AT_ONCE, WORKERS))
     except (BrokenProcessPool, MemoryError):
-        raise Refusal(BAD_REQUEST, f"the analysis of {part.id!r} died, most likely out of "
+        return [_alone(jobs, printer, number) for number in range(len(jobs))]
+
+
+def _in_children(jobs, printer, numbers, workers):
+    done = forked(lambda number: analysed(jobs[number], printer), numbers,
+                  workers=workers, what="parts judged")
+    return [done[number] for number in numbers]
+
+
+def _alone(jobs, printer, number):
+    try:
+        return _in_children(jobs, printer, [number], workers=1)[0]
+    except (BrokenProcessPool, MemoryError):
+        name = jobs[number]["copies"][0].id
+        raise Refusal(BAD_REQUEST, f"the analysis of {name!r} died, most likely out of "
                                    "memory: simplify its mesh (fewer holes or faces) or leave "
-                                   "it out with --body", bodies=[part.id]) from None
+                                   "it out with --body", bodies=[name]) from None
 
 
 def analysed(job, printer):
@@ -149,9 +165,8 @@ def printing(args):
     module, scene, states, jobs, note = chosen(args, "printing")
     printer, declared = printer_of(module)
     bodies, problems, look = [], [], None
-    for job in jobs:
+    for job, done in zip(jobs, analyses(jobs, printer)):
         first = job["copies"][0]
-        done = in_child(lambda: analysed(job, printer), first)
         problems += done["rows"]
         look = look or _first_place(first, done)
         bodies.append(dict(

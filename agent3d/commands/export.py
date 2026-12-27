@@ -8,7 +8,7 @@ from pathlib import Path
 from agent3d.answer import BAD_REQUEST, Refusal
 from agent3d import project
 from agent3d.commands.look import safe
-from agent3d.commands.printing import analysed, chosen, in_child, printer_of
+from agent3d.commands.printing import analyses, chosen, printer_of
 from agent3d.commands.moves import state_of
 from agent3d.forking import say
 from agent3d.common import build, command_line, select
@@ -115,9 +115,8 @@ def _items(scene, jobs, printer):
     from agent3d.visual import model
     colours = model.colours(scene.instances)
     items, rows, risky, tolerance = [], [], [], 0.0
-    for job in jobs:
+    for job, done in zip(jobs, analyses(jobs, printer)):
         first = job["copies"][0]
-        done = in_child(lambda: analysed(job, printer), first)
         tolerance = max(tolerance, done["error"])
         material = first.body.material if first.body else None
         plastic = first.body.plastic if first.body else None

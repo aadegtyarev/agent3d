@@ -82,10 +82,13 @@ def _parts(section, limit):
 def _is_wall(piece, section, limit):
     """A wall, a free leg or a neck, not what rounding takes off a sharp corner."""
     area = piece.area()
-    if area > limit ** 2 or area > FREE_END * _widest(piece, limit) ** 2 > 0.05:
+    if area > limit ** 2:
         return True
-    # A neck: without it the section falls apart.
-    return area > 0.05 and _parts(section - _grown(piece, 0.02), limit) > _parts(section, limit)
+    if area <= 0.05:
+        return False  # most pieces, and measuring them takes the longest
+    # Or a neck: without it the section falls apart.
+    return (area > FREE_END * _widest(piece, limit) ** 2 > 0.05
+            or _parts(section - _grown(piece, 0.02), limit) > _parts(section, limit))
 
 
 def _thin(section, limit):

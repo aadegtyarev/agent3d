@@ -160,7 +160,7 @@ class Pairs:
         if kind == "gap":
             return _gap(one, other, step)
         found, row = _judge(replace(one, body=None), replace(other, body=None), step, 0.0,
-                            _probe(near=True), STILL)
+                            _probe(upto=0.0), STILL)
         if found is FREE:
             return None
         met = (dict(why="overlap", **_of(row, "overlap_mm3", "offset_mm", "at"))
@@ -182,7 +182,9 @@ def _print(part):
 
 def _gap(one, other, step):
     """Is the gap of a free way short, as `check` would say of a path?"""
-    probe = _probe()
+    # Up to twice the need the gap tells how the body leaves a seat (_leaving).
+    need = _needs(one, other)["need"]
+    probe = _probe() if need is None else _probe(upto=2 * need + 0.1)
     found, row = _judge(one, other, step, 0.0, probe, STILL)
     if found == RISK:
         found, row = _leaving(one, other, step, 0.0, probe, row)
@@ -195,11 +197,11 @@ def _of(row, *keys):
     return {key: row[key] for key in keys if key in row}
 
 
-def _probe(near=False):
+def _probe(**upto):
     """The probe of the CAD kernel, loaded only when a solid asks for it."""
     def probe(*pair):
         from .probe import probe as solid
-        return solid(*pair, near=near)
+        return solid(*pair, **upto)
     return probe
 
 

@@ -15,8 +15,9 @@ from agent3d.boxes import along, shifted, swept_box, unit
 from agent3d.cad import bounds, box, volume
 from . import sweep, triangles
 
-FAR_MM = 20.0
-"""a gap is measured up to this distance"""
+CLOSE_MM, FAR_MM = 2.0, 20.0
+"""a gap is measured up to the latter; within the former first, since a search
+that far compares nearly every triangle of a small product with every other"""
 
 NOISE_MM3 = 1e-6
 """the volume the kernel may find between bodies that only touch"""
@@ -29,28 +30,31 @@ TOUCH_MM = 1e-4
 _MESHES, _SWEEPS = {}, {}
 
 
-def probe(moving, fixed, axis, stroke, limit, offset=(0.0, 0.0, 0.0), near=False):
+def probe(moving, fixed, axis, stroke, limit, offset=(0.0, 0.0, 0.0), upto=FAR_MM):
     """Decide one pair against a real solid.
 
     Triangles that stay apart by more than they are inexact are free. Anything
-    closer is decided by the solids, in the poses where they may meet. near: the
-    gap of a free pair is of no interest, so it is not measured past the slack.
+    closer is decided by the solids, in the poses where they may meet. upto: a
+    larger gap is of no interest; at 0 neither is the exact volume shared.
     """
     space, slack = _space(moving, axis, stroke, offset)
     obstacle, more = _mesh(fixed)
     slack += more
-    gap = space.min_gap(obstacle, slack + 1e-3 if near else FAR_MM)
+    gap = _gap(space, obstacle, slack + 1e-3 + upto)
     if gap > slack:
         return dict(reason="no_overlap", gap_mm=gap - slack)
     common = space ^ obstacle
     touch = _only_touch(common, slack)
     if slack or not touch:  # flat triangles are the solid itself
-        for distance in _poses(moving, fixed, axis, stroke, common, offset):
-            if _apart(moving, obstacle, slack, axis, distance, offset):
-                continue  # spares a boolean of the kernel
+        least = max(limit, NOISE_MM3)
+        for distance, sure in _met(moving, obstacle, slack, axis, offset, least,
+                                   _poses(moving, fixed, axis, stroke, common, offset)):
+            if sure and not upto:
+                return dict(method="triangles", offset_mm=distance,
+                            overlap_mm3=sure.volume(), at=point_in(sure))
             shared = _pose(moving, axis, distance, offset) & _solid(fixed)
             overlap = volume(shared)
-            if overlap > max(limit, NOISE_MM3):
+            if overlap > least:
                 return dict(method="CAD_pose", offset_mm=distance, overlap_mm3=overlap,
                             at=point_in(shared))
     upper = common.volume() + slack * common.surface_area()
@@ -194,13 +198,30 @@ def touching(one, other):
     return _solid(one).distance_to(_solid(other)) <= TOUCH_MM
 
 
-def _apart(moving, obstacle, slack, axis, distance, offset):
-    """True when in this pose the triangles stay farther apart than they are
-    inexact: the solids cannot overlap."""
-    way = along(axis, distance)
-    if moving.shape is not None:  # the bounds of a box already hold the offset
-        way = tuple(o + s for o, s in zip(offset, way))
-    return _mesh(moving)[0].translate(way).min_gap(obstacle, slack + 1e-3) > slack
+def _gap(space, obstacle, upto):
+    gap = space.min_gap(obstacle, min(CLOSE_MM, upto))
+    return gap if gap < CLOSE_MM or upto <= CLOSE_MM else space.min_gap(obstacle, upto)
+
+
+def _met(moving, obstacle, slack, axis, offset, least, distances):
+    """(distance, what the triangles share there if surely the solids do, or None)
+    of the poses worth a boolean of the kernel: up to the first sure one.
+
+    The solids differ from the triangles only within slack of the surface, so
+    what the triangles share beyond such a skin (twice, for inner corners) the
+    solids share too."""
+    doubted, body = [], _mesh(moving)[0]
+    for distance in distances:
+        way = along(axis, distance)
+        if moving.shape is not None:  # the bounds of a box already hold the offset
+            way = tuple(o + s for o, s in zip(offset, way))
+        placed = body.translate(way)
+        common = placed ^ obstacle
+        if common.volume() - 2 * slack * common.surface_area() > least:
+            return doubted + [(distance, common)]
+        if not common.is_empty() or placed.min_gap(obstacle, slack + 1e-3) <= slack:
+            doubted.append((distance, None))
+    return doubted
 
 
 def _solid(part):
