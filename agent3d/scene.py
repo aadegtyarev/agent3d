@@ -76,6 +76,9 @@ class Body:
     """False when the size or the position was never measured"""
     unmeasured_mm: float = None
     """the project's own value for a body that was never measured"""
+    source: str = field(default=None, repr=False, compare=False)
+    """of a bought body: where its sizes come from, a link to the drawing or
+    "calliper"; None, as for sizes from memory: `check` lists it in no_source"""
     size_tol_mm: float = field(default=None, repr=False, compare=False)
     """the ± of any size of this body, for `stack` only: a datasheet's or your
     printer's; None: by the way of making"""

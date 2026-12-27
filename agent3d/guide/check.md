@@ -267,6 +267,10 @@ A hole that is too narrow in `through` is found by `assembled:`.
 
 A body that is not in the list may still need measuring: `assembled:` sees only overlaps, so a gap of 0.2 mm beside a body of a guessed size is `clear` there. Declare the move that puts the body in, and the gap is judged with the allowance.
 
+### Sizes without a source
+
+`no_source` lists the bought bodies that do not say where their sizes come from (threads and wires aside). **The tool cannot know whether a drawn part is like the real one:** a hole pitch from memory passes every check, and the board does not fit. Look for the maker's drawing of each before you lay out, and write it down: `Body(source="https://…/drawing.pdf")` or `source="calliper"`. The list is no verdict and leaves `summary` as it is; before printing it should be empty, or the owner should know what is on it.
+
 ## What it does not prove
 
 - **Coming apart** is judged for [straight moves](#does-it-come-apart) only; no hand, no tool, no room to hold the part.

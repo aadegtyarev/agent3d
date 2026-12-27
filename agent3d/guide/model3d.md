@@ -30,6 +30,7 @@
 | `mass_g`, `fill` | weighed or datasheet mass; without it `fill`, the share of the volume filled with material (0…1), or `print_settings`. Needed for masses only, as in [`rest`](rest.md) |
 | `print_settings` | walls, solid layers and infill of a printed body, instead of `fill`: [printing](printing.md#print-settings-of-a-body) |
 | `measured` | `False`: the size or position is not measured, so 1 mm (or your `unmeasured_mm`) is added to the required clearance |
+| `source` | where the sizes of a bought body come from: a link to the drawing of this very model, or `"calliper"`; leave it out for sizes from memory: [`check` lists them](check.md#sizes-without-a-source). Changing it recalculates nothing |
 | `drawn_margin_mm` | the part of that allowance already drawn into the model, so it is not counted twice |
 
 `material_data` is merged with the reference by top-level key: a key you give replaces the reference's value, the others stay. So your `force` replaces the whole `force` of the reference. If neither has a number, the pair is `unknown`. The clearance reads the upper keys, strength reads `force`:

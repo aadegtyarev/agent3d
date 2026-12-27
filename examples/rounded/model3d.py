@@ -15,6 +15,7 @@ from agent3d.scene import Pair
 
 MODEL = "rounded"
 RADIUS = 4.0
+SOURCE = "made up for this example; yours: a link to the drawing"
 
 
 def _battery():
@@ -35,7 +36,7 @@ def _lid():
 # The parts of the model, each built by its own function.
 PARTS = {"battery": _battery, "rib": _rib, "lid": _lid}
 MADE = {
-    "battery": Body(material="pouch_cell", made="bought", mass_g=15),
+    "battery": Body(material="pouch_cell", made="bought", source=SOURCE, mass_g=15),
     "rib": Body(material="petg", made="printed", hole=False, fill=0.5),
     "lid": Body(material="petg", made="printed", hole=False, fill=0.5),
 }

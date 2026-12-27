@@ -23,6 +23,7 @@ def findings(command, answer):
     if command == "check":
         return ({(r["request"], r["result"], frozenset(r.get("bodies", ()))) for r in problems}
                 | {("never_installed", body) for body in answer.get("never_installed", ())}
+                | {("no_source", body) for body in answer.get("no_source", ())}
                 | {("not_held", body) for row in answer.get("not_held", ())
                    for body in row["bodies"]})
     if command == "picture":
@@ -154,7 +155,7 @@ class Pairs(unittest.TestCase):
         bad = self.answers[case.name, "bad"].result()
         # Something comes off first in any product, and most cases leave a body out
         # on purpose: only the body the case names counts.
-        loose = ("loose", "never_installed", "not_held")
+        loose = ("loose", "never_installed", "no_source", "not_held")
         good, bad = ({f for f in found if f[0] not in loose or f == case.fault}
                      for found in (good, bad))
         self.assertEqual(good, set(), "a false alarm on the sound twin")

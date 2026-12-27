@@ -4,6 +4,11 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 28.12.2026: where sizes come from
+
+- `check` lists in `no_source` the bought bodies without `Body(source=…)`: give the link to the drawing or `"calliper"`. No verdict changes. [More](check.md#sizes-without-a-source).
+- `check` and `printing` are two to four times faster; the first `check` after the update recalculates everything.
+
 ## 27.12.2026: progress without a terminal
 
 - Long commands say on stderr which stage they are at, also when it is no terminal: keep stderr apart from the JSON of stdout.

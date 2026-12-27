@@ -110,7 +110,7 @@ def _model_row(name, one, verdicts):
                 **{verdict: one["out"]["summary"].get(verdict, 0) for verdict in verdicts})
 
 
-_NOTES = ("journal", "stage", "not_checked", "note", "never_installed", "declared_bases", "not_judged",
+_NOTES = ("journal", "stage", "not_checked", "note", "never_installed", "no_source", "declared_bases", "not_judged",
           "recalculated_all",
           "compared_with_params", "compared_with_variant")
 

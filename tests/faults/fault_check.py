@@ -288,6 +288,12 @@ def lid_left_out(absent):
     return product([box("box", 0, 20, 0, 20, 0, 10), box("lid", *lid)], absent=absent)
 
 
+def board_from(source):
+    """A bought board on a plate; its sizes come from a drawing, or from memory."""
+    bought = Body(material="bought_generic", made="bought", source=source)
+    return product([box("plate", 0, 20, 0, 20, 0, 2), box("board", 2, 18, 2, 18, 2, 4, bought)])
+
+
 CASES = [
     Case("caught_in_shell", "check", caught_in_shell, 0, 2,
          hit("apart:closed", "blocked", "cup", "shell")),
@@ -376,4 +382,6 @@ CASES = [
     Case("rib_low_half_aside", "check", rib_beside_seat(1.1), 1.05, 0.5,
          hit("up", "at_risk", "part", "seat")),
     Case("lid_in_no_state", "check", lid_left_out, (), ("lid",), ("never_installed", "lid")),
+    Case("board_from_memory", "check", board_from, "https://example.com/board.pdf", None,
+         ("no_source", "board")),
 ]

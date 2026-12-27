@@ -10,7 +10,7 @@ from agent3d.checks.challenge import never_installed
 from agent3d.checks.clearance import declared_bases
 from agent3d.checks.engine import (AT_RISK, BLOCKED, CLEAR, SHOWN_MM, UNKNOWN, accepted_pairs,
                                    bad_pairs, comparable, what_is_wrong)
-from agent3d.checks.measure import measure_first
+from agent3d.checks.measure import measure_first, no_source
 from agent3d.boxes import opposite
 from agent3d.common import build, command_line, one_model, select
 from agent3d.forking import WORKERS
@@ -116,6 +116,7 @@ def _run_model(module, args):
     current.update(project.head(args, scene), params=args.params, **stage)
     current["measure_first"] = measure_first(current["results"], scene.instances)
     current["never_installed"] = never_installed(scene, states)
+    current["no_source"] = no_source(scene.instances)
     current["declared_bases"] = declared_bases(
         scene, *(request["scene"] for request in chosen.values() if "scene" in request))
     out = {**project.head(args, scene), **stage,
@@ -163,7 +164,8 @@ def _answer(args, scene, current, earlier):
             **report.counts(current),
             **({"changes": report.diff(earlier, current)} if earlier else {}),
             **report.other_build(earlier, args),
-            "measure_first": current["measure_first"]}
+            "measure_first": current["measure_first"],
+            **({"no_source": current["no_source"]} if current["no_source"] else {})}
 
 
 def _not_printable(records):

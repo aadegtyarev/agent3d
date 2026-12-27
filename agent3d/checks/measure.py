@@ -10,6 +10,13 @@ from .engine import CLEAR
 SIDES = ("moving", "obstacle")
 
 
+def no_source(instances):
+    """The bought bodies whose sizes come from nowhere named. A thread is known
+    by its name, a wire by its diameter."""
+    return sorted(part.id for part in instances if part.body and part.body.made == "bought"
+                  and not (part.body.thread or part.wire or part.body.source))
+
+
 def measure_first(results, instances):
     """The bodies to measure, the most useful first."""
     unmeasured = {part.id for part in instances if part.body and not part.body.measured}

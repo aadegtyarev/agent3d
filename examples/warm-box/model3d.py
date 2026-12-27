@@ -2,6 +2,7 @@
 from agent3d import Body, Chain, Enclosure, Instance, Scene, State, cad
 
 PETG = Body(material="petg", made="printed", hole=False, fill=1.0)
+SOURCE = "made up for this example; yours: a link to the drawing"
 
 
 def load():
@@ -9,9 +10,9 @@ def load():
     for x in (18, 77):  # the posts under the board
         for y in (23, 47):
             box += cad.box(x - 2, x + 2, y - 2, y + 2, 2, 8)
-    board = Body(material="pcb_fr4", made="bought", power_w=(2.5, 5.0), max_c=70,
+    board = Body(material="pcb_fr4", made="bought", source=SOURCE, power_w=(2.5, 5.0), max_c=70,
                  mass_g=25)
-    cell = Body(material="pouch_cell", made="bought", max_c=45, mass_g=60)
+    cell = Body(material="pouch_cell", made="bought", source=SOURCE, max_c=45, mass_g=60)
     scene = Scene(
         "warm-box",
         (cad.solid("box", box, PETG),

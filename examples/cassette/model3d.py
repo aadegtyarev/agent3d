@@ -18,7 +18,8 @@ LIMIT = 0.0
 # stop is drawn from a catalogue size, so it was never measured: the core
 # default of 1 mm applies, this project does not override it.
 BODY = Body(material="petg", made="printed", hole=False, measured=True)
-STOP = Body(material="pouch_cell", made="bought", measured=False)
+STOP = Body(material="pouch_cell", made="bought", measured=False,
+            source="made up for this example; yours: a link to the drawing")
 
 # What-if questions: a body that grew or moved.
 VARIANTS = {
