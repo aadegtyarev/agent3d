@@ -8,6 +8,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -142,6 +143,15 @@ class Documents(unittest.TestCase):
         for page in (ROOT / "agent3d/guide").glob("*.md"):
             with self.subTest(page.name):
                 self.assertIn(f"(guide/{page.name}", text)
+
+    def test_the_package_carries_every_file_of_its_own(self):
+        listed = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        patterns = listed["tool"]["setuptools"]["package-data"]["agent3d"]
+        package = ROOT / "agent3d"
+        carried = {path for pattern in patterns for path in package.glob(pattern)}
+        own = {path for path in package.rglob("*") if path.is_file()
+               and path.suffix != ".py" and "__pycache__" not in path.parts}
+        self.assertEqual(own - carried, set())
 
 
 if __name__ == "__main__":

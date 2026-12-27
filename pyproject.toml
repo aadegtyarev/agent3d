@@ -40,4 +40,4 @@ include = ["agent3d*"]
 
 [tool.setuptools.package-data]
 agent3d = ["materials.json", "project-guide.md", "guide/*.md",
-           "visual/page.html", "visual/vendor/*"]
+           "visual/*.html", "visual/*.js", "visual/vendor/*"]
