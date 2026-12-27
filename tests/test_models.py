@@ -109,7 +109,7 @@ class OneBuild(_Project):
         # The same name: the changed body is computed again, not carried over.
         code, out = self.run_command("--params", '{"gap": 5}', "--since", report)
         self.assertEqual((out["checked"], out["results"], out["compared_with_params"]),
-                         (1, {"assembled:assembled": "blocked"}, {}))
+                         (1, {"assembled:assembled": "blocked"}, "default build"))
 
     def test_a_variant_is_applied_to_the_build(self):
         _, out = self.run_command("--params", '{"gap": 16}', "--variant", "closer")

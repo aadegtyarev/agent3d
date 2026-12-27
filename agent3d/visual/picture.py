@@ -11,11 +11,13 @@ from pathlib import Path
 import numpy as np
 import pyvista as pv
 from build123d import Location
+from vtkmodules.vtkCommonCore import vtkLogger
 
 from agent3d import cad
 from agent3d.answer import BAD_REQUEST, Refusal
-from agent3d.boxes import along
-from agent3d.checks.engine import EVIDENCE
+from agent3d.boxes import along, box_gap
+from agent3d.checks.engine import bad_pairs
+from agent3d.render import scalar
 
 from . import model
 
@@ -27,6 +29,9 @@ OVERLAP = "#ffe000"
 _GHOST = "#a0a0a0"
 _CUT_SHADE = 0.6
 _LEGEND = 16
+_LEGEND_WIDTH = 0.23
+# What VTK logs about the display is noise in the terminal of a person.
+vtkLogger.SetStderrVerbosity(vtkLogger.VERBOSITY_ERROR)
 
 
 def camera(text):
@@ -94,33 +99,60 @@ def _draw(plot, shape, colour, cut=None, opacity=1.0, edges="#222222"):
 
 def problem(record):
     """(the worst pair of an answer of a request, the other pairs)."""
-    rows = [row for kind in EVIDENCE for row in record.get(kind) or ()]
-    if not rows:
+    pairs = bad_pairs(record)
+    if not pairs:
         raise Refusal(BAD_REQUEST, "there is no pair to show", result=record["result"])
-    worst = max(rows[:len(record.get("witnesses") or ()) or len(rows)],
-                key=lambda row: row.get("overlap_mm3", 0))
-    others = [_pair(row) for row in rows if row is not worst]
-    return dict(worst, bodies=_pair(worst)), others
-
-
-def _pair(row):
-    return list(row.get("bodies") or (row["moving"], row["obstacle"]))
+    (result, bodies, row), *others = pairs
+    return dict(row, result=result, bodies=bodies), [other[1] for other in others]
 
 
 def posed(parts, row, group, operation):
     """The bodies where the answer met the problem: the group moved along the
-    path to the pose of the row."""
+    path to the pose of the row, or to where its pair is nearest."""
     if operation is None or "step" not in row:
         return parts
-    *before, last = operation.steps[:row["step"]]
-    ways = [along(step.axis, step.stroke) for step in before]
-    ways.append(along(last.axis, row.get("offset_mm", 0.0)))
-    way = Location(tuple(map(sum, zip(*ways))))
+    offset = row.get("offset_mm")
+    if offset is None:
+        offset = _nearest_offset(parts, row, operation)
+    way = Location(_way(operation, row["step"], offset))
     return [replace(part, shape=model.solid(part).moved(way)) if part.id in group else part
             for part in parts]
 
 
-def _mark(plot, shapes, colours):
+def _way(operation, number, offset):
+    """Where a body has got to at offset mm along step number of a path."""
+    *before, last = operation.steps[:number]
+    ways = [along(step.axis, step.stroke) for step in before]
+    ways.append(along(last.axis, offset))
+    return tuple(map(sum, zip(*ways)))
+
+
+def _nearest_offset(parts, row, operation):
+    """The offset along the step of the row at which its two bodies are nearest;
+    of equally near ones the middle. The boxes say where the solids are worth
+    measuring."""
+    solids = {part.id: model.solid(part) for part in parts}
+    moving, fixed = (solids[key] for key in row["bodies"])
+    step = operation.steps[row["step"] - 1]
+    target = cad.bounds(fixed)
+    poses = []
+    for offset in np.linspace(0, step.stroke, 201):
+        way = _way(operation, row["step"], float(offset))
+        box = np.add(cad.bounds(moving), np.repeat(way, 2))
+        poses.append((box_gap(box, target), float(offset), way))
+    best, found = math.inf, []
+    for bound, offset, way in sorted(poses):
+        if bound > best + 1e-6:
+            break
+        gap = moving.moved(Location(way)).distance_to(fixed)
+        if gap < best - 1e-6:
+            best, found = gap, [offset]
+        elif gap <= best + 1e-6:
+            found.append(offset)
+    return sorted(found)[len(found) // 2]
+
+
+def _mark(plot, shapes, colours, gap_mm=None):
     """Draw the pair see-through, what the two share solid, and label the place
     above everything."""
     if len(shapes) < 2:  # an answer may name one body, after a CAD error
@@ -138,12 +170,12 @@ def _mark(plot, shapes, colours):
         at, text = tuple(common.bounding_box().center()), f"overlap {common.volume:.3g} mm3"
     else:
         gap, a, b = first.distance_to_with_closest_points(second)
-        at, text = tuple((a + b) * 0.5), f"gap {gap:.3g} mm"
+        at, text = tuple((a + b) * 0.5), f"gap {scalar(gap if gap_mm is None else gap_mm)} mm"
     plot.add_point_labels([at], [text], always_visible=True, font_size=22, point_size=18,
                           point_color="#ff00ff", text_color="black", shape_color="white")
 
 
-def _frame(plot, shapes, direction, up):
+def _frame(plot, shapes, direction, up, aside=0.0):
     """A parallel camera with these shapes filling the window."""
     ends = np.array([cad.bounds(shape) for shape in shapes]).T
     corners = np.array(list(product(*((ends[i].min(), ends[i + 1].max()) for i in (0, 2, 4)))))
@@ -154,11 +186,17 @@ def _frame(plot, shapes, direction, up):
     distance = 4 * np.linalg.norm(corners - centre, axis=1).max()
     plot.camera_position = [centre + distance * np.array(direction), centre, up]
     width, height = plot.window_size
-    plot.camera.parallel_scale = 1.12 * max(high, wide * height / width)
+    scale = 1.12 * max(high, wide * height / (width * (1 - aside)))
+    plot.camera.parallel_scale = scale
+    # The picture stands in the part of the window that the legend leaves.
+    shift = -np.cross(up, direction) * aside * scale * width / height
+    plot.camera_position = [np.add(plot.camera_position[0], shift),
+                            np.add(centre, shift), up]
+    plot.camera.parallel_scale = scale
     plot.reset_camera_clipping_range()
 
 
-def write(path, parts, colours, *, view="iso", cut=None, pair=()):
+def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None):
     """Draw the bodies into a PNG; return what was drawn and what the cut took
     away. With a pair, its two bodies are strong and the others transparent."""
     direction, up = camera(view)
@@ -180,15 +218,17 @@ def write(path, parts, colours, *, view="iso", cut=None, pair=()):
     if not drawn:
         raise Refusal(BAD_REQUEST, "nothing is left to draw", cut_away=gone)
     named = [key for key in drawn if not pair or key in pair]
-    if len(named) <= _LEGEND:
+    legend = len(named) <= _LEGEND
+    if legend:
         plot.add_legend([[key, drawn[key]] for key in named], bcolor="white", face="rectangle",
                         size=(0.22, 0.026 * len(named) + 0.01), loc="upper left")
     if pair:
         plot.enable_depth_peeling(20)
-        _mark(plot, [shapes[key] for key in named], [drawn[key] for key in named])
+        _mark(plot, [shapes[key] for key in named], [drawn[key] for key in named], gap_mm)
     plot.enable_anti_aliasing("msaa", multi_samples=8)
     plot.add_axes(color="black")
-    _frame(plot, [shapes[key] for key in named] or list(shapes.values()), direction, up)
+    _frame(plot, [shapes[key] for key in named] or list(shapes.values()), direction, up,
+           _LEGEND_WIDTH if legend else 0.0)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     plot.screenshot(path)
     plot.close()

@@ -7,11 +7,18 @@ the conditions of the calculation, and what the answer does not prove.
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
+import logging
 from functools import partial
 
 from agent3d import project, report
 from agent3d.answer import NOT_FOUND, Refusal
 from agent3d.common import build, command_line, extra, one_model, select
+
+
+NOTHING = "no case of loading is declared (Scene.loads, Scene.limits): nothing was checked"
+ORDER = ("exceeded", "unknown", "within_limit")
+# The notes of the mesh library are noise in the terminal of a person.
+logging.getLogger("skfem").setLevel(logging.ERROR)
 
 
 def command(args):
@@ -59,9 +66,11 @@ def _run_model(core, runner, module, args):
     records = current["results"]
     problems = _problems(core, records)
     changes = report.diff(earlier, current, item="pair", verdict="status") if earlier else None
-    out = {**project.head(args, scene), "summary": current["summary"], "problems": problems,
+    out = {**project.head(args, scene), **({} if records else {"note": NOTHING}),
+           "summary": current["summary"], "problems": problems,
            **({"details": {name: {key: value for key, value in record.items() if key != "note"}
-                           for name, record in records.items()}} if names else {}),
+                           for name, record in sorted(records.items(), key=lambda item: (
+                               ORDER.index(item[1]["status"]), item[0]))}} if names else {}),
            **report.counts(current), **({"changes": changes} if changes else {}),
            **report.recalculated(since, current), **report.other_build(earlier, args)}
     if args.report:
@@ -71,8 +80,8 @@ def _run_model(core, runner, module, args):
     out.update(results=report.verdicts(current, "status"), limitation=core.LIMITATION)
     if problems and not names:
         worst = records[problems[0]["pair"]]
-        out["next"] = [command_line(args, "strength", "--case", worst["case"],
-                                    "--body", worst["body"])]
+        out["next"] = [command_line(args, "strength", ("--case", worst["case"]),
+                                    ("--body", worst["body"]))]
     return out, len({record["body"] for record in records.values()})
 
 

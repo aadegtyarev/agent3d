@@ -8,6 +8,7 @@ loads, joints.
 import math
 from dataclasses import replace
 
+from .answer import extra
 from .boxes import AXES, along, is_number, opposite
 from .operation import Operation, Step
 from .scene import Body, Joint
@@ -61,7 +62,7 @@ def _cad():
     try:
         from . import cad
     except ImportError as error:
-        raise ValueError(f"a body with a CAD shape needs the extra [cad]: {error}")
+        raise extra("a body with a CAD shape", "cad", error)
     return cad
 
 

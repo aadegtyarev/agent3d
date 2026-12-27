@@ -15,7 +15,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from . import screws
-from .answer import BAD_REQUEST, NOT_FOUND, Refusal
+from .answer import BAD_REQUEST, NOT_FOUND, Refusal, extra
 from .boxes import validate_box
 from .scene import KINDS, MADE
 
@@ -35,12 +35,13 @@ def open_project(path="."):
     file = Path(path).resolve()
     if file.is_dir():
         if not (file / FILE).is_file() and (file / _FORMER).is_file():
-            raise ValueError(f"{file / _FORMER}: the file of a project is now {FILE}; "
-                             f"rename it: git mv {file / _FORMER} {file / FILE}")
+            raise Refusal(BAD_REQUEST, f"{file / _FORMER}: the file of a project is now "
+                                       f"{FILE}; rename it: git mv {file / _FORMER} "
+                                       f"{file / FILE}")
         file = file / FILE
     if file.suffix != ".py" or not file.is_file():
-        raise ValueError(f"no project at {path}: expected a folder with {FILE} "
-                         "or a .py file")
+        raise Refusal(BAD_REQUEST, f"no project at {path}: expected a folder with {FILE} "
+                                   "or a .py file")
     # Python's bytecode cache misses an edit made within the same second.
     sys.dont_write_bytecode = True
     # The project imports the model that lies next to it.
@@ -94,7 +95,8 @@ def _identity(build):
     if code is None:
         return id(build)
     held = (*(build.__closure__ or ()), *(build.__defaults__ or ()),
-            *(build.__kwdefaults__ or {}).values())
+            *(build.__kwdefaults__ or {}).values(),
+            *filter(None, [getattr(build, "__self__", None)]))
     return id(code), *map(id, held)
 
 
@@ -114,9 +116,9 @@ def _builder(module, params, model):
         if not params:
             return module.load
         if not hasattr(module, "assemble"):
-            raise ValueError("this project cannot be assembled with other parameters: "
-                             "it has no assemble()")
-        return lambda: module.assemble(params)
+            raise Refusal(BAD_REQUEST, "this project cannot be assembled with other "
+                                       "parameters: it has no assemble()")
+        return lambda: _assemble(module, params)
     refuse_params(params)
     if model is None:
         raise Refusal(BAD_REQUEST, "this project has several models: name one with --model",
@@ -125,6 +127,15 @@ def _builder(module, params, model):
         raise Refusal(NOT_FOUND, "no such model of this project", model=model,
                       models=sorted(models))
     return models[model]
+
+
+def _assemble(module, params):
+    """A ValueError is how a project says that the parameters are wrong: the
+    reason is the answer, without a traceback."""
+    try:
+        return module.assemble(params)
+    except ValueError as error:
+        raise Refusal(BAD_REQUEST, f"--params: ValueError: {error}") from None
 
 
 def refuse_params(params):
@@ -198,7 +209,7 @@ def _contained(part):
     try:
         from . import cad
     except ImportError as error:
-        raise ValueError(f"a body with a CAD shape needs the extra [cad]: {error}")
+        raise extra("a body with a CAD shape", "cad", error)
     real = cad.bounds(part.shape)
     if any(part.bounds[i] > real[i] + 1e-4 or part.bounds[i + 1] < real[i + 1] - 1e-4
            for i in (0, 2, 4)):

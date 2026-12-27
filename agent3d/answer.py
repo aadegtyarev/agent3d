@@ -7,9 +7,12 @@ A command returns the record of its answer, or (record, exit code).
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
 import os
+import platform
+import shlex
 import shutil
 import sys
 import traceback
+from functools import partial
 
 from . import render
 
@@ -35,15 +38,36 @@ class Refusal(Exception):
         self.record = dict(status=_STATUS[code], reason=reason, **fields,
                            **({"next": list(next)} if next else {}))
 
+    def __reduce__(self):  # it comes back from a child process as itself
+        fields = {key: value for key, value in self.record.items()
+                  if key not in ("status", "reason")}
+        return partial(Refusal, **fields), (self.code, self.record["reason"])
 
-def emit(record, *, readable, refused=False):
+
+SOURCE = "git+https://github.com/aadegtyarev/agent3d"
+PLATFORM = "Linux on x86-64 with Python 3.12 or newer; ARM is not supported"
+"""the platform the tool supports"""
+
+
+def extra(what, name, error):
+    """The refusal of what needs libraries that do not import."""
+    here = platform.system(), platform.machine()
+    reason = f"{what} needs the extra [{name}]: {error}"
+    if here != ("Linux", "x86_64"):
+        return Refusal(BAD_REQUEST, f"{reason}. This platform ({' '.join(here)}) is not "
+                                    f"supported: {PLATFORM}")
+    return Refusal(BAD_REQUEST, reason, next=[shlex.join(
+        ["uv", "add", "--dev", f"agent3d[{name}] @ {SOURCE}"])])
+
+
+def emit(record, *, readable, refused=False, full=False):
     """JSON on stdout, or text: an answer on stdout, a refusal on stderr."""
     stream = sys.stderr if refused and readable else sys.stdout
     if readable:
         colour = stream.isatty() and "NO_COLOR" not in os.environ
         width = shutil.get_terminal_size((80, 24)).columns
         shown = json.loads(json.dumps(record))  # the very JSON that --json prints
-        print(render.text(shown, width, colour), file=stream)
+        print(render.text(shown, width, colour, None if full else render.LIMIT), file=stream)
         return
     print(json.dumps(record, ensure_ascii=False, indent=2), file=stream)
     if refused and sys.stderr.isatty():  # stdout goes elsewhere, a person watches
@@ -64,5 +88,5 @@ def run_command(command, args, *, readable):
              readable=readable, refused=True)
         return BAD_REQUEST
     record, code = out if isinstance(out, tuple) else (out, ANSWERED)
-    emit(record, readable=readable)
+    emit(record, readable=readable, full=getattr(args, "full", False))
     return code

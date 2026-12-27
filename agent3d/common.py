@@ -7,10 +7,9 @@ import shlex
 from fnmatch import fnmatch
 
 from . import project
-from .answer import BAD_REQUEST, NOT_FOUND, Refusal
+from .answer import BAD_REQUEST, NOT_FOUND, Refusal, extra  # noqa: F401 (callers)
 from .checks import variants
 
-SOURCE = "git+https://github.com/aadegtyarev/agent3d"
 
 
 def build(module, args):
@@ -47,17 +46,17 @@ def one_model(module, args, *options):
                       models=sorted(module.MODELS))
 
 
-def command_line(args, command, *more, variant=True):
-    """A command about the same build, ready to run."""
+def _option(flag, value):
+    """One option as typed; a value that begins with a dash must be attached."""
+    return [f"{flag}={value}"] if value.startswith("-") else [flag, value]
+
+
+def command_line(args, command, *options, variant=True):
+    """A command about the same build, ready to run; options are (flag, value)."""
     build_of = (("--project", None if args.project == "." else args.project),
                 ("--model", args.model),
                 ("--params", json.dumps(args.params) if args.params else None),
                 ("--variant", args.variant if variant else None))
-    words = [word for flag, value in build_of if value is not None for word in (flag, value)]
-    return shlex.join(["agent3d", command, *words, *more])
-
-
-def extra(command, name, error):
-    """The refusal of a command whose libraries are not installed."""
-    return Refusal(BAD_REQUEST, f"{command} needs the extra [{name}]: {error}",
-                   next=[shlex.join(["uv", "add", "--dev", f"agent3d[{name}] @ {SOURCE}"])])
+    words = [word for flag, value in (*build_of, *options) if value is not None
+             for word in _option(flag, value)]
+    return shlex.join(["agent3d", command, *words])

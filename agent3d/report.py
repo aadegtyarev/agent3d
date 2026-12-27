@@ -38,9 +38,9 @@ def other_build(compared, args):
         return {}
     other = {}
     if compared.get("params", {}) != args.params:
-        other["compared_with_params"] = compared.get("params", {})
+        other["compared_with_params"] = compared.get("params") or "default build"
     if compared.get("variant") != args.variant:
-        other["compared_with_variant"] = compared.get("variant")
+        other["compared_with_variant"] = compared.get("variant") or "default build"
     return other
 
 
@@ -51,40 +51,21 @@ def each_model(module, args, run, verdicts, failed_row, why):
 
     run gives (answer, number of bodies); a failed model becomes failed_row
     with its reason under why."""
-    refuse_params(args.params)
-    if args.since and not args.since.is_dir():
-        raise Refusal(BAD_REQUEST, f"{args.since} is not a folder of reports")
-    if args.report and args.report.exists() and not args.report.is_dir():
-        raise Refusal(BAD_REQUEST, f"{args.report} is a file: --report of all the models "
-                                   "is a folder")
-    if args.report:
-        args.report.mkdir(parents=True, exist_ok=True)
-    failed, problems, rows, changed, notes = [], [], [], [], {}
-    for name in module.MODELS:
-        one = _of_model(args, name)
-        try:
-            out, bodies = run(module, one)
-        except (Exception, SystemExit) as error:
-            traceback.print_exc()
-            reason = f"{type(error).__name__}: {error}"
-            failed.append(name)
-            problems.insert(0, {"model": name, **failed_row, why:
-                                {"reason": reason} if why == "what" else reason})
-            rows.append(dict(model=name, bodies=None, **dict.fromkeys(verdicts)))
-            kept = _set_aside(one.report)
-            if kept:
-                notes[name] = kept
-            continue
-        problems += [{"model": name, **row} for row in out["problems"]]
-        rows.append(dict(model=name, bodies=bodies,
-                         **{verdict: out["summary"].get(verdict, 0) for verdict in verdicts}))
-        changed += [{"model": name, **row} for row in out.get("changes", {}).get("changed", ())]
-        note = {key: out[key] for key in _NOTES if key in out}
-        if one.no_earlier:
-            note["no_earlier_report"] = True
-        if note:
-            notes[name] = note
+    _prepare_folders(args)
+    done = {name: _one_model(module, _of_model(args, name), run) for name in module.MODELS}
+    answers = {name: one for name, one in done.items() if "failed" not in one}
+    failed = [name for name in done if name not in answers]
+    problems = [{"model": name, **failed_row,
+                 why: {"reason": done[name]["failed"]} if why == "what" else done[name]["failed"]}
+                for name in failed]
+    problems += [{"model": name, **row}
+                 for name, one in answers.items() for row in one["out"]["problems"]]
+    rows = [_model_row(name, one, verdicts) for name, one in done.items()]
     total = {verdict: sum(row[verdict] or 0 for row in rows) for verdict in verdicts}
+    total["failed"] = len(failed)
+    changed = [{"model": name, **row} for name, one in answers.items()
+               for row in one["out"].get("changes", {}).get("changed", ())]
+    notes = {name: one["note"] for name, one in done.items() if one["note"]}
     record = {"project": args.project,
               "summary": {verdict: count for verdict, count in total.items() if count},
               "problems": problems, "failed": failed, "models": rows,
@@ -93,7 +74,39 @@ def each_model(module, args, run, verdicts, failed_row, why):
     return record, BAD_REQUEST if failed else ANSWERED
 
 
-_NOTES = ("report", "recalculated_all", "compared_with_params", "compared_with_variant")
+def _prepare_folders(args):
+    refuse_params(args.params)
+    if args.since and not args.since.is_dir():
+        raise Refusal(BAD_REQUEST, f"{args.since} is not a folder of reports")
+    if args.report and args.report.exists() and not args.report.is_dir():
+        raise Refusal(BAD_REQUEST, f"{args.report} is a file: --report of all the models "
+                                   "is a folder")
+    if args.report:
+        args.report.mkdir(parents=True, exist_ok=True)
+
+
+def _one_model(module, args, run):
+    """The answer of one model, or why it failed, and what to note about it."""
+    try:
+        out, bodies = run(module, args)
+    except (Exception, SystemExit) as error:
+        traceback.print_exc()
+        return dict(failed=f"{type(error).__name__}: {error}", note=_set_aside(args.report))
+    note = {key: out[key] for key in _NOTES if key in out}
+    if args.no_earlier:
+        note["no_earlier_report"] = True
+    return dict(out=out, bodies=bodies, note=note)
+
+
+def _model_row(name, one, verdicts):
+    """The counts of one model; none for one that failed."""
+    if "failed" in one:
+        return dict(model=name, bodies=None, **dict.fromkeys(verdicts))
+    return dict(model=name, bodies=one["bodies"],
+                **{verdict: one["out"]["summary"].get(verdict, 0) for verdict in verdicts})
+
+
+_NOTES = ("note", "report", "recalculated_all", "compared_with_params", "compared_with_variant")
 
 
 def _of_model(args, name):

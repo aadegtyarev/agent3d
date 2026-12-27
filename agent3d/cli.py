@@ -6,7 +6,7 @@ import json
 import sys
 
 from agent3d import project
-from agent3d.answer import BAD_REQUEST, Refusal, emit, run_command
+from agent3d.answer import BAD_REQUEST, PLATFORM, Refusal, emit, run_command
 from agent3d.commands import check, look, moves
 from agent3d.options import add, add_common, former
 from agent3d.strength import cli as strength
@@ -23,7 +23,7 @@ COMMANDS = {
     "list": (look.listing, "what the project holds: models, states, bodies, requests, cases",
              (), "cassette", ("", "--params '{\"tab_mm\": 8}'")),
     "picture": (look.picture, "draw a PNG of the model, a section or a found problem",
-                ("--state", "--body", "--hide", "--out"), "cassette",
+                ("--state", "--body", "--hide", "--out", "--from", "--cut", "--problem"), "cassette",
                 ("", "--cut Y=3 --out cut.png", "--problem drawer+X_stop")),
     "view": (look.view, "write one HTML file that turns, zooms and cuts the model",
              ("--state", "--body", "--hide", "--out"), "rounded",
@@ -37,39 +37,19 @@ COMMANDS = {
     "rest": (moves.rest, "how the bodies of a state lie on a floor and where they roll to",
              ("--state",), "rounded", ("", "--state service --json")),
     "strength": (strength.command, "do the bodies hold the declared cases of loading",
-                 ("--case", "--body", "--report", "--since"), "beam",
+                 ("--case", "--body", "--report", "--since", "--mesh-mm"), "beam",
                  ("", "--case steady --body beam", "--report strength.json")),
     "challenge": (check.challenge, "doubt the clear and at_risk answers by a second calculation",
                   ("--request",), "rounded", ("", "--request battery")),
     "sheets": (look.sheets, "write a dimensioned SVG sheet of every printed body",
-               ("--body", "--out"), "rounded", ("", "--body lid --out drawings")),
+               ("--body", "--out", "--page"), "rounded", ("", "--body lid --out drawings")),
 }
-
-
-def _picture_options(parser):
-    parser.add_argument("--from", dest="view", default="iso", metavar="VIEW",
-                        help='front, back, left, right, top, bottom, iso (default) or '
-                             '"elevation,azimuth"')
-    parser.add_argument("--cut", metavar="PLANE", help='a section, for example "Y=0"')
-    parser.add_argument("--problem", metavar="REQUEST",
-                        help="show the pair of bodies that the answer of a request names")
-
-
-def _sheets_options(parser):
-    parser.add_argument("--page", choices=["A4", "A3"],
-                        help="A4 by default, A3 when the part is too big")
-
-
-def _strength_options(parser):
-    parser.add_argument("--mesh-mm", type=float, help="size of a tetrahedron, mm (default 2)")
-
-
-LOCAL = {"picture": _picture_options, "sheets": _sheets_options, "strength": _strength_options}
 
 
 def start():
     """What `agent3d` alone prints."""
-    lines = [ABOUT, "Every answer says what it does not prove.", ""]
+    lines = [ABOUT, "Every answer says what it does not prove.",
+             f"Supported: {PLATFORM}.", ""]
     for group, names in GROUPS.items():
         lines.append(f"{group}:")
         lines += [f"  {name:12} {COMMANDS[name][1]}" for name in names]
@@ -109,9 +89,8 @@ def parser():
     for name, (run, about, own, _, _) in COMMANDS.items():
         one = commands.add_parser(name, description=about, epilog=_epilog(name),
                                   formatter_class=argparse.RawDescriptionHelpFormatter)
-        one.set_defaults(run=run)
+        one.set_defaults(run=run, full=name == "list")
         add(one, *own)
-        LOCAL.get(name, lambda _: None)(one)
         add_common(one)
     return top
 
@@ -120,9 +99,12 @@ def _params(text):
     """The parameters of --params; none when the option is not given."""
     if text is None:
         return {}
-    params = json.loads(text)
+    try:
+        params = json.loads(text)
+    except ValueError as error:
+        raise Refusal(BAD_REQUEST, f"--params is not JSON: {error}") from None
     if not isinstance(params, dict):
-        raise ValueError("--params: expected a JSON object")
+        raise Refusal(BAD_REQUEST, "--params: expected a JSON object")
     return params
 
 

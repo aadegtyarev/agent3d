@@ -7,11 +7,12 @@ from copy import copy
 from agent3d import project, report
 from agent3d.answer import ANSWERED, DOUBTED
 from agent3d.checks import runner, variants
-from agent3d.checks.engine import (AT_RISK, BLOCKED, CLEAR, EVIDENCE, RISK, UNKNOWN,
-                                   UNRESOLVED, WITNESS)
+from agent3d.checks.engine import (AT_RISK, BLOCKED, CLEAR, UNKNOWN, bad_pairs,
+                                   comparable, what_is_wrong)
 from agent3d.checks.measure import measure_first
 from agent3d.common import build, command_line, extra, one_model, select
 from agent3d.forking import WORKERS
+from agent3d.render import scalar
 
 LIMITATION = ("The check covers the swept volume of the moving body against the "
               "installed obstacles of this state; an assembled: answer covers "
@@ -26,6 +27,9 @@ DOUBT = ("Only overlaps are challenged: not the measured gaps, not the required 
          "with faults 0 has no proof that an overlap there would be seen. cad.bounds "
          "and the CAD kernel are common to both calculations. Sizes of parts and what "
          "model3d.py does not declare are not checked.")
+
+
+ORDER = (BLOCKED, UNKNOWN, AT_RISK, CLEAR)
 
 
 def options(args):
@@ -44,7 +48,7 @@ def check(args):
     record["limitation"] = LIMITATION
     troubled = [*record["failed"], *(row["model"] for row in record["problems"])]
     if troubled:
-        record["next"] = [command_line(args, "check", "--model", troubled[0])]
+        record["next"] = [command_line(args, "check", ("--model", troubled[0]))]
     return record, code
 
 
@@ -74,8 +78,11 @@ def _run_model(module, args):
         args.report.write_text(json.dumps(current, ensure_ascii=False, indent=2),
                                encoding="utf-8")
         out["report"] = str(args.report)
+    worse = out.get("variant", {}).get("problems", ())
+    ready = (_show(args, worse) if BLOCKED in {row["result"] for row in worse} else
+             _next(base_args, out["problems"], scene, states, chosen, current))
     out.update(results=report.verdicts(current, "result"), limitation=LIMITATION,
-               next=_next(base_args, out["problems"]))
+               **({"next": ready} if ready else {}))
     return out, len(scene.instances)
 
 
@@ -102,71 +109,61 @@ def _what_if(args, current, scene, states, requests):
 
 
 def _details(args, records):
+    """The whole evidence of the asked requests, the bad ones first; one path is
+    not repeated."""
     if not args.request:
         return {}
-    return dict(details={name: _wrong_first(record) for name, record in sorted(records.items())})
-
-
-def _wrong_first(record):
-    """The verdict, what is wrong, then the conditions; in the rows of the
-    evidence the long clearance stands last."""
-    first = {key: record[key] for key in ("result", "operation", *EVIDENCE) if key in record}
-    for kind in EVIDENCE:
-        if kind in first:
-            first[kind] = [dict(sorted(row.items(), key=lambda item: item[0] == "clearance"))
-                           for row in first[kind]]
-    return {**first, **{key: value for key, value in record.items() if key not in first}}
+    worst = sorted(records.items(), key=lambda item: (ORDER.index(item[1]["result"]), item[0]))
+    return dict(details={name: {key: value for key, value in record.items()
+                                if key != "paths" or len(value) > 1}
+                         for name, record in worst})
 
 
 def _problems(records):
     """One row per bad pair of every request that is not clear, the worst first."""
     rows = [row for name, record in sorted(records.items()) if record["result"] != CLEAR
-            for row in _pairs(name, record)]
-    return sorted(rows, key=lambda row: (BLOCKED, UNKNOWN, AT_RISK).index(row["result"]))
+            for row in _rows(name, record)]
+    return sorted(rows, key=lambda row: ORDER.index(row["result"]))
 
 
-def _pairs(name, record):
-    """The pairs behind the verdict of a request, each by its worst evidence.
-    A thread is no problem: it changes no verdict."""
-    found = {}
-    for kind, result in ((WITNESS, BLOCKED), (UNRESOLVED, UNKNOWN), (RISK, AT_RISK)):
-        for row in sorted(record.get(kind) or (), key=_badness):
-            bodies = list(row.get("bodies") or (row["moving"], row["obstacle"]))
-            found.setdefault(tuple(bodies), dict(
-                request=name, result=result, bodies=bodies, at=record.get("operation"),
-                what=_what(row)))
-    return list(found.values()) or [dict(request=name, result=record["result"], bodies=[],
-                                         at=record.get("operation"), what={})]
+def _rows(name, record):
+    rows = [dict(request=name, result=result, bodies=bodies, at=_at(record, row),
+                 what=what_is_wrong(row)) for result, bodies, row in bad_pairs(record)]
+    return rows or [dict(request=name, result=record["result"], bodies=[],
+                         at=record.get("operation"), what={})]
 
 
-def _badness(row):
-    """A larger overlap and a smaller gap come first."""
-    return -row.get("overlap_mm3", 0), row.get("gap_mm", 0)
+def _at(record, row):
+    """The path of a problem and how far along it, when that is known."""
+    if "path_mm" not in row:
+        return record.get("operation")
+    return f"{record.get('operation')} at {scalar(row['path_mm'])} mm"
 
 
-def _what(row):
-    for keys in (("overlap_mm3",), ("reason",), ("gap_mm", "required_mm")):
-        if keys[0] in row:
-            return {key: row[key] for key in keys if key in row}
-    return {}
-
-
-def _next(args, problems):
-    """Show the first problem, give its whole evidence unless it was asked for;
-    with nothing blocked or unknown, challenge before printing."""
+def _show(args, problems):
+    """The commands about the first problem: its picture, and its whole
+    evidence unless it was asked for."""
     ready = []
     shown = next((row["request"] for row in problems if row["bodies"]), None)
     if shown:
-        ready.append(command_line(args, "picture", "--problem", shown))
+        ready.append(command_line(args, "picture", ("--problem", shown)))
     if problems and not args.request:
-        ready.append(command_line(args, "check", "--request", problems[0]["request"]))
-    if not {row["result"] for row in problems} & {BLOCKED, UNKNOWN}:
+        ready.append(command_line(args, "check", ("--request", problems[0]["request"])))
+    return ready
+
+
+def _next(args, problems, scene, states, requests, current):
+    """With nothing blocked or unknown and something to compare, challenge
+    before printing."""
+    ready = _show(args, problems)
+    if not {row["result"] for row in problems} & {BLOCKED, UNKNOWN} and any(
+            comparable(scene, states, requests[name]) for name in current["results"]):
         ready.append(command_line(args, "challenge"))
     return ready
 
 
 def challenge(args):
-    """The exit code says whether the answers were confirmed."""
+    """The exit code says whether anything spoke against the answers."""
     module = project.open_project(args.project)
     try:
         from agent3d.checks import challenge as second
@@ -175,26 +172,30 @@ def challenge(args):
     scene, states, requests = build(module, args)
     chosen = {name: requests[name] for name in select(requests, args.request, "request")}
     out = second.challenge(scene, states, chosen, **options(args))
-    problems = [dict(request=row["request"], result=result, bodies=_two(row),
-                     at=row.get("operation"),
-                     what={key: row[key] for key in ("overlap_mm3", "reason", "detail")
-                           if key in row})
-                for kind, result in (("disagreements", "disagreement"),
-                                     ("missed_faults", "missed_fault"),
-                                     ("not_verified", "not_verified"))
-                for row in out[kind]]
-    confirmed = bool(out["challenged"]) and not problems
-    answer = {**project.head(args, scene), "confirmed": confirmed,
-              "summary": {key: len(out[key]) for key in ("challenged", "not_challenged")},
-              "problems": problems,
+    problems = _doubts(out)
+    without = sorted(name for name, one in out["challenged"].items() if not one["faults"])
+    verdict = ("not_confirmed" if problems else
+               "no_disagreement" if out["challenged"] else "nothing_challenged")
+    answer = {**project.head(args, scene), "verdict": verdict,
+              "summary": {"requests": len(chosen), "challenged": len(out["challenged"])},
+              "problems": problems, "without_faults": without,
+              "not_challenged": out["not_challenged"],
               **({"details": {key: value for key, value in out.items()
                               if key != "not_challenged"}} if args.request else {}),
-              "not_challenged": out["not_challenged"],
               "not_checked": second.not_checked(scene, states, requests), "limitation": DOUBT}
     if problems and not args.request:
-        answer["next"] = [command_line(args, "challenge", "--request", problems[0]["request"])]
-    return answer, ANSWERED if confirmed else DOUBTED
+        answer["next"] = [command_line(args, "challenge", ("--request", problems[0]["request"]))]
+    return answer, ANSWERED if verdict == "no_disagreement" else DOUBTED
 
 
-def _two(row):
-    return [row[key] for key in ("moving", "obstacle") if key in row]
+def _doubts(out):
+    """One row per thing the second calculation says against an answer."""
+    return [dict(request=row["request"], result=result,
+                 bodies=[row[key] for key in ("moving", "obstacle") if key in row],
+                 at=row.get("operation"),
+                 what={key: row[key] for key in ("overlap_mm3", "reason", "detail")
+                       if key in row})
+            for kind, result in (("disagreements", "disagreement"),
+                                 ("missed_faults", "missed_fault"),
+                                 ("not_verified", "not_verified"))
+            for row in out[kind]]

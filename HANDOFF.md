@@ -16,7 +16,7 @@
 
 27.12.2026 в ветке `models` (issues 6, 5, 4; D-20261227-06): `--run-all --params` отвечает о названной сборке, `MODELS` и `--model` (`picture` и `view` тоже), `strength --params/--workers`. `picture` влита в `models`. Из расчёта прочности изменены только `strength/runner.py` и `strength/cli.py`.
 
-27.12.2026 в ветке `cli` (от `models`; D-20261227-08): командная строка переделана — одни имена во всех командах, `--run-all` и позиционные аргументы убраны, `agent3d list`, текст для человека из того же JSON. Не слито. При слиянии с веткой нового решателя прочности смотреть `strength/cli.py` (читает `status`, `note`, `core.WITHIN`, `core.LIMITATION`) и `strength/runner.py` (`only=`, `progress`). Открыто: `challenge` и `sheets` по всем `MODELS` сразу не работают (просят `--model`); руководство ещё на русском.
+27.12.2026 в ветке `cli` (от `models`; D-20261227-08): командная строка переделана — одни имена во всех командах, `--run-all` и позиционные аргументы убраны, `agent3d list`, текст для человека из того же JSON; после рецензий — одна функция худшей пары (`checks/engine.py:bad_pairs`), отрисовка в дочернем процессе, `verdict` у `challenge` и `disassemble`, поддерживаемая платформа в инструменте (README и руководство на `main` получают то же отдельно: при слиянии сохранить). Не слито. При слиянии с веткой нового решателя прочности смотреть `strength/cli.py` (читает `status`, `note`, `core.WITHIN`, `core.LIMITATION`) и `strength/runner.py` (`only=`, `progress`). Открыто: `challenge` и `sheets` по всем `MODELS` сразу не работают (просят `--model`); руководство ещё на русском.
 
 ## Что помнить
 

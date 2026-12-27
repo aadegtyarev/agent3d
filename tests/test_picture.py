@@ -97,7 +97,7 @@ class Seen(unittest.TestCase):
     def test_a_problem_marks_the_overlap(self):
         out, image = self.picture("--problem", "assembled:all")
         self.assertEqual(sorted(out["problem"]["bodies"]), ["bar", "peg"])
-        self.assertAlmostEqual(out["problem"]["overlap_mm3"], 100)
+        self.assertAlmostEqual(out["problem"]["what"]["overlap_mm3"], 100)
         r, g, b = (image[:, :, i].astype(int) for i in range(3))
         self.assertGreater(((r > 90) & (g > 70) & (b < 60)).sum(), 100)
         code, out = self.run_command("picture", "out.png", "--problem", "free")

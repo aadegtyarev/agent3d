@@ -7,9 +7,10 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest import mock
 
+from agent3d.answer import Refusal
 from agent3d.checks.engine import assembled, evaluate
 from agent3d.operation import Operation, Step
-from agent3d.project import read
+from agent3d.project import _check_scene, read
 from agent3d.scene import Body, Instance, Scene, State
 
 
@@ -142,7 +143,8 @@ class Refused(unittest.TestCase):
         with mock.patch.dict(sys.modules, {"agent3d.cad": None}), \
                 mock.patch.dict(vars(package)):
             vars(package).pop("cad", None)
-            self.refused(r"\[cad\]", one=scene(solid))
+            with self.assertRaisesRegex(Refusal, r"\[cad\]"):
+                _check_scene(scene(solid), {})
 
 
 class Assembled(unittest.TestCase):

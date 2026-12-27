@@ -2,17 +2,18 @@
 it knows no key, so what it is given is what it shows."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
-import re
 import textwrap
 from itertools import combinations, zip_longest
+from typing import NamedTuple
 
 LIMIT = 20
 """how many items of a list are shown; the rest is counted"""
 PASSED = ("clear", "within_limit")
 COLOURS = {**dict.fromkeys(PASSED, 32),
-           **dict.fromkeys(("at_risk", "unknown"), 33),
+           "no_disagreement": 32,
+           **dict.fromkeys(("at_risk", "unknown", "nothing_challenged"), 33),
            **dict.fromkeys(("blocked", "exceeded", "failed", "disagreement", "missed_fault",
-                            "not_verified"), 31)}
+                            "not_verified", "not_confirmed"), 31)}
 DIGITS = 4
 """significant digits of a number, more when two of one unit would look equal"""
 
@@ -36,7 +37,7 @@ def _digits(record):
     """Digits enough to tell apart the numbers of one unit that differ, so that
     a gap never looks as large as the one it falls short of."""
     numbers = [(key.rsplit("_", 1)[-1], value) for key, value in record.items()
-               if "_" in key and isinstance(value, float)]
+               if "_" in key and type(value) in (int, float)]
     digits = DIGITS
     while digits < 17 and any(
             unit == other and a != b and scalar(a, digits) == scalar(b, digits)
@@ -45,21 +46,23 @@ def _digits(record):
     return digits
 
 
-def text(record, width=80, colour=False):
+class Style(NamedTuple):
+    paint: bool
+    limit: int | None
+    """None: nothing is shortened"""
+
+
+def text(record, width=80, colour=False, limit=LIMIT):
     """The record as lines of at most width, unless one word is longer. Empty
     values are left out."""
-    lines = _mapping(record, width)
-    if colour:  # after the layout: the codes take no place on the screen
-        lines = [_painted(line) for line in lines]
-    return "\n".join(lines)
+    return "\n".join(_mapping(record, width, Style(colour, limit)))
 
 
-def _painted(line):
-    """Verdict words that stand for a value: after "key:", in a table cell or
-    as a key with its count; not those of a sentence."""
-    words = "|".join(COLOURS)
-    return re.sub(rf"(^\s*|: |  )({words})(?=$|  |: \d)",
-                  lambda m: f"{m[1]}\x1b[{COLOURS[m[2]]}m{m[2]}\x1b[0m", line)
+def _painted(word, style):
+    """A verdict that stands alone in its place is coloured; nothing else is."""
+    if style.paint and word in COLOURS:
+        return f"\x1b[{COLOURS[word]}m{word}\x1b[0m"
+    return word
 
 
 def _wrap(first, rest, width):
@@ -68,15 +71,14 @@ def _wrap(first, rest, width):
                          break_long_words=False, break_on_hyphens=False) or [first]
 
 
-def _cut(items):
+def _cut(items, style):
     """(the items to show, the line that says how many more there are). Records
     of something that did not pass are all shown."""
     failed = any(isinstance(one, dict) and str(one.get("result", one.get("status")))
                  in COLOURS.keys() - set(PASSED) for one in items)
-    more = len(items) - LIMIT
-    if failed or more <= 0:
+    if failed or style.limit is None or len(items) <= style.limit:
         return items, []
-    return items[:LIMIT], [f"... {more} more, --json shows all"]
+    return items[:style.limit], [f"... {len(items) - style.limit} more, --json shows all"]
 
 
 def _plain(value):
@@ -85,14 +87,14 @@ def _plain(value):
         isinstance(value, list) and not any(isinstance(one, (dict, list)) for one in value))
 
 
-def _inline(value, digits=DIGITS):
+def _inline(value, style, digits=DIGITS):
     """One line of a scalar, a list of scalars or a record of scalars."""
     if isinstance(value, dict):
         digits = _digits(value)
-        return ", ".join(f"{key}: {_inline(one, digits)}" for key, one in value.items())
+        return ", ".join(f"{key}: {_inline(one, style, digits)}" for key, one in value.items())
     if not value or not isinstance(value, list):
         return scalar(value, digits)
-    shown, more = _cut(value)
+    shown, more = _cut(value, style)
     return ", ".join(scalar(one, digits) for one in shown) + "".join(f" ({line})" for line in more)
 
 
@@ -103,39 +105,42 @@ def _verdicts(value):
         isinstance(one, str) and one in COLOURS for one in value.values())
 
 
-def _mapping(record, width):
-    shown, more = _cut([(key, value) for key, value in record.items() if not _empty(value)])
+def _mapping(record, width, style):
+    shown, more = _cut([(key, value) for key, value in record.items() if not _empty(value)],
+                       style)
     digits = _digits(dict(shown))
     lines = []
     for key, value in shown:
         if isinstance(value, list) and any(isinstance(one, str) and " " in one for one in value):
-            shown_values, rest = _cut(value)  # commands and sentences: a line each
+            shown_values, rest = _cut(value, style)  # commands and sentences: a line each
             lines.append(f"{key}:")
             for one in shown_values:
-                lines += _wrap("  ", _inline(one), width)
+                lines += _wrap("  ", _inline(one, style), width)
             lines += ["  " + line for line in rest]
-        elif _verdicts(value):
+        elif _verdicts(value) and style.limit is not None:
             lines.append(f"{key}: {len(value)} entries, --json lists them")
+        elif isinstance(value, str) and value in COLOURS:
+            lines.append(f"{key}: {_painted(value, style)}")
         elif _plain(value):
-            lines += _wrap(f"{key}: ", _inline(value, digits), width)
+            lines += _wrap(f"{key}: ", _inline(value, style, digits), width)
         else:
             inner = _sequence if isinstance(value, list) else _mapping
-            lines += [f"{key}:", *("  " + line for line in inner(value, width - 2))]
+            lines += [f"{key}:", *("  " + line for line in inner(value, width - 2, style))]
     return lines + more
 
 
-def _sequence(items, width):
+def _sequence(items, width, style):
     """A table when the items are records that fit one; else one block each."""
-    shown, more = _cut(items)
-    table = _table(shown, width)
+    shown, more = _cut(items, style)
+    table = _table(shown, width, style)
     if table:
         return table + more
     lines = []
     for item in shown:
         if _plain(item):
-            block = _wrap("", _inline(item), width - 2)
+            block = _wrap("", _inline(item, style), width - 2)
         else:
-            block = (_sequence if isinstance(item, list) else _mapping)(item, width - 2)
+            block = (_sequence if isinstance(item, list) else _mapping)(item, width - 2, style)
         lines += [("- " if not n else "  ") + line for n, line in enumerate(block)]
     return lines + more
 
@@ -145,7 +150,7 @@ def _flat(value):
     return _plain(value) or isinstance(value, dict) and all(map(_plain, value.values()))
 
 
-def _table(rows, width):
+def _table(rows, width, style):
     """The rows under one header, long cells wrapped; None when they are not
     records of one kind or cannot be made narrow enough. A column that is empty
     in every row is left out."""
@@ -153,18 +158,26 @@ def _table(rows, width):
         return None
     keys = [key for key in dict.fromkeys(key for row in rows for key in row)
             if not all(_empty(row.get(key)) for row in rows)]
-    cells = [keys] + [["" if _empty(row.get(key)) else _inline(row[key], _digits(row))
+    cells = [keys] + [["" if _empty(row.get(key)) else _inline(row[key], style, _digits(row))
                        for key in keys] for row in rows]
     widths = _widths(list(zip(*cells)), width - 2 * (len(keys) - 1))
     if widths is None:
         return None
-    lines = []
-    for row in cells:
-        parts = [textwrap.wrap(cell, size, break_long_words=False, break_on_hyphens=False)
-                 for cell, size in zip(row, widths)]
-        lines += ["  ".join(part.ljust(size) for part, size in zip(line, widths)).rstrip()
-                  for line in zip_longest(*parts, fillvalue="")]
-    return lines
+    header, *data = (_row(row, widths) for row in cells)
+    return [*_joined(header, widths, Style(False, None)),
+            *(line for row in data for line in _joined(row, widths, style))]
+
+
+def _row(cells, widths):
+    return [textwrap.wrap(cell, size, break_long_words=False, break_on_hyphens=False)
+            for cell, size in zip(cells, widths)]
+
+
+def _joined(parts, widths, style):
+    """The lines of one row. A verdict is coloured after it is padded."""
+    return ["  ".join(_painted(part, style) + " " * (size - len(part))
+                      for part, size in zip(line, widths)).rstrip()
+            for line in zip_longest(*parts, fillvalue="")]
 
 
 def _widths(columns, room):

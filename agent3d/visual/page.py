@@ -75,8 +75,8 @@ def write(path, title, parts, colours):
             ("THIRD_PARTY", (vendor / "THIRD_PARTY_LICENSES").read_text(encoding="utf-8")),
             ("CSS", (vendor / "three-cad-viewer.css").read_text(encoding="utf-8")),
             ("JS", (vendor / "three-cad-viewer.min.js").read_text(encoding="utf-8")),
-            # "</" would end the script element from inside a name.
-            ("SHAPES", json.dumps(_tree(title, parts, colours)).replace("</", "<\\/"))):
+            # No "<": a name must not end or open anything inside the script.
+            ("SHAPES", json.dumps(_tree(title, parts, colours)).replace("<", "\\u003c"))):
         text = text.replace(f"@{key}@", value)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(text, encoding="utf-8")

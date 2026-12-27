@@ -20,7 +20,7 @@ _FUNCTION = None
 
 def progress(done, total, what):
     """One line on stderr that a person watching a long run sees change."""
-    if sys.stderr.isatty():
+    if total > 1 and sys.stderr.isatty():
         print(f"\r{what}: {done} of {total} done, {total - done} left ", end="\n" if
               done == total else "", file=sys.stderr, flush=True)
 

@@ -22,7 +22,7 @@ def state_of(args, command, scene, states):
     if name is None:
         raise Refusal(BAD_REQUEST, "this project has several states: name one with --state",
                       states=sorted(states),
-                      next=[command_line(args, command, "--state", one)
+                      next=[command_line(args, command, ("--state", one))
                             for one in list(states)[:3]])
     if name not in states:
         raise Refusal(NOT_FOUND, "no such state of this project", state=name,
@@ -46,6 +46,14 @@ def rest(args):
             "limitation": AT_REST}
 
 
+def _verdict(state, stuck):
+    if stuck:
+        return f"stuck: {', '.join(stuck)}"
+    if len(set(state.installed) - set(state.excluded)) < 2:
+        return "one body: nothing to take apart"
+    return "everything comes apart"
+
+
 def disassemble(args):
     module = project.open_project(args.project)
     scene, states, requests = build(module, args)
@@ -53,5 +61,6 @@ def disassemble(args):
     groups = {tuple(r["group"]) for r in requests.values()
               if "group" in r and "scene" not in r}
     steps, stuck = take_apart(scene, state, groups, **options(args))
-    return {**project.head(args, scene), "state": state.name, "stuck": stuck, "steps": steps,
+    return {**project.head(args, scene), "state": state.name,
+            "verdict": _verdict(state, stuck), "stuck": stuck, "steps": steps,
             "limitation": STRAIGHT}

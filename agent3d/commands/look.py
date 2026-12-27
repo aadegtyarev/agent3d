@@ -3,13 +3,17 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import re
+from concurrent.futures.process import BrokenProcessPool
+from pathlib import Path
 
 from agent3d import project
 from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.checks import runner
+from agent3d.checks.engine import what_is_wrong
 from agent3d.common import build, command_line, extra, select
 from agent3d.commands.check import options
 from agent3d.commands.moves import state_of
+from agent3d.forking import forked
 
 NOT_A_DRAWING = ("Sheets to compare a print with: no tolerances, sections or title block, "
                  "and not every size; each sheet and not_dimensioned say what is left out.")
@@ -26,19 +30,26 @@ def listing(args):
     if models and args.model is None:
         project.refuse_params(args.params)
         return {"project": args.project, "models": models, **declared,
-                "next": [command_line(args, "list", "--model", models[0])]}
+                "next": [command_line(args, "list", ("--model", models[0]))]}
     scene, states, requests = build(module, args)
     return {**project.head(args, scene), **({"models": models} if models else {}),
             "states": {name: sorted(state.installed) for name, state in states.items()},
             "bodies": [part.id for part in scene.instances],
-            "requests": sorted(requests), **declared,
-            "cases": [{"case": case, "limit_mpa": entry[0], "bodies": list(entry[1])}
-                      for case, entry in sorted(scene.limits.items())]}
+            "requests": sorted(requests), **declared, "cases": _cases(scene)}
 
 
-def _stem(scene):
-    """The default name of a file made of a model."""
-    return re.sub(r"[^\w.-]+", "_", scene.model).strip("._") or "model"
+def _cases(scene):
+    """Every case of loading that has a limit or a load."""
+    return [{"case": case,
+             "limit_mpa": scene.limits[case][0] if case in scene.limits else None,
+             "bodies": list(scene.limits[case][1]) if case in scene.limits else [],
+             "loaded": sorted({load.on for load in scene.loads if load.case == case})}
+            for case in sorted({*scene.limits, *(load.case for load in scene.loads)})]
+
+
+def _safe(name):
+    """A name fit for a file."""
+    return re.sub(r"[^\w.-]+", "_", name).strip("._-") or "model"
 
 
 def sheets(args):
@@ -54,7 +65,7 @@ def sheets(args):
         from agent3d.sheets import sheet
     except ImportError as error:
         raise extra("sheets", "cad", error)
-    folder = args.out or f"{_stem(scene)}-sheets"
+    folder = args.out or f"{_safe(scene.model)}-sheets"
     written = sheet.write([part for part in scene.instances if part.id in named], folder,
                           args.page or "A4")
     return {**project.head(args, scene), "folder": folder, "sheets": written,
@@ -80,6 +91,15 @@ def _filtered(args, scene, parts, always=()):
     return [part for part in parts if part.id in kept]
 
 
+def _drawn(args, scene, parts, always=()):
+    """(the bodies to draw, the IDs of those left out)."""
+    kept = _filtered(args, scene, parts, always)
+    hidden = sorted({p.id for p in scene.instances} - {p.id for p in kept})
+    if not kept:
+        raise Refusal(BAD_REQUEST, "nothing is left to draw", hidden=hidden)
+    return kept, hidden
+
+
 def picture(args):
     module = project.open_project(args.project)
     try:
@@ -87,28 +107,40 @@ def picture(args):
     except ImportError as error:
         raise extra("picture", "picture", error)
     scene, states, requests = build(module, args)
-    told, pair = {}, ()
+    told, pair, gap = {}, (), None
     if args.problem:
         if args.state:
             raise Refusal(BAD_REQUEST, "--problem shows the state of its request: drop --state")
         if args.problem not in requests:
             raise Refusal(NOT_FOUND, "no such request for this project", request=args.problem)
-        scene, name, parts, pair, told = _problem(args, scene, states, requests[args.problem])
+        scene, name, parts, told, gap = _problem(args, scene, states, requests[args.problem])
+        pair = tuple(told["problem"]["bodies"])
     else:
         name, parts = _shown(args, "picture", scene, states)
-    every = scene.instances
-    parts = _filtered(args, scene, parts, always=pair)
-    out = args.out or f"{_stem(scene)}.png"
-    drawn, cut_away = draw.write(out, parts, model.colours(every), view=args.view,
-                                 cut=args.cut, pair=pair)
+    parts, hidden = _drawn(args, scene, parts, pair)
+    stem = _safe(scene.model) + (f"-{_safe(args.problem)}" if args.problem else "")
+    out = args.out or stem
+    out = out if Path(out).suffix else f"{out}.png"
+    drawn, cut_away = _apart(draw.write, out, parts, model.colours(scene.instances),
+                             view=args.view, cut=args.cut, pair=pair, gap_mm=gap)
     return {**project.head(args, scene), "file": out, **told, "state": name,
             "view": args.view, "cut": args.cut, "bodies": drawn, "cut_away": cut_away,
-            "hidden": sorted({p.id for p in every} - {p.id for p in parts}),
-            "limitation": SEEN}
+            "hidden": hidden, "limitation": SEEN}
+
+
+def _apart(function, *args, **options):
+    """Draw in a child process: without its libraries VTK dies, it does not raise."""
+    try:
+        return forked(lambda _: function(*args, **options), ["picture"], workers=1)["picture"]
+    except BrokenProcessPool:
+        raise Refusal(BAD_REQUEST, "the drawing process died: to draw without a screen VTK "
+                                   "needs libEGL.so.1 (package libegl1) or libOSMesa "
+                                   "(libosmesa6)") from None
 
 
 def _problem(args, scene, states, request):
-    """(scene, state name, the bodies posed, the pair, what to say) of a request."""
+    """(scene, state name, the bodies posed, what to say, the gap to label) of
+    the worst pair of a request."""
     from agent3d.visual import picture as draw
     record = runner.run_requests(scene, states, {args.problem: request},
                                  **options(args))[args.problem]
@@ -118,10 +150,9 @@ def _problem(args, scene, states, request):
     operation = next((o for o in request.get("paths", ())
                       if o.name == record.get("operation")), None)
     parts = draw.posed(parts, row, request.get("group", ()), operation)
-    shown = ("bodies", "overlap_mm3", "gap_mm", "reason", "axis", "path_mm")
-    return scene, name, parts, tuple(row["bodies"]), dict(problem=dict(
-        request=args.problem, result=record["result"], other_pairs=others,
-        **{key: row[key] for key in shown if key in row}))
+    told = dict(request=args.problem, result=row["result"], bodies=row["bodies"],
+                at=record.get("operation"), what=what_is_wrong(row), other_pairs=others)
+    return scene, name, parts, dict(problem=told), row.get("gap_mm")
 
 
 def view(args):
@@ -132,9 +163,10 @@ def view(args):
         raise extra("view", "cad", error)
     scene, states, _ = build(module, args)
     name, parts = _shown(args, "view", scene, states)
-    parts = _filtered(args, scene, parts)
+    parts, hidden = _drawn(args, scene, parts)
     colours = model.colours(scene.instances)
-    out = args.out or f"{_stem(scene)}.html"
+    out = args.out or f"{_safe(scene.model)}.html"
     size = page.write(out, scene.model, parts, colours)
     return {**project.head(args, scene), "file": out, "state": name, "bytes": size,
-            "bodies": {p.id: colours[p.id] for p in parts}, "limitation": SEEN}
+            "bodies": {p.id: colours[p.id] for p in parts}, "hidden": hidden,
+            "limitation": SEEN}

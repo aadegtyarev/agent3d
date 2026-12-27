@@ -29,8 +29,7 @@ STEP_MM = 0.5
 """the step between two poses of one pair"""
 POSES_MAX = 100
 """a longer way of one pair is walked with a longer step"""
-REACH_MM = 5.0
-"""obstacles this near to the way are walked, and may get a fault"""
+REACH_MM = engine.REACH_MM
 FAULT_MOVES_MM = (0.2, 1.0, 2.5, 5.0)
 """how far an obstacle is moved into the way, the shortest first"""
 FAULTS = 3
