@@ -31,6 +31,9 @@ class Body:
     """False when the size or the position was never measured"""
     unmeasured_mm: float = None
     """the project's own value for a body that was never measured"""
+    size_tol_mm: float = field(default=None, repr=False, compare=False)
+    """the ± of any size of this body, for `stack` only: a datasheet's or your
+    printer's; None: by the way of making"""
     drawn_margin_mm: float = 0.0
     """the margin the drawing already holds on every side of this body"""
     warpage_mm: float = 0.0
@@ -216,6 +219,26 @@ class Hinge:
 
 
 @dataclass(frozen=True)
+class Chain:
+    """A tolerance chain: the gap between two bodies along an axis, for `stack`."""
+    name: str
+    between: tuple
+    """the IDs of the two bodies whose gap is asked about"""
+    axis: str
+    """"X", "Y" or "Z" """
+    at_least_mm: float = None
+    """less than this and it jams or does not close"""
+    at_most_mm: float = None
+    """more than this and it rattles"""
+    through: tuple = None
+    """the IDs of the bodies between the ends, when the loop is not found or not one"""
+    measured_mm: dict = field(default_factory=dict)
+    """ID -> the measured length of its link"""
+    state: str = None
+    """the state whose bodies are in place; None: the only one, or --state"""
+
+
+@dataclass(frozen=True)
 class Scene:
     model: str
     instances: tuple = ()
@@ -231,6 +254,8 @@ class Scene:
     """the Hinges of the model"""
     heat: Enclosure = None
     """the housing that `heat` answers about"""
+    chains: tuple = ()
+    """the Chains that `stack` answers about"""
 
 
 @dataclass(frozen=True)

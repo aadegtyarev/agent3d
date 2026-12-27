@@ -17,6 +17,7 @@
 | `made` | `printed`, `bought`, `machined` or `virtual`; another value is rejected |
 | `material` | printed `petg`, `pla`, `abs`, `tpu`; bought `bought_generic`, `pouch_cell`, `cell_18650`, `pcb_fr4`; the full list is `agent3d/materials.json`. With an unknown material the answer is never `clear`, unless a machined part names its tolerance class |
 | `it_grade`, `iso2768` | for `machined`: an ISO 286 grade, or `f`, `m`, `c` of ISO 2768; without them and without numbers of the material the pair is `unknown` |
+| `size_tol_mm` | the ± of any size of this body, read by [`stack`](stack.md) only |
 | `material_data` | your own numbers, shaped like an entry of the reference (below) |
 | `hole` | for a printed body: `True` for contact by a hole, `False` by a surface |
 | `thread` | `True` for a thread |
@@ -69,6 +70,10 @@ Declare each screw once, as a [`Screw` record](check.md#screws) in `Scene.screws
 ## Loads
 
 `joints`, `loads` and `limits` of `Scene` are for [strength](strength.md#declaring-loads), which shows a whole file.
+
+## Tolerance chains
+
+`Scene(chains=(Chain(...),))` and, on a body, `size_tol_mm`, the ± of any of its sizes: [stack](stack.md). Neither changes what other commands answer.
 
 ## Heat
 

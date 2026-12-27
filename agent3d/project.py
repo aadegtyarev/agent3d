@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import screws
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal
-from .boxes import is_number, validate_box
+from .boxes import AXES, is_number, validate_box
 from .operation import is_axis, is_point
 from .scene import KINDS, MADE
 
@@ -208,8 +208,34 @@ def _check_scene(scene, states):
     for joint in scene.joints:
         _allowed(f"kind of a joint of {joint.a!r}", joint.kind, KINDS)
     _check_hinges(scene.hinges, ids)
+    _check_chains(scene.chains, ids, states)
     for load in scene.loads:
         _allowed(f"state of a load of the case {load.case!r}", load.state, (None, *states))
+
+
+def _check_chains(chains, ids, states):
+    if len({chain.name for chain in chains}) < len(chains):
+        raise ValueError("chains: every name once")
+    for chain in chains:
+        problem = _chain_problem(chain, ids, states)
+        if problem:
+            raise ValueError(f"chain {chain.name!r}: {problem}")
+
+
+def _chain_problem(chain, ids, states):
+    if len(chain.between) != 2 or len(set(chain.between)) != 2:
+        return f"between is two different IDs: {chain.between!r}"
+    unknown = {*chain.between, *(chain.through or ()), *chain.measured_mm} - ids
+    if unknown:
+        return f"the scene does not have {sorted(unknown)}"
+    if chain.axis not in (*AXES, "X", "Y", "Z"):
+        return f"axis is \"X\", \"Y\" or \"Z\": {chain.axis!r}"
+    limits = [v for v in (chain.at_least_mm, chain.at_most_mm) if v is not None]
+    if not limits or not all(map(is_number, limits)) or sorted(limits) != limits:
+        return "give at_least_mm, at_most_mm or both, the first not above the second"
+    if chain.state not in (None, *states):
+        return f"no state {chain.state!r}"
+    return None
 
 
 def _check_hinges(hinges, ids):

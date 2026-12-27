@@ -13,7 +13,7 @@ from agent3d.strength import cli as strength
 
 ABOUT = "agent3d answers questions about a product from its 3D model (model3d.py)."
 GROUPS = {"Look": ("list", "picture", "view"),
-          "Check": ("check", "disassemble", "rest"),
+          "Check": ("check", "stack", "disassemble", "rest"),
           "Calculate": ("strength", "heat"),
           "Before printing": ("challenge", "drawings", "printing", "parts"),
           "Hand over": ("export",)}
@@ -34,6 +34,8 @@ COMMANDS = {
     "check": (check.check, "can the product be assembled and serviced",
               ("--request", "--report", "--since"), "cassette",
               ("", "--request 'drawer+X*'", "--report checks.json")),
+    "stack": (moves.stack, "do the deviations of the parts add up to a jam or a rattle",
+              ("--chain", "--state"), "warm-box", ("", "--chain 'cell*' --json")),
     "disassemble": (moves.disassemble, "how the bodies of a state come apart by straight moves",
                     ("--state",), "cassette",
                     ("--state with_stop", "--state with_stop --json")),

@@ -5,7 +5,11 @@
     "unmeasured_mm": 1.0,
     "unmeasured_source": "assumed: the core's own margin for a body whose size or position was never measured; a project may declare its own value",
     "delta_t_k": 0.0,
-    "bought_default_mm": 0.5
+    "bought_default_mm": 0.5,
+    "printed_size_tol_mm": 0.2,
+    "printed_size_source": "assumed: the ± of a size of a desktop FDM part for stack. Byczuk et al., euspen ICE26126 (2026): typical desktop FDM accuracy ±0.1 to ±0.3 mm. A service bureau guarantees only ±0.5 %, at least ±0.5 mm (Protolabs Network, hubs.com/knowledge-base/dimensional-accuracy-3d-printed-parts)",
+    "measured_tol_mm": 0.05,
+    "measured_tol_source": "assumed: the error of a size taken with a calliper"
   },
   "materials": {
     "petg": {

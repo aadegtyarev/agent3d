@@ -13,6 +13,7 @@ dependencies = [
     { name = "ht" },
     { name = "lib3mf" },
     { name = "manifold3d" },
+    { name = "networkx" },
     { name = "ngsolve", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "numpy" },
     { name = "pyvista" },
@@ -33,6 +34,7 @@ requires-dist = [
     { name = "ht", specifier = ">=1.2.0" },
     { name = "lib3mf", specifier = ">=2.4" },
     { name = "manifold3d", specifier = ">=4.0" },
+    { name = "networkx", specifier = ">=3.7" },
     { name = "ngsolve", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", specifier = ">=6.2.2608" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pyvista", specifier = ">=0.45" },
@@ -1050,6 +1052,15 @@ version = "7.8.1"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/2a/9e/dbe6b538248f6e2d7c2972cdf9aa59e2904505c4a345fcd6cfcfe1841f9f/netgen_occt-7.8.1-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:db71d77f56f79c0768489e76dde8febdeb25b95777986587a5d09575fa112f94", size = 25610800, upload-time = "2024-06-21T13:25:19.373Z" },
+]
+
+[[package]]
+name = "networkx"
+version = "3.7"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/dc/76/3af777226b63a5e64a6b36b1ec5855c14e2b94a37096d4760e595fc43511/networkx-3.7.tar.gz", hash = "sha256:fd77a511bd90f39f3d016351345b52cf5319b813bdca01de3f755d3cca62e96a", size = 1866482, upload-time = "2026-09-21T16:45:16.974Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7e/cd/fe58041e9011f307c490e3e17dd48cc516448f7c698a3f2d9d9d65d7e6a8/networkx-3.7-py3-none-any.whl", hash = "sha256:e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0", size = 2142205, upload-time = "2026-09-21T16:45:14.609Z" },
 ]
 
 [[package]]

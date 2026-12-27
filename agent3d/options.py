@@ -24,6 +24,8 @@ OPTIONS = {
                    help="body ID or pattern not to draw; may be repeated"),
     "--request": dict(REPEATED, metavar="PATTERN",
                       help="request name or pattern such as 'service:*'; may be repeated"),
+    "--chain": dict(REPEATED, metavar="PATTERN",
+                    help="tolerance chain or pattern; may be repeated"),
     "--case": dict(REPEATED, metavar="PATTERN",
                    help="case of loading or pattern; may be repeated"),
     "--out": dict(metavar="PATH", help="where to write (default: a name made of the model, in "

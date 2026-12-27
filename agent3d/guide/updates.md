@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: tolerance chains
+
+- New [`stack`](stack.md): whether the deviations of several parts add up to a lid that does not close or a battery that rattles. Declare `Scene(chains=(Chain(...),))`; `Body(size_tol_mm=…)` gives your own ± of a part. Existing answers and fingerprints of bodies do not change, but the new package (`networkx`) counts as another tool: the first `--since` after the update recalculates everything once.
+
 ## 27.12.2026: layers on the 3D page
 
 - **[`strength --fields FILE.npz`](strength.md#the-stress-fields)** keeps the stress fields; [`picture --fields`](picture.md#a-stress-map) and `view --fields` draw them.

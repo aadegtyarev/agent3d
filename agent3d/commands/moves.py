@@ -1,10 +1,12 @@
-"""`agent3d disassemble`, `rest` and `heat`: the commands about one state."""
+"""`agent3d disassemble`, `rest`, `heat` and `stack`: the commands about one state."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+from collections import Counter
+
 from agent3d import project
 from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.checks.disassemble import disassemble as take_apart
-from agent3d.common import build, command_line
+from agent3d.common import build, command_line, select
 from agent3d.commands.check import options
 
 AT_REST = ("Slow tipping without a push or momentum: the bodies of the state as one rigid "
@@ -60,6 +62,52 @@ def heat(args):
     return {**project.head(args, scene), "state": state.name, **found,
             "next": [command_line(args, "picture", ("--state", state.name),
                                   *(("--hide", one) for one in scene.heat.bodies))]}
+
+
+UNSEEN = ("Only sizes along the axis between touching flat faces: not tilt, flatness, "
+          "bent walls, elephant foot, a sideways position or a fit of diameters. The "
+          "drawn sizes themselves are not judged. Assumed tolerances are not your "
+          "printer's: measure, then set measured_mm. RSS takes the deviations as "
+          "independent, centred and normal, each ± three sigma; copies of one print "
+          "share their errors, which only the worst case covers.")
+NO_CHAINS = ('this model declares no tolerance chain. In model3d.py: Scene(…, chains=('
+             'Chain("lid closes", between=("battery", "lid"), axis="Z", at_least_mm=0.2),)); '
+             f"see {project.PAGES / 'stack.md'}")
+
+
+def stack(args):
+    module = project.open_project(args.project)
+    from agent3d import stack as chains
+    scene, states, _ = build(module, args)
+    if not scene.chains:
+        raise Refusal(BAD_REQUEST, NO_CHAINS)
+    wanted = select([chain.name for chain in scene.chains], args.chain, "chain")
+    found = [_chain(args, chains, scene, states, chain)
+             for chain in scene.chains if chain.name in wanted]
+    records = [record for record, _ in found]
+    problems = [{key: record[key] for key in ("chain", "result", "why")}
+                for record in records if record["result"] != "within_limit"]
+    cuts = [command_line(args, "picture", ("--cut", _cut(record["axis"], point)))
+            for record, point in found if point and record["result"] != "within_limit"]
+    return {**project.head(args, scene),
+            "summary": dict(Counter(record["result"] for record in records)),
+            "problems": problems, "chains": records, "limitation": UNSEEN,
+            **({"next": cuts[:1]} if cuts else {})}
+
+
+def _chain(args, chains, scene, states, chain):
+    state = states[chain.state] if chain.state else state_of(args, "stack", scene, states)
+    out = set(state.excluded) | {screw.id for screw in scene.screws}
+    parts = {part.id: part for part in scene.instances
+             if part.id in state.installed and part.id not in out}
+    record, point = chains.answer(parts, chain)
+    return {**record, "state": state.name}, point
+
+
+def _cut(axis, point):
+    """A section along the axis of a chain, through its gap."""
+    across = "Y" if axis == "X" else "X"
+    return f"{across}={point['XYZ'.index(across)]:.4g}"
 
 
 def _verdict(state, stuck):
