@@ -22,6 +22,13 @@ from .pairs import Kept, Pairs
 from .paths import Paths
 
 NO_WAY = "no straight way out along the axes found"
+WIRE_LEFT = "a wire"
+
+
+def unjudged(record):
+    """{body: why} of what is left out and keeps the order from being good to
+    print: all but wires, which are laid by hand in nearly every product."""
+    return {key: why for key, why in record.get("left_out", {}).items() if why != WIRE_LEFT}
 
 
 def held(scene, state):
@@ -44,14 +51,15 @@ def answer(scene, state, groups, *, requested=(), kept=None, workers=WORKERS, ti
                (("witnesses", BLOCKED), ("unresolved", UNKNOWN), ("risks", AT_RISK))}
     result = next((result for kind, result in (("witnesses", BLOCKED), ("unresolved", UNKNOWN),
                                                ("risks", AT_RISK)) if by_kind[kind]), CLEAR)
-    return dict(model=scene.model, state=state.name, result=result, **by_kind,
-                steps=steps, stuck=stuck, knots=found,
-                good_to_print=(result == CLEAR
-                               and not (stuck or found or unmeasured or left_out)),
-                **({"left_out": left_out} if left_out else {}),
-                **({"unmeasured": unmeasured, "to_measure": guessed(unmeasured)}
-                   if unmeasured else {}),
-                clearance_not_evaluated=0, **({"accepted": accepted} if accepted else {}))
+    record = dict(model=scene.model, state=state.name, result=result, **by_kind,
+                  steps=steps, stuck=stuck, knots=found,
+                  **({"left_out": left_out} if left_out else {}),
+                  **({"unmeasured": unmeasured, "to_measure": guessed(unmeasured)}
+                     if unmeasured else {}),
+                  clearance_not_evaluated=0, **({"accepted": accepted} if accepted else {}))
+    record["good_to_print"] = result == CLEAR and not (stuck or found or unmeasured
+                                                      or unjudged(record))
+    return record
 
 
 def disassemble(scene, state, groups, *, requested=(), workers=WORKERS, timeout=None):
@@ -86,7 +94,7 @@ def _left_out(scene, state, order):
     loose = {part.id for part in wires.installed(scene, state)}
     return {**{key: f"excluded: {why}" for key, why in state.excluded.items()
                if key in state.installed},
-            **dict.fromkeys(sorted(loose), "a wire"),
+            **dict.fromkeys(sorted(loose - set(state.excluded)), WIRE_LEFT),
             **{key: "no Body: no clearance is known" for key in order if parts[key].body is None}}
 
 

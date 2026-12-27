@@ -58,6 +58,11 @@ OPTIONS = {
                    help="view: a report to show on the model: check --report, strength "
                         "--report, or the output of disassemble or heat --json; may be "
                         "repeated"),
+    "--assembly": dict(action="store_true",
+                       help="draw the order of assembly to print (.pdf); only of a "
+                            "product that check calls good to print"),
+    "--draft": dict(action="store_true",
+                    help="--assembly of a product not good to print: every page says DRAFT"),
     "--sheet": dict(REPEATED, metavar="PATTERN",
                     help="a sheet of SHEETS in model3d.py, or a pattern; may be repeated. "
                          "--out: a .png file for one sheet, else a folder"),

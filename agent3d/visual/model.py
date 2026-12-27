@@ -3,6 +3,7 @@ their surfaces."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from collections import Counter
+from functools import lru_cache
 
 import numpy as np
 
@@ -43,3 +44,9 @@ def faces(shape):
         corners, triangles = face.tessellate(0.001, 0.2)
         if triangles:
             yield face, np.array([tuple(c) for c in corners]), np.array(triangles)
+
+
+@lru_cache(maxsize=1024)
+def surfaces(shape):
+    """faces() of a shape drawn more than once, meshed once."""
+    return tuple(faces(shape))

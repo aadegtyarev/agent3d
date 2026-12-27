@@ -4,6 +4,12 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: the order of assembly in pictures
+
+- New [`picture --assembly`](picture.md#the-order-of-assembly): pages to print from the order that [`check`](check.md#does-it-come-apart) finds, refused unless it says `good_to_print` and the last full `check` of this version of the model passed.
+- **The order of disassembly changed** (`disassemble`, `view`, `apart:`): the biggest body is taken only when nothing else is free. A short gap may now be listed with the other body as the moving one.
+- **Wires no longer keep the order from being `good_to_print`:** a product with a [wire](wires.md) may now be good to print; excluded bodies and bodies without `Body` still forbid it.
+
 ## 27.12.2026: `check` says what has not been checked
 
 - A full `check` ends with [`checks`](check.md#what-has-not-been-checked): which checking commands passed, what to look at and what to run for the model as it is. New optional `NOT_NEEDED` in `model3d.py`. The results are kept in `.cache/`: nothing run before the update is listed. No other answer changes.

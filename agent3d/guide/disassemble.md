@@ -9,6 +9,7 @@ uv run agent3d disassemble --state closed
 How the product in this state comes apart by straight moves along the axes. Assembly is the same order reversed. [`check`](check.md#does-it-come-apart) asks this by itself; this command answers about any state, every step with its gaps.
 
 - `verdict` in one line: `everything comes apart`, `stuck: …` or `one body: nothing to take apart`.
+- **The biggest body stays to the end** while another can be taken: the others are taken out of it, and assembly begins with it.
 - `steps` in order: what to take (`bodies`), where (`axis`, `stroke_mm`), what must be taken before (`after`). A step's `result` is `clear` or `at_risk`; with the latter `at_risk` names the bodies and the reason: the gap is below the required clearance, or the clearance is unknown (such as an unknown material). Such a pair does not count as an obstacle.
 - `knots`: what holds the rest, as [`check`](check.md#does-it-come-apart) names it: `bodies`, `axis` with the fewest obstacles, `pairs` (who is in the way and why). They are not moves: nothing is taken "through" them in `steps`.
 - A step with `together: true` takes two bodies that hold only each other in that direction: nobody declared them a group. If no axis parts them, they are a knot and stay in `stuck`.
@@ -25,3 +26,5 @@ What to declare in the model:
 Solder and tightening are not modelled, and glue only as a [`glued` pair](check.md#how-two-bodies-part-anyway): without it the answer "takes off" a glued body.
 
 A direction found here can be moved into a request: `Operation("take off", (Step(axis, stroke_mm),))`, and [`check`](check.md) watches it after edits.
+
+The order of assembly as pictures to print: [`picture --assembly`](picture.md#the-order-of-assembly).

@@ -12,8 +12,8 @@ from scipy.spatial.transform import Rotation
 
 from agent3d import project
 from agent3d.answer import BAD_REQUEST, Refusal
-from agent3d.boxes import along
-from agent3d.checks import runner, turning
+from agent3d.boxes import along, parse_axis
+from agent3d.checks import apart, runner, turning
 from agent3d.checks.engine import accepted_pairs, bad_pairs, what_is_wrong
 from agent3d.report import same_model
 from agent3d.scene import in_state
@@ -196,12 +196,31 @@ def orders(records, states, drawn):
             f"NOT good to print: {len(record['stuck'])} bodies held, "
             f"{short} pairs with a short or unknown gap, "
             f"{len(record.get('to_measure', ()))} bodies to measure, "
-            f"{len(record.get('left_out', ()))} left out")
+            f"{len(apart.unjudged(record))} left out")
         found = _order(f"order, {name}: {said}", record, states[name], drawn)
         paths += found
         if not found:  # else the title of the path says it
             notes.append(f"order of {name}: {said} (agent3d check says why)")
     return paths, notes + _reshaped({record["state"] for record in records}, states)
+
+
+def moves_of(step):
+    """[(axis, mm)] of a step of taking apart."""
+    return step.get("moves", [(step["axis"], step["stroke_mm"])])
+
+
+def unsettled(record):
+    """What keeps an apart: answer from being good to print, in names; a few of
+    each."""
+    gaps = [row for row in (*record["risks"], *record["unresolved"]) if "knot" not in row]
+    found = dict(
+        knots=[" and ".join(knot["bodies"]) for knot in record["knots"]],
+        short_gaps=[f"{' / '.join(pair)}: {_words(row, pair)}"
+                    for row in gaps for pair in [[row["moving"], row["obstacle"]]]],
+        to_measure=record.get("to_measure", []),
+        left_out=[f"{key}: {why}" for key, why in apart.unjudged(record).items()])
+    return {key: [*all_of[:5], *([f"and {len(all_of) - 5} more"] if len(all_of) > 5 else [])]
+            for key, all_of in found.items() if all_of}
 
 
 def _order(title, answer, state, drawn):
@@ -210,7 +229,7 @@ def _order(title, answer, state, drawn):
     moves = []
     for step in answer["steps"]:
         poses, start = [], np.zeros(3)
-        for axis, mm in step.get("moves", [(step["axis"], step["stroke_mm"])]):
+        for axis, mm in moves_of(step):
             poses += [[*np.round(start + along(axis, mm * t), 4).tolist(), 0, 0, 0, 1]
                       for t in np.linspace(0, 1, 21)]
             start = start + along(axis, mm)

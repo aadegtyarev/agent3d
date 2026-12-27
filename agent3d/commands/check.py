@@ -5,7 +5,7 @@ import json
 
 from agent3d import project, report
 from agent3d.answer import ANSWERED, BAD_REQUEST, DOUBTED, Refusal
-from agent3d.checks import runner, variants
+from agent3d.checks import apart, runner, variants
 from agent3d.checks.challenge import never_installed
 from agent3d.checks.clearance import declared_bases
 from agent3d.checks.engine import (AT_RISK, BLOCKED, CLEAR, SHOWN_MM, UNKNOWN, accepted_pairs,
@@ -173,8 +173,8 @@ def _not_printable(records):
            for key, why in record.get("left_out", {}).items()}
     why = [f"{len(bodies)} bodies to measure first: gaps on the way out are short beside "
            "guessed sizes (measure_first)"] if bodies else []
-    if out:
-        why.append(f"{len(out)} bodies left out of the question (left_out)")
+    if held := {key for record in records.values() for key in apart.unjudged(record)}:
+        why.append(f"{len(held)} bodies left out of the question (left_out)")
     return {**({"not_good_to_print": "; ".join(why)} if why else {}),
             **({"left_out": out} if out else {})}
 

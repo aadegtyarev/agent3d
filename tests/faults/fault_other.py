@@ -84,7 +84,7 @@ def open_side(gap):
     tray = cad.box(0, 30, 0, 20, 0, 15) - cad.box(2, 28, 2, 18, 2, 16)
     if gap:
         tray -= cad.box(27, 31, 2, 18, 2, 16)
-    return product([solid("tray", tray), box("battery", 6, 24, 5, 15, 2, 10),
+    return product([solid("tray", tray), box("battery", 6, 24, 5, 15, 3, 11),  # no floor to drag on
                     solid("lid", cad.box(0, 30, 0, 20, 15, 17))])
 
 
@@ -271,7 +271,17 @@ def peak_load(watts):
     return warm((0.5, watts))
 
 
+def printed_instruction(gap):
+    """A printed block in a printed tray, `gap` mm aside: the order of assembly is
+    drawn only of a gap that is enough."""
+    tray = cad.box(0, 24, 0, 20, 0, 10) - cad.box(2, 22, 2, 18, 2, 11)
+    return product([solid("tray", tray), solid("block", cad.box(2 + gap, 22 - gap, 2 + gap,
+                                                              18 - gap, 2, 8))])
+
+
 CASES = [
+    Case("assembly_of_a_bad_product", "picture", printed_instruction, 1.0, 0.1,
+         ("refused", "not good to print: settle these first"), args=("--assembly",)),
     Case("declared_base_too_close", "check", short_contact, 0.5, 0.42, hit("off", "at_risk", "rear", "strip")),
     # The window must reach 11 * tan(30) = 6.35 (and 11 * tan(20) = 4.0 upwards).
     Case("camera_sees_housing", "sight", lambda r: camera(r, cone_deg=60), 6.55, 6.15,

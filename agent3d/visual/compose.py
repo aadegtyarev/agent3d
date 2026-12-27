@@ -18,41 +18,82 @@ from agent3d.answer import BAD_REQUEST, Refusal
 from . import model, picture
 
 SIZE = (800, 640)
-_FONT = Path(matplotlib.get_data_path(), "fonts", "ttf", "DejaVuSans.ttf")
+_FONTS = Path(matplotlib.get_data_path(), "fonts", "ttf")
 _GAP = 12
 _INK = "#111111"
+_GREY = "#777777"
+_LEAD = 4  # between the parts of a caption
 
 
-def _font(size):
-    return ImageFont.truetype(str(_FONT), size)
+def _font(size, bold=False):
+    return ImageFont.truetype(str(_FONTS / f"DejaVuSans{'-Bold' if bold else ''}.ttf"), size)
 
 
 def write(path, title, columns, panels):
-    """Draw the panels, each a dict(caption, shapes: [(id, solid, colour,
-    opacity)], view, cut, frame, marks, at), into one PNG; return what to say
-    about the marks of each."""
-    heading, text = _font(26), _font(19)
+    """The sheet of the panels into one PNG; return what to say about the marks
+    of each."""
+    image, told = sheet(title, columns, panels)
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    image.save(path)
+    return told
+
+
+def sheet(title, columns, panels, foot="", size=19):
+    """(the image of the panels, each a dict(caption, shapes: [(id, solid,
+    colour, opacity)], view, cut, frame, marks, at); what to say about the
+    marks of each). A caption is a text or [(text, "", "bold" or "grey")]."""
+    heading, text, title, captions, foot, top, below, end, under = _measured(
+        title, columns, panels, foot, size)
     step = SIZE[0] + _GAP
     width = columns * step - _GAP
-    title = _wrapped(title, heading, width - 2 * _GAP) if title else ""
-    captions = [_wrapped(one["caption"], text, SIZE[0] - 2 * _GAP) for one in panels]
-    top = _extent(title, heading)[1] + 2 * _GAP if title else 0
-    below = max(_extent(one, text)[1] for one in captions) + _GAP
-    rows = -(-len(panels) // columns)
-    sheet = Image.new("RGB", (width, top + rows * (below + SIZE[1])), "white")
-    pen = ImageDraw.Draw(sheet)
+    image = Image.new("RGB", (width, end + under), "white")
+    pen = ImageDraw.Draw(image)
     _centred(pen, title, heading, width / 2, _GAP)
     told = []
     for number, (panel, caption) in enumerate(zip(panels, captions)):
         row, column = divmod(number, columns)
         x, y = column * step, top + row * (below + SIZE[1])
-        _centred(pen, caption, text, x + SIZE[0] / 2, y)
-        image, notes = _view(panel)
-        sheet.paste(image, (x, y + below))
+        at = y
+        for words, font, fill in caption:
+            _centred(pen, words, font, x + SIZE[0] / 2, at, fill)
+            at += _extent(words, font)[1] + _LEAD
+        view, notes = _view(panel)
+        image.paste(view, (x, y + below))
         told.append(notes)
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    sheet.save(path)
-    return told
+    _centred(pen, foot, text, width / 2, end + _GAP)
+    return image, told
+
+
+def height(title, columns, panels, foot="", size=19):
+    """How high the sheet of these would be, without drawing them."""
+    *_, end, under = _measured(title, columns, panels, foot, size)
+    return end + under
+
+
+def _measured(title, columns, panels, foot, size):
+    """The texts of a sheet, wrapped, and where its parts lie."""
+    heading, text = _font(size + 7), _font(size)
+    width = columns * (SIZE[0] + _GAP) - _GAP
+    title = _wrapped(title, heading, width - 2 * _GAP) if title else ""
+    captions = [_caption(one["caption"], size) for one in panels]
+    top = _extent(title, heading)[1] + 2 * _GAP if title else 0
+    below = max((sum(_extent(words, font)[1] + _LEAD for words, font, _ in one)
+                 for one in captions), default=0) + _GAP
+    foot = _wrapped(foot, text, width - 2 * _GAP) if foot else ""
+    end = top + -(-len(panels) // columns) * (below + SIZE[1])
+    under = _extent(foot, text)[1] + 2 * _GAP if foot else 0
+    return heading, text, title, captions, foot, top, below, end, under
+
+
+def _caption(caption, size):
+    """[(wrapped text, font, ink)] of a caption."""
+    parts = [(caption, "")] if isinstance(caption, str) else caption
+    found = []
+    for words, style in parts:
+        font = _font(size, style == "bold")
+        found.append((_wrapped(words, font, SIZE[0] - 2 * _GAP), font,
+                      _GREY if style == "grey" else _INK))
+    return found
 
 
 def _wrapped(text, font, width):
@@ -60,6 +101,13 @@ def _wrapped(text, font, width):
     for paragraph in text.split("\n"):
         line = ""
         for word in paragraph.split():
+            while font.getlength(word) > width:  # an ID with no spaces
+                cut = next(n for n in range(len(word) - 1, 0, -1)
+                           if font.getlength(word[:n]) <= width)
+                lines.extend([line] if line else [])
+                line = ""
+                lines.append(word[:cut])
+                word = word[cut:]
             longer = f"{line} {word}" if line else word
             if line and font.getlength(longer) > width:
                 lines.append(line)
@@ -74,8 +122,8 @@ def _extent(text, font):
     return box[2], box[3]
 
 
-def _centred(pen, text, font, middle, y):
-    pen.multiline_text((middle, y), text, font=font, fill=_INK, anchor="ma", align="center")
+def _centred(pen, text, font, middle, y, fill=_INK):
+    pen.multiline_text((middle, y), text, font=font, fill=fill, anchor="ma", align="center")
 
 
 def _plotter():
@@ -119,7 +167,7 @@ def _view(panel):
         plot.enable_depth_peeling(20)
     for _, shape, colour, opacity in panel["shapes"]:
         picture.draw(plot, shape, colour, panel["cut"], opacity,
-                     "#222222" if opacity == 1 else "#777777")
+                     "#222222" if opacity == 1 else "#777777" if opacity else colour)
     pixel = _aim(plot, panel)
     plot.enable_anti_aliasing("msaa", multi_samples=8)
     image = Image.fromarray(plot.screenshot(return_img=True))
@@ -127,7 +175,7 @@ def _view(panel):
     return image, _marks(image, panel, pixel) if panel["marks"] else {}
 
 
-def _seen(panel, names):
+def seen(panel, names):
     """{ID: the pixel of the body nearest to the middle of what is seen of it},
     of its first pose that is seen; a body that is behind others is left out."""
     plot = _plotter()
@@ -184,14 +232,14 @@ def _find(panel, pixel):
                           segment=mark["text"] or f"{mark['a']} - {mark['b']}", **panel["at"])
     labels = [m for m in panel["marks"] if "at" in m]
     names = {m["at"] for m in labels if isinstance(m["at"], str)}
-    seen = _seen(panel, names) if names else {}
+    found = seen(panel, names) if names else {}
     targets = []
     for mark in labels:
         at = mark["at"]
-        hidden = isinstance(at, str) and at not in seen
+        hidden = isinstance(at, str) and at not in found
         if hidden:  # in the middle of the body, whatever is in front of it
             at = np.mean(picture.box_of([s for key, s, _, _ in panel["shapes"] if key == at]), 1)
-        point = seen[at] if isinstance(at, str) else pixel(at)
+        point = found[at] if isinstance(at, str) else pixel(at)
         if not _inside(point):
             raise Refusal(BAD_REQUEST, "a label points outside the panel: widen its frame",
                           label=mark["text"], **panel["at"])
@@ -224,6 +272,13 @@ def _spot(point, r=5):
 def _line(pen, a, b, colour, width):
     pen.line([a, b], fill="white", width=width + 3)
     pen.line([a, b], fill=colour, width=width)
+
+
+def _head(pen, a, b, colour):
+    """The point of an arrow at b."""
+    way = np.subtract(b, a) / max(np.linalg.norm(np.subtract(b, a)), 1e-9)
+    base, side = np.subtract(b, way * 18), np.array((-way[1], way[0])) * 8
+    pen.polygon([tuple(b), tuple(base + side), tuple(base - side)], fill=colour, outline="white")
 
 
 def _layout(segments, targets, sides, font):
@@ -261,6 +316,8 @@ def _marks(image, panel, pixel):
     texts = _layout(segments, targets, sides, font)
     for a, b, mark in segments:
         _line(pen, a, b, mark["color"], 3)
+        if mark.get("arrow"):
+            _head(pen, a, b, mark["color"])
     hidden = {point for point, _, unseen in targets if unseen}
     for box, _, _, target, _ in texts:
         if target:

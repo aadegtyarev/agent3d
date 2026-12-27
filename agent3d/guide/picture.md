@@ -62,6 +62,19 @@ SHEETS = {"face": Sheet(title="Face: camera and sensor", columns=2, panels=[
 
 `agent3d list` names the sheets in `sheets`.
 
+## The order of assembly
+
+```sh
+uv run agent3d check                                          # until it passes
+uv run agent3d picture --assembly --state closed --out assembly.pdf
+```
+
+A4 pages of a PDF: the order that [`check`](check.md#does-it-come-apart) and [`view`](#view-in-3d) have, reversed, from the same kept answers. First what stands at the start, then one picture per step: what already stands is pale, what is added is orange, drawn off its place with an arrow for every move; identical screws or printed parts put in one after another the same way are one step. A group that comes apart itself is put together first, aside, in pictures of its own, and goes in as one. `glued` pairs are listed over the first page with their reasons, and so are the wires, to be laid by hand, with the step after which both ends are in place and the step before which the wire must lie, when a later one closes over it; a step over a `snaps` pair says so. The place of what goes in is outlined, but not of a set of several different bodies. The title and the default file name carry the model, `--variant` and `--params`, the title also the date and time of the run.
+
+- **Only of a good model:** the order must be `good_to_print` and the last full [`check`](check.md#what-has-not-been-checked) of this very version of the model (of its `--variant` and `--params`) must have passed. Else this is refused (code 2) with what is unsettled, the check missing, outdated or not passed, and the commands that ask. A state of one body is refused: nothing to assemble. `--draft` draws it anyway, every page marked DRAFT, the held bodies and the open points at the end. `picture` itself records no check.
+- The view is chosen for each step among six oblique ones, its caption says when it turns, and what hides the place is see-through (`see_through`). Names that do not fit a caption are listed in full at the end. A body or a place too small to see is said on its picture and in `notes`.
+- This is one order of several, and solder and tightening are not known to the tool: read the pages before you give them to whoever assembles.
+
 ## A stress map
 
 ```sh

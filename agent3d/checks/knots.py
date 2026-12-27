@@ -53,6 +53,14 @@ class _World:
         """The paths first: of equal moves the declared one is taken."""
         return (*self.more.get(group, ()), *AXES)
 
+    def biggest(self, left):
+        """The bodies of the one unit bigger than every other left, the one the
+        others are taken out of; none of equals, or without paths to size them."""
+        if not self.paths:
+            return set()
+        first, second = sorted(self.units(left), key=self.paths.size, reverse=True)[:2]
+        return set(first) if self.paths.size(first) > self.paths.size(second) else set()
+
     def shift(self, left, solved):
         """Try two moves for what is left: does one get free? Not for the
         biggest unit: taking it off is taking the others out."""
@@ -150,19 +158,31 @@ def _peel(world, left, solved=frozenset()):
     """(the moves that are free one after another, what remains)."""
     left, steps = set(left), []
     while not world.done(left):
-        moves = list(_free(world, world.candidates, left, solved))
-        if not moves:
-            pairs = world.pairs(left, solved)
-            moves = (list(_free(world, pairs, left, solved)) or
-                     list(_free(world, world.candidates + pairs, left, solved, by_hand=True)))
+        big, moves = world.biggest(left), []
+        # The biggest stays while another is free: it is what the rest is built into.
+        for found in _tiers(world, left, solved):
+            found = list(found)
+            moves = [m for m in found if not big & set(m["bodies"])] or moves or found
+            if any(not big & set(m["bodies"]) for m in moves):
+                break
         if not moves:
             if world.shift(left, solved):
                 continue
             break
-        best = min(moves, key=lambda m: (m["result"] != CLEAR, len(m["after"]), len(m["bodies"])))
+        best = min(moves, key=lambda m: (bool(big & set(m["bodies"])), m["result"] != CLEAR,
+                                         len(m["after"]), len(m["bodies"])))
         steps.append(best)
         left -= set(best["bodies"])
     return steps, left
+
+
+def _tiers(world, left, solved):
+    """The free moves, the plainest first: of the candidates, of two that hold
+    each other, over what the project says gives way."""
+    yield _free(world, world.candidates, left, solved)
+    pairs = world.pairs(left, solved)
+    yield _free(world, pairs, left, solved)
+    yield _free(world, world.candidates + pairs, left, solved, by_hand=True)
 
 
 def _rest(world, left, solved):

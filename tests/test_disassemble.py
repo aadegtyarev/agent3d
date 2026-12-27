@@ -75,6 +75,11 @@ class Solids(unittest.TestCase):
         self.assertEqual(moves(steps), [(["lid"], "+X", []), (["part"], "+Z", ["lid"])])
         self.assertEqual(stuck, {})
 
+    def test_the_biggest_body_stays_while_another_can_be_taken(self):
+        scene, state = scene_of({"base": (0, 40, 0, 40, 0, 4), "pin": (10, 14, 10, 14, 6, 9)})
+        steps, _, _ = disassemble(scene, state, [], workers=1)
+        self.assertEqual([step["bodies"] for step in steps], [["pin"]])
+
     def test_an_enclosed_body_is_stuck_and_a_declared_group_comes_out_together(self):
         def shell(x):
             return cad.box(x, x + 10, 0, 10, 0, 10) - cad.box(x + 2, x + 8, 2, 8, 2, 8)
@@ -283,6 +288,11 @@ class Review(unittest.TestCase):
             record = answer(scene, replace(state, excluded=excluded), [], workers=1)
             self.assertEqual((record["good_to_print"], list(record.get("left_out", {}))),
                              (good, list(excluded)))
+        # A wire is named as left out but is laid by hand: the order stays good.
+        wire = replace(scene.instances[0], id="w", wire=object())
+        record = answer(replace(scene, instances=(*scene.instances, wire)),
+                        replace(state, installed=(*state.installed, "w")), [], workers=1)
+        self.assertEqual((record["good_to_print"], record["left_out"]), (True, {"w": "a wire"}))
 
     def test_a_changed_screw_asks_again(self):
         scene, state = scene_of({"a": (0, 10, 0, 10, 0, 5), "b": (0, 10, 0, 10, 5, 8)})

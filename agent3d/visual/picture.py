@@ -92,7 +92,7 @@ def mesh(surfaces):
 
 def draw(plot, shape, colour, cut=None, opacity=1.0, edges="#222222"):
     """One body with its edges; the faces of a section darker and flat."""
-    surfaces = list(model.faces(shape))
+    surfaces = model.surfaces(shape)
     if not surfaces:
         return
     section = [one for one in surfaces if cut and _on_plane(one[0], cut)]

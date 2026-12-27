@@ -23,6 +23,8 @@ def findings(command, answer):
     if command == "check":
         return ({(r["request"], r["result"], frozenset(r.get("bodies", ()))) for r in problems}
                 | {("never_installed", body) for body in answer.get("never_installed", ())})
+    if command == "picture":
+        return set() if "file" in answer else {("refused", answer["reason"])}
     if command == "stack":
         return {(r["chain"], r["result"]) for r in problems}
     if command == "sight":
@@ -55,11 +57,17 @@ def ask(case, side, *more):
     command = [sys.executable, "-c", "from agent3d.cli import main; raise SystemExit(main())", case.command,
                "--project", str(FOLDER), "--model", f"{case.name}.{side}", "--json", *case.args,
                *more]
-    if case.command in ("check", "disassemble", "strength"):
+    if case.command in ("check", "disassemble", "picture", "strength"):
         command += ["--workers", "1"]
-    run = subprocess.run(command, capture_output=True, text=True, timeout=300,
-                         env={**os.environ, "OMP_NUM_THREADS": "1"})
-    if run.returncode:
+    with tempfile.TemporaryDirectory() as drawn:  # where picture writes
+        if case.command == "picture":  # it asks what the last full check said
+            subprocess.run([*command[:3], "check", "--project", str(FOLDER), "--model",
+                            f"{case.name}.{side}", "--workers", "1"], capture_output=True,
+                           timeout=300, env={**os.environ, "OMP_NUM_THREADS": "1"})
+            command += ["--out", os.path.join(drawn, "a.pdf")]
+        run = subprocess.run(command, capture_output=True, text=True, timeout=300,
+                             env={**os.environ, "OMP_NUM_THREADS": "1"})
+    if run.returncode and (case.command, run.returncode) != ("picture", 2):
         raise AssertionError(f"exit {run.returncode}: {run.stdout[-2000:]}{run.stderr[-2000:]}")
     return findings(case.command, json.loads(run.stdout))
 

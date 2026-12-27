@@ -6,7 +6,7 @@ import re
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
-from agent3d import project, screws
+from agent3d import journal, project, screws
 from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.checks import runner
 from agent3d.checks.engine import what_is_wrong
@@ -108,6 +108,10 @@ def _drawn(args, scene, parts, always=()):
 def picture(args):
     module = project.open_project(args.project)
     from agent3d.visual import model, picture as draw
+    if args.assembly:
+        return _assembly(args, module)
+    if args.draft:
+        raise Refusal(BAD_REQUEST, "--draft is of --assembly: give both")
     if args.fields and (args.sheet or len(args.view) > 1):
         raise Refusal(BAD_REQUEST, "--fields is one view: drop --sheet and give one --from")
     if args.sight and (args.sheet or len(args.view) > 1):
@@ -162,6 +166,74 @@ def picture(args):
             **({"cut_seen": draw.seen(draw.plane(args.cut), draw.camera(view)[0])} if args.cut else {}),
             "bodies": drawn, "cut_away": cut_away,
             "hidden": hidden, "limitation": SEEN}
+
+
+def _assembly(args, module):
+    """`picture --assembly`: the order of `check`, reversed, as pictures."""
+    from agent3d.visual import booklet, model
+    for option, flag in (("view", "--from"), ("cut", "--cut"), ("body", "--body"),
+                         ("hide", "--hide"), ("problem", "--problem"), ("sheet", "--sheet"),
+                         ("fields", "--fields"), ("case", "--case"), ("sight", "--sight")):
+        if getattr(args, option):
+            raise Refusal(BAD_REQUEST, f"--assembly chooses that itself: drop {flag}")
+    scene, states, requests = build(module, args)
+    state = state_of(args, "picture --assembly", scene, states)
+    head = project.head(args, scene)
+    out = args.out or safe(booklet.file_name(head))
+    out = out if Path(out).suffix else f"{out}.pdf"
+    if Path(out).suffix.lower() != ".pdf":
+        raise Refusal(BAD_REQUEST, f"--out {out}: the pictures of --assembly are a .pdf")
+    record, = _orders(args, scene, states, requests, state.name)
+    open_points = _printable(args, requests, record)
+    there, drawn = _assembled_bodies(scene, state)
+    sequences = booklet.order(record, there, scene.screws)
+    solids = {part.id: model.solid(part) for part in there}
+    pages, steps, prepare = apart(
+        booklet.write, out, booklet.title(head, state.name, not open_points),
+        booklet.glue(scene.pairs, drawn), _wires(scene, state), sequences, solids,
+        model.colours(scene.instances), booklet.foot(open_points, record["stuck"], sequences))
+    notes = [*prepare, *(f"step {one['step']}: the added body or its place is hardly seen"
+                         for one in steps if one.get("hardly_seen"))]
+    return {**head, "file": out, "pages": pages, "state": state.name,
+            "good_to_print": not open_points, **open_points, "steps": steps,
+            **({"notes": notes} if notes else {}),
+            "limitation": f"{booklet.UNKNOWN} {SEEN}"}
+
+
+def _printable(args, requests, record):
+    """What is not settled about the product, {} when its instruction may be
+    printed: the order itself and the last full check of this version of the
+    model. A refusal unless --draft asks for it anyway."""
+    from agent3d.visual import findings
+    if not record["steps"] and not record["stuck"]:
+        raise Refusal(BAD_REQUEST, "nothing to assemble: the state holds one body")
+    order, checked = findings.unsettled(record), journal.last_check(args)
+    failed = {} if checked == "passed" else {"check": [
+        "the last full check of this version of the model is "
+        f"{checked if checked in ('missing', 'outdated') else f'not passed: {checked} findings'}"]}
+    if (order or failed) and not args.draft:
+        state = record["state"]
+        asked = [name for name, request in requests.items() if name.startswith(project.APART)
+                 and state in (request["state"], *request["stands_for"])]
+        about = [command_line(args, "check", ("--request", asked[0])) if asked else
+                 command_line(args, "disassemble", ("--state", state))] if order else []
+        raise Refusal(BAD_REQUEST, "not good to print: settle these first", **failed, **order,
+                      next=[*([command_line(args, "check")] if failed else []), *about])
+    return {**failed, **order}
+
+
+def _assembled_bodies(scene, state):
+    """(the bodies the sheets draw, their IDs): wires are laid by hand."""
+    from agent3d.checks import apart as question
+    shaped = in_state(scene, state)
+    drawn = set(question.held(shaped, state))
+    return [part for part in shaped.instances if part.id in drawn], drawn
+
+
+def _wires(scene, state):
+    """{ID: (the IDs its ends go into, its box)} of the wires to lay."""
+    return {part.id: (part.wire.ends, part.bounds) for part in scene.instances
+            if part.wire and part.id in state.installed and part.id not in state.excluded}
 
 
 def _fields(args, scene):

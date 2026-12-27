@@ -61,7 +61,7 @@ class CommandLine(unittest.TestCase):
 
     def test_a_state_is_taken_apart_and_an_unknown_one_is_reported(self):
         out = json.loads(run("--state", "with_stop", command="disassemble").stdout)
-        self.assertEqual([step["bodies"] for step in out["steps"]], [["body"], ["tab"]])
+        self.assertEqual([step["bodies"] for step in out["steps"]], [["tab"], ["stop"]])
         unknown = run("--state", "NOPE", command="disassemble")
         self.assertEqual((unknown.returncode, json.loads(unknown.stdout)["status"]),
                          (1, "not_found"))

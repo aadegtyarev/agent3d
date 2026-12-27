@@ -10,6 +10,7 @@ import json
 import os
 import sys
 from dataclasses import fields, is_dataclass, replace
+from argparse import Namespace
 from hashlib import sha256
 from pathlib import Path
 
@@ -47,9 +48,7 @@ def note(args, out):
 def _note(args, out, module, scene, states, requests):
     if getattr(module, "__file__", None) is None:
         return
-    file = Path(module.__file__)
-    stem = ".".join(filter(None, (file.stem, args.model)))
-    kept = file.parent / ".cache" / "journal" / stem
+    kept = _kept(module, args.model)
     now = _fingerprint(module, scene, states, requests)
     part = _part(args, states)
     if not _keep(kept, args.command, part, [now, _result(args.command, out)]):
@@ -71,6 +70,12 @@ def _result(command, out):
     if verdict == "found":  # rest
         return "read"
     return "passed" if verdict in (*PASSED, "no_disagreement") else verdict
+
+
+def _kept(module, model):
+    """Where the results of one model are kept, without the command."""
+    file = Path(module.__file__)
+    return file.parent / ".cache" / "journal" / ".".join(filter(None, (file.stem, model)))
 
 
 def _part(args, states):
@@ -158,6 +163,20 @@ def _undeclared(scene, states, requests):
                  sight=scene.sights, stack=scene.chains,
                  challenge=any(comparable(scene, states, one) for one in requests.values()))
     return {command for command, one in given.items() if not one}
+
+
+def last_check(args):
+    """The result of the last full `check` of the very model that the running
+    command has read, of its --variant and --params: "passed", what was found,
+    "missing" or "outdated"."""
+    module, scene, states, requests = _READ[args.model]
+    build = Namespace(variant=args.variant, params=args.params)
+    runs = {} if getattr(module, "__file__", None) is None else _load(
+        Path(f"{_kept(module, args.model)}.check.json"))
+    if (run := runs.get(_part(build, states))) is None:
+        return "missing"
+    print_, result = run
+    return result if print_ == _fingerprint(module, scene, states, requests) else "outdated"
 
 
 def _standing(kept, now, scene, states, requests, not_needed):
