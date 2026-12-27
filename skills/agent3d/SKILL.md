@@ -1,6 +1,6 @@
 ---
 name: agent3d
-description: Checks a product from its 3D model before it is made, with one command instead of scripts and hand calculations. Use when designing or changing an enclosure, a robot or any assembly of parts modelled in build123d or loaded from STEP, and whenever the question is whether parts fit and go together, collide, can be taken apart or reached with a screwdriver, whether wires have room, tolerances add up, a sensor or camera sees past the housing, a part holds its load, electronics overheat, the thing tips over, or a part will print; also for pictures, dimensioned drawings, a 3MF for the slicer, a parts list or a MuJoCo model of it.
+description: Checks a product from its 3D model before it is made, with one command instead of scripts and hand calculations. Use when designing or changing an enclosure, a robot or any assembly of parts modelled in build123d or loaded from STEP, and whenever the question is whether parts fit and go together, collide, can be taken apart or reached with a screwdriver, whether wires have room, tolerances add up, a sensor or camera sees past the housing, a part holds its load, electronics overheat, the thing tips over or survives a fall, or a part will print; also for pictures, dimensioned drawings, a 3MF for the slicer, a parts list or a MuJoCo model of it.
 ---
 
 # agent3d
@@ -23,6 +23,7 @@ Do not write a script or calculate by hand what a command below answers. It meas
 | What does a camera or sensor see, will it notice a table edge | `sight` |
 | How does it lie on the floor, does it stand up again, mass and centre of mass | `rest` |
 | Does a part hold its load | `strength` |
+| When it falls, does something hard hit the floor, how many g | `drop` |
 | How warm does it get, vents or a fan | `heat` |
 | Can it be printed, which side down | `printing` |
 | Files and lists: slicer, simulator, what to buy | `export 3mf`, `export mujoco`, `parts` |
