@@ -635,6 +635,23 @@ class Solved:
         field.vec.data = inverse * right.Assemble().vec
         return sigma, field
 
+    def surface_field(self, name, field):
+        """The surface of a body to draw its answer on: xyz of the vertices,
+        outward triangles tri, the largest principal stress mpa and the
+        displacement mm at the vertices."""
+        at = self.surface(name)
+        points = np.array(P(at)).reshape(-1, 3)
+        _, first, tri = np.unique(np.round(points, 4), axis=0,
+                                  return_index=True, return_inverse=True)
+        xyz, tri = points[first], tri.reshape(-1, 3)
+        a, b, c = (xyz[tri[:, i]] - xyz[0] for i in range(3))
+        if np.einsum("ij,ij->", a, np.cross(b, c)) < 0:  # turned inside out
+            tri = tri[:, ::-1]
+        moved = np.linalg.norm(np.array(self.U(at)).reshape(-1, 3), axis=1)
+        return dict(xyz=xyz.astype(np.float32), tri=tri.astype(np.int32),
+                    mpa=_largest(field, at)[first].astype(np.float32),
+                    mm=moved[first].astype(np.float32))
+
     def singular(self, name):
         """The singular places of a body: its held and loaded faces, where its
         contacts carry, and its re-entrant edges."""
@@ -679,7 +696,8 @@ class Solved:
         return dict(max_principal_mpa=peak,
                     at=[round(float(value), 2) + 0.0 for value in place],
                     nominal_mpa=nominal, beside_mpa=beside, smooth_share=float(away),
-                    nominal_margin_mm=float(margin), displacement_mm=self.moved(name))
+                    nominal_margin_mm=float(margin), displacement_mm=self.moved(name),
+                    **({"field": self.surface_field(name, field)} if self.job["keep"] else {}))
 
 
 def _largest(stress, at):

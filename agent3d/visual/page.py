@@ -65,7 +65,11 @@ def _tree(title, parts, colours):
     return dict(version=3, name=root[1:], id=root, parts=leaves, loc=_STILL, bb=box)
 
 
-def write(path, title, parts, colours):
+def _inline(value):
+    return json.dumps(value).replace("<", "\\u003c")
+
+
+def write(path, title, parts, colours, data):
     """Write the page; return its size in bytes."""
     vendor = _HERE / "vendor"
     text = (_HERE / "page.html").read_text(encoding="utf-8")
@@ -75,8 +79,9 @@ def write(path, title, parts, colours):
             ("THIRD_PARTY", (vendor / "THIRD_PARTY_LICENSES").read_text(encoding="utf-8")),
             ("CSS", (vendor / "three-cad-viewer.css").read_text(encoding="utf-8")),
             ("JS", (vendor / "three-cad-viewer.min.js").read_text(encoding="utf-8")),
+            ("LAYERS", (_HERE / "layers.js").read_text(encoding="utf-8")),
             # No "<": a name must not end or open anything inside the script.
-            ("SHAPES", json.dumps(_tree(title, parts, colours)).replace("<", "\\u003c"))):
+            ("DATA", _inline(data)), ("SHAPES", _inline(_tree(title, parts, colours)))):
         text = text.replace(f"@{key}@", value)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(text, encoding="utf-8")

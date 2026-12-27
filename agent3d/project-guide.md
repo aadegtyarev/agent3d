@@ -125,7 +125,7 @@ uv run agent3d check --request plug      # one request, the whole answer
 |---|---|---|
 | `agent3d list` | What does the project hold? | [model3d](guide/model3d.md) |
 | `agent3d picture` | What does the model look like, cut, or where is the problem? | [picture](guide/picture.md) |
-| `agent3d view` | A page where a person turns and cuts the model | [picture](guide/picture.md#view-in-3d) |
+| `agent3d view` | A page where a person turns, cuts and takes the model apart, with stress maps and findings | [picture](guide/picture.md#view-in-3d) |
 | `agent3d check` | Can it be assembled and serviced? | [check](guide/check.md) |
 | `agent3d disassemble` | In what order does it come apart? | [disassemble](guide/disassemble.md) |
 | `agent3d rest` | How does it lie on a floor after a fall? | [rest](guide/rest.md) |

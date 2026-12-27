@@ -20,7 +20,7 @@ from agent3d.checks import turning
 from agent3d.checks.engine import bad_pairs
 from agent3d.render import scalar
 
-from . import model
+from . import layers, model, stressmap
 
 VIEWS = {"front": (0, -90), "back": (0, 90), "right": (0, 0), "left": (0, 180),
          "top": (90, -90), "bottom": (-90, -90), "iso": (35.264, -45)}
@@ -185,19 +185,27 @@ def _mark(plot, shapes, colours, gap_mm=None):
             draw(plot, shape, colour)
         return
     first, second = shapes
-    common = first & second
-    shared = common is not None and bool(common.faces())
+    at, gap, common = meeting(first, second)
+    shared = common is not None
     for shape, colour in zip(shapes, colours):
         draw(plot, shape - common if shared else shape, colour, opacity=0.2, edges=None)
         draw(plot, shape, colour, opacity=0, edges=colour)  # the whole outline
     if shared:
         draw(plot, common, OVERLAP)
-        at, text = tuple(common.bounding_box().center()), f"overlap {common.volume:.3g} mm3"
+        text = f"overlap {common.volume:.3g} mm3"
     else:
-        gap, a, b = first.distance_to_with_closest_points(second)
-        at, text = tuple((a + b) * 0.5), f"gap {scalar(gap if gap_mm is None else gap_mm)} mm"
+        text = f"gap {scalar(gap if gap_mm is None else gap_mm)} mm"
     plot.add_point_labels([at], [text], always_visible=True, font_size=22, point_size=18,
                           point_color="#ff00ff", text_color="black", shape_color="white")
+
+
+def meeting(first, second):
+    """(where two solids meet or are nearest, the gap, what they share or None)."""
+    common = first & second
+    if common is not None and common.faces():
+        return tuple(common.bounding_box().center()), 0.0, common
+    gap, a, b = first.distance_to_with_closest_points(second)
+    return tuple((a + b) * 0.5), gap, None
 
 
 def box_of(shapes):
@@ -234,9 +242,10 @@ def frame(plot, box, direction, up, aside=0.0, margin=1.12):
     return pixel
 
 
-def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None):
+def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None, layer=None):
     """Draw the bodies into a PNG; return what was drawn and what the cut took
-    away. With a pair, its two bodies are strong and the others transparent."""
+    away. With a pair, its two bodies are strong and the others transparent.
+    With a layer and its fields, bodies are coloured by their values or grey."""
     direction, up = camera(view)
     cut = None if cut is None else plane(cut)
     plot = pv.Plotter(off_screen=True, window_size=(1600, 1200))
@@ -246,28 +255,40 @@ def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None):
         shape = model.solid(part) if cut is None else kept(model.solid(part), cut, direction)
         strong = part.id in pair
         colour = colours[part.id] if not pair else PAIR[pair.index(part.id)] if strong else _GHOST
+        if layer:
+            colour = layers.GREY
         if shape is None or not shape.faces():
             gone.append(part.id)
             continue
         drawn[part.id], shapes[part.id] = colour, shape
-        if not strong:  # the pair is drawn by _mark
+        if layer and part.id in layer["values"]:
+            stressmap.draw(plot, layer["fields"][part.id], layer["values"][part.id],
+                           layer["top"])
+            plot.add_mesh(mesh(list(model.faces(shape))).extract_feature_edges(
+                25, non_manifold_edges=False), color="#222222", line_width=1.3)
+        elif not strong:  # the pair is drawn by _mark
             draw(plot, shape, colour, cut, 0.07 if pair else 1.0,
                   None if pair else "#222222")
     if not drawn:
         raise Refusal(BAD_REQUEST, "nothing is left to draw", cut_away=gone)
     named = [key for key in drawn if not pair or key in pair]
-    legend = len(named) <= _LEGEND
+    legend = len(named) <= _LEGEND and not layer
     if legend:
         plot.add_legend([[key, drawn[key]] for key in named], bcolor="white", face="rectangle",
                         size=(0.22, 0.026 * len(named) + 0.01), loc="upper left")
     if pair:
         plot.enable_depth_peeling(20)
         _mark(plot, [shapes[key] for key in named], [drawn[key] for key in named], gap_mm)
+    if layer:
+        stressmap.peaks(plot, layer["marks"])
     plot.enable_anti_aliasing("msaa", multi_samples=8)
     plot.add_axes(color="black")
     frame(plot, box_of([shapes[key] for key in named] or shapes.values()), direction, up,
-          _LEGEND_WIDTH if legend else 0.0)
+          _LEGEND_WIDTH if legend else stressmap.ASIDE if layer else 0.0,
+          margin=1.3 if layer else 1.12)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     plot.screenshot(path)
     plot.close()
+    if layer:
+        stressmap.legend(path, layer)
     return drawn, gone

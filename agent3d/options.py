@@ -43,6 +43,12 @@ OPTIONS = {
     "--from": dict(REPEATED, dest="view", metavar="VIEW",
                    help='front, back, left, right, top, bottom, iso (default) or '
                         '"elevation,azimuth"; repeated: one picture of all these views'),
+    "--fields": dict(type=Path, metavar="FILE",
+                     help="the stress fields (.npz): strength writes it, picture and view "
+                          "draw it"),
+    "--show": dict(REPEATED, type=Path, metavar="FILE",
+                   help="view: a report to show on the model: check --report, strength "
+                        "--report or the output of disassemble --json; may be repeated"),
     "--sheet": dict(REPEATED, metavar="PATTERN",
                     help="a sheet of SHEETS in model3d.py, or a pattern; may be repeated. "
                          "--out: a .png file for one sheet, else a folder"),

@@ -24,7 +24,7 @@ def command(args):
     run = partial(_run_model, core, runner)
     if args.model is not None or not hasattr(module, "MODELS"):
         return run(module, args)[0]
-    one_model(module, args, "case", "body", "variant")
+    one_model(module, args, "case", "body", "variant", "fields")
     record, code = report.each_model(
         module, args, run, (core.WITHIN, core.AT_RISK, core.EXCEEDED, core.UNKNOWN),
         dict(pair=None, status="failed", peak_mpa=None, limit_mpa=None), "reason")
@@ -55,8 +55,13 @@ def _run_model(core, runner, module, args):
         report.same_model(earlier, dict(model=scene.model))
     # A pair named by the caller is computed, whether it changed or not.
     since = None if names else since
+    kept = None
+    if args.fields:
+        from . import fields  # numpy is not needed to answer without it
+        kept = fields.read(args.fields) if args.fields.exists() else {}
+        kept = {name: entry for name, entry in kept.items() if name in runner.pairs(scene)}
     current = dict(project.head(args, scene), params=args.params, **runner.run(
-        scene, args.mesh_mm, since, workers=args.workers or 1, only=names))
+        scene, args.mesh_mm, since, workers=args.workers or 1, only=names, fields=kept))
     records = current["results"]
     cases = {record["case"] for record in records.values()} if names else None
     unjudged = [dict(case=case, bodies=bodies) for case, bodies in core.unjudged(scene).items()
@@ -77,6 +82,9 @@ def _run_model(core, runner, module, args):
         args.report.write_text(json.dumps(current, ensure_ascii=False, indent=2) + "\n",
                                encoding="utf-8")
         out["report"] = str(args.report)
+    if args.fields:
+        fields.write(args.fields, kept)
+        out["fields"] = str(args.fields)
     out.update(results=report.verdicts(current, "status"), limitation=core.LIMITATION)
     if problems and not names:
         worst = records[problems[0]["pair"]]

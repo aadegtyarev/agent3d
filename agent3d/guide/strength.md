@@ -77,6 +77,16 @@ Joint(a="base", kind="support", at=((0.0, 10.0, 5.0), 12.0))  # the ground
 - **Pairs run one after another** (`--workers 1`): the solver itself takes up to 8 threads (`OMP_NUM_THREADS` sets another number), and a large body takes gigabytes of memory. `--workers 4` computes independent pairs at once and shares the threads among them; pairs of one group of joined bodies are computed once. Free memory is shared among them: a pair that lacks it is `unknown` with the reason, and is worth computing again without `--workers`. An answer that depends on the machine (not enough memory or time for the mesh) is not carried over by `--since`.
 - **A long calculation was interrupted:** start again, the report is written at the end. One pair can be computed with `--case` and `--body`.
 
+## The stress fields
+
+`--fields FILE.npz` also writes, per case and body, the surface of the mesh with the largest principal stress and the displacement at its vertices. [`picture` and `view`](picture.md#a-stress-map) draw them; verdicts and reports are the same with or without it.
+
+- Each field keeps the question it answered. After an edit of the body, a load, a joint or a limit, or an update of the tool, it is refused: run again.
+- With `--since` a pair is carried over only if the file has its field; fields of pairs that were not asked stay in the file.
+- The file is binary and can always be made again: keep it out of git.
+- With `MODELS` name one model (`--model`).
+- **The map is the averaged field at the surface.** The peak of the answer may lie inside the body and be higher than any colour; at joints, contacts, loads and sharp corners both read too low ([accuracy](#accuracy)).
+
 ## Verdicts
 
 The field is `status`.

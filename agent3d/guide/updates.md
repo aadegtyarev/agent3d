@@ -4,6 +4,12 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: layers on the 3D page
+
+- **[`strength --fields FILE.npz`](strength.md#the-stress-fields)** keeps the stress fields; [`picture --fields`](picture.md#a-stress-map) and `view --fields` draw them.
+- **[`view --show REPORT`](picture.md#view-in-3d)** puts the findings of `check` and `strength` on the model and moves the bodies along the checked paths and the order of `disassemble`. The page has the explode button now.
+- Nothing existing changes. A report of `check` made before the update counts as older than the model until the next run.
+
 ## 27.12.2026: the model for a simulator
 
 - **[`agent3d export mujoco`](export.md)** writes the MuJoCo model of a state: rigid bodies, masses and inertia from the solids, contact shapes, and the hinges declared with `Hinge` in `Scene(hinges=…)`. Replace a hand-written description of bodies and masses for MuJoCo with an include of it; friction, motors and control stay in your own file. Nothing else changes.

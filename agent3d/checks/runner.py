@@ -76,17 +76,13 @@ def run(project, scene, states, requests, *, base=None, **options):
     or that are asked otherwise; the other answers are carried over and named
     in the report. Another tool, or a base that does not say, runs them all.
     """
-    tool = sha256(repr(installed()).encode()).hexdigest()
+    tool = _tool()
     prints = {name: _fingerprint(scene, states, request) for name, request in requests.items()}
     names = list(requests)
     if base:
         same_model(base, dict(model=scene.model))
-        if base.get("tool") == tool and "fingerprints" in base:
-            touched = changed(base["geometry"], versions(scene))
-            selected = select(base["results"], touched, scene, states, requests)
-            names = [name for name in names
-                     if name in selected or prints[name] is None
-                     or base["fingerprints"].get(name) != prints[name]]
+        stale = outdated(base, scene, states, requests)
+        names = [name for name in names if name in stale]
     results = run_requests(scene, states, {name: requests[name] for name in names}, **options)
     carried = sorted(set(requests) - set(names))
     results.update((name, base["results"][name]) for name in carried)
@@ -94,6 +90,23 @@ def run(project, scene, states, requests, *, base=None, **options):
                 summary=summary(results, "result"), results=results,
                 geometry=versions(scene), carried_over=carried,
                 tool=tool, fingerprints=prints)
+
+
+def _tool():
+    return sha256(repr(installed()).encode()).hexdigest()
+
+
+def outdated(report, scene, states, requests):
+    """The names of the requests that a report does not answer for the model as
+    it is: a changed body touches them, they are asked otherwise, or another
+    tool answered."""
+    if report.get("tool") != _tool() or "fingerprints" not in report:
+        return set(requests)
+    touched = changed(report["geometry"], versions(scene))
+    selected = set(select(report["results"], touched, scene, states, requests))
+    prints = {name: _fingerprint(scene, states, request) for name, request in requests.items()}
+    return {name for name in requests if name in selected or prints[name] is None
+            or report["fingerprints"].get(name) != prints[name]}
 
 
 def _fingerprint(scene, states, request):

@@ -60,10 +60,35 @@ SHEETS = {"face": Sheet(title="Face: camera and sensor", columns=2, panels=[
 
 `agent3d list` names the sheets in `sheets`.
 
+## A stress map
+
+```sh
+uv run agent3d strength --fields stress.npz                    # keep the fields of the run
+uv run agent3d picture --fields stress.npz --case steady       # one case on the bodies
+```
+
+The bodies of the case are coloured by the largest principal stress against the limit: the top of the scale is the limit (percent of the limit when the bodies have different limits), magenta is above it, grey is a body without a field. The peak of each body is labelled with the numbers of the answer. `--case` may be left out when the file holds one case; `--state`, `--body`, `--hide` and `--from` work as usual, `--cut`, `--problem`, `--sheet` and a second `--from` are refused. What the map is worth is [what strength is worth](strength.md#the-stress-fields): **at the edges of joints, contacts, loads and sharp corners it may read 2 to 5 times too low.**
+
 ## View in 3D
 
 ```sh
 uv run agent3d view --out model.html                  # open the file in a browser, on a phone too
+uv run agent3d view --fields stress.npz --show strength.json --show check.json --out model.html
 ```
 
-One page with no network or server: turn, zoom (mouse or fingers), cut by three planes (the Clip tab), hide bodies in the list (Tree). On a narrow screen the Tools button opens the list. `--state` and `--params` work as for the picture. Inside are [three-cad-viewer](https://github.com/bernhard-42/three-cad-viewer) (MIT) and the triangles of the bodies: about 2 MB plus the model.
+One page with no network or server: turn, zoom (mouse or fingers), cut by three planes (the Clip tab), hide bodies in the list (Tree), pull the bodies apart (the explode button). On a narrow screen the Tools button opens the list. `--state` and `--params` work as for the picture.
+
+The page only shows finished answers; it judges nothing. What it can lay over the model is in the panel "Layers and checks" (bottom right; closed on a phone):
+
+| Option | What appears |
+|---|---|
+| `--fields stress.npz` | a switch: material colours, or the stress and the displacement of each case, with its scale and peak; `--case` takes only some cases |
+| `--show check.json` | the findings of a `check --report` as numbered marks and a list (a click brings the camera there), and a slider along each path of each request with its verdict |
+| `--show strength.json` | the pairs of a `strength --report` that are not `within_limit` as marks at their places |
+| `--show steps.json` | a slider through the order of `disassemble --json > steps.json` |
+
+`--show` may be repeated. A mark of a path finding is where the two bodies meet in the pose of the finding, not where they stand. A mark stays when its body is hidden or cut away, and on a cut the faces are in the body colour: the map is on the surface only.
+
+**What is older than the model** is said in the answer (`notes`) and on the page. A stress field whose question changed is not shown (a picture of it is refused); findings and paths of an older report are shown and marked "older than the model": the slider then moves as `model3d.py` says now, the verdict is of then. After an update of the tool everything counts as older. A `disassemble` answer keeps no version, so make it again after an edit. Paths of a request with a `scene` of its own are not shown.
+
+Inside are [three-cad-viewer](https://github.com/bernhard-42/three-cad-viewer) (MIT) and the triangles of the bodies: about 2 MB plus the model; each case of a stress map adds about as much as its mesh (for two parts of 15 000 surface triangles each, about 1 MB per case).

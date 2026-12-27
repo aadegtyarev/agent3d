@@ -106,6 +106,8 @@ def _drawn(args, scene, parts, always=()):
 def picture(args):
     module = project.open_project(args.project)
     from agent3d.visual import model, picture as draw
+    if args.fields and (args.sheet or len(args.view) > 1):
+        raise Refusal(BAD_REQUEST, "--fields is one view: drop --sheet and give one --from")
     if args.sheet or len(args.view) > 1:
         from agent3d.commands import pictures  # it needs what is imported above
         if args.sheet:
@@ -116,6 +118,11 @@ def picture(args):
     view = args.view[0] if args.view else "iso"
     scene, states, requests = build(module, args)
     told, pair, gap = {}, (), None
+    if args.case and not args.fields:
+        raise Refusal(BAD_REQUEST, "--case of a picture is the case of --fields: give both")
+    if args.fields and (args.cut or args.problem):
+        raise Refusal(BAD_REQUEST, "--fields draws whole bodies: drop --cut and --problem "
+                                   "(view cuts the map)")
     if args.problem:
         if args.state:
             raise Refusal(BAD_REQUEST, "--problem shows the state of its request: drop --state")
@@ -126,14 +133,50 @@ def picture(args):
     else:
         name, parts = shown(args, "picture", scene, states)
     parts, hidden = _drawn(args, scene, parts, pair)
+    layer = _stress(args, scene, parts, told) if args.fields else None
     stem = safe(scene.model) + (f"-{safe(args.problem)}" if args.problem else "")
+    stem += f"-{safe(layer['title'])}" if layer else ""
     out = args.out or stem
     out = out if Path(out).suffix else f"{out}.png"
     drawn, cut_away = apart(draw.write, out, parts, model.colours(scene.instances),
-                            view=view, cut=args.cut, pair=pair, gap_mm=gap)
+                            view=view, cut=args.cut, pair=pair, gap_mm=gap, layer=layer)
     return {**project.head(args, scene), "file": out, **told, "state": name,
             "view": view, "cut": args.cut, "bodies": drawn, "cut_away": cut_away,
             "hidden": hidden, "limitation": SEEN}
+
+
+def _fields(args, scene):
+    """(the fields of --fields that answer for the model, chosen by --case; the
+    pairs older than it)."""
+    from agent3d.strength import fields
+    fresh, stale = fields.current(args.fields, scene)
+    cases = select(dict.fromkeys(name.rsplit("/", 1)[0] for name in [*fresh, *stale]),
+                   args.case, "case")
+    fresh = {name: entry for name, entry in fresh.items() if entry["case"] in cases}
+    stale = [name for name in stale if name.rsplit("/", 1)[0] in cases]
+    if not fresh:
+        raise Refusal(BAD_REQUEST, "no stress field answers for the model as it is",
+                      older_than_the_model=stale,
+                      next=[command_line(args, "strength", ("--fields", str(args.fields)))])
+    return fresh, stale
+
+
+def _stress(args, scene, parts, told):
+    """The stress layer of the picture of one case; told gets what it shows."""
+    from agent3d.visual import layers
+    fresh, stale = _fields(args, scene)
+    cases = sorted({entry["case"] for entry in fresh.values()})
+    if len(cases) > 1:
+        raise Refusal(BAD_REQUEST, "a picture shows one case: name it with --case", cases=cases)
+    drawn = {part.id for part in parts}
+    fields = {key: entry for key, entry in layers.of_case(fresh, cases[0]).items()
+              if key in drawn}
+    layer = dict(layers.stress(cases[0], fields), fields=fields)
+    if not layer["values"]:
+        raise Refusal(BAD_REQUEST, "no drawn body has a stress field and a limit")
+    told.update(case=cases[0], peaks=[mark["text"] for mark in layer["marks"]],
+                note=layers.NOTE, **({"older_than_the_model": stale} if stale else {}))
+    return layer
 
 
 def apart(function, *args, **options):
@@ -163,15 +206,35 @@ def _problem(args, scene, states, request):
     return scene, name, parts, dict(problem=told), row.get("gap_mm")
 
 
+def _over(args, scene, states, requests, drawn):
+    """(what the page lays over the model, what the answer says of it)."""
+    from agent3d.visual import findings, layers
+    data, stale = {}, []
+    if args.fields:
+        fresh, stale = _fields(args, scene)
+        data["surfaces"], data["layers"] = layers.for_page(fresh, drawn)
+    elif args.case:
+        raise Refusal(BAD_REQUEST, "--case of view is a case of --fields: give both")
+    data["findings"], data["paths"], data["notes"] = findings.read(
+        args.show, scene, states, requests, drawn)
+    if stale:
+        data["notes"].append(f"stress not shown, older than the model: {', '.join(stale)}")
+    told = dict(layers=[layer["title"] for layer in data.get("layers", ())],
+                findings=len(data["findings"]), paths=[path["title"] for path in data["paths"]],
+                notes=data["notes"])
+    return data, {key: value for key, value in told.items() if value}
+
+
 def view(args):
     module = project.open_project(args.project)
     from agent3d.visual import model, page
-    scene, states, _ = build(module, args)
+    scene, states, requests = build(module, args)
     name, parts = shown(args, "view", scene, states)
     parts, hidden = _drawn(args, scene, parts)
     colours = model.colours(scene.instances)
+    data, told = _over(args, scene, states, requests, {p.id for p in parts})
     out = args.out or f"{safe(scene.model)}.html"
-    size = page.write(out, scene.model, parts, colours)
-    return {**project.head(args, scene), "file": out, "state": name, "bytes": size,
+    size = page.write(out, scene.model, parts, colours, data)
+    return {**project.head(args, scene), "file": out, "state": name, "bytes": size, **told,
             "bodies": {p.id: colours[p.id] for p in parts}, "hidden": hidden,
             "limitation": SEEN}

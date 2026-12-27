@@ -1,0 +1,140 @@
+"""What the reports of earlier runs say, placed on the model for a page: the
+findings of check and strength as marks, and the paths that check or
+disassemble verified as poses of the moving bodies.
+"""
+# Copyright (C) 2026 the agent3d authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import json
+import math
+
+import numpy as np
+from scipy.spatial.transform import Rotation
+
+from agent3d.answer import BAD_REQUEST, Refusal
+from agent3d.boxes import along
+from agent3d.checks import runner, turning
+from agent3d.checks.engine import bad_pairs, what_is_wrong
+from agent3d.report import same_model
+
+from . import model, picture
+
+OLD = "older than the model"
+_STILL = [0, 0, 0, 0, 0, 0, 1]
+
+
+def read(files, scene, states, requests, drawn):
+    """(findings [{text, at}], paths [{title, moves, hide}], notes) of the
+    report files."""
+    findings, paths, notes = [], [], []
+    for file in files:
+        try:
+            report = json.loads(file.read_text(encoding="utf-8"))
+            kind = (_steps if "steps" in report else _check if "geometry" in report
+                    else _strength)
+            found, ways, said = kind(report, scene, states, requests, drawn)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            raise Refusal(BAD_REQUEST, f"{file} is not a report to show: {error}") from None
+        findings += found
+        paths += ways
+        notes += [f"{file.name}: {one}" for one in said]
+    return findings, paths, notes
+
+
+def _check(report, scene, states, requests, drawn):
+    same_model(report, dict(model=scene.model))
+    old = runner.outdated(report, scene, states, requests)
+    old |= set(report["results"]) - set(requests)
+    findings, paths = [], []
+    for name, record in report["results"].items():
+        tag = f" ({OLD})" if name in old else ""
+        request = requests.get(name)
+        if record["result"] != "clear":
+            findings += _marks(name, tag, record, scene, states, request)
+        if request and "paths" in request and "scene" not in request:
+            paths += _ways(name, tag, record, states[request["state"]], request, drawn)
+    said = [f"{len(old)} answers of check are {OLD}"] if old else []
+    return findings, paths, said
+
+
+def _marks(name, tag, record, scene, states, request):
+    """One finding per bad pair of an answer, at the place the two bodies meet."""
+    pairs = bad_pairs(record)
+    if not pairs:
+        return [dict(text=f"{name}: {record['result']}{tag}", at=None)]
+    found = []
+    for result, bodies, row in pairs:
+        what = ", ".join(f"{key} {value:.3g}" if isinstance(value, float) else str(value)
+                         for key, value in what_is_wrong(row).items())
+        at = _place(scene, states, request, record, row, bodies) if request else None
+        found.append(dict(text=f"{name}: {result}, {' / '.join(bodies)}: {what}{tag}", at=at))
+    return found
+
+
+def _place(scene, states, request, record, row, bodies):
+    """Where the pair of a row meets, in the pose of the row; None when the
+    model no longer has it."""
+    scene, state = request.get("scene", scene), states[request["state"]]
+    parts = [part for part in scene.instances if part.id in state.installed]
+    if len(bodies) != 2 or not set(bodies) <= {part.id for part in parts}:
+        return None
+    operation = next((one for one in request.get("paths", ())
+                      if one.name == record.get("operation")), None)
+    posed = picture.posed(parts, dict(row, bodies=list(bodies)), request.get("group", ()),
+                          operation)
+    first, second = (model.solid(next(p for p in posed if p.id == body)) for body in bodies)
+    return [round(float(value), 2) for value in picture.meeting(first, second)[0]]
+
+
+def _ways(name, tag, record, state, request, drawn):
+    """The paths of one request that its answer judged."""
+    verdicts = {one["operation"]: one["result"] for one in record.get("paths", ())}
+    bodies = [body for body in request["group"] if body in drawn]
+    hide = sorted(set(drawn) - set(state.installed) | set(drawn) & set(state.excluded))
+    return [dict(title=f"{name}: {operation.name}, {verdicts[operation.name]}{tag}", hide=hide,
+                 moves=[dict(bodies=bodies, poses=_poses(operation))])
+            for operation in request["paths"] if operation.name in verdicts and bodies]
+
+
+def _poses(operation):
+    """[x, y, z, quaternion] of the group along the whole path: a turning step
+    by a degree or less."""
+    poses = [_STILL]
+    for _, step, motion, _ in turning.motions(operation):
+        count = max(20, math.ceil(abs(step.angle_deg)))
+        for t in np.linspace(0, 1, count + 1)[1:]:
+            pose = motion.at(t)
+            poses.append(np.round(np.concatenate(
+                [pose[:3, 3], Rotation.from_matrix(pose[:3, :3]).as_quat()]), 5).tolist())
+    return poses
+
+
+def _steps(report, scene, states, requests, drawn):
+    """The order of a `disassemble --json` answer, one move after another."""
+    same_model(report, dict(model=scene.model))
+    moves = []
+    for step in report["steps"]:
+        poses = [[*np.round(along(step["axis"], step["stroke_mm"] * t), 4).tolist(), 0, 0, 0, 1]
+                 for t in np.linspace(0, 1, 21)]
+        moves.append(dict(bodies=[one for one in step["bodies"] if one in drawn], poses=poses))
+    hide = sorted(set(drawn) - set(states[report["state"]].installed))
+    path = dict(title=f"disassemble, {report['state']}: {report['verdict']}", moves=moves,
+                hide=hide)
+    said = ["a disassemble answer keeps no version of the model: make it again after an edit"]
+    return [], [path] if moves else [], said
+
+
+def _strength(report, scene, states, requests, drawn):
+    from agent3d.strength import fields
+    same_model(report, dict(model=scene.model))
+    findings, old = [], 0
+    for name, record in report["results"].items():
+        if record["status"] == "within_limit":
+            continue
+        fresh = fields.asked_now(scene, record) == report["fingerprints"].get(name)
+        old += not fresh
+        why = record.get("reason") or record.get("risk") or (
+            f"{record.get('max_principal_mpa')} of {record.get('limit_mpa')} MPa")
+        findings.append(dict(text=f"{name}: {record['status']}, {why}"
+                                  + ("" if fresh else f" ({OLD} or not known)"),
+                             at=record.get("at")))
+    return findings, [], [f"{old} findings of strength are {OLD} or not known"] if old else []

@@ -68,7 +68,8 @@ LIMITATION = (
     "large displacements, plasticity, creep and fatigue are not modelled.")
 
 
-def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1):
+def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
+          keep_field=False):
     """The strength of one body in one case of loading.
 
     The answer repeats the conditions of the calculation and says what every
@@ -91,7 +92,8 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1)
         solved = {} if solved is None else solved
         found, reason, by_chance = _remembered(
             solved, (case, tuple(bodies), size_mm),
-            lambda: _solve_group(scene, case, bodies, size_mm, threads or THREADS, workers))
+            lambda: _solve_group(scene, case, bodies, size_mm, threads or THREADS, workers,
+                                 keep_field))
         if by_chance:
             solved["by_chance"] = True
     states = {one.state for one in loads}
@@ -136,6 +138,8 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1)
         nominal_margin_mm=result["nominal_margin_mm"],
         joints=[record for _, record in records])
     answer.update(_verdict(result, limit))
+    if keep_field:
+        answer["field"] = result["field"]
     return answer
 
 
@@ -284,7 +288,7 @@ def _remembered(solved, key, compute):
     return solved[key]
 
 
-def _solve_group(scene, case, bodies, size_mm, threads, workers):
+def _solve_group(scene, case, bodies, size_mm, threads, workers, keep_field):
     """(what was found, None) or (None, why there is no answer), and whether
     another run might differ.
 
@@ -306,7 +310,7 @@ def _solve_group(scene, case, bodies, size_mm, threads, workers):
                            or _elasticity(_instance(scene, bodies[0])))
                 for body in [*bodies, *sorted(fixed)]},
         joints=joints, spots=_spots(joints, loads), loads=loads,
-        size=size_mm, margin=NOMINAL_MM, threads=threads, workers=workers,
+        size=size_mm, margin=NOMINAL_MM, threads=threads, workers=workers, keep=keep_field,
         parent=os.getpid()))
     if "refused" in found:
         raise ValueError(found["refused"])

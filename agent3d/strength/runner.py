@@ -36,29 +36,33 @@ def pairs(scene):
     return named
 
 
-def run(scene, size_mm=None, base=None, workers=1, only=None):
+def run(scene, size_mm=None, base=None, workers=1, only=None, fields=None):
     """The report of the whole project, or of the pairs named in only; base is
-    an earlier report."""
+    an earlier report. fields is {pair: entry} of the stress fields to keep up
+    to date: it is changed in place, and a pair without its field is computed."""
     if base:
         same_model(base, dict(model=scene.model))
     size_mm = core.MESH_MM if size_mm is None else size_mm
-    computed_with = [tool_hash(), size_mm, *map(metadata.version, SOLVING)]
+    asked_with = computed_with(size_mm)
     known = base.get("fingerprints", {}) if base else {}
     declared = pairs(scene)
     if only is not None:
         declared = {name: declared[name] for name in only}
     results, prints, carried, groups = {}, {}, [], {}
     for name, (case, body) in declared.items():
-        prints[name] = _fingerprint(scene, case, body, computed_with)
-        if prints[name] and known.get(name) == prints[name]:
+        prints[name] = fingerprint(scene, case, body, asked_with)
+        if prints[name] and known.get(name) == prints[name] and (
+                fields is None or fields.get(name, {}).get("fingerprint") == prints[name]):
             results[name] = base["results"][name]
             carried.append(name)
         else:  # the pairs that share a solution are computed by one worker
             key = case, tuple(core.together(scene, body))
             groups.setdefault(key, []).append((name, case, body))
     for name, (answer, repeatable) in _computed(scene, size_mm, list(groups.values()),
-                                                workers).items():
+                                                workers, fields is not None).items():
         results[name] = answer
+        if fields is not None:
+            _keep(fields, name, answer, prints[name], size_mm)
         if not repeatable:
             prints[name] = None
     results = {name: results[name] for name in declared}
@@ -66,7 +70,24 @@ def run(scene, size_mm=None, base=None, workers=1, only=None):
                 carried_over=carried, fingerprints=prints, tool=tool_hash())
 
 
-def _computed(scene, size_mm, groups, workers):
+def computed_with(size_mm):
+    """What an answer depends on besides the scene."""
+    return [tool_hash(), size_mm, *map(metadata.version, SOLVING)]
+
+
+def _keep(fields, name, answer, asked, size_mm):
+    """Put the field of a computed pair, if it has one, in place of the old."""
+    fields.pop(name, None)
+    field = answer.pop("field", None)
+    if field:
+        fields[name] = dict(
+            field, fingerprint=asked, mesh_mm=size_mm,
+            **{key: answer.get(key) for key in ("case", "body", "status", "limit_mpa", "at")},
+            peak_mpa=answer.get("max_principal_mpa"),
+            displacement_mm=answer.get("displacement_mm"))
+
+
+def _computed(scene, size_mm, groups, workers, keep):
     """{name: (answer, repeatable)} of every pair of the groups. With more than
     one worker the groups are computed in forked processes, and each calculation
     gets its share of the threads."""
@@ -76,23 +97,23 @@ def _computed(scene, size_mm, groups, workers):
         done = []
         for group in groups:
             progress(len(done), len(groups), "solutions")
-            done.append(_answers(scene, size_mm, group, threads, workers))
+            done.append(_answers(scene, size_mm, group, threads, workers, keep))
         if groups:
             progress(len(done), len(groups), "solutions")
     else:
-        done = forked(lambda index: _answers(scene, size_mm, groups[index], threads, workers),
+        done = forked(lambda index: _answers(scene, size_mm, groups[index], threads, workers, keep),
                       range(len(groups)), workers=workers, what="solutions").values()
     return {name: answer for answers in done for name, answer in answers.items()}
 
 
-def _answers(scene, size_mm, group, threads, workers):
+def _answers(scene, size_mm, group, threads, workers, keep):
     """The answers of the pairs of one group, computed once for all of them."""
     solved = {}
-    return {name: _answer(scene, case, body, size_mm, solved, threads, workers)
+    return {name: _answer(scene, case, body, size_mm, solved, threads, workers, keep)
             for name, case, body in group}
 
 
-def _fingerprint(scene, case, body, computed_with):
+def fingerprint(scene, case, body, computed_with):
     """The hash of what the answer of a pair is asked and computed with; None
     when it cannot be said, so the pair is computed."""
     try:
@@ -103,13 +124,13 @@ def _fingerprint(scene, case, body, computed_with):
     return sha256(text.encode()).hexdigest()[:16]
 
 
-def _answer(scene, case, body, size_mm, solved, threads, workers):
+def _answer(scene, case, body, size_mm, solved, threads, workers, keep):
     """The answer of one pair, and whether the same question gives it again.
 
     A pair that cannot be checked is unknown and does not stop the others.
     """
     try:
-        answer = core.check(scene, case, body, size_mm, solved, threads, workers)
+        answer = core.check(scene, case, body, size_mm, solved, threads, workers, keep)
         return answer, not solved.get("by_chance")
     except Refusal as refusal:  # the scene has no such body or load
         reason, repeatable = str(refusal), True
