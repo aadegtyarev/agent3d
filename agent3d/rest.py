@@ -81,7 +81,7 @@ def mass_of(part):
     if fill is None and body.print_settings is None:
         if part.wire:
             return "a wire: give g_per_m"
-        return "needs mass_g" + (", fill or print_settings" if body.made == "printed" else "")
+        return "needs mass_g" + (", fill or print_settings" if body.made in (None, "printed") else "")
     if fill is None and body.print_down is None:
         return "needs print_down (agent3d printing suggests a side)"
     if fill is not None and not 0 < materials.nonnegative(fill, f"fill of {part.id!r}") <= 1:

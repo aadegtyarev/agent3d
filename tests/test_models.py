@@ -172,6 +172,14 @@ def load():
         self.assertIn("ZeroDivisionError", out["reason"])
         self.assertIn("1 / 0", noise)
         self.assertNotIn("commands/check.py", noise)
+        for wrong, seen in (("raise RuntimeError('outer') from ValueError('inner')", ("inner", "outer")),
+                            ("raise RuntimeError('a') from KeyError('b')", ("'b'", "from KeyError")),
+                            ("1 +", ("model3d.py", "1 +")), ("import nonesuch", ("nonesuch",))):
+            out, noise = self.said(self.source.replace("    parts =", f"    {wrong}\n    parts ="))
+            self.assertIn("reason", out)
+            for text in seen:
+                self.assertIn(text, noise)
+            self.assertNotIn("commands/check.py", noise)
         out, noise = self.said(self.source.replace("5, 6)", '5, 6), body=Body(made="print")'))
         self.assertIn("'print'", out["reason"])
         self.assertEqual(noise, "")

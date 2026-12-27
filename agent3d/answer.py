@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import render
 
-_PACKAGE = str(Path(__file__).parent)
+_PACKAGE = str(Path(__file__).parent) + os.sep
 _NOT_OF_PROJECT = (_PACKAGE, sys.prefix, sys.base_prefix, "<frozen")
 
 ANSWERED = 0
@@ -77,14 +77,25 @@ def emit(record, *, readable, refused=False, full=False):
 def trace(error):
     """To stderr, what the reason does not say: the lines of the project that led to
     the error. A refusal by agent3d itself says it all; anything else is shown whole."""
-    while error.__cause__:
-        error = error.__cause__
-    frames = traceback.extract_tb(error.__traceback__)
-    own = [frame for frame in frames if not frame.filename.startswith(_NOT_OF_PROJECT)]
-    if own:
-        print("".join(traceback.format_list(own)), end="", file=sys.stderr)
-    elif not (isinstance(error, ValueError) and frames[-1].filename.startswith(_PACKAGE)):
-        traceback.print_exception(error)
+    shown = link = traceback.TracebackException.from_exception(error)
+    links = []
+    while link:
+        links.append(link)
+        link = link.__cause__ or (None if link.__suppress_context__ else link.__context__)
+    own = [[frame for frame in link.stack if not frame.filename.startswith(_NOT_OF_PROJECT)]
+           for link in links]
+    if any(own) or issubclass(links[-1].exc_type, SyntaxError):  # it names its file itself
+        for link, frames in zip(links, own):
+            link.stack = traceback.StackSummary.from_list(frames)
+    elif _refused(links[-1].stack):
+        return
+    print("".join(shown.format()), end="", file=sys.stderr)
+
+
+def _refused(stack):
+    """Whether agent3d raised it on purpose, not a slip in its own code."""
+    return bool(stack) and stack[-1].filename.startswith(_PACKAGE) \
+        and stack[-1].line.startswith("raise ")
 
 
 def run_command(command, args, *, readable):
@@ -96,7 +107,7 @@ def run_command(command, args, *, readable):
         emit(refusal.record, readable=readable, refused=True)
         return refusal.code
     except ImportError as error:
-        traceback.print_exc()
+        trace(error)
         emit(unloadable(error).record, readable=readable, refused=True)
         return BAD_REQUEST
     except (Exception, SystemExit) as error:

@@ -226,6 +226,12 @@ def plug_through_web(web):
 
 OPEN = hit("open", "at_risk", "lid", "tray")
 SHUT = "assembled:closed"
+def lid_left_out(absent):
+    """A lid through the wall of its box, which nobody sees while no state holds it."""
+    lid = (0, 20, 0, 20, 10, 12) if not absent else (0, 20, 0, 20, 5, 7)
+    return product([box("box", 0, 20, 0, 20, 0, 10), box("lid", *lid)], absent=absent)
+
+
 CASES = [
     # 0.78 mm needed: 0.05 to both sides.
     Case("lip_tight", "check", lipped, 0.83, 0.73, OPEN),
@@ -298,4 +304,5 @@ CASES = [
     Case("lid_in_stepped_rim", "check", lid_in_stepped_rim, 1.0, 0.0, OPEN),
     Case("rib_low_half_aside", "check", rib_beside_seat(1.1), 1.05, 0.5,
          hit("up", "at_risk", "part", "seat")),
+    Case("lid_in_no_state", "check", lid_left_out, (), ("lid",), ("never_installed", "lid")),
 ]

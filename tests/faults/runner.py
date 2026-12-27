@@ -21,7 +21,8 @@ def findings(command, answer):
     """What the answer holds against the product."""
     problems = answer.get("problems", [])
     if command == "check":
-        return {(r["request"], r["result"], frozenset(r.get("bodies", ()))) for r in problems}
+        return ({(r["request"], r["result"], frozenset(r.get("bodies", ()))) for r in problems}
+                | {("never_installed", body) for body in answer.get("never_installed", ())})
     if command == "stack":
         return {(r["chain"], r["result"]) for r in problems}
     if command == "sight":
@@ -97,8 +98,9 @@ class Pairs(unittest.TestCase):
                              "--since answers otherwise than a full run")
         good = self.answers[case.name, "good"].result()
         bad = self.answers[case.name, "bad"].result()
-        # Something comes off first in any product: only the body the case names counts.
-        good, bad = ({f for f in found if f[0] != "loose" or f == case.fault}
+        # Something comes off first in any product, and most cases leave a body out
+        # on purpose: only the body the case names counts.
+        good, bad = ({f for f in found if f[0] not in ("loose", "never_installed") or f == case.fault}
                      for found in (good, bad))
         self.assertEqual(good, set(), "a false alarm on the sound twin")
         if case.fault is None:
