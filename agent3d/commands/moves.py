@@ -166,7 +166,9 @@ FELL = ("A flat hard floor without rotation: not a table edge, a step or a pebbl
         "reach deeper; not a second hit or the strength of parts. Soft bodies squash without "
         "spreading or pushing back what is behind them, sprung ones give without friction; "
         "a soft body's own thickness counts as travel unless its travel_mm or wall_mm says "
-        "otherwise. The g is of one mass that stops at once: no rate effects of the material.")
+        "otherwise. The g is of one mass that stops at once: no rate effects of the material; "
+        "with force curves it is taken in the directions of the hull faces, the axes, the "
+        "rests and a 1.5° grid, not in all.")
 NO_DROP = ('this model declares no fall. In model3d.py: Scene(…, drop=Drop(height_mm=700, '
            'travel_mm=7, soft=(Soft(("tyre_l", "tyre_r"), travel_mm=9),))); '
            f"see {project.PAGES / 'drop.md'}")

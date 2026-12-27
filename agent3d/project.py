@@ -19,7 +19,7 @@ from . import screws, wires
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal
 from .boxes import AXES, along, is_number, validate_box
 from .operation import is_axis, is_point
-from .scene import KINDS, MADE
+from .scene import Drop, KINDS, MADE, Soft
 
 FILE = "model3d.py"
 _FORMER = "checks.py"
@@ -294,6 +294,8 @@ def _chain_problem(chain, ids, states):
 
 
 def _drop_problem(drop, ids, states):
+    if not isinstance(drop, Drop):
+        return f"write drop=Drop(height_mm=…, travel_mm=…): {drop!r}"
     for name in ("height_mm", "travel_mm", "limit_g", "efficiency"):
         value = getattr(drop, name)
         if (value is None and name in ("height_mm", "travel_mm")) or (
@@ -303,6 +305,8 @@ def _drop_problem(drop, ids, states):
         return f"efficiency is at most 1: {drop.efficiency!r}"
     if not isinstance(drop.soft, (tuple, list)):
         return "soft is a tuple: write soft=(Soft(…),), with the comma"
+    if not all(isinstance(soft, Soft) for soft in drop.soft):
+        return f"soft holds Soft(…) records: {drop.soft!r}"
     named = []
     for soft in drop.soft:
         if not isinstance(soft.bodies, (tuple, list)) or not soft.bodies or set(soft.bodies) - ids:
@@ -337,8 +341,8 @@ def _soft_problem(soft):
             return f"the mm of force grow from point to point: {force!r}"
         if travel is not None and travel > mm[-1]:
             return f"force ends at {mm[-1]:g} mm, short of travel_mm {travel:g}"
-    if soft.axis is not None and travel is None and force is None:
-        return "bodies that give along an axis need travel_mm or force"
+    if travel is None and force is None and not soft.wall_mm:
+        return "say how far it gives: give travel_mm or force, or wall_mm of a hollow one"
     return None
 
 

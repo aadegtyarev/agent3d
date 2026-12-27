@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from agent3d import Body, Drop, Instance, Soft, rest
+from agent3d import Body, Drop, Instance, Soft, cad, rest
 from agent3d.cli import main
 from agent3d.drop import GRAVITY, Fall, answer, estimate, judge, peak_force
 
@@ -76,6 +76,17 @@ class Travel(unittest.TestCase):
         flush = [box("board", (-1, 1), (-1, 1), (-10, -5)), parts[1]]
         self.assertAlmostEqual(fall(flush, drop(Soft(("shell",), wall_mm=3)), DOWN).travel[0], 0)
 
+    def test_walls_add_up_and_count_for_what_stands_apart_from_them(self):
+        def cube(name, half):
+            return box(name, *[(-half, half)] * 3)
+
+        nested = [cube("core", 20), cube("in", 27), cube("out", 34)]
+        walls = drop(Soft(("in", "out"), wall_mm=3))
+        self.assertEqual(answer(nested, walls)["least_travel_mm"], 8)  # 14 less two walls
+        parts = [cube("core", 10), cube("tyre", 20), cube("out", 30)]
+        behind = drop(Soft(("out",), wall_mm=3), Soft(("tyre",), travel_mm=3))
+        self.assertEqual(answer(parts, behind)["least_travel_mm"], 10)  # 3 of the tyre, 10 - 3
+
     def test_a_sprung_foot_gives_along_its_axis_up_to_45_degrees(self):
         thin = (-0.001, 0.001)
         parts = [box("block", thin, thin, (0, 1)), box("foot", thin, thin, (-10, -9))]
@@ -105,7 +116,7 @@ class Sampled(unittest.TestCase):
                 low = random.uniform(-20, 10, 3)
                 high = low + random.uniform(2, 15, 3)
                 parts.append(box(name, *zip(low, high)))
-            soft = (Soft(("pad",)), Soft(("tyre",), travel_mm=3),
+            soft = (Soft(("pad",), wall_mm=2), Soft(("tyre",), travel_mm=3, wall_mm=1),
                     Soft(("cup",), axis=random.uniform(-1, 1, 3).tolist(), travel_mm=6))
             said = answer(parts, drop(*soft))["least_travel_mm"]
             sampled = fall(parts, drop(*soft), *random.normal(size=(200000, 3))).travel.min()
@@ -158,18 +169,38 @@ class Energy(unittest.TestCase):
         parts, d = self.plate()
         below = fall(parts, d, DOWN)
         self.assertEqual(estimate(below, 0, d, 1000.0),
-                         dict(g_at_least=500 / 40, g_from="travel alone"))
+                         dict(g_at_least=540 / 40, g_from="travel alone"))
         self.assertEqual(judge(40.0, estimate(below, 0, d, 1000.0), d)[0], "unknown")
         guess = drop(Soft(("pad",)), limit_g=150, efficiency=0.5)
-        self.assertAlmostEqual(estimate(below, 0, guess, None)["g"], 25)
+        self.assertAlmostEqual(estimate(below, 0, guess, None)["g"], 27)  # 540 / (0.5 * 40)
         self.assertEqual(judge(40.0, estimate(below, 0, guess, None), guess)[0], "enough")
         self.assertEqual(judge(5.0, dict(g_at_least=200), d)[0], "short")
         parts, d = self.plate(force=((0, 500), (40, 500)))
         parts[0] = Instance("mass", parts[0].bounds)
         found = answer(parts, d)
         self.assertIn("mass", found["not_known"])
-        self.assertEqual(found["resting"], [])
+        self.assertFalse(any("position" in one for one in found["worst"]))
         self.assertNotIn("mass_g", found)
+
+
+class Said(unittest.TestCase):
+    def test_what_the_answer_is_silent_on_is_named(self):
+        parts = [box("cube", (-5, 5), (-5, 5), (-5, 5), 0), box("pad", (-5, 5), (-5, 5), (-12, -5), 0)]
+        found = answer(parts, drop(Soft(("pad", "gone"), travel_mm=3)))
+        self.assertEqual(found["soft_absent"], ["gone"])
+        self.assertEqual(found["not_known"], "the bodies weigh nothing")
+
+    def test_a_row_short_only_by_the_curve_says_so(self):
+        ball = cad.solid("ball", cad.cad.Sphere(20), Body(mass_g=10))
+        shell = box("shell", (-30, 30), (-30, 30), (-30, 30))
+        found = answer([ball, shell], drop(Soft(("shell",), travel_mm=20), travel_mm=10))
+        self.assertEqual(found["worst"][0]["note"], "short by no more than curved_mm")
+
+    def test_the_stable_positions_are_rows_of_worst(self):
+        parts, soft = padded()
+        found = answer(parts, drop(soft))
+        positions = sorted(one["position"] for one in found["worst"] if "position" in one)
+        self.assertEqual(positions, list(range(len(rest.rest(parts)["positions"]))))
 
 
 class Command(unittest.TestCase):
@@ -192,10 +223,10 @@ def load():
             return code, json.loads(out.getvalue() or "{}")
 
     def test_it_answers(self):
-        code, found = self.run_drop(', drop=Drop(700, 7, soft=(Soft(("pad",)),))')
+        code, found = self.run_drop(', drop=Drop(700, 7, soft=(Soft(("pad",), travel_mm=3),))')
         self.assertEqual((code, found["result"], found["state"]), (0, "short", "built"))
         self.assertEqual(found["mass_g"], 11)
-        self.assertTrue(found["resting"])
+        self.assertTrue(any("position" in one for one in found["worst"]))
         self.assertIn("table edge", found["limitation"])
 
     def test_what_is_wrong_is_refused(self):
@@ -207,6 +238,9 @@ def load():
                 (', drop=Drop(700, 7, soft=(Soft(("pad",), force=((2, 1), (1, 5))),))', "grow"),
                 (', drop=Drop(700, 7, soft=(Soft(("pad",), force=((5, 1),), travel_mm=6),))',
                  "short of travel_mm"),
+                (', drop=Drop(700, 7, soft=(Soft(("pad",)),))', "say how far it gives"),
+                (', drop=Drop(700, 7, soft=(("pad",),))', "Soft(…) records"),
+                (', drop=dict(height_mm=700)', "write drop=Drop"),
                 (', drop=Drop(700, 0)', "travel_mm")):
             code, found = self.run_drop(declared)
             self.assertEqual(code, 2, declared)
