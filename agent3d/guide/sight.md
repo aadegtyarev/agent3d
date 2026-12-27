@@ -43,7 +43,7 @@ def load():
 | Field of `Sight` | Meaning |
 |---|---|
 | `name` | every name once |
-| `at` | the eye (x, y, z), where the rays start: the lens or the chip, not the board behind it |
+| `at` | the eye (x, y, z), where the rays start: the lens or the chip, not the board behind it. On the face of a body it sees out of it, not into it |
 | `axis` | where it looks: a signed axis or a vector, as `Step.turn_axis` |
 | `cone_deg` | the full angle of a cone, below 180 |
 | `fov_deg` | instead of `cone_deg`: (horizontal, vertical) full angles of a pyramid (a flat lens: each below 180) or of a fisheye frame |
@@ -51,7 +51,7 @@ def load():
 | `lens` | of `fov_deg`: `"flat"` (default) or `"fisheye"` |
 | `reach_mm` | how far the field must be free, measured along every ray |
 | `ignore` | IDs that do not count: the sensor itself and its own window. An ignored body hides everything it covers, so never a whole housing: cut the opening in the model. `ignored_for_nothing` names one that no ray meets |
-| `state` | the state whose bodies are in place; left out: the only one, or `--state` |
+| `state` | the state whose bodies are in place; left out: the only one, or `--state`, which may not name another |
 | `floor_mm` | the height Z of the floor in model coordinates; left out: no spot |
 | `wheels` | IDs of the bodies that touch the floor and must not reach a table edge first |
 | `forward` | the direction of travel, a horizontal signed axis or vector; needed with `wheels` |
@@ -71,7 +71,7 @@ def load():
 | `blocked` | some body did, or the eye is inside one (`inside`) |
 | `unknown` | `up` lies along the axis, or a body has no triangles and no other blocks: `why` |
 
-`step_deg` is the widest angle between neighbouring rays; the edges of the field are rays themselves. A body narrower than `missed_below_mm` at `reach_mm` may pass between them. Curved surfaces are triangles, up to `curved_mm` off.
+`step_deg` is the widest angle between neighbouring rays; the edges of the field are rays themselves. A body narrower than `missed_below_mm` (the diagonal of a cell of the grid) at `reach_mm` may pass between them, **and a thin wire right across the whole field can be missed** too. Curved surfaces are triangles, up to `curved_mm` off.
 
 `bodies`, nearest first, one row per body in the way, also one hidden behind another:
 
@@ -94,7 +94,7 @@ With `wheels`, `edge` answers: the sensor loses the floor; how far can the robot
 - `all_mm`: from the moment all of it is.
 - Negative: too late, the wheel is there first.
 
-A wheel touches the floor at the middle of its lowest points, in the pose drawn: a ribbed tyre touches with the rib that is down. Each sensor answers for itself; with two, the robot's margin at an angle is that of the one that sees first.
+A wheel touches the floor with its lowest points in the pose drawn, and the one that gets to the edge first counts (the corners of the box around them, so never too late): of a wide flat wheel at an angle its outer corner. A ribbed tyre touches with the rib that is down. Each sensor answers for itself; with two, the robot's margin at an angle is that of the one that sees first.
 
 **Not known to the tool:** how much of the spot must be over the edge for the sensor to react, its delay, and the braking distance. Take them off the margin yourself. The numbers are of the whole outline: a shadow is not taken out.
 

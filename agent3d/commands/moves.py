@@ -17,9 +17,13 @@ STRAIGHT = ("Straight moves along the axes only, one body or declared group at a
             "The numerical accuracy of the CAD kernel is not established.")
 
 
-def state_of(args, command, scene, states):
-    """The state of --state, else the only one, checked against the scene."""
-    name = args.state
+def state_of(args, command, scene, states, own=None):
+    """The state a record names itself (own), else that of --state, else the only
+    one; checked against the scene."""
+    if own and args.state not in (None, own):
+        raise Refusal(BAD_REQUEST, f"--state {args.state}: what is asked names the state "
+                                   f"{own!r} itself; leave --state out")
+    name = own or args.state
     if name is None and len(states) == 1:
         name, = states
     if name is None:
@@ -100,7 +104,7 @@ def stack(args):
 
 
 def _chain(args, chains, scene, states, chain):
-    state = states[chain.state] if chain.state else state_of(args, "stack", scene, states)
+    state = state_of(args, "stack", scene, states, chain.state)
     out = set(state.excluded) | {screw.id for screw in scene.screws}
     out |= {part.id for part in scene.instances if part.wire}
     parts = {part.id: part for part in scene.instances
@@ -116,7 +120,7 @@ def _cut(axis, point):
 
 
 UNLIT = ("Rays on a grid of step_deg: a body thinner than missed_below_mm at reach_mm may "
-         "pass between them; curved surfaces are triangles up to curved_mm off. Only the "
+         "pass between them, and a thin wire right across the whole field can be missed; curved surfaces are triangles up to curved_mm off. Only the "
          "bodies drawn, in the pose drawn, all opaque: not glare, crosstalk, a window's own "
          "reflections or lens distortion. edge_deg: the outline of the spot over a straight "
          "edge; not how much of it the sensor needs, its delay or the braking distance.")
@@ -146,7 +150,7 @@ def sight(args):
 
 
 def _sight(args, fields, scene, states, one):
-    state = states[one.state] if one.state else state_of(args, "sight", scene, states)
+    state = state_of(args, "sight", scene, states, one.state)
     parts = {part.id: part for part in scene.instances if part.id in state.installed}
     if gone := [name for name in (*one.ignore, *one.wheels) if name not in parts]:
         raise Refusal(BAD_REQUEST, f"sight {one.name!r} names bodies that are absent in the "

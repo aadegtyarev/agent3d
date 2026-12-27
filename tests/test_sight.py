@@ -107,6 +107,45 @@ class Fisheye(unittest.TestCase):
         self.assertEqual(run(down((0, 0, 40), up="+Z", fov_deg=(20, 20)))["result"], "unknown")
 
 
+class Defects(unittest.TestCase):
+    def test_an_eye_on_a_face_sees_out_and_not_in(self):
+        for body in (box("b", (-10, 0), (-5, 5), (-5, 5)),
+                     cad.solid("b", cad.box(-10, 0, -5, 5, -5, 5))):
+            with self.subTest(shape=body.shape is not None):
+                self.assertEqual(run(ahead(), body)["result"], "clear")
+        for body in (box("b", (0, 10), (-5, 5), (-5, 5)),
+                     cad.solid("b", cad.box(0, 10, -5, 5, -5, 5))):
+            with self.subTest(shape=body.shape is not None):
+                for reach in (300, 2):  # thicker than the reach, too
+                    record = run(ahead(reach_mm=reach), body)
+                    self.assertEqual((record["result"], record["bodies"][0]["share_pct"]),
+                                     ("blocked", 100))
+        inside = run(ahead(), box("b", (-1, 10), (-5, 5), (-5, 5)))
+        self.assertEqual(inside["inside"], ["b"])
+
+    def test_a_cell_diagonal_and_the_curved_bodies_looked_at(self):
+        ball = cad.solid("k", cad.cad.Pos(0, 100, 0) * cad.cad.Sphere(10))
+        record = run(ahead(), ball)
+        self.assertEqual((record["result"], record["missed_below_mm"]), ("clear", 3.7))
+        self.assertGreater(record["curved_mm"], 0)
+
+    def test_behind_a_fisheye_is_not_in_it(self):
+        spot = run(Sight("u", (0, 0, 50), "+Z", 400, fov_deg=(200, 40), up="+X",
+                         lens="fisheye", floor_mm=0.0))["spot"]
+        self.assertGreater(spot["nearest_ground_mm"], 200)
+
+    def test_a_cone_body_that_reaches_the_axis_has_a_direction(self):
+        half = box("h", (100, 101), (-300, 0.1), (-300, 300))  # -Y is right
+        row, = run(Sight("c", (0, 0, 0), "+X", 300, cone_deg=40), half)["bodies"]
+        self.assertEqual((row["cut_deg"], row["toward_deg"]), (20, 90))
+
+    def test_a_table_at_the_floor_casts_no_shadow(self):
+        table = box("table", (-300, 300), (-300, 300), (-10, 0))
+        spot = run(Sight("s", (3.3, 1.7, 41.3), (1, 0.2, -1.3), 200, cone_deg=30,
+                         floor_mm=0.0), table)["spot"]
+        self.assertEqual(spot["shadowed_pct"], 0)
+
+
 class Spot(unittest.TestCase):
     def test_a_tilted_cone(self):
         axis = (math.sin(math.radians(30)), 0, -math.cos(math.radians(30)))
@@ -174,10 +213,10 @@ class Edge(unittest.TestCase):
                      wheels=("left", "right"), forward="+X", edge_deg=(0, 45))
         record = run(sight, *wheels)
         self.assertEqual(record["result"], "clear")
-        # the lowest points are under the axles, at y = ±50
-        for row, (first, whole) in zip(record["edge"], ((70, 30), (30, -30), (30, -30))):
-            self.assertAlmostEqual(row["first_mm"], first, delta=0.05)
-            self.assertAlmostEqual(row["all_mm"], whole, delta=0.05)
+        # under the axles, y from 45 to 55: at 45° the outer corner gets there first
+        for row, (first, whole) in zip(record["edge"], ((70, 30), (25, -35), (25, -35))):
+            self.assertAlmostEqual(row["first_mm"], first, delta=0.3)
+            self.assertAlmostEqual(row["all_mm"], whole, delta=0.3)
         raised = run(down((50, 0, 40), cone_deg=20, floor_mm=-5.0, wheels=("left",),
                           forward="+X"), *wheels)
         self.assertIn("does not stand on the floor", raised["no_edge"])
@@ -212,6 +251,29 @@ class Command(unittest.TestCase):
         wrong = MODEL.replace("cone_deg=20", 'cone_deg=20, ignore=("lid",)') % ""
         code, refused = self.run_sight(model=wrong)
         self.assertEqual((code, "lid" in refused["reason"]), (2, True))
+        for old, new, said in (
+                ("cone_deg=20", "cone_deg=20, edge_deg=45", "edge_deg is a tuple"),
+                ("cone_deg=20", 'cone_deg=20, floor_mm=0, wheels=("wall",), forward=(0, 0, 1)',
+                 "horizontal"),
+                ("sights=sights%s", 'sights=Sight("s", (0, 0, 0), "+X", 9, cone_deg=9)%s',
+                 "with the comma"),
+                ('installed=("wall",))', "installed=())", "neither installs")):
+            with self.subTest(new):
+                code, refused = self.run_sight(model=MODEL.replace(old, new) % "")
+                self.assertEqual(code, 2)
+                self.assertIn(said, refused["reason"])
+        two = MODEL.replace('installed=("wall",))}', 'installed=("wall",)), "o": State("o", '
+                            'installed=("wall",))}') % ""
+        self.assertIn("names the state", self.run_sight("--state", "o", model=two)[1]["reason"])
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "model3d.py").write_text(
+                MODEL.replace("cone_deg=20", 'fov_deg=(20, 20), up="+X"') % "", encoding="utf-8")
+            out = StringIO()
+            with redirect_stdout(out), redirect_stderr(StringIO()) as noise:
+                code = main(["picture", "--project", folder, "--sight", "f*", "--out",
+                             f"{folder}/p.png", "--json"])
+            self.assertEqual((code, "Traceback" in noise.getvalue()), (2, False))
+            self.assertIn("lies along the axis", json.loads(out.getvalue())["reason"])
         with tempfile.TemporaryDirectory() as folder:
             Path(folder, "model3d.py").write_text(MODEL % "", encoding="utf-8")
             with redirect_stdout(StringIO()), redirect_stderr(StringIO()):

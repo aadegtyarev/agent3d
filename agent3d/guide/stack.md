@@ -69,7 +69,7 @@ The lid is no link: it is entered and left on its underside, so its thickness do
 | `at_least_mm` | less than this and it jams or does not close |
 | `at_most_mm` | more than this and it rattles; give one limit or both |
 | `measured_mm` | ID → the measured length of its link |
-| `state` | the state whose bodies are in place; left out: the only one, or `--state` |
+| `state` | the state whose bodies are in place; left out: the only one, or `--state`, which may not name another |
 
 - **The faces.** Two neighbours meet where flat faces of them that look at each other overlap. A drawn clearance up to 0.5 mm is closed, as gravity or a screw would, and listed in `moved`; a wider one is `unknown` with the distance.
 - **A housing of one body** is both the floor and the roof: write it once, at the end. `Chain("roof", ("board", "standoff", "box"), "+Z", ...)` measures from the board up to the roof, with `"-Z"` down to the floor. A cell that lies on the floor itself: `("cell", "box")`.

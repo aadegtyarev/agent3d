@@ -14,12 +14,14 @@ from vtkmodules.vtkCommonCore import mutable
 from vtkmodules.vtkCommonDataModel import vtkStaticCellLocator
 
 from . import cad
+from .answer import BAD_REQUEST, Refusal
 from .boxes import along
 from .checks import triangles
 
 STEP_DEG = 0.5  # the widest angle between neighbouring rays
 _OUTLINE = 3600  # points of an outline of a spot
-_SLICE_MM = 0.01  # the lowest part of a wheel, where it touches the floor
+_SLICE_MM = 0.001  # the lowest part of a wheel, where it touches the floor
+_ON_MM = 1e-3  # nearer to a face than this the eye is on it, a floor hit is the floor
 
 
 class Unknown(Exception):
@@ -70,8 +72,11 @@ def _angles(sight, local):
     """(across, high) of local directions in the picture: _directions backwards."""
     x, y, z = local.T
     if sight.lens == "fisheye":
-        off = np.arctan2(np.hypot(x, y), z) / np.maximum(np.hypot(x, y), 1e-12)
-        return x * off, y * off
+        side = np.hypot(x, y)
+        theta = np.arctan2(side, z)
+        off = theta / np.maximum(side, 1e-12)
+        # exactly behind the eye there is no way across: it is theta away, not 0
+        return np.where((side < 1e-12) & (z < 0), theta, x * off), y * off
     return np.arctan2(x, z), np.arctan2(y, z)
 
 
@@ -137,12 +142,15 @@ def surface(part):
 
 
 def holds(part, point):
-    """Whether a point is inside a body."""
+    """Whether a point is inside a body, not on its surface."""
     b = part.bounds
-    if not all(b[2 * i] < point[i] < b[2 * i + 1] for i in range(3)):
+    if not all(b[2 * i] + _ON_MM < point[i] < b[2 * i + 1] - _ON_MM for i in range(3)):
         return False
-    return part.shape is None or any(
-        solid.is_inside(cad.cad.Vector(*point)) for solid in part.shape.solids())
+    if part.shape is None:
+        return True
+    at = cad.cad.Vector(*point)
+    return (any(solid.is_inside(at) for solid in part.shape.solids())
+            and min(face.distance_to(at) for face in part.shape.faces()) > _ON_MM)
 
 
 def _towards_box(eye, directions, bounds, reach):
@@ -156,17 +164,31 @@ def _towards_box(eye, directions, bounds, reach):
 
 
 def distances(mesh, eye, directions, bounds, reach):
-    """How far each ray meets the body within reach; inf where it does not."""
+    """How far each ray meets the body within reach; inf where it does not.
+
+    A ray starts just off the eye, so a face the eye lies on does not stop a
+    ray that leaves it. By a body that holds the eye in its box the first face
+    met tells more: seen from behind, the ray began inside: 0.
+    """
     locator = vtkStaticCellLocator()
     locator.SetDataSet(mesh)
     locator.BuildLocator()
+    near = all(bounds[2 * i] - _ON_MM <= eye[i] <= bounds[2 * i + 1] + _ON_MM for i in range(3))
+    length = max(reach, 2 * math.dist(bounds[::2], bounds[1::2])) if near else reach
+    corners = mesh.points[mesh.regular_faces]
+    normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
     found = np.full(len(directions), np.inf)
     t, cell, sub = mutable(0.0), mutable(0), mutable(0)
-    x, coords, start = [0.0] * 3, [0.0] * 3, eye.tolist()
+    x, coords = [0.0] * 3, [0.0] * 3
     ways = _towards_box(eye, directions, bounds, reach)
-    for number, end in zip(ways, (eye + directions[ways] * reach).tolist()):
+    starts, ends = eye + directions[ways] * _ON_MM, eye + directions[ways] * length
+    for number, start, end in zip(ways, starts.tolist(), ends.tolist()):
         if locator.IntersectWithLine(start, end, 1e-6, t, x, coords, sub, cell):
-            found[number] = float(t) * reach
+            distance = _ON_MM + float(t) * (length - _ON_MM)
+            if near and normals[int(cell)] @ directions[number] > 0:
+                distance = 0.0
+            if distance <= reach:
+                found[number] = distance
     return found
 
 
@@ -180,7 +202,9 @@ def cut(sight, local):
         x, y, z = local.T
         theta = np.arctan2(np.hypot(x, y), z)
         deep = dict(cut_deg=_degrees(sight.cone_deg / 2 - math.degrees(theta.min())))
-        near = theta <= theta.min() + math.radians(STEP_DEG)  # the middle of the deepest
+        # the middle of the deepest; of a body that reaches the axis, of all of it
+        step = math.radians(STEP_DEG)
+        near = theta <= (math.inf if theta.min() <= step else theta.min() + step)
         side, high = x[near].mean(), y[near].mean()
         if math.hypot(side, high) > 0.01:  # clockwise from up
             deep["toward_deg"] = round(math.degrees(math.atan2(side, high))) % 360
@@ -244,7 +268,8 @@ def spot(sight, eye, turn, points, opened):
 
 
 def contact(part):
-    """Where a wheel touches the floor: the middle of its lowest points."""
+    """([(x, y)] around the lowest points of a wheel, their height Z): the
+    corners of the box of them, so the worst of them is never better than real."""
     if part.shape is None:
         lowest = part.bounds
         low = lowest[4]
@@ -252,7 +277,7 @@ def contact(part):
         x0, x1, y0, y1, low, _ = cad.bounds(part.shape)
         lowest = cad.bounds(part.shape & cad.box(x0 - 1, x1 + 1, y0 - 1, y1 + 1,
                                                  low - 1, low + _SLICE_MM))
-    return (lowest[0] + lowest[1]) / 2, (lowest[2] + lowest[3]) / 2, low
+    return [(x, y) for x in lowest[:2] for y in lowest[2:4]], low
 
 
 def edge_margins(spot_xy, wheels_xy, forward, edges):
@@ -281,11 +306,11 @@ def edge_margins(spot_xy, wheels_xy, forward, edges):
 
 def _wheels(sight, parts, points):
     touch = [contact(parts[name]) for name in sight.wheels]
-    for name, (_, _, z) in zip(sight.wheels, touch):
+    for name, (_, z) in zip(sight.wheels, touch):
         if abs(z - sight.floor_mm) > 0.5:
             raise Unknown(f"the wheel {name} does not stand on the floor: its lowest point "
                           f"is at Z={z:.6g}, floor_mm is {sight.floor_mm:g}")
-    return edge_margins(points[:, :2], np.array(touch)[:, :2], vector(sight.forward),
+    return edge_margins(points[:, :2], np.vstack([xy for xy, _ in touch]), vector(sight.forward),
                         sight.edge_deg)
 
 
@@ -298,9 +323,10 @@ def _cast(parts, sight, eye, directions):
         except ValueError as error:
             failed.append(f"{part.id}: {error}")
             continue
+        off = max(off, deflection)
         found = distances(mesh, eye, directions, part.bounds, sight.reach_mm)
         if np.isfinite(found).any():
-            hits[part.id], off = found, max(off, deflection)
+            hits[part.id] = found
     return hits, off, failed
 
 
@@ -311,7 +337,7 @@ def _floor(sight, parts, eye, turn, local, share, hits):
     ground = _floor_distances(eye, local @ turn, sight.floor_mm, sight.reach_mm)
     on, whole = np.isfinite(ground), share[np.isfinite(ground)].sum()
     if whole:
-        stopped = {name: t < ground for name, t in hits.items()}
+        stopped = {name: t < ground - _ON_MM for name, t in hits.items()}
         stopped = {name: rays_ for name, rays_ in stopped.items() if (rays_ & on).any()}
         any_ = np.logical_or.reduce([*stopped.values(), np.zeros_like(on)])
         found["shadowed_pct"] = round(float(share[any_ & on].sum() / whole * 100), 2)
@@ -349,7 +375,8 @@ def answer(parts, sight):
               for name, t in hits.items()]
     record = dict(head, result="blocked" if bodies else "unknown" if failed else "clear",
                   step_deg=round(spacing, 3),
-                  missed_below_mm=round(sight.reach_mm * math.radians(spacing), 1),
+                  # the diagonal of a cell of the grid
+                  missed_below_mm=round(sight.reach_mm * math.radians(spacing) * math.sqrt(2), 1),
                   bodies=sorted(bodies, key=lambda row: row["nearest_mm"]))
     if failed:
         record["why"] = f"not looked at, no triangles: {'; '.join(failed)}"
@@ -369,7 +396,10 @@ def beam(sight, longest):
     """The field as a surface to draw: from the eye to the floor, to reach_mm
     or to longest mm, whichever comes first."""
     eye, reach = np.array(sight.at, float), min(sight.reach_mm, longest)
-    edge = outline(sight, 120) @ frame(sight)
+    try:
+        edge = outline(sight, 120) @ frame(sight)
+    except Unknown as reason:
+        raise Refusal(BAD_REQUEST, f"sight {sight.name!r}: {reason}") from None
     t = np.full(len(edge), reach)
     if sight.floor_mm is not None:
         t = np.minimum(t, _floor_distances(eye, edge, sight.floor_mm, reach))

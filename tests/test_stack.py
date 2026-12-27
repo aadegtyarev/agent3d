@@ -252,9 +252,10 @@ def load():
 
 
 class Command(unittest.TestCase):
-    def call(self, chain, *args):
+    def call(self, chain, *args, states=""):
         with tempfile.TemporaryDirectory() as folder:
-            Path(folder, "model3d.py").write_text(MODEL.replace("CHAIN", chain))
+            Path(folder, "model3d.py").write_text(MODEL.replace("CHAIN", chain).replace(
+                '"low", "frame"))}', f'"low", "frame")){states}}}'))
             out = StringIO()
             with redirect_stdout(out):
                 code = main(["stack", "--project", folder, "--json", *args])
@@ -273,6 +274,15 @@ class Command(unittest.TestCase):
             with self.subTest(chain_of):
                 self.assertEqual(self.call(chain_of)[0], 2)
 
+    def test_the_state_a_chain_names_is_checked_and_not_overridden(self):
+        chain_of = 'Chain("a", ("low", "frame"), "+Z", at_least_mm=0, state="%s")'
+        half = ', "half": State("half", installed=("low",))'
+        code, out = self.call(chain_of % "half", states=half)
+        self.assertEqual(code, 2)
+        self.assertIn("neither installs", out["reason"])
+        code, out = self.call(chain_of % "closed", "--state", "half", states=half)
+        self.assertEqual(code, 2)
+        self.assertIn("names the state", out["reason"])
 
 if __name__ == "__main__":
     unittest.main()

@@ -17,7 +17,7 @@ from pathlib import Path
 
 from . import screws, wires
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal
-from .boxes import AXES, is_number, validate_box
+from .boxes import AXES, along, is_number, validate_box
 from .operation import is_axis, is_point
 from .scene import KINDS, MADE
 
@@ -213,19 +213,21 @@ def _check_scene(scene, states):
     for joint in scene.joints:
         _allowed(f"kind of a joint of {joint.a!r}", joint.kind, KINDS)
     _check_hinges(scene.hinges, ids)
-    _check_chains(scene.chains, ids, states)
-    _check_sights(scene.sights, ids, states)
+    _check_named("chain", scene.chains, _chain_problem, ids, states)
+    _check_named("sight", scene.sights, _sight_problem, ids, states)
     for load in scene.loads:
         _allowed(f"state of a load of the case {load.case!r}", load.state, (None, *states))
 
 
-def _check_chains(chains, ids, states):
-    if len({chain.name for chain in chains}) < len(chains):
-        raise ValueError("chains: every name once")
-    for chain in chains:
-        problem = _chain_problem(chain, ids, states)
-        if problem:
-            raise ValueError(f"chain {chain.name!r}: {problem}")
+def _check_named(kind, records, problem, ids, states):
+    """The Chains or Sights of a scene: a tuple, every name once, none wrong."""
+    if not isinstance(records, (tuple, list)):
+        raise ValueError(f"{kind}s is a tuple: write {kind}s=(…,), with the comma")
+    if len({one.name for one in records}) < len(records):
+        raise ValueError(f"{kind}s: every name once")
+    for one in records:
+        if wrong := problem(one, ids, states):
+            raise ValueError(f"{kind} {one.name!r}: {wrong}")
 
 
 def _chain_problem(chain, ids, states):
@@ -244,15 +246,6 @@ def _chain_problem(chain, ids, states):
     if chain.state not in (None, *states):
         return f"no state {chain.state!r}"
     return None
-
-
-def _check_sights(sights, ids, states):
-    if len({sight.name for sight in sights}) < len(sights):
-        raise ValueError("sights: every name once")
-    for sight in sights:
-        problem = _sight_problem(sight, ids, states)
-        if problem:
-            raise ValueError(f"sight {sight.name!r}: {problem}")
 
 
 def _sight_problem(sight, ids, states):
@@ -274,10 +267,12 @@ def _sight_problem(sight, ids, states):
     if sight.floor_mm is not None and not is_number(sight.floor_mm):
         return f"floor_mm is a height Z: {sight.floor_mm!r}"
     if sight.wheels and (sight.floor_mm is None or not is_axis(sight.forward)
-                         or sight.forward in ("+Z", "-Z")):
+                         or not any(along(sight.forward, 1.0) if isinstance(sight.forward, str)
+                                    else sight.forward[:2])):
         return "wheels need floor_mm and forward, a horizontal direction of travel"
-    if not all(is_number(edge) and 0 <= edge < 90 for edge in sight.edge_deg):
-        return f"edge_deg is angles from 0 to below 90: {sight.edge_deg!r}"
+    if not (isinstance(sight.edge_deg, (tuple, list))
+            and all(is_number(edge) and 0 <= edge < 90 for edge in sight.edge_deg)):
+        return f"edge_deg is a tuple of angles from 0 to below 90: {sight.edge_deg!r}"
     if sight.state not in (None, *states):
         return f"no state {sight.state!r}"
     return None
