@@ -1,0 +1,171 @@
+"""A path with a turning step, against answers known by geometry."""
+# Copyright (C) 2026 the agent3d authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import math
+import unittest
+
+from agent3d import Body, Instance, Operation, Scene, State, Step
+from agent3d.checks.engine import evaluate
+from agent3d.checks.runner import run
+
+try:
+    import build123d as bd
+    from agent3d import cad
+    from agent3d.checks import challenge, turning
+except ImportError:
+    bd = None
+
+PETG = Body(material="petg", made="printed", hole=False, measured=True)
+TIP = math.hypot(50, 2.5)
+"""how far the corner of the bar gets from its axis"""
+
+
+def setUpModule():
+    if bd is None:
+        raise unittest.SkipTest("the cad extra (build123d) is not installed")
+
+
+def turn(deg, around="+Z", about=(0, 0, 0), **shift):
+    return Step(angle_deg=deg, about=about, turn_axis=around, **shift)
+
+
+def answer(moving, fixed, *steps, body=None):
+    parts = tuple(cad.solid(name, shape, body) for name, shape in
+                  (("m", moving), ("f", fixed)))
+    return evaluate(Scene("m", parts), State("s", ("m", "f")), ("m",),
+                    Operation("o", steps), limit=0.0)
+
+
+def bar():
+    return cad.box(0, 50, -2.5, 2.5, 0, 5)
+
+
+def post(radius):
+    """A round post at 90 degrees from the bar."""
+    return bd.Pos(0, radius, 2.5) * bd.Cylinder(2, 5)
+
+
+class Gaps(unittest.TestCase):
+    def gap(self, out, true):
+        row, = out["gaps"]
+        self.assertEqual((out["result"], out["witnesses"]), ("clear", []), row)
+        self.assertLessEqual(row["gap_mm"], true + 1e-6)
+        self.assertGreater(row["gap_mm"], true - 0.05)
+        return row
+
+    def test_a_bar_swings_past_a_post(self):
+        row = self.gap(answer(bar(), post(53), turn(180)), 53 - 2 - TIP)
+        self.assertAlmostEqual(row["angle_deg"], 90 - math.degrees(math.atan2(2.5, 50)), delta=1)
+
+    def test_a_door_in_its_frame_and_an_axis_far_away(self):
+        jamb = cad.box(40.5, 45, -10, 10, 0, 60)
+        self.gap(answer(cad.box(0, 40, 0, 4, 0, 60), jamb, turn(-90)), 40.5 - math.hypot(40, 4))
+        stop = cad.box(-.5, .5, math.hypot(1001, 1) + .3, 1004, 0, 2)
+        self.gap(answer(cad.box(999, 1001, -1, 1, 0, 2), stop, turn(180)), 0.3)
+
+    def test_a_leg_passes_a_slot_with_play(self):
+        floor = cad.box(-40, 40, -20, 20, -31, -29) - cad.box(-30, 30, -4.3, 4.3, -32, -28)
+        self.gap(answer(cad.box(-2, 2, -4, 4, -40, 0), floor, turn(30, "+Y")), 0.3)
+
+
+class Overlaps(unittest.TestCase):
+    def onset(self, out, degrees):
+        row, = out["witnesses"]
+        self.assertEqual(out["result"], "blocked")
+        self.assertAlmostEqual(row["angle_deg"], degrees, delta=0.11)
+        self.assertGreater(row["overlap_mm3"], 0)
+
+    def test_a_hundredth_of_a_millimetre_in_the_middle_of_an_arc(self):
+        radius, far = TIP - 0.01 + 2, math.degrees(math.atan2(2.5, 50))
+        # the corner is inside the post within this angle of it
+        cosine = (radius ** 2 + TIP ** 2 - 4) / (2 * radius * TIP)
+        self.onset(answer(bar(), post(radius), turn(180)),
+                   90 - far - math.degrees(math.acos(cosine)))
+
+    def test_a_thin_needle_does_not_step_over_a_thin_pin(self):
+        pin = cad.box(70, 70.04, -.02, .02, -1, 1).rotate(bd.Axis.Z, 37.3)
+        self.onset(answer(cad.box(0, 80, -.02, .02, 0, .04), pin, turn(170)),
+                   37.3 - math.degrees(math.asin(.04 / 70)))
+
+    def test_a_straight_step_goes_on_from_where_the_turn_ended(self):
+        wall = cad.box(-20, -18, 0, 60, 0, 5)
+        out = answer(bar(), wall, turn(90), Step("-X", 30))
+        row, = out["witnesses"]
+        self.assertEqual((out["result"], row["step"]), ("blocked", 2))
+
+
+class Contact(unittest.TestCase):
+    def touches(self, out):
+        row, = out["gaps"]
+        self.assertEqual((out["result"], row["gap_mm"]), ("clear", 0.0), out)
+        self.assertIn("no overlap seen", row["note"])
+
+    def test_a_box_tilted_about_its_edge_and_a_wheel_on_the_floor(self):
+        floor = cad.box(-100, 200, -50, 50, -5, 0)
+        box = cad.box(0, 60, -10, 10, 0, 20)
+        self.touches(answer(box, floor, turn(-90, "+Y")))
+        wheel = bd.Pos(0, 0, 10) * bd.Rot(90, 0, 0) * bd.Cylinder(10, 5)
+        self.touches(answer(wheel, floor, turn(360, "+Y", (0, 0, 10))))
+
+    def test_touching_bodies_that_need_a_margin_are_at_risk(self):
+        floor = cad.box(-100, 100, -100, 100, -5, 0)
+        out = answer(cad.box(-50, 50, -50, 50, 0, 4), floor, turn(180), body=PETG)
+        self.assertEqual((out["result"], out["risks"][0]["gap_mm"]), ("at_risk", 0.0))
+
+    def test_a_contact_that_moves_over_a_long_way_is_unknown_not_clear(self):
+        wheel = bd.Pos(0, 0, 10) * bd.Rot(90, 0, 0) * bd.Cylinder(10, 5)  # it rolls
+        out = answer(wheel, cad.box(-20, 400, -20, 20, -5, 0),
+                     turn(360, "+Y", (0, 0, 10), axis="+X", stroke=300))
+        self.assertEqual(out["result"], "unknown")
+        self.assertIn("poses", out["unresolved"][0]["reason"])
+
+
+class Reports(unittest.TestCase):
+    def scene(self, x):
+        return Scene("box", (Instance("a", (0, 1, 0, 1, 0, 1)), Instance("b", (x, x + 1, 5, 6, 0, 1))))
+
+    def test_a_straight_step_reads_as_before(self):
+        self.assertEqual(repr(Step("+X", 2.0)), "Step(axis='+X', stroke=2.0, mode='sweep')")
+        self.assertIn("angle_deg=90", repr(turn(90)))
+
+    def test_a_listed_body_that_left_is_recalculated(self):
+        states = {"s": State("s", ("a", "b"))}
+        request = dict(state="s", group=("a",), limit_mm3=0.0,
+                       paths=[Operation("o", (turn(90),))])
+        first = run("p", self.scene(3.0), states, {"r": request})
+        self.assertEqual([row["obstacle"] for row in first["results"]["r"]["gaps"]], ["b"])
+        same = run("p", self.scene(3.0), states, {"r": request}, base=first)
+        self.assertEqual(same["carried_over"], ["r"])
+        gone = run("p", self.scene(100.0), states, {"r": request}, base=first)
+        self.assertEqual((gone["carried_over"], gone["results"]["r"]["gaps"]), ([], []))
+
+    def test_the_picture_poses_the_body_at_the_found_place(self):
+        parts = (cad.solid("m", bar()), cad.solid("f", post(51)))
+        operation = Operation("o", (turn(180),))
+        row = dict(step=1, angle_deg=90.0, bodies=["m", "f"])
+        posed = turning.posed(parts, row, ("m",), operation)
+        self.assertAlmostEqual(posed[0].shape.bounding_box().max.Y, 50, places=4)
+        del row["angle_deg"]
+        nearest = turning.posed(parts, row, ("m",), operation)
+        self.assertAlmostEqual(nearest[0].shape.distance_to(parts[1].shape), 0, places=4)
+
+
+    def test_challenge_says_that_it_does_not_doubt_a_turn(self):
+        parts = (cad.solid("m", bar()), cad.solid("f", post(53)))
+        request = dict(state="s", group=("m",), limit_mm3=0.0,
+                       paths=[Operation("swing", (turn(180),))])
+        out = challenge.challenge(Scene("m", parts), {"s": State("s", ("m", "f"))},
+                                  {"r": request})
+        self.assertIn("turning step", out["not_challenged"]["r"])
+
+
+class Refused(unittest.TestCase):
+    def test_a_turn_needs_its_axis_and_point(self):
+        for step in (Step(angle_deg=90, turn_axis="+Z"), Step(angle_deg=90, about=(0, 0, 0)),
+                     turn(90, (0, 0, 0)), Step((1, 1, 0), 5)):
+            with self.subTest(step), self.assertRaises(ValueError):
+                answer(bar(), post(60), step)
+
+
+if __name__ == "__main__":
+    unittest.main()

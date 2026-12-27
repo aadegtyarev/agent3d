@@ -1,0 +1,408 @@
+"""A path with a step that turns the group.
+
+No pose is trusted for its neighbours without a bound: over a part of a step no
+point of the moving body gets farther from where it is in the middle pose than
+`reach`. A pair that is farther apart there is free over the whole part, by at
+least the difference; else the part is halved. Below FINE_MM of movement the
+pose in the middle decides: an overlap deeper than that shows in it.
+"""
+# Copyright (C) 2026 the agent3d authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import math
+from dataclasses import replace
+from heapq import heapify, heappop, heappush
+
+import numpy as np
+
+from agent3d import cad
+from agent3d.boxes import AXES, along, box_gap, is_number, shifted
+from . import engine, probe, triangles
+
+FINE_MM = 0.01
+"""a part of a step that moves the near points less than this is decided by one pose"""
+FINE_DEG = 0.1
+"""the angle where an overlap begins is found this exactly"""
+GAP_TOL_MM = 0.04
+"""the gap said is at most this much below the gap in the nearest pose seen"""
+LISTED_MM = 5.0
+"""pairs that come this near are listed in gaps"""
+POSES_MAX = 4000
+"""poses of one pair in one turning step"""
+EXACT_MAX = 300
+"""of them measured on the solids, which is slower; then the bound stays coarser"""
+
+
+class TooMany(Exception):
+    pass
+
+
+class Motion:
+    """One step from the pose it begins in (a 4 × 4 matrix); t goes 0 to 1."""
+
+    def __init__(self, step, start):
+        self.step, self.start = step, start
+        self.shift = step.stroke * _unit(step.axis) if step.stroke else np.zeros(3)
+        self.angle = math.radians(step.angle_deg)
+        self.axis = _unit(step.turn_axis) if self.angle else np.array((0.0, 0.0, 1.0))
+        self.about = np.array(step.about if self.angle else (0, 0, 0), float)
+        self.ranges = {}  # body ID -> _ranges of it, asked by every pair
+
+    def at(self, t):
+        """The pose at t: turned about the axis, then shifted."""
+        x, y, z = self.axis
+        cross = np.array(((0, -z, y), (z, 0, -x), (-y, x, 0)))
+        turn = (np.eye(3) + math.sin(t * self.angle) * cross
+                + (1 - math.cos(t * self.angle)) * cross @ cross)
+        pose = np.eye(4)
+        pose[:3, :3] = turn
+        pose[:3, 3] = self.about - turn @ self.about + t * self.shift
+        return pose @ self.start
+
+    def reach(self, half, radius):
+        """How far a point at this radius from the axis gets within t ± half."""
+        return (half * np.linalg.norm(self.shift)
+                + 2 * radius * math.sin(min(half * abs(self.angle), math.pi) / 2))
+
+    def radius(self, body, t=0.0):
+        """The largest distance of the points of a mesh from the axis at t."""
+        points = np.asarray(body.to_mesh64().vert_properties)[:, :3]
+        if not len(points):
+            return 0.0
+        points = points - self.about - t * self.shift
+        return float(np.linalg.norm(np.cross(points, self.axis), axis=1).max())
+
+
+def _unit(axis):
+    """A signed axis or any vector, one long."""
+    if isinstance(axis, str) and axis in AXES:
+        return np.array(along(axis, 1.0))
+    if (not isinstance(axis, (tuple, list)) or len(axis) != 3
+            or not all(map(is_number, axis)) or not any(axis)):
+        raise ValueError(f"invalid axis: {axis!r}")
+    return np.array(axis, float) / math.hypot(*axis)
+
+
+def motions(operation):
+    """(number, step, its motion, mm shifted before it) of every step."""
+    pose, distance = np.eye(4), 0.0
+    for index, step in enumerate(operation.steps, start=1):
+        _check(operation, step)
+        motion = Motion(step, pose)
+        yield index, step, motion, distance
+        pose = motion.at(1.0)
+        distance += step.stroke
+
+
+def _check(operation, step):
+    if step.mode not in ("sweep", "shift"):
+        raise ValueError("expected a sweep or a shift")
+    if operation.steps[-1].mode == "shift":
+        raise ValueError(f"operation {operation.name!r} ends with a shift: "
+                         "nothing would be checked at its end")
+    if not is_number(step.angle_deg) or not is_number(step.stroke) or step.stroke < 0:
+        raise ValueError("expected a finite angle and a nonnegative finite stroke")
+    if not step.angle_deg and (step.axis not in AXES or not step.stroke):
+        raise ValueError("a straight step takes a signed axis and a positive stroke")
+    if step.angle_deg and not (isinstance(step.about, (tuple, list)) and len(step.about) == 3
+                               and all(map(is_number, step.about))):
+        raise ValueError("a turning step takes about=(x, y, z), a point of its axis")
+
+
+class Pair:
+    """A moving body and a fixed one along one turning step."""
+
+    def __init__(self, part, fixed, motion, limit):
+        self.part, self.fixed, self.motion = part, fixed, motion
+        self.limit = max(limit, probe.NOISE_MM3)
+        self.body, slack = probe._mesh(part)
+        self.obstacle, more = probe._mesh(fixed)
+        self.slack = slack + more
+        self.radius = motion.radius(self.posed(0.0)) + slack
+        # Points of the moving body farther out than the obstacle never touch it.
+        self.outer = motion.radius(self.obstacle) + np.linalg.norm(motion.shift) + more
+        self.poses, self.exact = 0, False
+        self.floor, self.never_overlaps = _never_nearer(part, fixed, motion)
+
+    def posed(self, t):
+        return self.body.transform(self.motion.at(t)[:3])
+
+    def gap(self, t):
+        """A lower bound of the gap in the pose at t, of bodies known not to
+        overlap there when exact."""
+        self.poses += 1
+        if self.exact:
+            solid = cad.posed(probe._solid(self.part), self.motion.at(t))
+            return solid.distance_to(probe._solid(self.fixed))
+        return self.posed(t).min_gap(self.obstacle, LISTED_MM + 1 + self.slack) - self.slack
+
+    def look(self, a, b):
+        """(a lower bound of the gap over t in a..b, the gap in the middle, how
+        far the points move that could close it)."""
+        gap = self.gap((a + b) / 2)
+        radius = min(self.radius, self.outer + max(gap, 0.0))
+        move = self.motion.reach((b - a) / 2, radius)
+        return max(gap - move, self.floor), gap, move
+
+    def near_move(self, a, b):
+        """How far the points move that can touch the obstacle within a..b: a
+        body that rests on it near the axis hardly moves there."""
+        t, half = (a + b) / 2, (b - a) / 2
+        reach = self.motion.reach(half, min(self.radius, self.outer)) + self.slack
+        region = np.add(self.fixed.bounds, (-reach, reach) * 3)
+        near = self.posed(t) ^ triangles.box(tuple(region))
+        return self.motion.reach(half, min(self.radius, self.outer,
+                                           self.motion.radius(near, t) + self.slack))
+
+    def overlap(self, t):
+        """The volume the two solids share in the pose at t, or 0."""
+        posed = self.posed(t)
+        if not self.slack:  # flat triangles are the solid itself
+            common = posed ^ self.obstacle
+            volume = 0.0 if probe._only_touch(common, 0.0) else common.volume()
+        elif posed.min_gap(self.obstacle, self.slack + 1e-3) > self.slack:
+            volume = 0.0
+        else:
+            solid = cad.posed(probe._solid(self.part), self.motion.at(t))
+            volume = cad.volume(solid & probe._solid(self.fixed))
+        return volume if volume > self.limit else 0.0
+
+
+def _never_nearer(part, fixed, motion):
+    """(a gap the two keep at every angle, True when they cannot overlap at any):
+    turning changes neither how far along the axis a point is nor how far from
+    it, so bodies apart in one of the two stay apart. A shift along the step
+    widens the moving body's ranges."""
+    for one, pose in ((part, motion.start), (fixed, np.eye(4))):
+        if one.id not in motion.ranges:
+            motion.ranges[one.id] = _ranges(one, motion, pose)
+    (low, high, near, far), (start, end, inner, outer) = (motion.ranges[part.id],
+                                                          motion.ranges[fixed.id])
+    way = float(motion.shift @ motion.axis)
+    across = float(np.linalg.norm(motion.shift - way * motion.axis))
+    along_axis = max(start - high - max(way, 0.0), low + min(way, 0.0) - end)
+    radial = max(inner - far - across, near - across - outer)
+    return (math.hypot(max(along_axis, 0.0), max(radial, 0.0)),
+            max(along_axis, radial) > -1e-5)
+
+
+def _ranges(part, motion, pose):
+    """(from, to) along the axis and (from, to) out of it that hold the body,
+    measured on the solid."""
+    solid = cad.posed(probe._solid(part), pose)
+    body, slack = probe._mesh(part)
+    frame = cad.cad.Plane(origin=tuple(motion.about), z_dir=tuple(motion.axis))
+    box = frame.to_local_coords(solid).bounding_box()
+    line = cad.cad.Edge.make_line(*(tuple(motion.about + far * motion.axis) for far in (-1e4, 1e4)))
+    return box.min.Z, box.max.Z, solid.distance_to(line), _farthest(solid, body, motion, pose, slack)
+
+
+def _farthest(solid, body, motion, pose, slack):
+    """The largest distance of a solid from the axis. The corners of the
+    triangles give it when a tube of that radius holds the whole solid, as for
+    a wheel on its own axle; else it may be larger by what they are inexact."""
+    seen = motion.radius(body.transform(pose[:3]))
+    if slack:
+        tube = cad.cad.Solid.make_cylinder(seen + 1e-6, 2e4, cad.cad.Plane(
+            origin=tuple(motion.about - 1e4 * motion.axis), z_dir=tuple(motion.axis)))
+        if (solid & tube).volume < solid.volume - 1e-6:
+            return seen + slack
+    return seen + 1e-6
+
+
+def search(pair):
+    """Take the parts of a step in the order of the path until the first overlap:
+    (the free and the touching parts as (bound, gap, a, b), None) or
+    (the parts, (t, volume) where the overlap begins)."""
+    todo, parts, clear = [(0.0, 1.0)], [], 0.0
+    while todo:
+        a, b = todo.pop()
+        middle = (a + b) / 2
+        low, gap, move = pair.look(a, b)
+        if low <= 0 and pair.never_overlaps and gap <= FINE_MM:
+            return [(0.0, gap, a, b)], None  # they slide along each other: touching it is
+        if low <= 0:
+            if gap <= FINE_MM and move > FINE_MM:
+                move = pair.near_move(a, b)
+            if move > FINE_MM:
+                if pair.poses > POSES_MAX:
+                    raise TooMany
+                todo += [(middle, b), (a, middle)]
+                continue
+            volume = pair.overlap(middle)
+            if volume:
+                return parts, _onset(pair, clear, middle, volume)
+            low = 0.0
+        parts.append((low, gap, a, b))
+        clear = middle
+    return parts, None
+
+
+def _onset(pair, clear, t, volume):
+    """Halve between a pose without the overlap and one with it."""
+    shift = np.linalg.norm(pair.motion.shift)
+    while (t - clear) * max(abs(pair.motion.step.angle_deg) / FINE_DEG, shift / 0.05) > 1:
+        middle = (clear + t) / 2
+        found = pair.overlap(middle)
+        if found:
+            t, volume = middle, found
+        else:
+            clear = middle
+    return t, volume
+
+
+def closest(pair, parts, need):
+    """(a lower bound of the gap over the step, t of the nearest pose seen).
+
+    The triangles come first: fast, and lower by what they are inexact. Where
+    that leaves a near pair loose, the solids themselves are measured."""
+    heap = [(low, a, b) for low, _, a, b in parts]
+    heapify(heap)
+    seen = [(gap, (a + b) / 2) for _, gap, a, b in parts]
+    at = _refine(pair, heap, need, seen)
+    if pair.slack and heap[0][0] < LISTED_MM:
+        pair.exact, pair.poses = True, POSES_MAX - EXACT_MAX
+        at = _refine(pair, heap, need, [(pair.gap(at), at)])
+    return max(heap[0][0], 0.0), at
+
+
+def _refine(pair, heap, need, seen):
+    """Halve the loosest part until the least bound is near the nearest pose."""
+    best, at = min(seen + [(pair.gap(t), t) for t in (0.0, 1.0)])
+    while pair.poses <= POSES_MAX:
+        low, a, b = heap[0]
+        loose = low < best - GAP_TOL_MM or need is not None and low < need <= best
+        if low >= LISTED_MM or not loose or pair.motion.reach((b - a) / 2, pair.radius) <= FINE_MM:
+            break
+        heappop(heap)
+        middle = (a + b) / 2
+        for first, last in ((a, middle), (middle, b)):
+            bound, gap, _ = pair.look(first, last)
+            heappush(heap, (max(low, bound), first, last))
+            if gap < best:
+                best, at = gap, (first + last) / 2
+    return at
+
+
+def _box(part, motion):
+    """A box that holds the body over the whole step."""
+    body, slack = probe._mesh(part)
+    if motion.angle:
+        middle = body.transform(motion.at(0.5)[:3]).bounding_box()
+        grow = motion.reach(0.5, motion.radius(body.transform(motion.start[:3]))) + slack
+    else:
+        start = body.transform(motion.start[:3]).bounding_box()
+        end = body.transform(motion.at(1.0)[:3]).bounding_box()
+        middle = (*np.minimum(start[:3], end[:3]), *np.maximum(start[3:], end[3:]))
+        grow = slack
+    return tuple(v for low, high in zip(middle[:3], middle[3:]) for v in (low - grow, high + grow))
+
+
+def _turned(part, fixed, motion, limit, pair):
+    """One pair during one turning step: (where its evidence goes, the row)."""
+    gap = box_gap(_box(part, motion), fixed.bounds)
+    row = engine._row(part, fixed, pair, gap)
+    if gap > 0 and (pair["missing"] or pair["threaded"]):
+        return engine._margin(pair, row)
+    if gap >= max(pair["need"] or 0.0, LISTED_MM):
+        return engine.FREE, row
+    try:
+        walked = Pair(part, fixed, motion, limit)
+        parts, overlap = search(walked)
+        if overlap:
+            t, volume = overlap
+            return engine.WITNESS, dict(row, gap_mm=0.0, method="pose", overlap_mm3=volume,
+                                        **_place(motion, t))
+        touching = [(a + b) / 2 for low, _, a, b in parts if low <= 0]
+        low, t = (0.0, touching[0]) if touching else closest(walked, parts, pair["need"])
+    except TooMany:
+        return engine.UNRESOLVED, dict(row, gap_mm=0.0, reason=(
+            f"more than {POSES_MAX} poses: the two slide on each other along the arc; "
+            "name in excluded of the state what slides by design"))
+    except Exception as error:
+        return engine.UNRESOLVED, dict(row, gap_mm=0.0, reason="CAD error", detail=str(error))
+    row.update(gap_mm=float(low), **_place(motion, t))
+    if touching:
+        row["note"] = f"touches within {max(FINE_MM, walked.slack):.3g} mm, no overlap seen"
+    return engine._margin(pair, row)
+
+
+def _place(motion, t):
+    """Where on its step a pose is."""
+    return dict(angle_deg=round(t * motion.step.angle_deg, 3),
+                offset_mm=round(t * motion.step.stroke, 3))
+
+
+def _straight(part, fixed, motion, limit, kernel, pair):
+    """A straight step of a turning path: the ordinary check of the body as the
+    earlier steps have left it."""
+    start, step = motion.start, motion.step
+    offset = tuple(map(float, start[:3, 3]))
+    if not np.allclose(start[:3, :3], np.eye(3), atol=1e-9):
+        solid = cad.posed(probe._solid(part), start)
+        part, offset = replace(part, shape=solid, bounds=cad.bounds(solid)), (0.0, 0.0, 0.0)
+    elif any(offset):
+        part = replace(part, bounds=shifted(part.bounds, offset))
+    own = engine._pair(part, fixed, step)
+    return engine._judge(part, fixed, step, limit, kernel, offset, dict(pair, gap=own["gap"]))
+
+
+def walk(moving, obstacles, operation, limit, kernel):
+    """(evidence, pairs not judged, the gaps of the near pairs) along a path."""
+    kernel = kernel or probe.probe
+    found = {kind: [] for kind in engine.EVIDENCE}
+    not_judged, gaps = 0, []
+    for index, step, motion, distance in motions(operation):
+        if step.mode == "shift":
+            continue
+        for part in moving:
+            for fixed in obstacles:
+                pair = engine._needs(part, fixed)
+                kind, row = (_turned(part, fixed, motion, limit, pair) if step.angle_deg else
+                             _straight(part, fixed, motion, limit, kernel, pair))
+                row.update(step=index, axis=step.turn_axis if step.angle_deg else step.axis)
+                if "offset_mm" in row:
+                    row["path_mm"] = distance + row["offset_mm"]
+                if kind is engine.FREE:
+                    not_judged += pair["need"] is None
+                else:
+                    found[kind].append(row)
+                if kind is not engine.WITNESS and row["gap_mm"] < LISTED_MM:
+                    gaps.append({key: value for key, value in row.items() if key != "clearance"})
+    return found, not_judged, sorted(gaps, key=lambda row: row["gap_mm"])
+
+
+def within_reach(moving, near, operation):
+    """True when one of these obstacles is near enough to a step to matter."""
+    for _, step, motion, _ in motions(operation):
+        if step.mode == "shift":
+            continue
+        for part in moving:
+            box = _box(part, motion)
+            for fixed in near:
+                pair = engine._needs(part, fixed)
+                if (pair["missing"] or pair["threaded"]
+                        or box_gap(box, fixed.bounds) < max(pair["need"] or 0.0, LISTED_MM)):
+                    return True
+    return False
+
+
+def posed(parts, row, group, operation):
+    """The bodies with the group where the row of an answer says, or where the
+    pair of the row is nearest on its step."""
+    motion = next(motion for index, _, motion, _ in motions(operation) if index == row["step"])
+    step = motion.step
+    if "angle_deg" in row and step.angle_deg:
+        t = row["angle_deg"] / step.angle_deg
+    elif "offset_mm" in row:
+        t = row["offset_mm"] / step.stroke
+    else:
+        t = _nearest(parts, row["bodies"], motion)
+    return [replace(part, shape=cad.posed(probe._solid(part), motion.at(t)))
+            if part.id in group else part for part in parts]
+
+
+def _nearest(parts, bodies, motion):
+    solids = {part.id: probe._solid(part) for part in parts}
+    moving, fixed = (solids[key] for key in bodies)
+    return min(np.linspace(0, 1, 41),
+               key=lambda t: cad.posed(moving, motion.at(t)).distance_to(fixed))

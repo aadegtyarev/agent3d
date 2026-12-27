@@ -14,6 +14,7 @@ from dataclasses import replace
 from itertools import combinations
 from math import isfinite, prod
 
+from agent3d.answer import extra
 from agent3d.boxes import along, box_gap, peak_overlap, shifted, swept_box
 from agent3d.project import state_problem
 from . import clearance
@@ -49,6 +50,31 @@ def evaluate(scene, state, group, operation, *, limit, probe=None):
     if probe is None and any(part.shape is not None for part in moving + obstacles):
         probe = _cad_probe()
 
+    if operation.turns:
+        found, not_judged, gaps = _turning().walk(moving, obstacles, operation, limit, probe)
+    else:
+        (found, not_judged), gaps = _walk(moving, obstacles, operation, limit, probe), None
+
+    result = (BLOCKED if found[WITNESS] else UNKNOWN if found[UNRESOLVED]
+              else AT_RISK if found[RISK] else CLEAR)
+    return dict(model=scene.model, state=state.name, group=list(group),
+                operation=operation.name,
+                steps=[_said(index, step) for index, step in enumerate(operation.steps, start=1)],
+                limit_mm3=limit, rule=clearance.RULE, result=result,
+                **found, **({} if gaps is None else {"gaps": gaps}),
+                clearance_not_evaluated=not_judged)
+
+
+def _said(index, step):
+    """A step as the answer repeats it."""
+    said = dict(step=index, axis=step.axis, stroke=step.stroke, mode=step.mode)
+    if step.angle_deg:
+        said.update(angle_deg=step.angle_deg, about=list(step.about), turn_axis=step.turn_axis)
+    return said
+
+
+def _walk(moving, obstacles, operation, limit, probe):
+    """(evidence, pairs not judged) along a path of straight steps."""
     found = {kind: [] for kind in EVIDENCE}
     not_judged = 0
     for index, step, offset, distance in _sweeps(operation):
@@ -63,15 +89,7 @@ def evaluate(scene, state, group, operation, *, limit, probe=None):
                     # Only a confirmed pose has a place on the path.
                     row["path_mm"] = distance + row["offset_mm"]
                 found[kind].append(row)
-
-    result = (BLOCKED if found[WITNESS] else UNKNOWN if found[UNRESOLVED]
-              else AT_RISK if found[RISK] else CLEAR)
-    return dict(model=scene.model, state=state.name, group=list(group),
-                operation=operation.name,
-                steps=[dict(step=index, axis=step.axis, stroke=step.stroke, mode=step.mode)
-                       for index, step in enumerate(operation.steps, start=1)],
-                limit_mm3=limit, rule=clearance.RULE, result=result,
-                **found, clearance_not_evaluated=not_judged)
+    return found, not_judged
 
 
 def assembled(scene, state, *, limit=0.0):
@@ -155,7 +173,7 @@ def comparable(scene, states, request):
                    for one, other in combinations(parts, 2))
     moving, obstacles = _bodies(request.get("scene", scene), state, request["group"])
     return any(box_gap(swept_box(part.bounds, step.axis, step.stroke), fixed.bounds) <= REACH_MM
-               for operation in request["paths"]
+               for operation in request["paths"] if not operation.turns
                for _, step, offset, _ in _sweeps(operation)
                for part in _placed(moving, offset) for fixed in obstacles)
 
@@ -168,6 +186,8 @@ def within_reach(scene, state, group, operation, touched):
     """
     moving, obstacles = _bodies(scene, state, group)
     near = [part for part in obstacles if part.id in touched]
+    if operation.turns:
+        return _turning().within_reach(moving, near, operation)
     return any(not _far(_pair(part, fixed, step))
                for _, step, offset, _ in _sweeps(operation)
                for part in _placed(moving, offset) for fixed in near)
@@ -210,6 +230,14 @@ def _placed(moving, offset):
     return [replace(part, bounds=shifted(part.bounds, offset)) for part in moving]
 
 
+def _turning():
+    try:
+        from . import turning
+    except ImportError as error:
+        raise extra("a path with a turning step", "cad", error)
+    return turning
+
+
 def _cad_probe():
     from .probe import probe
     return probe
@@ -218,10 +246,14 @@ def _cad_probe():
 def _pair(part, fixed, step):
     """What the boxes and the materials say about a pair during one step."""
     sweep = swept_box(part.bounds, step.axis, step.stroke)
-    gap = box_gap(sweep, fixed.bounds)
+    return dict(gap=box_gap(sweep, fixed.bounds), **_needs(part, fixed))
+
+
+def _needs(part, fixed):
+    """What the materials say about a pair, however it moves."""
     need, left, right = clearance.required((part.body, part.bounds),
                                            (fixed.body, fixed.bounds))
-    return dict(gap=gap, need=need, left=left, right=right,
+    return dict(need=need, left=left, right=right,
                 missing=clearance.undecided(left, right),
                 threaded=clearance.is_threaded(part.body, fixed.body))
 
@@ -233,18 +265,15 @@ def _far(pair):
     return pair["need"] is None or pair["gap"] >= pair["need"]
 
 
-def _judge(part, fixed, step, limit, probe, offset):
+def _judge(part, fixed, step, limit, probe, offset, pair=None):
     """One pair during one step: (where its evidence goes, the evidence).
 
     The gap of a row is the distance between the boxes, which is no larger
     than the distance between the bodies; a row of the CAD kernel carries the
     measured gap instead.
     """
-    pair = _pair(part, fixed, step)
-    row = dict(moving=part.id, obstacle=fixed.id, gap_mm=pair["gap"])
-    if pair["need"] is not None:
-        row.update(required_mm=pair["need"], clearance=dict(
-            rule=clearance.RULE, moving=pair["left"], obstacle=pair["right"]))
+    pair = pair or _pair(part, fixed, step)
+    row = _row(part, fixed, pair, pair["gap"])
     if _far(pair):
         return FREE, row
     if part.shape is None and fixed.shape is None:
@@ -263,6 +292,14 @@ def _judge(part, fixed, step, limit, probe, offset):
         if "overlap_mm3" in evidence:
             return WITNESS, row
     return _margin(pair, row)
+
+
+def _row(part, fixed, pair, gap_mm):
+    row = dict(moving=part.id, obstacle=fixed.id, gap_mm=gap_mm)
+    if pair["need"] is not None:
+        row.update(required_mm=pair["need"], clearance=dict(
+            rule=clearance.RULE, moving=pair["left"], obstacle=pair["right"]))
+    return row
 
 
 def _margin(pair, row):

@@ -16,6 +16,7 @@ from vtkmodules.vtkCommonCore import vtkLogger
 from agent3d import cad
 from agent3d.answer import BAD_REQUEST, Refusal
 from agent3d.boxes import along, box_gap
+from agent3d.checks import turning
 from agent3d.checks.engine import bad_pairs
 from agent3d.render import scalar
 
@@ -111,6 +112,8 @@ def posed(parts, row, group, operation):
     path to the pose of the row, or to where its pair is nearest."""
     if operation is None or "step" not in row:
         return parts
+    if operation.turns:
+        return turning.posed(parts, row, group, operation)
     offset = row.get("offset_mm")
     if offset is None:
         offset = _nearest_offset(parts, row, operation)
