@@ -79,7 +79,8 @@ def write(path, title, parts, colours, data):
             ("THIRD_PARTY", (vendor / "THIRD_PARTY_LICENSES").read_text(encoding="utf-8")),
             ("CSS", (vendor / "three-cad-viewer.css").read_text(encoding="utf-8")),
             ("JS", (vendor / "three-cad-viewer.min.js").read_text(encoding="utf-8")),
-            ("LAYERS", (_HERE / "layers.js").read_text(encoding="utf-8")),
+            *((name.upper(), (_HERE / f"{name}.js").read_text(encoding="utf-8"))
+              for name in ("steps", "apart", "layers")),
             # No "<": a name must not end or open anything inside the script.
             ("DATA", _inline(data)), ("SHAPES", _inline(_tree(title, parts, colours)))):
         text = text.replace(f"@{key}@", value)

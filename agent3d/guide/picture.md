@@ -22,7 +22,7 @@ No window or screen is needed (server, SSH). On Linux without them VTK needs the
 
 Colours: `Body(color="#rrggbb")`. Do not add bodies for the picture only: every body of the model goes into the checks and into printing.
 
-The page of `view` always carries the order in which the state comes apart, as `check` found it, among its paths: its title says whether it is [good to print](check.md#does-it-come-apart). It comes from the answers `check` kept; without them the first page takes as long as that part of `check`. `picture --problem apart:state:BODY` draws the pair of an `apart:` answer that moves `BODY`.
+`picture --problem apart:state:BODY` draws the pair of an `apart:` answer that moves `BODY`.
 
 ## Several views and sheets
 
@@ -79,19 +79,30 @@ uv run agent3d check --report check.json
 uv run agent3d view --fields stress.npz --show strength.json --show check.json --out model.html
 ```
 
-One page with no network or server: turn, zoom (mouse or fingers), cut by three planes (the Clip tab), hide bodies in the list (Tree), pull the bodies apart (the explode button). On a narrow screen the Tools button opens the list. `--state` and `--params` work as for the picture.
+One page with no network or server: turn, zoom (mouse or fingers), cut by three planes (the Clip tab), hide bodies in the list (Tree). The library's button that pulls all bodies apart at once closes the panels. On a narrow screen the Tools button opens the list. `--state` and `--params` work as for the picture. The page only shows finished answers; it judges nothing.
 
-A click on a body shows its name. The page only shows finished answers; it judges nothing. What it can lay over the model is in the panel "Layers and checks" (bottom right; closed on a phone):
+The page opens with the model alone and two buttons at the bottom; each opens its panel, one at a time.
+
+**Take apart** is one slider over the order in which the state comes apart, as [`check`](check.md#does-it-come-apart) found it (its title says whether it is good to print; without kept answers the first page takes as long as that part of `check`). The line under the slider names the move (no directions: the tool does not know which side of a product is its front), a part that is out goes on past its checked way until it is clear of the rest, and the view backs off to show it all unless you have turned or zoomed it. A group that comes off as one is taken apart once it is out: tap a part of it and the group goes out first, then the part. "Back" and "Forward" go by one move, "Assemble all" puts everything back.
+
+- **A tap on a body**, while this panel is open (else it only names the body), selects it, and the same slider now takes out this body: first only what it waits for, then the body. What is out stays out. A tap beside the model gives the slider back to the whole: to the right the rest comes apart, to the left what is out goes back.
+- **A tap on a body that is out**: the slider stands at its right end, and dragged left puts it back. What it waits for and was put back meanwhile comes off first.
+- **A body that does not come off** says what is in the way, and those bodies turn red. One that leaves only together with another says with which; one the state excludes says it is left out.
+- **Other moves**, folded: the paths of your requests (from `--show` of a `check` report), each with its verdict and a slider of its own.
+
+The slider knows only the moves of the order: see [what it does not try](check.md#the-moves-it-tries).
+
+**Findings (N)** holds the layers and the findings, N of them waiting for a decision (no number: none is listed, which without a report of `--show` says nothing): a finding that several states share is listed once, the bodies still to be measured are counted in one line; red is `blocked`, amber `at_risk` or `unknown`, and the gaps a [`Pair(…, "accepted", …)`](check.md#how-two-bodies-part-anyway) keeps are grey, folded and not counted. On the model the red ones are marked; a tap on a row marks its place and lights its two bodies. What the options add:
 
 | Option | What appears |
 |---|---|
 | `--fields stress.npz` | a switch: material colours, or the stress and the displacement of each case, with its scale and peak; `--case` takes only some cases |
-| `--show check.json` | the findings of a `check --report` as numbered marks and a list (a click brings the camera there), and a slider along each path of each request with its verdict |
+| `--show check.json` | the findings of a `check --report` as numbered marks and a list (a click brings the camera there), and the paths of the requests under "Other moves" |
 | `--show strength.json` | the pairs of a `strength --report` that are not `within_limit` as marks at their places; under a stress or displacement layer only those of its case |
-| `--show steps.json` | a slider through the order of `disassemble --json > steps.json` |
+| `--show steps.json` | the order of `disassemble --json > steps.json` as another order to choose for the slider |
 | `--show heat.json` | from `heat --json > heat.json`: a temperature layer per way of cooling and the bodies not within their limit as marks, see [below](#temperatures) |
 
-`--show` may be repeated. A mark of a path finding is where the two bodies meet in the pose of the finding, not where they stand. A mark stays when its body is hidden or cut away, and on a cut the faces are in the body colour: the map is on the surface only.
+`--show` may be repeated. A mark of a path finding is where the two bodies meet in the pose of the finding, not where they stand. Marks are shown while the findings are open and nothing is apart. A mark stays when its body is hidden or cut away, and on a cut the faces are in the body colour: the map is on the surface only.
 
 ### Temperatures
 

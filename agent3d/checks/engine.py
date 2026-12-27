@@ -100,6 +100,20 @@ def accept(scene, rows):
     return left, taken
 
 
+def accepted_pairs(records):
+    """The gaps the project takes as they are, one row per pair, apart from the
+    problems: the smallest gap met and why it is accepted."""
+    found = {}
+    for name, record in records.items():
+        for row in record.get("accepted", ()):
+            bodies = tuple(sorted((row["moving"], row["obstacle"])))
+            if bodies not in found or row["gap_mm"] < found[bodies]["gap_mm"]:
+                found[bodies] = dict(request=name, bodies=list(bodies),
+                                     gap_mm=round(row["gap_mm"], 3),
+                                     accepted_mm=row["accepted_mm"], why=row["why"])
+    return {"accepted": list(found.values())} if found else {}
+
+
 def _said(index, step):
     """A step as the answer repeats it."""
     said = dict(step=index, axis=step.axis, stroke=step.stroke, mode=step.mode)

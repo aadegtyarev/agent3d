@@ -1,4 +1,4 @@
-// The panel over the viewer: layers of a property, findings, verified paths.
+// The panels under the viewer: layers of a property, findings, verified paths.
 // It only shows DATA: nothing is computed here but colours.
 const element = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
@@ -90,24 +90,42 @@ function scale(layer) {
       swatch("#b8b8b8", layer.none || "no field")), element("small", {}, layer.note || "")];
 }
 
-// Marks: numbered dots that follow the model, their texts in the panel.
-let marks = [];
+// Marks: numbered dots that follow the model, their texts in the panel. They
+// stand where the parts are assembled: shown only with the findings, and not
+// while parts are apart.
+let marks = [], moved_apart = false;
 function goTo(at) {
+  ownView = true;
   viewer.setCameraTarget(at);
   viewer.setCameraZoom(Math.max(viewer.getCameraZoom(), 2));
   viewer.update(true);
 }
+
+// The colour of a result: red stops, amber waits for a decision. "accepted" is
+// decided: grey, folded, not counted.
+const RED = ["blocked", "exceeded", "failed"];
+const hue = (result) => (result === "accepted" ? "#666666"
+  : RED.includes(result) ? "#c81e1e" : "#9a5b00");
 
 // Under a layer: the findings of its case and those of no case; its own peak
 // gives way to a finding at the same place, which has the reason.
 function listed(layer) {
   const findings = DATA.findings
     .filter((found) => !layer || !found.case || found.case === layer.case)
-    .map((found) => ({ ...found, colour: "#d62020" }));
+    .map((found) => ({ ...found, colour: hue(found.result) }))
+    .sort((a, b) => RED.includes(b.result) - RED.includes(a.result));
   const peaks = (layer?.marks || [])
     .filter((peak) => !findings.some((found) => `${found.at}` === `${peak.at}`))
     .map((peak) => ({ ...peak, colour: "#000000" }));
   return [...peaks, ...findings];
+}
+
+// The dots of all red findings would do; an amber one comes with its row.
+let tapped;
+function lightPair() {
+  Object.values(bodies()).forEach((group) => light(group));
+  tapped?.bodies?.forEach((id) => named(id) && light(named(id), CHOSEN));
+  viewer.update(true);
 }
 
 function row(mark) {
@@ -115,61 +133,54 @@ function row(mark) {
   item.style.color = mark.colour;
   item.onclick = () => {
     item.classList.toggle("whole");  // a long finding is cut to three lines
-    if (mark.at) goTo(mark.at);
+    tapped = mark;
+    lightPair();
+    hint.hidden = !moved_apart;  // the places are those of the assembled product
+    if (mark.at && !moved_apart) goTo(mark.at);
   };
   return item;
 }
 
-// One dot for one place, with the number of its first row.
+const hint = element("b", { hidden: true,
+  textContent: "Parts are apart: \"Assemble all\" first, then the row shows its place." });
+
 function dot(mark, number) {
-  if (!mark.at || marks.some((one) => `${one.at}` === `${mark.at}`)) return;
-  const node = element("div", { className: "mark", textContent: number, title: mark.text });
+  if (!mark.at) return;
+  const node = element("div", { className: "mark", textContent: number, title: mark.text,
+    hidden: true });
   node.style.background = mark.colour;
   node.onclick = () => goTo(mark.at);
   document.body.append(node);
-  marks.push({ dot: node, at: mark.at });
+  marks.push({ dot: node, mark, at: mark.at,
+    always: RED.includes(mark.result) || mark.colour === "#000000" });
 }
 
-function showMarks(list, layer) {
+// The findings numbered, the peaks of a layer apart, the accepted folded;
+// returns how many wait for a decision.
+function showMarks(list, peaks, folded, layer) {
   marks.forEach((mark) => mark.dot.remove());
   marks = [];
-  list.replaceChildren(...listed(layer).map((mark, i) => {
-    dot(mark, i + 1);
-    return row(mark);
-  }));
+  const all = listed(layer), accepted = all.filter((mark) => mark.result === "accepted");
+  const waiting = all.filter((mark) => mark.result && mark.result !== "accepted");
+  list.replaceChildren(...waiting.map((mark, i) => { dot(mark, i + 1); return row(mark); }));
+  peaks.replaceChildren(...all.filter((mark) => !mark.result)
+    .map((mark) => { dot(mark, "▲"); return row(mark); }));
+  folded.hidden = !accepted.length;
+  folded.replaceChildren(element("summary", {}, `Accepted (${accepted.length})`),
+    element("ul", {}, ...accepted.map(row)));
+  return waiting.length;
 }
 
-function placeMarks() {
+function placeMarks(panel) {
   const canvas = viewer.renderer.domElement.getBoundingClientRect();
   const camera = viewer.rendered.camera.getCamera();
-  for (const { dot, at } of marks) {
+  for (const { dot, at, mark, always } of marks) {
     const p = viewer.vector3(...at).project(camera);
-    dot.hidden = Math.abs(p.x) > 1 || Math.abs(p.y) > 1;
+    dot.hidden = panel.hidden || moved_apart || !(always || mark === tapped) || Math.abs(p.x) > 1 || Math.abs(p.y) > 1;
     dot.style.left = `${canvas.left + (p.x + 1) / 2 * canvas.width}px`;
     dot.style.top = `${canvas.top + (1 - p.y) / 2 * canvas.height}px`;
   }
-  requestAnimationFrame(placeMarks);
-}
-
-// Step `at` of a path: earlier moves are done, later ones not yet begun.
-function pose(path, at) {
-  viewer.setExplode(false);  // it moves the same bodies and would put them back
-  const shown = bodies();
-  Object.values(shown).forEach((group) => {
-    group.visible = true;
-    group.position.set(0, 0, 0);
-    group.quaternion.set(0, 0, 0, 1);
-  });
-  (path?.hide || []).forEach((id) => { const group = named(id); if (group) group.visible = false; });
-  for (const move of path?.moves || []) {
-    const [x, y, z, ...turn] = move.poses[Math.max(0, Math.min(at, move.poses.length - 1))];
-    move.bodies.forEach((id) => {
-      named(id)?.position.set(x, y, z);
-      named(id)?.quaternion.set(...turn);
-    });
-    at -= move.poses.length - 1;
-  }
-  viewer.update(true);
+  requestAnimationFrame(() => placeMarks(panel));
 }
 
 function layerSwitch(layers, choose) {
@@ -179,48 +190,79 @@ function layerSwitch(layers, choose) {
   return select;
 }
 
-function pathControls() {
-  const ways = element("select", {}, element("option", {}, "as assembled"),
-    ...DATA.paths.map((path) => element("option", {}, path.title)));
-  const slider = element("input", { type: "range", min: 0, value: 0, disabled: true });
-  let path;
-  ways.onchange = () => {
-    path = DATA.paths[ways.selectedIndex - 1];
-    slider.max = path?.moves.reduce((sum, move) => sum + move.poses.length - 1, 0) || 0;
-    slider.value = 0;
-    slider.disabled = !path;
-    pose(path, 0);
-  };
-  slider.oninput = () => pose(path, +slider.value);
-  return [ways, slider];
+// A button of the bar at the bottom and its panel; one panel is open at a time.
+const docked = [];
+function dock(label, id, changed) {
+  const box = element("div", { id, className: "panel", hidden: true });
+  const button = element("button", { textContent: label });
+  button.onclick = () => open(box.hidden ? box : null);
+  docked.push({ box, button, changed });
+  document.body.append(box);
+  (document.getElementById("bar") || document.body.appendChild(element("div", { id: "bar" })))
+    .append(button);
+  return { box, button };
 }
 
-function panel() {
+function open(box) {
+  for (const one of docked) {
+    one.box.hidden = one.box !== box;
+    one.button.classList.toggle("on", !one.box.hidden);
+    one.changed?.();
+  }
+}
+
+// The library's button that pulls all bodies apart: its slider lies under a
+// panel and the marks would stay behind, so the panels close. Nothing of ours
+// places the bodies then.
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".tcv_button_explode")
+      || viewer.state.get("animationMode") !== "explode") return;
+  docked.forEach(({ box, button }) => { box.hidden = true; button.classList.remove("on"); });
+});
+
+function findingsPanel() {
   const layers = DATA.layers || [];
-  if (!layers.length && !DATA.findings.length && !DATA.paths.length && !DATA.notes.length) return;
-  const box = element("details", { id: "over", open: !narrow() && window.innerHeight > 500 },
-    element("summary", {}, "Layers and checks"));
-  const list = element("ol"), legend = element("div");
+  if (!layers.length && !DATA.findings.length && !DATA.notes.length) return;
+  const { box, button } = dock("Findings", "over", () => {
+    hint.hidden = true;
+    if (box.hidden && tapped) { tapped = undefined; lightPair(); }
+  });
+  const list = element("ol"), peaks = element("ul"), folded = element("details"), legend = element("div");
   const choose = (layer) => {
+    Object.values(bodies()).forEach((group) => light(group));  // paint the own material
     Object.entries(bodies()).forEach(([id, group]) => paint(group, layer, layer?.bodies[id]));
     legend.replaceChildren(...scale(layer));
-    showMarks(list, layer);
+    const waiting = showMarks(list, peaks, folded, layer);
+    button.textContent = waiting ? `Findings (${waiting})` : "Findings";  // 0 would read as "all is well"
     viewer.update(true);
   };
   const select = layerSwitch(layers, choose);
   if (layers.length) box.append(select, legend);
-  if (DATA.paths.length) box.append(...pathControls());
-  box.append(list, ...DATA.notes.map((note) => element("small", {}, note)));
-  document.body.append(box);
+  const unmeasured = new Set(DATA.paths.flatMap((path) => path.to_measure || [])).size;
+  if (unmeasured) box.append(element("small", {}, `${unmeasured} bodies to measure`));
+  box.append(hint, peaks, list, folded, ...DATA.notes.map((note) => element("small", {}, note)));
   select.selectedIndex = layers.length ? 1 : 0;
   choose(layers[0]);
-  requestAnimationFrame(placeMarks);
+  placeMarks(box);
 }
 
+function takePanel() {
+  const orders = DATA.paths.filter((path) => path.held);
+  const others = DATA.paths.filter((path) => !path.held);
+  if (!DATA.paths.length) return;
+  let apart;
+  const { box } = dock("Take apart", "take", () => apart?.draw());
+  if (orders.length) apart = takeApart(orders, box);
+  if (others.length) box.append(otherMoves(others));
+  return apart;
+}
+
+let apart;
 try {
-  panel();
-} catch (error) {  // the panel reaches inside the viewer: say so, do not vanish
-  document.body.append(element("div", { id: "over" },
+  apart = takePanel();
+  findingsPanel();
+} catch (error) {  // the panels reach inside the viewer: say so, do not vanish
+  document.body.append(element("div", { className: "panel" },
     `Layers and checks failed: ${error.message}. The model itself is shown.`));
   throw error;
 }

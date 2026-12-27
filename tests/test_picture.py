@@ -16,6 +16,7 @@ import numpy as np
 from PIL import Image
 
 from agent3d import Body, Instance, Scene
+from agent3d.visual import page
 from agent3d.checks.incremental import versions
 from agent3d.cli import main
 from agent3d.visual import picture
@@ -131,6 +132,15 @@ class Seen(unittest.TestCase):
         self.assertEqual(len(out["bodies"]), 7)
         for link in ('<script src', '<link ', 'src="http', 'href="http', "@import"):
             self.assertNotIn(link, page)
+
+    def test_the_names_of_the_viewer_that_the_page_uses_are_there(self):
+        library = (Path(page.__file__).parent / "vendor" / "three-cad-viewer.min.js").read_text(
+            encoding="utf-8")
+        for name in ("setExplode", "removeLastBbox", "nestedGroup", "rendered", "vector3",
+                     "setCameraTarget", "getCameraTarget", "setCameraZoom", "getCameraZoom",
+                     "collapseNodes", "showToolsPanel", "resizeCadView", "animationMode",
+                     "tcv_button_", "tcv_cad_toolbar", "tcv_status_line", "tcv_shape_filter"):
+            self.assertIn(name, library)
 
     def test_a_colour_changes_no_answer(self):
         def scene(body):

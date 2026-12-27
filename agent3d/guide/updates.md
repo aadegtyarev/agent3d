@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: the page of `view`
+
+- **The page of [`view`](picture.md#view-in-3d) is made for a phone.** It opens with the model alone; "Take apart" is one slider over the whole order, a tap on a body takes out that body or puts it back; "Findings (N)" holds the marks and the list, accepted gaps grey and not counted. The paths of requests are under "Other moves". The button that pulled all bodies apart at once is still in the top bar. Make the page again to get it.
+
 ## 27.12.2026: `check` asks whether it comes apart
 
 - **Also asked:** a declared `group` is taken apart itself once it is out, and a state is asked apart unless another answers for all of it (in `results`: `in apart:…`). `glued` pairs join everything they chain into one body; a Pair of a body with itself is refused. `good_to_print` is false while something is `left_out`.

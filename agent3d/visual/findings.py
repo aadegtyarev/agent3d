@@ -10,10 +10,11 @@ import math
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from agent3d import project
 from agent3d.answer import BAD_REQUEST, Refusal
 from agent3d.boxes import along
 from agent3d.checks import runner, turning
-from agent3d.checks.engine import bad_pairs, what_is_wrong
+from agent3d.checks.engine import accepted_pairs, bad_pairs, what_is_wrong
 from agent3d.report import same_model
 from agent3d.scene import in_state
 
@@ -21,11 +22,13 @@ from . import layers, model, picture
 
 OLD = "older than the model"
 _STILL = [0, 0, 0, 0, 0, 0, 1]
+_WHY = {"overlap": "they overlap", "more overlap than at rest": "they overlap more than as built",
+        "no_pose_witness": "could not be judged"}
 
 
 def read(files, scene, states, requests, drawn):
-    """(findings [{text, at}], paths [{title, moves, hide}], notes, layers) of
-    the report files."""
+    """(findings [{text, at, result}], paths [{title, moves, hide}], notes,
+    layers) of the report files; a path of an order also has `held`."""
     findings, paths, notes, coloured = [], [], [], []
     for file in files:
         try:
@@ -47,14 +50,23 @@ def _check(report, scene, states, requests, drawn):
     same_model(report, dict(model=scene.model))
     old = runner.outdated(report, scene, states, requests)
     old |= set(report["results"]) - set(requests)
-    findings, paths = [], []
+    findings, paths, said_of_order = [], [], set()
     for name, record in report["results"].items():
         tag = f" ({OLD})" if name in old else ""
         request = requests.get(name)
         if record["result"] != "clear":
-            findings += _marks(name, tag, record, scene, states, request)
+            for one in _marks(name, tag, record, scene, states, request):
+                what = one["text"].split(f" ({name}")[0]
+                if what not in said_of_order:  # several states are taken apart
+                    findings.append(one)
+                if name.startswith(project.APART):
+                    said_of_order.add(what)
         if request and "paths" in request and "scene" not in request:
             paths += _ways(name, tag, record, states[request["state"]], request, drawn)
+    findings += [dict(text=f"{' / '.join(one['bodies'])}: gap {one['gap_mm']:.3g} mm, accepted: "
+                           f"{one['why']} ({one['request']}{f', {OLD}' if one['request'] in old else ''})",
+                      at=None, result="accepted", bodies=one["bodies"])
+                 for one in accepted_pairs(report["results"]).get("accepted", ())]
     said = [f"{len(old)} answers of check are {OLD}"] if old else []
     if report.get("stage"):
         said.append(f"a report of check --stage {report['stage']}: not looked at: "
@@ -96,14 +108,35 @@ def _marks(name, tag, record, scene, states, request):
     """One finding per bad pair of an answer, at the place the two bodies meet."""
     pairs = bad_pairs(record)
     if not pairs:
-        return [dict(text=f"{name}: {record['result']}{tag}", at=None)]
+        return [dict(text=f"{name}: {record['result']}{tag}", at=None, result=record["result"])]
     found = []
     for result, bodies, row in pairs:
-        what = ", ".join(f"{key} {value:.3g}" if isinstance(value, float) else str(value)
-                         for key, value in what_is_wrong(row).items())
         at = _place(scene, states, request, record, row, bodies) if request else None
-        found.append(dict(text=f"{name}: {result}, {' / '.join(bodies)}: {what}{tag}", at=at))
+        pair = "" if "knot" in row else f"{' / '.join(bodies)}: "  # a knot names them
+        found.append(dict(text=f"{pair}{_words(row, bodies)} ({name}{tag})",
+                          at=at, result=result, bodies=bodies))
     return found
+
+
+def _words(row, bodies):
+    """What is wrong with a pair, in words."""
+    what = what_is_wrong(row)
+    said = [what["knot"]] if "knot" in what else []
+    if "overlap_mm3" in what:
+        said.append(f"they overlap by {what['overlap_mm3']:.3g} mm³")
+    if "reason" in what:
+        said.append(_WHY.get(what["reason"], what["reason"]))
+    if "gap_mm" in what:
+        after = f" after {what['after_mm']:.3g} mm of travel" if "after_mm" in what else ""
+        said.append(f"gap {what['gap_mm']:.3g} mm{after}"
+                    + (f", {what['required_mm']:.3g} mm wanted" if "required_mm" in what else ""))
+    sides = row.get("clearance", {})
+    unmeasured = [body for body, side in zip(bodies, ("moving", "obstacle"))
+                  if side in sides and sides[side].get("model_why") != "measured"]
+    if unmeasured:
+        said.append("neither was measured" if len(unmeasured) == 2
+                    else f"{unmeasured[0]} was not measured")
+    return ", ".join(said)
 
 
 def _place(scene, states, request, record, row, bodies):
@@ -149,7 +182,7 @@ def _steps(report, scene, states, requests, drawn):
     same_model(report, dict(model=scene.model))
     title = f"disassemble, {report['state']}: {report['verdict']}"
     said = ["a disassemble answer keeps no version of the model: make it again after an edit"]
-    return ([], _order(title, report["steps"], states[report["state"]], drawn),
+    return ([], _order(title, report, states[report["state"]], drawn),
             said + _based(report) + _reshaped({report["state"]}, states))
 
 
@@ -164,25 +197,43 @@ def orders(records, states, drawn):
             f"{short} pairs with a short or unknown gap, "
             f"{len(record.get('to_measure', ()))} bodies to measure, "
             f"{len(record.get('left_out', ()))} left out")
-        found = _order(f"order, {name}: {said}", record["steps"], states[name], drawn)
+        found = _order(f"order, {name}: {said}", record, states[name], drawn)
         paths += found
-        if not found or not record["good_to_print"]:
+        if not found:  # else the title of the path says it
             notes.append(f"order of {name}: {said} (agent3d check says why)")
     return paths, notes + _reshaped({record["state"] for record in records}, states)
 
 
-def _order(title, steps, state, drawn):
-    """One path of the moves of an order, none when nothing moves."""
+def _order(title, answer, state, drawn):
+    """One path of the moves of an order and what is held, none when nothing
+    moves and nothing is held."""
     moves = []
-    for step in steps:
+    for step in answer["steps"]:
         poses, start = [], np.zeros(3)
         for axis, mm in step.get("moves", [(step["axis"], step["stroke_mm"])]):
             poses += [[*np.round(start + along(axis, mm * t), 4).tolist(), 0, 0, 0, 1]
                       for t in np.linspace(0, 1, 21)]
             start = start + along(axis, mm)
-        moves.append(dict(bodies=[one for one in step["bodies"] if one in drawn], poses=poses))
+        moves.append(dict(bodies=step["bodies"], poses=poses, after=step["after"],
+                          within=step.get("within", []), snapped="snapped" in step))
+    held = _held(answer)
     hide = sorted(set(drawn) - set(state.installed))
-    return [dict(title=title, moves=moves, hide=hide)] if moves else []
+    left_out = answer.get("left_out")  # a disassemble answer names its wires only
+    if left_out is None:
+        left_out = {**state.excluded, **dict.fromkeys(answer.get("wires_ignored", ()), "a wire")}
+    return ([dict(title=title, moves=moves, hide=hide, held=held, left_out=left_out,
+                  to_measure=answer.get("to_measure", []))] if moves or held else [])
+
+
+def _held(answer):
+    """{body: what is in its way} of the bodies that do not come off: the
+    obstacles of their knot, else of the direction with the fewest of them."""
+    found = {}
+    for body, ways in answer["stuck"].items():
+        knot = next((one for one in answer["knots"] if body in one["bodies"]), None)
+        found[body] = (sorted({row["obstacle"] for row in knot["pairs"]}) if knot
+                       else list(min(filter(None, ways.values()), key=len, default={})))
+    return found
 
 
 def _heat(report, scene, states, requests, drawn):
@@ -195,7 +246,8 @@ def _heat(report, scene, states, requests, drawn):
                for part in scene.instances if part.id in drawn}
     found = [dict(text=f"{one['body']}: {one['status']}, {one['typical_c']} °C typical, "
                        f"{one['peak_c']} peak, max {one['max_c']}",
-                  at=middles.get(one["body"]), case="heat") for one in report["problems"]]
+                  at=middles.get(one["body"]), case="heat", result=one["status"])
+             for one in report["problems"]]
     return found, [], ["a heat answer keeps no version of the model: make it again after an edit"]
 
 
@@ -212,5 +264,6 @@ def _strength(report, scene, states, requests, drawn):
             f"{record.get('max_principal_mpa')} of {record.get('limit_mpa')} MPa")
         findings.append(dict(text=f"{name}: {record['status']}, {why}"
                                   + ("" if fresh else f" ({OLD} or not known)"),
-                             at=record.get("at"), case=record.get("case")))
+                             at=record.get("at"), case=record.get("case"),
+                             result=record["status"]))
     return findings, [], [f"{old} answers of strength are {OLD} or not known"] if old else []

@@ -38,6 +38,66 @@ def load():
                                         limit_mm3=0.0)}
 '''
 
+# A carriage that slides on a rail with an accepted gap, and a pin shut in a case.
+SHUT = '''
+from agent3d import Body, Operation, Scene, State, Step, cad
+from agent3d.scene import Pair
+
+PETG = Body(material="petg", made="printed", hole=False)
+
+def load():
+    case = cad.box(50, 70, 0, 20, 0, 20) - cad.box(55, 65, 5, 15, 5, 15)
+    parts = (cad.solid("rail", cad.box(0, 40, 0, 10, 0, 2), PETG),
+             cad.solid("carriage", cad.box(0, 10, 0, 10, 2.2, 5), PETG),
+             cad.solid("case", case, PETG),
+             cad.solid("pin", cad.box(58, 62, 8, 12, 8, 12), PETG))
+    scene = Scene("shut", parts,
+                  pairs=(Pair("carriage", "rail", "accepted", "a sliding fit", gap_mm=0.2),))
+    slide = Operation("slide", (Step("+X", 20),))
+    return scene, {"all": State("all", installed=("rail", "carriage", "case", "pin"))}, {
+        "slide": dict(state="all", group=("carriage",), paths=[slide], limit_mm3=0.0)}
+'''
+
+# A pin shut in a case that leaves a house only with it; the cover and the
+# board under it are a group of a request.
+TOGETHER = '''
+from agent3d import Body, Operation, Scene, State, Step, cad
+
+P = Body(material="petg", made="printed", hole=False, measured=True)
+
+def load():
+    house = cad.box(0, 60, 0, 60, 0, 50) - cad.box(5, 55, 5, 55, 5, 51)
+    case = cad.box(20, 40, 20, 40, 10, 30) - cad.box(25, 35, 25, 35, 15, 25)
+    ring = cad.box(-3, 63, -3, 63, -3, 53) - cad.box(0, 60, 0, 60, 0, 50) - cad.box(5, 55, 5, 55, 5, 54)
+    parts = (cad.solid("case", case, P), cad.solid("pin", cad.box(28, 32, 28, 32, 18, 22), P),
+             cad.solid("house", house, P), cad.solid("frame", ring, P),
+             cad.solid("cover", cad.box(7, 17, 7, 17, 40, 45), P),
+             cad.solid("board", cad.box(7, 17, 7, 17, 32, 41), P))  # in the cover
+    out = Operation("lift", (Step("+Z", 60),))
+    return Scene("together", parts), {"all": State(
+        "all", installed=("case", "pin", "house", "frame", "cover", "board"))}, {
+        "both": dict(state="all", group=("cover", "board"), paths=[out], limit_mm3=0.0)}
+'''
+
+# A cup with its cover leaves a house as a group, then is taken apart itself.
+WITHIN = '''
+from agent3d import Body, Operation, Scene, State, Step, cad
+
+P = Body(material="petg", made="printed", hole=False, measured=True)
+
+def load():
+    house = cad.box(0, 40, 0, 40, 0, 40) - cad.box(5, 35, 5, 35, 5, 41)
+    cup = cad.box(10, 30, 10, 30, 8, 30) - cad.box(12, 31, 12, 28, 10, 28)  # open to +X
+    parts = (cad.solid("house", house, P), cad.solid("cup", cup, P),
+             cad.solid("cover", cad.box(13, 29.5, 13, 27, 11, 27), P),
+             # holds the house from all sides, so that the house stays
+             cad.solid("frame", cad.box(-3, 43, -3, 43, -3, 43) - cad.box(0, 40, 0, 40, 0, 40)
+                       - cad.box(5, 35, 5, 35, 5, 44), P))
+    out = Operation("lift", (Step("+Z", 50),))
+    return Scene("within", parts), {"all": State("all", installed=("house", "cup", "cover", "frame"))}, {
+        "both": dict(state="all", group=("cup", "cover"), paths=[out], limit_mm3=0.0)}
+'''
+
 
 class Layers(unittest.TestCase):
     @classmethod
@@ -112,6 +172,37 @@ class Layers(unittest.TestCase):
         turned = np.radians(100)
         np.testing.assert_allclose(poses[-1][3:], [np.sin(turned / 2), 0, 0, np.cos(turned / 2)],
                                    atol=1e-4)
+
+    def test_an_accepted_gap_is_apart_and_a_shut_body_says_what_holds_it(self):
+        self.write_model(SHUT)
+        self.addCleanup(self.write_model, MODEL)
+        report = str(self.folder / "shut.json")
+        self.run_command("check", "--report", report)
+        _, data = self.view("--show", report)
+        accepted, = [one for one in data["findings"] if one["result"] == "accepted"]
+        self.assertIn("a sliding fit", accepted["text"])
+        order, = [path for path in data["paths"] if "held" in path]
+        self.assertEqual(order["held"]["pin"], ["case"], order)
+        self.assertEqual([move["bodies"] for move in order["moves"] if "pin" in move["bodies"]], [])
+
+    def test_bodies_that_leave_together_and_a_group_are_one_move(self):
+        self.write_model(TOGETHER)
+        self.addCleanup(self.write_model, MODEL)
+        _, data = self.view("--hide", "cover")
+        order, = [path for path in data["paths"] if "held" in path]
+        moves = [sorted(move["bodies"]) for move in order["moves"]]
+        self.assertIn(["case", "pin"], moves)
+        self.assertIn(["board", "cover"], moves, "a hidden body keeps its name")
+        self.assertIn("pin", order["held"])
+
+    def test_a_group_that_is_out_is_taken_apart_within(self):
+        self.write_model(WITHIN)
+        self.addCleanup(self.write_model, MODEL)
+        _, data = self.view()
+        order, = [path for path in data["paths"] if "held" in path]
+        inner, = [move for move in order["moves"] if move["within"]]
+        self.assertEqual(sorted(inner["within"]), ["cover", "cup"])
+        self.assertIn(["cover", "cup"], [sorted(move["bodies"]) for move in order["moves"]])
 
     def test_what_is_older_than_the_model_says_so(self):
         self.write_model(MODEL.replace("FORCE = -5", "FORCE = -6").replace("40, 8, 12",

@@ -8,8 +8,8 @@ from agent3d.answer import ANSWERED, BAD_REQUEST, DOUBTED, Refusal
 from agent3d.checks import runner, variants
 from agent3d.checks.challenge import never_installed
 from agent3d.checks.clearance import declared_bases
-from agent3d.checks.engine import (AT_RISK, BLOCKED, CLEAR, SHOWN_MM, UNKNOWN, bad_pairs,
-                                   comparable, what_is_wrong)
+from agent3d.checks.engine import (AT_RISK, BLOCKED, CLEAR, SHOWN_MM, UNKNOWN, accepted_pairs,
+                                   bad_pairs, comparable, what_is_wrong)
 from agent3d.checks.measure import measure_first
 from agent3d.boxes import opposite
 from agent3d.common import build, command_line, one_model, select
@@ -151,7 +151,7 @@ def _answer(args, scene, current, earlier):
     return {**project.head(args, scene), "summary": current["summary"],
             "problems": _problems(current["results"]),
             **_not_printable(current["results"]),
-            **_accepted(current["results"]), **_snapped(current["results"]),
+            **accepted_pairs(current["results"]), **_snapped(current["results"]),
             **({"never_installed": current["never_installed"]}
                if current["never_installed"] else {}),
             **({"declared_bases": current["declared_bases"]}
@@ -194,20 +194,6 @@ def _snapped(records):
             for row in step.get("snapped", ()):
                 found.setdefault(tuple(sorted(row["bodies"])), dict(request=name, **row))
     return {"snapped": list(found.values())} if found else {}
-
-
-def _accepted(records):
-    """The gaps the project takes as they are, one row per pair, apart from the
-    problems: the smallest gap met and why it is accepted."""
-    found = {}
-    for name, record in records.items():
-        for row in record.get("accepted", ()):
-            bodies = tuple(sorted((row["moving"], row["obstacle"])))
-            if bodies not in found or row["gap_mm"] < found[bodies]["gap_mm"]:
-                found[bodies] = dict(request=name, bodies=list(bodies),
-                                     gap_mm=round(row["gap_mm"], 3),
-                                     accepted_mm=row["accepted_mm"], why=row["why"])
-    return {"accepted": list(found.values())} if found else {}
 
 
 def _details(args, records):
