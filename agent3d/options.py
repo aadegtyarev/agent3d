@@ -71,6 +71,16 @@ OPTIONS = {
                       help="show the worst pair that the answer of a request names"),
     "--page": dict(choices=["A4", "A3"], help="A4 by default, A3 when the part is too big"),
     "--mesh-mm": dict(type=float, metavar="MM", help="size of a tetrahedron, mm (default 2)"),
+    "--end": dict(REPEATED, metavar="BODY@X,Y,Z[,DIR]",
+                  help="an end of the wire, given twice: the body, the place on it and the "
+                       "way the wire leaves (+X…-Z); X,Y,Z alone: a free end, --end=-3,0,5"),
+    "--through": dict(REPEATED, metavar="X,Y,Z",
+                      help="a point the wire has to pass; may be repeated, in order"),
+    "--diameter-mm": dict(type=float, metavar="MM", help="the wire over its insulation"),
+    "--wall-cost": dict(type=float, default=20, metavar="N",
+                        help="a mm through a printed wall counts as N mm of free way "
+                             "(default 20); 0: no holes"),
+    "--name": dict(default="lead", help="the ID of the new wire (default: lead)"),
     "--json": dict(action="store_true", help="print JSON (the default outside a terminal)"),
     "--text": dict(action="store_true", help="print text (the default in a terminal)"),
 }

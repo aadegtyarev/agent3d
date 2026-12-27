@@ -9,6 +9,7 @@ source = { editable = "." }
 dependencies = [
     { name = "build123d" },
     { name = "coacd", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "dijkstra3d" },
     { name = "fluids" },
     { name = "ht" },
     { name = "lib3mf" },
@@ -30,6 +31,7 @@ dev = [
 requires-dist = [
     { name = "build123d", specifier = ">=0.15" },
     { name = "coacd", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", specifier = ">=1.0.9" },
+    { name = "dijkstra3d", specifier = ">=1.15" },
     { name = "fluids", specifier = ">=1.3.1" },
     { name = "ht", specifier = ">=1.2.0" },
     { name = "lib3mf", specifier = ">=2.4" },
@@ -403,6 +405,46 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/61/46/f6958cdfa8a801fc845e981a8a958dba2e74a386b026a8fd5cae58423f1f/deprecated-3.0.1.tar.gz", hash = "sha256:2f5a9fecc9961e26462846cf1e57f73a612b1d0b79c27dceeed8de647beadcee", size = 1074378, upload-time = "2026-10-30T11:15:39.954Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/82/f0/07de837adfa09d592747b82fd74316e88285d2d7057551f30e4b5ef81bd8/deprecated-3.0.1-py3-none-any.whl", hash = "sha256:eda314c115e8bc0fe52b90a6869e19240ac3cedb7449adfdba5981cf9ef693e1", size = 22191, upload-time = "2026-10-30T11:15:38.08Z" },
+]
+
+[[package]]
+name = "dijkstra3d"
+version = "1.15.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/4e/c5/f03b5c00d4fee861bc30b3bb7a412f601fb29784954f36ca0bc595696274/dijkstra3d-1.15.2.tar.gz", hash = "sha256:f5db0e21bca8a1d7bcedc103d55757b0c030d76d2d62228b6536550952c1e5db", size = 65198, upload-time = "2025-11-06T04:42:31.34Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d4/5e/7de0b5def9556b7c9542f3412da18286ab8b830185a6166fea4968a514e4/dijkstra3d-1.15.2-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:6d55f14705b38e9a09203ba6ec860898f4df26d107fb6e333e64bbe7537a5f06", size = 334871, upload-time = "2025-11-06T04:41:29.9Z" },
+    { url = "https://files.pythonhosted.org/packages/fe/06/c6a0ad62d55f98920adc837ad8e2ccdc906ee4f8cae8c2a3ec2eea24e7c9/dijkstra3d-1.15.2-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:2ec728eeb4b8bab70b09c94ac27e37e74c725d97bca068a74ce429efc220ac1d", size = 296788, upload-time = "2025-11-06T04:41:30.837Z" },
+    { url = "https://files.pythonhosted.org/packages/a5/0c/8fd7027bb699f6cb575cc6f8356c86931b8a60b43928db6b0381aba52ea6/dijkstra3d-1.15.2-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:03ff281b9ab0eb6641d6c898051635bb839bd5e97072a8b3a597f3451bfc0307", size = 3436419, upload-time = "2025-11-06T04:41:32.027Z" },
+    { url = "https://files.pythonhosted.org/packages/eb/64/2854c4bcccb9d6fd7e18b8cf0b2009337c097531aa8c8e138f1fd7ebb8cd/dijkstra3d-1.15.2-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:636d64939d560b5c2bd7c157fc5ef075f435c4217b749c79fc6f7fa2bc7ac75f", size = 3370409, upload-time = "2025-11-06T04:41:33.874Z" },
+    { url = "https://files.pythonhosted.org/packages/38/d7/3fbf97a8a2ff4adfcf443f34226e71928081364602dd10641ed1b7f81131/dijkstra3d-1.15.2-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:4e1aeb944f3e62e51198e64826ada860179a86b7d06772e046378d9bee100d67", size = 4250678, upload-time = "2025-11-06T04:41:35.252Z" },
+    { url = "https://files.pythonhosted.org/packages/93/e6/0c5b86e5210994120d59bb6d63ba410f7e20512599938eca3d699b63eba9/dijkstra3d-1.15.2-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:fbf8365db743e4bac602d8a69abed96d16831811a305cc7c2df517e8fa879eb9", size = 4319296, upload-time = "2025-11-06T04:41:36.632Z" },
+    { url = "https://files.pythonhosted.org/packages/92/52/c88d7b57f0ffffb015f8811fdeb0729ccf9355457873a851fe7f4147ec59/dijkstra3d-1.15.2-cp312-cp312-win32.whl", hash = "sha256:d782d4a6ad27eb77d2547dae195215c257f7faa887a5d8a9240337b0906c357d", size = 252997, upload-time = "2025-11-06T04:41:39.072Z" },
+    { url = "https://files.pythonhosted.org/packages/22/c2/a3e09f362cad3d30d31876632f7cbdee2388eaca7225a23f8345ac8a66b0/dijkstra3d-1.15.2-cp312-cp312-win_amd64.whl", hash = "sha256:fec19a05e3ba6244e8cccc09a8bf822c3e22e7e16eb6a935afb82251aa985812", size = 254927, upload-time = "2025-11-06T04:41:37.873Z" },
+    { url = "https://files.pythonhosted.org/packages/0e/02/5dd29e4af077306c55b4179d5e74976976e77cc16671d87f0a4be4f502aa/dijkstra3d-1.15.2-cp313-cp313-macosx_10_13_x86_64.whl", hash = "sha256:d20df80b3eeb0fdfd6d3bfeff419b0ed57afbe1af9b2bef50188178606c8a6e8", size = 334075, upload-time = "2025-11-06T04:41:39.963Z" },
+    { url = "https://files.pythonhosted.org/packages/8e/a4/81cf772b6ecd7b6bb93a5e29838ef4fa362a0daf74e1d93035af35459ab1/dijkstra3d-1.15.2-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:85052e00126aec49e2d6ce75dc4c848ae96ca7fd720f31fbad396d683cc6f994", size = 296021, upload-time = "2025-11-06T04:41:40.824Z" },
+    { url = "https://files.pythonhosted.org/packages/24/cf/35922b311d31df13f81ac5590d643e69b143a7d24482e0055ea397469dc8/dijkstra3d-1.15.2-cp313-cp313-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:b972402cdccbce8b57143eb16355acf47b6ece838cacbb4dab99bea957eab477", size = 3449092, upload-time = "2025-11-06T04:41:41.855Z" },
+    { url = "https://files.pythonhosted.org/packages/bf/cb/09f4a9a6a2f3998a97e1308a0381c5902535d74f2503481af29665ccfdb9/dijkstra3d-1.15.2-cp313-cp313-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:82be9772a296cab23b0f6d9a376ece40ed0a41c6afdc49343029ade11858dcea", size = 3364453, upload-time = "2025-11-06T04:41:43.432Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/3a/271068e81ffa4f88041b2fc1840be5bc0ca536ac0f01d1425de41be44a3b/dijkstra3d-1.15.2-cp313-cp313-musllinux_1_2_aarch64.whl", hash = "sha256:15cd6241e04c2f03f64615c6cc47970908cfebdf811dbc1666441560c441646d", size = 4261040, upload-time = "2025-11-06T04:41:45.178Z" },
+    { url = "https://files.pythonhosted.org/packages/38/fc/0f442c453bbe6055438897967ea4c740f07c17e60f4c1c316de58b38f253/dijkstra3d-1.15.2-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:71a8e7cc4cdea71cdbdc7628e2c683c1b5ed6079c8fa543f5434e04a78aae7f4", size = 4314595, upload-time = "2025-11-06T04:41:46.574Z" },
+    { url = "https://files.pythonhosted.org/packages/ca/b2/b378723fd6f0ee82b084c78e29ef4c5615cfc1dce59206e24a3a20978d6b/dijkstra3d-1.15.2-cp313-cp313-win32.whl", hash = "sha256:1caa88b2b1b7566fbc0262e55930c535823116a57572bcacd98dc1882c83af40", size = 252778, upload-time = "2025-11-06T04:41:48.684Z" },
+    { url = "https://files.pythonhosted.org/packages/52/e3/b7e0865641db3bd5f1da36f96eb8de0f92c4daaaa69212f8a397ba26ae4e/dijkstra3d-1.15.2-cp313-cp313-win_amd64.whl", hash = "sha256:bc300b6a6421557b8a10aabbc458341ca276d0253e141bbba7833fa1041b6e96", size = 254898, upload-time = "2025-11-06T04:41:47.734Z" },
+    { url = "https://files.pythonhosted.org/packages/14/7d/f8194e38d91637b2462657f620329604264909789b29a74270d2beb5ad26/dijkstra3d-1.15.2-cp314-cp314-macosx_10_13_x86_64.whl", hash = "sha256:f0f5ebd2122a294b9b73f1d155649549d5401cf7f41f54c26f0d2a2f972178a1", size = 334411, upload-time = "2025-11-06T04:41:49.625Z" },
+    { url = "https://files.pythonhosted.org/packages/a3/f6/b3d4f7a084c37aeacbcd2be9e555158736b0e3b106202430f0b0e9dfb10d/dijkstra3d-1.15.2-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:8a462b55befe6d971fa795ae62400c9328901672af3bd3360d21479de3d68e1e", size = 297463, upload-time = "2025-11-06T04:41:50.621Z" },
+    { url = "https://files.pythonhosted.org/packages/0f/83/b7cad796cfffab30d0ca10b4c6641e0a48a64a3c8f28e3cd0dd799e9edc7/dijkstra3d-1.15.2-cp314-cp314-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:7b89de772e92850302c0a53655ec0cb030701eb7826593debc0705f909bba013", size = 3442406, upload-time = "2025-11-06T04:41:52.438Z" },
+    { url = "https://files.pythonhosted.org/packages/89/f3/e76180a1a73641369b45655591795ef90311acdb023c7078a273c0692267/dijkstra3d-1.15.2-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:d394190bb6af8cd675a94a3c134b08465bb013c77bc3632a4fc291d88efb6afd", size = 3347370, upload-time = "2025-11-06T04:41:53.695Z" },
+    { url = "https://files.pythonhosted.org/packages/27/27/f08579f4b70e08b46ce2f4665005a817d95f6b07ebadf706be0822cf81b8/dijkstra3d-1.15.2-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:2d4ca205c272541b08715dbfb754f876ff1a4901344f38cd29be2842f7c0b6d3", size = 4257366, upload-time = "2025-11-06T04:41:55.077Z" },
+    { url = "https://files.pythonhosted.org/packages/55/c2/353681adcc99dfd6c2a02e3613b67ee24bee1b7673b4f88fbdc5126a4467/dijkstra3d-1.15.2-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:382043696ef4c614230b1bf8a310392d4ae6fcf0683774d7adf841b8464b645f", size = 4300483, upload-time = "2025-11-06T04:41:56.522Z" },
+    { url = "https://files.pythonhosted.org/packages/96/5e/9e9774bb4f1b70fbde65dde498ee8a1af651188e36c0b29c74e7bbfae4fc/dijkstra3d-1.15.2-cp314-cp314-win32.whl", hash = "sha256:5642490c76720b3d7be70171492b402cf5619f6ef6c246fe1e8c39b45718c2ee", size = 257129, upload-time = "2025-11-06T04:41:59.153Z" },
+    { url = "https://files.pythonhosted.org/packages/74/5a/2c59421f096f5dd0803ee629d009f0881258274e069b93482d0b680e052c/dijkstra3d-1.15.2-cp314-cp314-win_amd64.whl", hash = "sha256:47353b00641e43f57a775076393bc701bc1d0f600b66b01932e7617e635d6b7a", size = 261709, upload-time = "2025-11-06T04:41:57.77Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/92/de1b4c991ecffd5dfc3dceadf25e4735ba6e3af9e51c6a7b9e59f1b4447f/dijkstra3d-1.15.2-cp314-cp314t-macosx_10_13_x86_64.whl", hash = "sha256:4b6b63d0a266bd78e52cad10557e254ea4fdd5981ad0066034a4573f48e8d100", size = 350765, upload-time = "2025-11-06T04:42:00.252Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/a1/3131fbc866408dbfaa142b294ff9f9de3ec1f120e808b02b7b438dfbb0a3/dijkstra3d-1.15.2-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:a9836bc4d84aba1cf9bf061b8f5f1234757d10399e612772742aa17923f6253f", size = 316102, upload-time = "2025-11-06T04:42:01.255Z" },
+    { url = "https://files.pythonhosted.org/packages/9f/e6/796b198cd7aede617e2a3cbb3f76c38b36caa6f3d71fdc69c9347152ed29/dijkstra3d-1.15.2-cp314-cp314t-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:dc663b01236a7203eb801e5227a04b92b60692fdf9693597fd9712c0743a1289", size = 3356679, upload-time = "2025-11-06T04:42:02.66Z" },
+    { url = "https://files.pythonhosted.org/packages/49/f0/d9e3febcfae3673f3681ae14035e2a236046044e20e15a12d6eb56e1bdd7/dijkstra3d-1.15.2-cp314-cp314t-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:c9be9278843ac344a950b81e5b928eff3dc4caf6b43954a9ff1a1b21fac73436", size = 3262892, upload-time = "2025-11-06T04:42:04.455Z" },
+    { url = "https://files.pythonhosted.org/packages/73/8f/5ce4974adf79540ad68bc4282a264625fe062909063910c0cd5db6bee8f4/dijkstra3d-1.15.2-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:3db4ed8b66f5c325a5caa936b57747685fd5b108544b07f1caccf92cc4881048", size = 4156568, upload-time = "2025-11-06T04:42:05.783Z" },
+    { url = "https://files.pythonhosted.org/packages/fd/ae/ef44d276a800edb15c4c2b8a7fd5c0afa3944c7493e6379b9db5e549d8da/dijkstra3d-1.15.2-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:7f9d45db04870756d7a91c70a556a08fc751eaefe45139acf8e5f876bd08a9c0", size = 4216413, upload-time = "2025-11-06T04:42:07.364Z" },
+    { url = "https://files.pythonhosted.org/packages/7e/a9/2f5aab52f73e49776a6a4f778cd47408e7180e4f77c9155c9526925df188/dijkstra3d-1.15.2-cp314-cp314t-win32.whl", hash = "sha256:9585e026725b9c785b97bfa1617a04fc6c317adf8318563e17c911f3ccabc960", size = 281341, upload-time = "2025-11-06T04:42:09.84Z" },
+    { url = "https://files.pythonhosted.org/packages/3a/09/3c16002d6c02ce2aac6602e998bad6af17f6d987946c4a43f6beb929f30a/dijkstra3d-1.15.2-cp314-cp314t-win_amd64.whl", hash = "sha256:42a823ecd782d5a51443763fd194d7abc4e5b1d475ee8c03dd591ee7f077d98f", size = 294725, upload-time = "2025-11-06T04:42:08.606Z" },
 ]
 
 [[package]]

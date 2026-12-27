@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: `route` proposes a way for a wire
+
+- New [`route`](route.md): points to paste into `cad.wire` and holes through printed walls for `cad.drill` (also new: the cylinder between two points). No answer of another command changes.
+
 ## 27.12.2026: heat by states and by touching
 
 - [`heat`](heat.md) takes new declarations: [`State.power_w`](heat.md#loads-of-a-state), [`Body(sink=…)`](heat.md#heat-through-touching), `Body(surface_cm2=…)`, `Cooling(slot_mm=…, fan_pa=…, fan_w=…)`. Without them the temperatures are as before; options with a fan add `fan_flow_m3_h` and `openings_pa`: hold the pressure against the fan's curve.

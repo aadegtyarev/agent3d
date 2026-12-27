@@ -26,6 +26,8 @@ dependencies = [
   "fluids>=1.3.1",
   # The layout of the parts on the plates for `export 3mf --plates` (Apache-2.0).
   "rectpack>=0.2.2",
+  # The search for the way of a wire on a grid, `route` (GPL-3.0-or-later).
+  "dijkstra3d>=1.15",
 ]
 
 [dependency-groups]

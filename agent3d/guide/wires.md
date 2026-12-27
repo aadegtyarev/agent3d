@@ -2,7 +2,7 @@
 
 [Guide](../project-guide.md) · [model3d.py](model3d.md) · [check](check.md)
 
-A model without wires says that everything fits although nobody left room for them. Give a wire as a few points and a thickness: the tool makes a tube of it, and from then on it is an ordinary body of the assembly. `check` also answers how tightly it bends and how long it has to be. It does not look for a route: you lay it.
+A model without wires says that everything fits although nobody left room for them. Give a wire as a few points and a thickness: the tool makes a tube of it, and from then on it is an ordinary body of the assembly. `check` also answers how tightly it bends and how long it has to be. You lay it; [`route`](route.md) proposes a way.
 
 ```python
 from agent3d import cad
@@ -122,4 +122,4 @@ Inside radius, in thicknesses, for a wire that stays put. It is an assumption, t
 
 ## What it does not see
 
-No route is searched and nothing sags: the wire is stiff and stays where you drew it, without clips. Not checked: a wire crossing itself; the length for a request with its own `scene`; a moving end snagging the wire. Connector plugs are not part of a wire: draw them as bodies. A cable of several cores is one tube. Twisting, wear on edges, current and heating are not looked at.
+`check` searches no route and nothing sags: the wire is stiff and stays where you drew it, without clips. Not checked: a wire crossing itself; the length for a request with its own `scene`; a moving end snagging the wire. Connector plugs are not part of a wire: draw them as bodies. A cable of several cores is one tube. Twisting, wear on edges, current and heating are not looked at.

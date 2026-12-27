@@ -7,14 +7,14 @@ import sys
 
 from agent3d import journal, project
 from agent3d.answer import BAD_REQUEST, PLATFORM, Refusal, emit, run_command
-from agent3d.commands import check, export, look, moves, printing
+from agent3d.commands import check, export, look, moves, printing, route
 from agent3d.options import GONE_COMMANDS, add, add_common, former
 from agent3d.strength import cli as strength
 
 ABOUT = "agent3d answers questions about a product from its 3D model (model3d.py)."
 GROUPS = {"Look": ("list", "picture", "view"),
           "Check": ("check", "sight", "stack", "disassemble", "rest", "drop"),
-          "Calculate": ("strength", "heat"),
+          "Calculate": ("strength", "heat", "route"),
           "Before printing": ("challenge", "drawings", "printing", "parts"),
           "Hand over": ("export",)}
 EXITS = "Exit codes: 0 answered, 1 no such name in the project, 2 invalid command or project"
@@ -51,6 +51,11 @@ COMMANDS = {
                  ("", "--case steady --body beam", "--report strength.json")),
     "heat": (moves.heat, "how warm the air in the enclosure and the hot bodies get",
              ("--state",), "warm-box", ("", "--json")),
+    "route": (route.route, "propose a way for a wire, with the holes through printed walls",
+              ("--end", "--through", "--diameter-mm", "--wall-cost", "--name", "--state",
+               "--out"), "warm-box",
+              ("--end board@80,35,11,+X --end battery@90,35,11,-X --diameter-mm 2",
+               "--end board@80,35,11,+X --end=130,40,20 --diameter-mm 2 --out way.png")),
     "challenge": (check.challenge, "doubt the clear and at_risk answers by a second calculation",
                   ("--request",), "rounded", ("", "--request battery")),
     "drawings": (look.drawings, "write a dimensioned SVG drawing of every printed body",

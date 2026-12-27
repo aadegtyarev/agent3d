@@ -11,7 +11,7 @@ flowchart TD
     M["model3d.py of the project<br/>bodies, states, requests, cases of loading<br/>solids by build123d"] --> R["reading the project<br/>parts made by build() cached in .cache/"]
     R --> L["Look: list, picture (PyVista),<br/>view (three-cad-viewer)"]
     R --> C["Check: check, sight, stack, disassemble, rest, drop<br/>(build123d solids, Manifold)"]
-    R --> S["Calculate: strength (NGSolve),<br/>heat (ht, fluids)"]
+    R --> S["Calculate: strength (NGSolve),<br/>heat (ht, fluids),<br/>route (dijkstra3d)"]
     R --> P["Before printing:<br/>challenge, drawings, printing,<br/>parts, export 3mf<br/>(build123d, Manifold, lib3mf)"]
     L --> A["answer: JSON or text,<br/>PNG, HTML, SVG, report files"]
     C --> A
@@ -31,7 +31,7 @@ Write down in two or three lines what the thing is, how big it is and what must 
 Both lead here:
 
 1. **Show.** [`agent3d picture` or `agent3d view`](guide/picture.md): the owner looks at the shape while changing it still costs nothing. Stage [`look`](guide/check.md#stages): `check --stage look`, and [`agent3d rest`](guide/rest.md) for mass and balance.
-2. **Lay out.** Shell and contents together, stage `layout`: [`agent3d check --stage layout`](guide/check.md) (does everything fit and go together). Lay the [wires](guide/wires.md) too, or nobody has left room for them.
+2. **Lay out.** Shell and contents together, stage `layout`: [`agent3d check --stage layout`](guide/check.md) (does everything fit and go together). Lay the [wires](guide/wires.md) too ([`agent3d route`](guide/route.md) proposes a way), or nobody has left room for them.
 3. **It does not fit: find a compromise.** Show the owner a picture of the place that is in the way (`agent3d picture --problem REQUEST`) and two or three ways out, each with its price: move parts, take another one, enlarge the enclosure by so many millimetres, change the shape here. The owner chooses. Then step 1 again.
 4. **Detail.** Real walls, fixings, screws; from here on `check` without `--stage` after every edit: it also asks [whether it comes apart](guide/check.md#does-it-come-apart) and [whether every part is held](guide/check.md#is-every-part-held) ([`agent3d disassemble`](guide/disassemble.md) for another state). Loaded: [`agent3d strength`](guide/strength.md). A camera or sensors: [`agent3d sight`](guide/sight.md). Parts that stand one on another: [`agent3d stack`](guide/stack.md). Warm electronics: [`agent3d heat`](guide/heat.md). Can fall: [`agent3d rest`](guide/rest.md) and [`agent3d drop`](guide/drop.md).
 5. **Before printing**, always the full `check`, and read [what has not been checked](guide/check.md#what-has-not-been-checked) at its end; [`agent3d challenge`](guide/challenge.md); measure the parts in [`measure_first`](guide/check.md#what-to-measure-first); [`agent3d printing`](guide/printing.md) (which side down, what will not print), then `agent3d export 3mf` for the slicer and `agent3d parts` for what to buy; [`agent3d drawings`](guide/drawings.md) gives sheets to compare the print with.
@@ -139,6 +139,7 @@ uv run agent3d check --request plug      # one request, the whole answer
 | `agent3d rest` | How does it lie on a floor after a fall? | [rest](guide/rest.md) |
 | `agent3d strength` | Do the parts hold the load? | [strength](guide/strength.md) |
 | `agent3d heat` | How warm is it inside, and does a hot part hold? | [heat](guide/heat.md) |
+| `agent3d route` | Where could a wire run, and what holes would it need? | [route](guide/route.md) |
 | `agent3d challenge` | Do `clear` and `at_risk` survive a second calculation? | [challenge](guide/challenge.md) |
 | `agent3d drawings` | What should a printed part measure? | [drawings](guide/drawings.md) |
 | `agent3d export mujoco` | The model for the MuJoCo simulator: bodies, masses, shapes, hinges | [export](guide/export.md) |

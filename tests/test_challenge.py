@@ -101,7 +101,7 @@ class Challenge(unittest.TestCase):
     def test_an_overlap_at_rest_is_found_by_the_solids_alone(self):
         scene, states, _ = project(rib_from_y=4)
         scene = Scene("pin", (scene.instances[0], cad.solid("rib", cad.box(3, 9, 0, 9, 0, 9))))
-        with patch("agent3d.checks.engine._overlap", return_value=None):
+        with patch("agent3d.checks.engine.overlap_at_rest", return_value=None):
             out = challenge.challenge(scene, states, {"assembled:open": {"state": "open"}})
         self.assertEqual(len(out["disagreements"]), 1)
 

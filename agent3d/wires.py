@@ -1,7 +1,8 @@
 """Wires: a project gives a few points and a thickness (cad.wire), and the body
 is checked like any other; here is what a flexible body needs on top: the path
 and its corners, the contact at its ends, what follows a moving end, and the
-request `wire:ID` about bend and length. No routing, no sagging, no physics.
+request `wire:ID` about bend and length. No sagging, no physics; a way for a
+wire is proposed by routing.py.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
@@ -241,15 +242,21 @@ def _ends(wire):
 
 def _unplugged(wire, parts):
     """An end that is not at its body: a mistyped point, or the body has moved."""
-    from . import cad
     for end, point in zip(wire.ends, _ends(wire)):
         if end is None:
             continue
-        solid = parts[end].shape if parts[end].shape is not None else cad.box(*parts[end].bounds)
-        inside = any(one.is_inside(point) for one in solid.solids())
-        gap = 0.0 if inside else solid.distance_to(cad.vertex(point))
+        gap = gap_mm(parts[end], point)
         if gap > REACH_MM:
             yield f"the end at {_at(point)} is {gap:.1f} mm from {end}", [point]
+
+
+def gap_mm(part, point):
+    """How far a point is from a body; 0 inside it."""
+    from . import cad
+    solid = part.shape if part.shape is not None else cad.box(*part.bounds)
+    if any(one.is_inside(point) for one in solid.solids()):
+        return 0.0
+    return solid.distance_to(cad.vertex(point))
 
 
 def _short(wire, apart):

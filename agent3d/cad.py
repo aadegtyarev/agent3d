@@ -28,6 +28,13 @@ def cylinder(diameter, z0, z1):
     return cad.Pos(0, 0, (z0 + z1) / 2) * cad.Cylinder(diameter / 2, z1 - z0)
 
 
+def drill(start, end, diameter):
+    """The cylinder between two points: what a hole takes out of a wall."""
+    way = cad.Vector(*end) - cad.Vector(*start)
+    return cad.Solid.make_cylinder(diameter / 2, way.length,
+                                   cad.Plane(origin=start, z_dir=way))
+
+
 def ball(point, radius):
     return cad.Pos(*point) * cad.Sphere(radius)
 

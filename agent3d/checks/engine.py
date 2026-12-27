@@ -158,7 +158,7 @@ def _walk(moving, obstacles, operation, limit, probe, mates, by_design):
                     # mated says an overlap is meant, a Pair that they touch: a
                     # pair that shares nothing is not the one, one that does not
                     # the other.
-                    overlaps = "overlap_mm3" in (_overlap(drawn, fixed, 0.0) or {})
+                    overlaps = "overlap_mm3" in (overlap_at_rest(drawn, fixed, 0.0) or {})
                     why = why if overlaps else touch
                 if why:
                     kind, row = _mate(drawn, part, fixed, step, limit, offset, why)
@@ -266,7 +266,7 @@ def _touching(part, fixed):
             apart = not touching(part, fixed)
     except Exception:
         return False
-    return not apart and _overlap(part, fixed, 0.0) is None
+    return not apart and overlap_at_rest(part, fixed, 0.0) is None
 
 
 def assembled(scene, state, *, limit=0.0):
@@ -283,7 +283,7 @@ def assembled(scene, state, *, limit=0.0):
     found = {WITNESS: [], UNRESOLVED: [dict(bodies=[], reason=problem)] if problem else [],
              "mated": []}
     for first, second in combinations(parts, 2):
-        evidence = _overlap(first, second, limit)
+        evidence = overlap_at_rest(first, second, limit)
         if evidence:
             row = dict(bodies=[first.id, second.id], **evidence)
             reason = why.get(frozenset(row["bodies"]))
@@ -296,7 +296,7 @@ def assembled(scene, state, *, limit=0.0):
                 bodies=len(parts), **found, excluded=dict(state.excluded))
 
 
-def _overlap(first, second, limit):
+def overlap_at_rest(first, second, limit):
     """The evidence of an overlap of two bodies at rest, or None."""
     first, second = wires.clear_of_ends(first, second)
     if first is None or second is None:  # a wire all inside its connector

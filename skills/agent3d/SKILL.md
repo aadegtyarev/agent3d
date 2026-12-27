@@ -1,6 +1,6 @@
 ---
 name: agent3d
-description: Checks a product from its 3D model before it is made, with one command instead of scripts and hand calculations. Use when designing or changing an enclosure, a robot or any assembly of parts modelled in build123d or loaded from STEP, and whenever the question is whether parts fit and go together, collide, can be taken apart or reached with a screwdriver, whether wires have room, tolerances add up, a sensor or camera sees past the housing, a part holds its load, electronics overheat, the thing tips over or survives a fall, or a part will print; also for pictures, dimensioned drawings, a 3MF for the slicer, a parts list or a MuJoCo model of it.
+description: Checks a product from its 3D model before it is made, with one command instead of scripts and hand calculations. Use when designing or changing an enclosure, a robot or any assembly of parts modelled in build123d or loaded from STEP, and whenever the question is whether parts fit and go together, collide, can be taken apart or reached with a screwdriver, whether wires have room or where to run them, tolerances add up, a sensor or camera sees past the housing, a part holds its load, electronics overheat, the thing tips over or survives a fall, or a part will print; also for pictures, dimensioned drawings, a 3MF for the slicer, a parts list or a MuJoCo model of it.
 ---
 
 # agent3d
@@ -35,6 +35,7 @@ Do not write a script or calculate by hand what a command below answers. It meas
 | Can it be printed, which side down | `printing` |
 | Files and lists: slicer, another CAD, simulator, what to buy | `export 3mf`, `export step`, `export mujoco`, `parts` |
 | Look at it: PNG, a turnable HTML page, a dimensioned drawing | `picture`, `view`, `drawings` |
+| Where could a wire run, and what holes would it need (a proposal, not a check) | `route` |
 | Is a `clear` really clear | `challenge` |
 
 While the design is young, `check --stage look` or `layout` checks less and says what it left out; before printing always the full `check`: its last key, `checks`, names what has not been run for the model as it is.

@@ -55,6 +55,46 @@ def findings(command, answer):
     raise ValueError(command)
 
 
+ROUTED = """import runpy
+import sys
+sys.path.insert(0, {folder!r})
+from dataclasses import replace
+from agent3d import cad
+FAULTS = runpy.run_path({folder!r} + "/model3d.py")
+
+
+def load():
+    scene, states, requests = FAULTS["MODELS"][{model!r}]()
+    parts = list(scene.instances)
+    for body, cut in {cuts!r}:
+        number = [part.id for part in parts].index(body)
+        shape = parts[number].shape or cad.box(*parts[number].bounds)
+        parts[number] = cad.reshaped(parts[number], shape - eval(cut))
+    wire = eval({wire!r})
+    closed = states["closed"]
+    states = {{"closed": replace(closed, installed=(*closed.installed, wire.id))}}
+    return replace(scene, instances=(*parts, wire)), states, requests
+"""
+
+
+def confirmed(case, side, answer):
+    """What `route` answers: no way, or what `check` then holds against the
+    model with the proposed wire and holes in it."""
+    if answer["result"] == "none":
+        return {("no_way",)}
+    with tempfile.TemporaryDirectory() as folder:
+        cuts = [(hole["body"], hole["cut"]) for hole in answer["holes"]]
+        Path(folder, "model3d.py").write_text(ROUTED.format(
+            folder=str(FOLDER), model=f"{case.name}.{side}", cuts=cuts, wire=answer["wire"]))
+        run = subprocess.run([sys.executable, "-m", "agent3d.cli", "check", "--project", folder,
+                              "--json", "--workers", "1"], capture_output=True, text=True,
+                             timeout=300)
+    found = json.loads(run.stdout)
+    assert [row["result"] for row in found["wires"]] == ["clear"], found["wires"]
+    return {("check", row["request"]) for row in found.get("problems", [])
+            if "lead" in row.get("bodies", ())}
+
+
 def ask(case, side, *more):
     command = [sys.executable, "-c", "from agent3d.cli import main; raise SystemExit(main())", case.command,
                "--project", str(FOLDER), "--model", f"{case.name}.{side}", "--json", *case.args,
@@ -71,6 +111,8 @@ def ask(case, side, *more):
                              env={**os.environ, "OMP_NUM_THREADS": "1"})
     if run.returncode and (case.command, run.returncode) != ("picture", 2):
         raise AssertionError(f"exit {run.returncode}: {run.stdout[-2000:]}{run.stderr[-2000:]}")
+    if case.command == "route":
+        return confirmed(case, side, json.loads(run.stdout))
     return findings(case.command, json.loads(run.stdout))
 
 

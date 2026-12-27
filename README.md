@@ -67,6 +67,7 @@ uv run agent3d check --project examples/rounded                  # build123d sol
 uv run agent3d strength --project examples/beam                  # cases of loading
 uv run agent3d heat --project examples/warm-box                  # how warm it gets inside
 uv run agent3d sight --project examples/rounded                  # is a field of view free
+uv run agent3d route --project examples/warm-box --end board@80,35,11,+X --end battery@90,35,11,-X --diameter-mm 2  # a way for a wire
 uv run agent3d stack --project examples/warm-box                 # do the deviations of the parts add up
 uv run agent3d rest --project examples/rounded                   # how it lies on a floor; soft travel in a fall: drop
 ```

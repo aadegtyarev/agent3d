@@ -283,10 +283,11 @@ def _beams(plot, sights, box):
 
 
 def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None, layer=None, marks=(),
-          sights=()):
+          sights=(), half=()):
     """Draw the bodies into a PNG; return what was drawn and what the cut took
     away. With a pair, its two bodies are strong and the others transparent.
-    With a layer and its fields, bodies are coloured by their values or grey."""
+    With a layer and its fields, bodies are coloured by their values or grey;
+    those of half are see-through."""
     direction, up = camera(view)
     cut = None if cut is None else plane(cut)
     plot = pv.Plotter(off_screen=True, window_size=(1600, 1200))
@@ -308,7 +309,7 @@ def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None, l
                 25, non_manifold_edges=False), color="#222222", line_width=1.3)
         elif not strong or len(pair) == 1:  # a pair is drawn by _mark
             solid = strong or not pair
-            draw(plot, shape, colour, cut, 1.0 if solid else 0.07,
+            draw(plot, shape, colour, cut, 0.2 if part.id in half else 1.0 if solid else 0.07,
                  "#222222" if solid else None)
     if not drawn:
         raise Refusal(BAD_REQUEST, "nothing is left to draw", cut_away=gone)
@@ -319,7 +320,7 @@ def write(path, parts, colours, *, view="iso", cut=None, pair=(), gap_mm=None, l
                         size=(0.22, 0.026 * len(named) + 0.01), loc="upper left")
     for point in marks:
         plot.add_mesh(pv.Sphere(radius=1.0, center=point), color=OVERLAP)
-    if pair:
+    if pair or half:
         plot.enable_depth_peeling(20)
     if len(pair) == 2:
         _mark(plot, [shapes[key] for key in named], [drawn[key] for key in named], gap_mm)
