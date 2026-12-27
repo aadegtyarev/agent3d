@@ -29,7 +29,7 @@ A path takes the worst of its pairs: `blocked`, then `unknown`, then `at_risk`, 
 The required clearance depends on [what the bodies are made of](model3d.md#bodies). `measured=False` adds to it.
 
 - **A body without `Body`** has no required clearance: `clear` then judges only overlap, and `clearance_not_evaluated` counts such pairs.
-- **`at_risk` with `reason: no_overlap`** means no overlap was found, but the gap is below the required clearance; `--request` shows `gap_mm` and `required_mm`. `gap_mm` 0 is touching: a lid on its box always gives it. Accept it on purpose and write that down.
+- **`at_risk` with `gap_mm: 0`** is touching: the bodies meet without an overlap. A lid on its box always gives it. Accept it on purpose and write that down.
 
 ## The answer
 
