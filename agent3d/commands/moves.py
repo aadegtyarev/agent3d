@@ -9,6 +9,7 @@ from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.checks.disassemble import disassemble as take_apart
 from agent3d.common import build, command_line, select
 from agent3d.commands.check import options
+from agent3d.scene import in_state
 
 AT_REST = ("Slow tipping without a push or momentum: the bodies of the state as one rigid "
            "thing on a flat hard floor, no slipping, wheels locked, motors not counted.")
@@ -46,7 +47,8 @@ def rest(args):
     scene, states, _ = build(module, args)
     state = state_of(args, "rest", scene, states)
     return {**project.head(args, scene), "state": state.name,
-            **lie([part for part in scene.instances if part.id in state.installed]),
+            **lie([part for part in in_state(scene, state).instances
+                   if part.id in state.installed]),
             "limitation": AT_REST}
 
 
@@ -107,7 +109,7 @@ def _chain(args, chains, scene, states, chain):
     state = state_of(args, "stack", scene, states, chain.state)
     out = set(state.excluded) | {screw.id for screw in scene.screws}
     out |= {part.id for part in scene.instances if part.wire}
-    parts = {part.id: part for part in scene.instances
+    parts = {part.id: part for part in in_state(scene, state).instances
              if part.id in state.installed and part.id not in out}
     record, point = chains.answer(parts, chain)
     return {**record, "state": state.name}, point
@@ -120,8 +122,9 @@ def _cut(axis, point):
 
 
 UNLIT = ("Rays on a grid of step_deg: a body thinner than missed_below_mm at reach_mm may "
-         "pass between them, and a thin wire right across the whole field can be missed; curved surfaces are triangles up to curved_mm off. Only the "
-         "bodies drawn, in the pose drawn, all opaque: not glare, crosstalk, a window's own "
+         "pass between them, and a thin wire right across the whole field can be missed; "
+         "curved surfaces are triangles up to curved_mm off. Only the bodies drawn, "
+         "in the pose drawn, all opaque: not glare, crosstalk, a window's own "
          "reflections or lens distortion. edge_deg: the outline of the spot over a straight "
          "edge; not how much of it the sensor needs, its delay or the braking distance.")
 NO_SIGHTS = ('this model declares no field of view. In model3d.py: Scene(…, sights=('
@@ -151,7 +154,8 @@ def sight(args):
 
 def _sight(args, fields, scene, states, one):
     state = state_of(args, "sight", scene, states, one.state)
-    parts = {part.id: part for part in scene.instances if part.id in state.installed}
+    parts = {part.id: part for part in in_state(scene, state).instances
+             if part.id in state.installed}
     if gone := [name for name in (*one.ignore, *one.wheels) if name not in parts]:
         raise Refusal(BAD_REQUEST, f"sight {one.name!r} names bodies that are absent in the "
                                    f"state {state.name!r}: {', '.join(gone)}")
@@ -175,7 +179,7 @@ def drop(args):
     if scene.drop is None:
         raise Refusal(BAD_REQUEST, NO_DROP)
     state = state_of(args, "drop", scene, states, scene.drop.state)
-    parts = [part for part in scene.instances if part.id in state.installed
+    parts = [part for part in in_state(scene, state).instances if part.id in state.installed
              and not (part.body and part.body.made == "virtual")]
     return {**project.head(args, scene), "state": state.name,
             **fall.answer(parts, scene.drop), "limitation": FELL}

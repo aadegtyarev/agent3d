@@ -18,6 +18,9 @@ FAR_MM = 20.0
 NOISE_MM3 = 1e-6
 """the volume the kernel may find between bodies that only touch"""
 
+TOUCH_MM = 1e-4
+"""solids this near touch"""
+
 # id of a shape -> what was computed of it. The shape is kept too, so that its
 # id cannot be reused by another body.
 _MESHES, _SWEEPS = {}, {}
@@ -70,19 +73,39 @@ def overlap(first, second, limit):
                 triangles_overlap_mm3=common.volume())
 
 
-def shared(moving, fixed, axis, stroke):
+def passed(placed, moving, fixed, axis, stroke, offset):
     """(volume the two share where they stand, volume of the fixed body in the
-    space the moving one passes, what the triangles may add to the latter)."""
+    space the moving one passes beyond that, what the triangles may add to the
+    latter). placed has its box at the offset, moving is as drawn."""
     body, slack = _mesh(moving)
     obstacle, more = _mesh(fixed)
     rest = body ^ obstacle
-    space, _ = _space(moving, axis, stroke, (0.0, 0.0, 0.0))
-    passed = space ^ obstacle
+    space, _ = _space(placed, axis, stroke, offset)
+    new = (space ^ obstacle) - rest
     # A new piece may be a skin the triangles made up, but only as thick as
     # they are inexact, over half of its surface.
     skin = sum(min(piece.volume(), (slack + more) * piece.surface_area() / 2)
-               for piece in (passed - rest).decompose())
-    return rest.volume(), passed.volume(), skin
+               for piece in new.decompose())
+    return rest.volume(), new.volume(), skin
+
+
+def shared_at(moving, fixed, ways):
+    """(volume the two share, of it outside the overlap at rest, what the
+    triangles may add) with the moving body, as drawn, shifted by each way."""
+    body, slack = _mesh(moving)
+    obstacle, more = _mesh(fixed)
+    rest = body ^ obstacle
+    for way in ways:
+        common = body.translate(way) ^ obstacle
+        # New to the fixed body, or to the moving one, which carries rest along.
+        new = max((common - rest).volume(), (common - rest.translate(way)).volume())
+        yield (common.volume(), new,
+               (slack + more) * common.surface_area() / 2)
+
+
+def touching(one, other):
+    """Do the solids touch or overlap where they stand?"""
+    return _solid(one).distance_to(_solid(other)) <= TOUCH_MM
 
 
 def _apart(moving, obstacle, slack, axis, distance, offset):

@@ -12,7 +12,7 @@ from .answer import BAD_REQUEST, Refusal
 from .boxes import AXES, is_number
 from .checks import triangles
 from .rest import _hull, centroid_of, mass_of
-from .scene import Cooling
+from .scene import Cooling, in_state
 
 TOUCH_MM = 0.5
 HULL_EXCESS = 1.3
@@ -395,6 +395,7 @@ def _notes(spec, bodies, load, over_built, doubtful_hull):
 
 def answer(scene, state):
     """The whole answer about the enclosure of the scene in one state."""
+    scene = in_state(scene, state)
     installed = set(state.installed)
     spec = _checked(scene, installed)
     walls = [p for p in scene.instances if p.id in spec.bodies]

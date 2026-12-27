@@ -47,6 +47,43 @@ A body that is in place but is no obstacle (a wire that leaves with its module) 
 
 Each state gets an [`assembled:` request](check.md#overlaps-as-assembled-and-mated) by itself. Bodies that overlap on purpose are named in [`mated`](check.md#overlaps-as-assembled-and-mated).
 
+## A body's shape in a state
+
+A soft part is drawn as printed and stands squeezed; a sprung part stands lower. `State(..., shapes={ID: solid})` gives a body the solid it is in that state, in the coordinates of the scene: another shape, or the same one elsewhere. Its `Body` stays. A few states describe a stroke; the tool neither bends anything nor computes forces.
+
+```python
+"""A cup on a soft cushion: uv run agent3d check"""
+from build123d import Pos
+
+from agent3d import Body, Operation, Scene, State, Step, cad
+
+
+def load():
+    petg = Body(material="petg", made="printed")
+    frame = (cad.box(-12, 12, -8, 8, -2, 0) + cad.box(-12, -11, -8, 8, 0, 20)
+             + cad.box(11, 12, -8, 8, 0, 20))
+    cup = cad.box(-8, 8, -8, 8, 10, 14)
+    cushion = cad.box(-8, 8, -8, 8, 0, 10)          # as printed
+    buckled = cad.box(-9.8, 9.8, -8, 8, 0, 4)       # after 6 mm of fall: lower and wider
+    parts = (cad.solid("frame", frame, petg), cad.solid("cup", cup, petg),
+             cad.solid("cushion", cushion, Body(material="tpu", made="printed")))
+    names = tuple(part.id for part in parts)
+    states = {"rest": State("rest", names),
+              "fallen": State("fallen", names,
+                              shapes={"cushion": buckled, "cup": Pos(0, 0, -6) * cup})}
+    # assembled:fallen finds what the buckled cushion runs into; a short move tells the gaps.
+    room = dict(state="fallen", group=("cup", "cushion"), limit_mm3=0,
+                paths=[Operation("up", (Step("+Z", 5),))])
+    return Scene("cup", parts), states, {"fallen:room": room}
+```
+
+- **Looked at in the state:** `check` (moves, `assembled:`, also in the request's own `scene`; `screw:` in the state the screw is driven in; `wire:` checks the ends in every state that holds the wire and shapes an end body), [`challenge`](challenge.md), [`disassemble`](disassemble.md), [`rest`](rest.md), [`heat`](heat.md), [`stack`](stack.md), [`sight`](sight.md), [`drop`](drop.md), [`export mujoco`](export.md), and [`picture`](picture.md) and `view` with `--state` (without it, when there are several states, every body is drawn as drawn).
+- **As drawn:** [`printing`, `parts`, `export 3mf`](printing.md) and [`drawings`](drawings.md): that is how it is made. [`strength`](strength.md) computes the drawn body too and names it in `shapes_not_used`.
+- `assembled:` judges overlaps only, not clearances. For the gaps of a buckled state add a short move request in it, as `fallen:room`. Nothing is checked between two states.
+- A [variant](#variants-parameters-own-scenes) that edits the body edits its shapes too (`grow_mm` needs a box). A wire and a screw cannot have shapes. A body installed nowhere in the state cannot either.
+- A request whose own `scene` draws a body differently from the main scene cannot use a state that gives that body a shape: it is refused. Give the request a state of its own.
+- The mass of a body without `mass_g` follows the volume of the state's shape: give `mass_g` to a soft part.
+
 ## Requests
 
 A request is `dict(state, group, paths, limit_mm3)`: a state, the group that moves together, its paths, and the overlap volume that is not yet an obstacle (usually 0 or 1).

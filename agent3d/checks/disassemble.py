@@ -9,21 +9,24 @@ can free: no other order would free more.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+from dataclasses import replace
 from itertools import product
-from math import ceil, prod
+from math import ceil
 
-from agent3d.boxes import AXES, opposite, parse_axis, swept_box
+from agent3d.boxes import AXES, parse_axis
 from agent3d.forking import WORKERS, forked
 from agent3d.operation import Operation, Step
+from agent3d.scene import in_state
+from . import mated
 from .engine import AT_RISK, CLEAR, evaluate
 
 # What the geometry cannot tell of a pair; any other doubt is only a risk.
 UNTOLD = ("no_pose_witness", "CAD error")
-NOISE_MM3 = 1e-6
 
 
 def disassemble(scene, state, groups, *, workers=WORKERS, timeout=None):
     """(the steps in order, what blocks the bodies that are left)."""
+    scene = in_state(scene, state)
     order = [key for key in state.installed if key not in state.excluded]
     candidates = _candidates(order, groups)
     jobs = [(group, axis) for group in candidates for axis in AXES]
@@ -54,16 +57,18 @@ def _way(scene, state, order, group, axis):
     """One candidate in one direction: the stroke that takes it out, and why
     each (moving, obstacle) pair blocks it or is at risk."""
     stroke = _stroke(scene, order, group, axis)
-    answer = evaluate(scene, state, group, Operation(axis, (Step(axis, stroke),)), limit=0.0)
+    # Mated pairs are judged below, by the proof alone.
+    answer = evaluate(scene, replace(state, mated={}), group,
+                      Operation(axis, (Step(axis, stroke),)), limit=0.0)
     blocked = {_pair(row): "overlap" for row in answer["witnesses"]}
     risked = {_pair(row): row["reason"] if row.get("reason") in UNTOLD
               else "gap below the clearance" for row in answer["risks"]}
     for row in answer["unresolved"]:
         (blocked if row["reason"] in UNTOLD else risked)[_pair(row)] = row["reason"]
     parts = {part.id: part for part in scene.instances}
-    mated = set(map(frozenset, state.mated))
+    pairs = set(map(frozenset, state.mated))
     for one, other in product(group, order):
-        if other in group or frozenset((one, other)) not in mated:
+        if other in group or frozenset((one, other)) not in pairs:
             continue
         blocked.pop((one, other), None)
         risked.pop((one, other), None)
@@ -78,34 +83,14 @@ def _pair(row):
 
 
 def _mated(one, other, axis, stroke):
-    """Why a pair that overlaps by design blocks a direction, or None.
-
-    Pulled apart, the two must not share more than they do where they stand:
-    a screw leaves its thread and does not go sideways. The whole passed space
-    is measured, so nothing between two poses is missed, and from both sides:
-    what one body passes of the other, and the other way round.
-    """
-    back = opposite(axis)
+    """Why a pair that overlaps by design blocks a direction, or None: pulled
+    apart, the two must not share more than they do where they stand (a screw
+    leaves its thread and does not go sideways)."""
     try:
-        for moving, fixed, way in ((one, other, axis), (other, one, back)):
-            rest, passed, inexact = _shared(moving, fixed, way, stroke)
-            if passed > 1.01 * rest + inexact + NOISE_MM3:
-                return "more overlap than at rest"
+        more, _ = mated.excess(one, other, axis, stroke)
     except Exception as error:
         return f"CAD error: {error}"
-    return None
-
-
-def _shared(moving, fixed, axis, stroke):
-    if moving.shape is None and fixed.shape is None:  # boxes are arithmetic
-        swept = swept_box(moving.bounds, axis, stroke)
-        return _common(moving.bounds, fixed.bounds), _common(swept, fixed.bounds), 0.0
-    from .probe import shared
-    return shared(moving, fixed, axis, stroke)
-
-
-def _common(a, b):
-    return prod(max(0.0, min(a[i + 1], b[i + 1]) - max(a[i], b[i])) for i in (0, 2, 4))
+    return "more overlap than at rest" if more else None
 
 
 def _stroke(scene, order, group, axis):

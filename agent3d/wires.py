@@ -124,8 +124,10 @@ def requests(scene, states, others, judged):
             and None not in part.wire.ends
             and len(set(part.wire.ends) & set(one["group"])) == 1)
         held = [key for key in judged if _holds(states[key], part)]
+        # A state that gives an end body another shape may move it off the end.
+        also = tuple(key for key in held[1:] if set(states[key].shapes) & set(part.wire.ends))
         found[name] = dict(state=(held or list(states))[0], wire=part.id, moves=moves,
-                           held=bool(held))
+                           held=bool(held), also=also)
     return found
 
 
@@ -169,7 +171,7 @@ def _trimmed(part, into):
     return replace(part, shape=shape) if shape.solids() else None
 
 
-def answer(scene, request):
+def answer(scene, request, also=()):
     """The answer of `wire:ID`: does it reach, is it long enough, does it bend
     no tighter than allowed, is it looked at where it stands."""
     parts = {part.id: part for part in scene.instances}
@@ -177,6 +179,9 @@ def answer(scene, request):
     wire = part.wire
     apart = [_apart(wire, *move) for move in request["moves"]]
     bad = [*_unplugged(wire, parts), *_short(wire, apart)]
+    for name, other in also:  # (state, the scene as it is there)
+        there = {one.id: one for one in other.instances}
+        bad += [(f"in state {name}: {text}", at) for text, at in _unplugged(wire, there)]
     unheld = [] if request["held"] else [
         ("in no state together with both its ends that is checked as assembled: its room "
          "is not checked", _ends(wire))]

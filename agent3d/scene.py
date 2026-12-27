@@ -6,7 +6,7 @@ installed but not obstacles, and why the rest are absent.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 MADE = ("printed", "bought", "machined", "virtual")
 """the allowed values of Body.made"""
@@ -361,3 +361,18 @@ class State:
     in its socket, a press fit"""
     absent: dict = field(default_factory=dict)
     """instance ID -> why it is not installed in this state"""
+    shapes: dict = field(default_factory=dict, repr=False)
+    """instance ID -> the solid the body is in this state, in the coordinates of
+    the scene, instead of the drawn one: a soft part squeezed, a part moved.
+    Its Body stays. Not in the repr: a solid's has no lasting text."""
+
+
+def in_state(scene, state):
+    """The scene as it is in a state: every body that state.shapes names has
+    that solid. Whatever looks at a scene in a state asks here."""
+    if not state.shapes:
+        return scene
+    from . import cad
+    return replace(scene, instances=tuple(
+        part if (shape := state.shapes.get(part.id)) is None or shape is part.shape
+        else cad.reshaped(part, shape) for part in scene.instances))

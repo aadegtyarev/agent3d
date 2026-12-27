@@ -16,6 +16,15 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 - New [`sight`](sight.md): whether a camera or sensor sees past your own bodies, where its spot lies on the floor and how much is left at a table edge. Declare `Scene(sights=(Sight(...),))`; `picture --sight` draws the fields. Existing answers and fingerprints of bodies do not change.
 
+## 27.12.2026: the shape of a body in a state
+
+- **[`State(shapes={ID: solid})`](model3d.md#a-bodys-shape-in-a-state):** the body as it stands in that state, such as a soft part squeezed or buckled. Where a soft part is in `excluded` because it gives way, give it its shape in that state and remove it from `excluded`. Models without `shapes` answer as before.
+
+## 27.12.2026: seats a move leaves, `mated` on a path
+
+- **A part lifted off its support is no longer `at_risk` with `gap_mm: 0`** on a straight path of `check` and in `disassemble`: the gap is measured once the move has left the seat ([how](check.md#how-a-pair-is-judged)). Before you drop an accepted `at_risk` of such a seat, look at its row in `seats` (`check --request NAME`): `required_mm` says how low a lip or a rib beside the seat stays unseen ([limits](check.md#how-a-pair-is-judged)); look for one in the model. Where a pair is still `at_risk`, its `gap_mm` is now a real shortage.
+- **`mated` acts on straight paths of `check`** ([how](check.md#overlaps-as-assembled-and-mated)): a pair that comes apart is free, one that drags through the other is `at_risk`, one whose overlap grows is `blocked`. Remove a body from `excluded` of a state where it was excluded only because its `mated` overlap locked a move. A screw moved alone comes out of its thread along its axis; anything else moved against a thread is `blocked`, as before. [`disassemble`](disassemble.md) takes a pair apart only when nothing new is passed at all (before: up to 1 % more than at rest). [`challenge`](challenge.md) does not challenge mated pairs.
+
 ## 27.12.2026: wires
 
 - New [`cad.wire`](wires.md): a tube through your points as a body of the assembly; `check` answers `wire:ID` about bend and length and lists the lengths in `wires`; `parts` buys them; `picture --problem wire:ID` marks the place. If you drew wires as solids of your own, replace them and remove them from `excluded`: `disassemble` leaves them out by itself. Name connectors, not printed walls, as `ends`. Models without wires answer as before; the first `--since` after the update recalculates everything once.

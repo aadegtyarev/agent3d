@@ -18,6 +18,7 @@ def build(module, args):
     if args.variant is not None:
         edits = variants.edits(module, args.variant)
         scene = variants.apply(scene, edits)
+        states = variants.apply_to_states(states, edits)
         requests = variants.apply_to_requests(requests, edits)
     return scene, states, requests
 

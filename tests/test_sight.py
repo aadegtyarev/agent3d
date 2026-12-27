@@ -241,6 +241,14 @@ class Command(unittest.TestCase):
                 code = main(["sight", "--project", folder, "--json", *args])
         return code, json.loads(out.getvalue())
 
+    def test_a_body_is_seen_in_the_shape_of_the_state(self):
+        moved = MODEL.replace(
+            'State("built", ', 'State("built", shapes={"wall": cad.box(0, 1, 190, 191, 0, 1)}, ')
+        moved = moved.replace("import Instance", "import cad, Instance")
+        self.assertNotEqual(moved, MODEL)
+        code, answered = self.run_sight(model=moved % "")
+        self.assertEqual((code, answered["summary"]), (0, {"clear": 2}), answered)
+
     def test_answers_filters_and_refuses(self):
         code, answered = self.run_sight()
         self.assertEqual((code, answered["summary"]), (0, {"blocked": 1, "clear": 1}))

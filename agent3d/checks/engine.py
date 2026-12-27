@@ -17,7 +17,8 @@ from math import isfinite, prod
 from agent3d import wires
 from agent3d.boxes import along, box_gap, peak_overlap, shifted, swept_box
 from agent3d.project import state_problem
-from . import clearance
+from agent3d.scene import in_state
+from . import clearance, mated
 
 BLOCKED = "blocked"
 UNKNOWN = "unknown"
@@ -25,8 +26,9 @@ AT_RISK = "at_risk"
 CLEAR = "clear"
 
 # Where the evidence of a pair goes in the answer. A free pair leaves none.
-WITNESS, RISK, UNRESOLVED, THREADED = EVIDENCE = (
-    "witnesses", "risks", "unresolved", "threaded")
+# The last two, like a thread, change no verdict; they are said only when found.
+WITNESS, RISK, UNRESOLVED, THREADED, SEATS, MATED = EVIDENCE = (
+    "witnesses", "risks", "unresolved", "threaded", "seats", "mated")
 FREE = None
 
 THREAD_REASON = ("threaded connection: the margin rule does not apply to it, "
@@ -54,7 +56,10 @@ def evaluate(scene, state, group, operation, *, limit, probe=None):
     if operation.turns:
         found, not_judged, gaps = _turning().walk(moving, obstacles, operation, limit, probe)
     else:
-        (found, not_judged), gaps = _walk(moving, obstacles, operation, limit, probe), None
+        found, not_judged = _walk(moving, obstacles, operation, limit, probe,
+                                  _mates(scene, state, group))
+        gaps = None
+    found = {kind: rows for kind, rows in found.items() if rows or kind not in (SEATS, MATED)}
 
     result = (BLOCKED if found[WITNESS] else UNKNOWN if found[UNRESOLVED]
               else AT_RISK if found[RISK] else CLEAR)
@@ -75,16 +80,40 @@ def _said(index, step):
     return said
 
 
-def _walk(moving, obstacles, operation, limit, probe):
+def _mates(scene, state, group):
+    """{pair: why} of the mated pairs that the move may open. A screw's thread
+    holds, unless the screw alone moves."""
+    parts = {part.id: part for part in scene.instances}
+    records = {frozenset((screw.id, screw.into)): screw.id for screw in scene.screws}
+    found = {}
+    for pair, why in state.mated.items():
+        pair = frozenset(pair)
+        threads = ({records[pair]} if pair in records else
+                   {key for key in pair if key in parts and parts[key].body
+                    and parts[key].body.thread})
+        if not threads or len(group) == 1 and group[0] in threads:
+            found[pair] = why
+    return found
+
+
+def _walk(moving, obstacles, operation, limit, probe, mates):
     """(evidence, pairs not judged) along a path of straight steps."""
     found = {kind: [] for kind in EVIDENCE}
     not_judged = 0
     for index, step, offset, distance in _sweeps(operation):
-        for part in _placed(moving, offset):
+        for drawn, part in zip(moving, _placed(moving, offset)):
             for fixed in obstacles:
-                kind, row = _judge(part, fixed, step, limit, probe, offset)
+                why = mates.get(frozenset((part.id, fixed.id)))
+                # A pair that shares nothing where it stands is an ordinary one.
+                if why is not None and "overlap_mm3" in (_overlap(drawn, fixed, 0.0) or {}):
+                    kind, row = _mate(drawn, part, fixed, step, limit, offset, why)
+                    not_judged += 1  # no clearance applies to it
+                else:
+                    kind, row = _judge(part, fixed, step, limit, probe, offset)
+                    if kind is RISK and not distance:  # nothing has moved yet
+                        kind, row = _leaving(part, fixed, step, limit, probe, row)
+                    not_judged += kind is FREE and "required_mm" not in row
                 if kind is FREE:
-                    not_judged += "required_mm" not in row
                     continue
                 row.update(step=index, axis=step.axis)
                 if "offset_mm" in row:
@@ -92,6 +121,61 @@ def _walk(moving, obstacles, operation, limit, probe):
                     row["path_mm"] = distance + row["offset_mm"]
                 found[kind].append(row)
     return found, not_judged
+
+
+def _mate(drawn, part, fixed, step, limit, offset, why):
+    """A mated pair during one step: no clearance applies to it (mated.py)."""
+    pair = _pair(part, fixed, step)
+    if pair["gap"] > 0:
+        return FREE, _row(part, fixed, pair, pair["gap"])
+    kind, said = mated.judge(drawn, fixed, step, offset, limit)
+    return kind, dict(moving=part.id, obstacle=fixed.id, gap_mm=0.0, why=why, **said)
+
+
+def _leaving(part, fixed, step, limit, probe, row):
+    """A pair at risk that only touches where it stands is a seat the move may
+    leave: it is measured again after twice the required clearance of travel.
+
+    It must also open at once: after half the clearance of travel the gap is at
+    least half of that travel, which a lip or a rib beside the seat does not
+    give. The row says the gap of the rest of the step and after how far.
+    """
+    need = row.get("required_mm", 0.0)
+    if not (0 < 2 * need < step.stroke) or "detail" in row or not _touching(part, fixed):
+        return RISK, row
+    kind, after = _after(part, fixed, step, limit, probe, 2 * need)
+    if kind is FREE:
+        kind, near = _after(part, fixed, step, limit, probe, need / 2)
+        if kind in (FREE, RISK) and "detail" not in near and near["gap_mm"] >= need / 4 - 1e-9:
+            return SEATS, after
+        kind, after = RISK if kind is FREE else kind, near
+    if kind is UNRESOLVED or "detail" in after:
+        return RISK, row
+    return kind, after
+
+
+def _after(part, fixed, step, limit, probe, travel):
+    """The pair over the rest of the step, after this travel."""
+    way = along(step.axis, travel)
+    kind, row = _judge(replace(part, bounds=shifted(part.bounds, way)), fixed,
+                       replace(step, stroke=step.stroke - travel), limit, probe, way)
+    if "offset_mm" in row:
+        row["offset_mm"] += travel
+    return kind, dict(row, after_mm=travel)
+
+
+def _touching(part, fixed):
+    """Do the two touch where they are drawn, without sharing any volume (also
+    none within limit_mm3)? Not known: no."""
+    try:
+        if part.shape is None and fixed.shape is None:
+            apart = box_gap(part.bounds, fixed.bounds) > 1e-6
+        else:
+            from .probe import touching
+            apart = not touching(part, fixed)
+    except Exception:
+        return False
+    return not apart and _overlap(part, fixed, 0.0) is None
 
 
 def assembled(scene, state, *, limit=0.0):
@@ -102,7 +186,7 @@ def assembled(scene, state, *, limit=0.0):
     not either, and its overlap is shown.
     """
     why = {frozenset(pair): reason for pair, reason in state.mated.items()}
-    parts = [part for part in scene.instances
+    parts = [part for part in in_state(scene, state).instances
              if part.id in state.installed and part.id not in state.excluded]
     problem = state_problem(scene, state)
     found = {WITNESS: [], UNRESOLVED: [dict(bodies=[], reason=problem)] if problem else [],
@@ -159,7 +243,8 @@ def bad_pairs(record):
 
 def what_is_wrong(row):
     """A row of evidence in short: the overlap, the reason or the two gaps."""
-    for keys in (("overlap_mm3",), ("reason",), ("gap_mm", "required_mm")):
+    for keys in (("overlap_mm3",), ("reason", "new_mm3"),
+                 ("gap_mm", "required_mm", "after_mm")):
         if keys[0] in row and row[keys[0]] != "no_overlap":
             return {key: row[key] for key in keys if key in row}
     return {}
@@ -172,7 +257,7 @@ def comparable(scene, states, request):
     if "wire" in request:
         return False
     if "paths" not in request:
-        parts = [part for part in scene.instances
+        parts = [part for part in in_state(scene, state).instances
                  if part.id in state.installed and part.id not in state.excluded]
         mated = set(map(frozenset, state.mated))
         return any(box_gap(one.bounds, other.bounds) <= 0
@@ -202,7 +287,7 @@ def within_reach(scene, state, group, operation, touched):
 
 def _bodies(scene, state, group):
     """The moving bodies and the obstacles of a state, boxes first."""
-    parts = {part.id: part for part in scene.instances}
+    parts = {part.id: part for part in in_state(scene, state).instances}
     obstacles = [parts[key] for key in state.installed
                  if key not in group and key not in state.excluded]
     obstacles.sort(key=lambda part: part.shape is not None)

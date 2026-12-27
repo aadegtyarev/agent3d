@@ -18,6 +18,7 @@ from . import collision, rest, wires
 from .answer import BAD_REQUEST, Refusal
 from .boxes import along
 from .checks import triangles
+from .scene import in_state
 from .visual import model as look
 
 MARK = "agent3d export mujoco"
@@ -33,6 +34,7 @@ MOST_TRIANGLES = 200000
 
 def write(scene, state, folder, cache=None, timeout=collision.TIMEOUT):
     """Write the folder; what the answer says about it."""
+    scene = in_state(scene, state)
     parts = [p for p in scene.instances if p.id in state.installed
              and not (p.body and p.body.made == "virtual") and not p.wire]
     masses = {p.id: rest.mass_of(p) for p in parts}

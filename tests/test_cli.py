@@ -57,7 +57,7 @@ class CommandLine(unittest.TestCase):
 
     def test_a_state_is_taken_apart_and_an_unknown_one_is_reported(self):
         out = json.loads(run("--state", "with_stop", command="disassemble").stdout)
-        self.assertEqual([step["bodies"] for step in out["steps"]], [["stop"], ["body"]])
+        self.assertEqual([step["bodies"] for step in out["steps"]], [["body"], ["tab"]])
         unknown = run("--state", "NOPE", command="disassemble")
         self.assertEqual((unknown.returncode, json.loads(unknown.stdout)["status"]),
                          (1, "not_found"))
@@ -98,8 +98,8 @@ class CommandLine(unittest.TestCase):
         out = json.loads(error.stdout)
         self.assertEqual((out["variant"], out["compared_with_variant"]),
                          ("longer_tab", "default build"))
-        self.assertEqual(out["results"]["drawer_any_side"], "at_risk")
-        self.assertEqual(out["summary"], {"clear": 4, "blocked": 1, "at_risk": 1})
+        self.assertEqual(out["results"]["drawer_any_side"], "clear")
+        self.assertEqual(out["summary"], {"clear": 5, "blocked": 1})
         self.assertEqual([row["request"] for row in out["changes"]["changed"]],
                          ["drawer+X_stop", "drawer_any_side"])
 

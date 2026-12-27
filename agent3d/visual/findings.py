@@ -15,6 +15,7 @@ from agent3d.boxes import along
 from agent3d.checks import runner, turning
 from agent3d.checks.engine import bad_pairs, what_is_wrong
 from agent3d.report import same_model
+from agent3d.scene import in_state
 
 from . import layers, model, picture
 
@@ -56,7 +57,16 @@ def _check(report, scene, states, requests, drawn):
             paths += _ways(name, tag, record, states[request["state"]], request, drawn)
     said = [f"{len(old)} answers of check are {OLD}"] if old else []
     said += _excluded(report, states, requests, drawn)
+    said += _reshaped({requests[name]["state"] for name in report["results"] if name in requests},
+                      states)
     return findings, paths, said
+
+
+def _reshaped(names, states):
+    """What the page may draw with another shape than the answers looked at."""
+    return [f"state {name} has its own shape of {', '.join(sorted(states[name].shapes))}: "
+            "the page draws the shapes of its --state"
+            for name in sorted(names) if states[name].shapes]
 
 
 def _excluded(report, states, requests, drawn):
@@ -90,7 +100,8 @@ def _marks(name, tag, record, scene, states, request):
 def _place(scene, states, request, record, row, bodies):
     """Where the pair of a row meets, in the pose of the row; None when the
     model no longer has it."""
-    scene, state = request.get("scene", scene), states[request["state"]]
+    state = states[request["state"]]
+    scene = in_state(request.get("scene", scene), state)
     parts = [part for part in scene.instances if part.id in state.installed]
     if len(bodies) != 2 or not set(bodies) <= {part.id for part in parts}:
         return None
@@ -137,12 +148,14 @@ def _steps(report, scene, states, requests, drawn):
     path = dict(title=f"disassemble, {report['state']}: {report['verdict']}", moves=moves,
                 hide=hide)
     said = ["a disassemble answer keeps no version of the model: make it again after an edit"]
-    return [], [path] if moves else [], said
+    return [], [path] if moves else [], said + _reshaped({report["state"]}, states)
 
 
 def _heat(report, scene, states, requests, drawn):
     """The problems of a `heat --json` answer, in the middle of their bodies."""
     same_model(report, dict(model=scene.model))
+    if report.get("state") in states:
+        scene = in_state(scene, states[report["state"]])
     middles = {part.id: [round(float(value), 2) for value in
                          np.reshape(part.bounds, (3, 2)).mean(axis=1)]
                for part in scene.instances if part.id in drawn}

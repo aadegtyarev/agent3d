@@ -13,6 +13,7 @@ from agent3d.part_key import installed
 from agent3d.project import state_problem
 from agent3d.forking import WORKERS, forked
 from agent3d.report import same_model, summary
+from agent3d.scene import in_state
 from .engine import AT_RISK, BLOCKED, CLEAR, EVIDENCE, UNKNOWN, assembled, evaluate
 from .incremental import changed, select, versions
 
@@ -27,14 +28,17 @@ def answer(scene, states, request):
     One free path is enough, so the search stops there, unless the request
     asks for every path: then free_paths lists all the ways that are free.
     """
+    state = states[request["state"]]
+    drawn = request.get("scene", scene)
+    scene = in_state(drawn, state)
     if "wire" in request:
-        return wires.answer(scene, request)
+        return wires.answer(scene, request, [(name, in_state(drawn, states[name]))
+                                             for name in request["also"]])
     if "paths" not in request:
-        return assembled(scene, states[request["state"]])
-    scene = request.get("scene", scene)
+        return assembled(scene, state)
     tried = []
     for operation in request["paths"]:
-        tried.append(evaluate(scene, states[request["state"]], request["group"],
+        tried.append(evaluate(scene, state, request["group"],
                               operation, limit=request["limit_mm3"]))
         if tried[-1]["result"] == CLEAR and not request.get("every_path"):
             break
@@ -117,19 +121,29 @@ def _fingerprint(scene, states, request):
     if "wire" in request:
         bodies = versions(scene)
         ends = next(p.wire.ends for p in scene.instances if p.id == request["wire"])
-        asked = (states[request["state"]], request["moves"], request["held"],
+        asked = (_said(states[request["state"]]), request["moves"], request["held"],
                  [bodies.get(key) for key in (request["wire"], *ends)])
+        asked += tuple(_said(states[name]) for name in request["also"])
         return sha256(repr(asked).encode()).hexdigest()[:16]
     if "paths" not in request:
         state = states[request["state"]]  # a body it forgets makes it unknown
-        return sha256(repr((state, state_problem(scene, state))).encode()).hexdigest()[:16]
+        asked = _said(state), state_problem(scene, state)
+        return sha256(repr(asked).encode()).hexdigest()[:16]
     own = request.get("scene")
     bodies = {} if own is None else versions(own)
     if None in bodies.values():
         return None
-    asked = (states[request["state"]], tuple(request["group"]), request["limit_mm3"],
+    asked = (_said(states[request["state"]]), tuple(request["group"]), request["limit_mm3"],
              bool(request.get("every_path")), tuple(request["paths"]), sorted(bodies.items()))
     if "screw" in request:
         screw, part = request["screw"]
         asked += (replace(screw, shape=None), part.geometry)
     return sha256(repr(asked).encode()).hexdigest()[:16]
+
+
+def _said(state):
+    """A state as a fingerprint holds it: its shapes by their versions."""
+    if not state.shapes:
+        return state
+    from agent3d import cad
+    return state, sorted((key, cad.version(shape)) for key, shape in state.shapes.items())

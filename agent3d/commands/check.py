@@ -20,7 +20,7 @@ LIMITATION = ("The check covers the swept volume of the moving body against the 
               "assembly, and the numerical accuracy of the CAD kernel is not "
               "established.")
 DOUBT = ("Only overlaps are challenged: not the measured gaps, not the required margin, "
-         "not how a screw sits. The exact solids are placed along the free paths in "
+         "not how a screw sits, not mated pairs. The exact solids are placed along the free paths in "
          "steps of step_mm where they are close: an overlap that lasts for less of the "
          "way can be missed. At most three faults are planted per path, on the nearest "
          "obstacles; assembled: requests and pairs of two boxes get none, and a request "
@@ -36,6 +36,15 @@ WIRES = (" In wires, buy_mm is the bought length, else the path with slack_mm an
          "wire is a stiff tube along the given points: no sag, no routing is searched; "
          "within end_mm of an end its contact with that end's body is not judged; a move "
          "of one end body does not look at what the wire meets on the way.")
+
+SEATS = (" A pair listed in seats was measured only after the move had left the seat: "
+         "what reaches no higher than required_mm/4 above the seat, or no higher than "
+         "required_mm while required_mm/4 or more aside, is not seen as a shortage.")
+MATED = (" No clearance is applied anywhere on the two bodies of a mated pair: a path "
+         "judges how their overlap changes.")
+ONE_STATE = (" screw: looks only at the state in which the screw is driven; wire: judges "
+             "bend and length once, and the ends in the states that hold the wire and "
+             "shape an end body.")
 
 ORDER = (BLOCKED, UNKNOWN, AT_RISK, CLEAR)
 
@@ -79,6 +88,7 @@ def _run_model(module, args):
     if edits is not None:
         earlier = dict(current, params=args.params)  # the ordinary build
         scene = variants.apply(scene, edits)
+        states = variants.apply_to_states(states, edits)
         chosen = variants.apply_to_requests(chosen, edits)
         current = runner.run(args.project, scene, states, chosen, base=earlier,
                              **options(args))
@@ -96,9 +106,21 @@ def _run_model(module, args):
     if wired:
         out["wires"] = wired
     out.update(results=report.verdicts(current, "result"),
-               limitation=LIMITATION + (WIRES if wired else ""),
+               limitation=LIMITATION + (WIRES if wired else "")
+               + _limits(current["results"], states),
                **({"next": ready} if ready else {}))
     return out, len(scene.instances)
+
+
+def _limits(records, states):
+    """What else these answers do not say."""
+    paths = [path for record in records.values() for path in record.get("paths", ())]
+    mated = any(path.get("mated") or any("why" in row for kind in ("witnesses", "risks",
+                "unresolved") for row in path[kind]) for path in paths)
+    shaped = any(state.shapes for state in states.values()) and any(
+        name.startswith(("screw:", "wire:")) for name in records)
+    return (SEATS if any(path.get("seats") for path in paths) else "") \
+        + (MATED if mated else "") + (ONE_STATE if shaped else "")
 
 
 def _answer(args, scene, current, earlier):

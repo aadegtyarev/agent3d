@@ -68,6 +68,19 @@ class Screws(unittest.TestCase):
         self.assertEqual([(step["bodies"], step["axis"]) for step in steps],
                          [(["s"], "+Z"), (["box"], "-Z")])
 
+    def test_a_screw_leaves_along_its_axis_and_still_holds_and_locks(self):
+        def moved(group, axis):
+            scene, states, _ = lidded().load()
+            request = dict(state="open", group=group, limit_mm3=0,
+                           paths=[Operation(axis, (Step(axis, 20),))])
+            module = types.SimpleNamespace(load=lambda: (scene, states, {"move": request}))
+            return results(module)["move"]
+        self.assertEqual(moved(("s",), "+Z"), "clear")
+        self.assertEqual(moved(("lid",), "+Z"), "blocked")  # the head holds it
+        self.assertEqual(moved(("box",), "-Z"), "blocked")  # a screwed-on part stays
+        self.assertEqual(moved(("lid", "s"), "+Z"), "blocked")  # and so does lid with screw
+        self.assertEqual(moved(("box", "lid"), "+X"), "blocked")  # sideways off the screw
+
     def test_a_moved_screw_is_checked_again(self):
         first = runner.run("m", *project.read(lidded()), workers=1)
         same = runner.run("m", *project.read(lidded()), base=first, workers=1)

@@ -37,6 +37,19 @@ def apply(scene, edits):
         for part in scene.instances))
 
 
+def apply_to_states(states, edits):
+    """The states, with the edits applied to their own shapes of the bodies."""
+    by_id = {edit["instance"]: edit for edit in edits}
+    return {name: replace(state, shapes={key: _shape(key, shape, by_id[key]) if key in by_id
+                                         else shape for key, shape in state.shapes.items()})
+            for name, state in states.items()}
+
+
+def _shape(key, shape, edit):
+    from agent3d import cad
+    return change(cad.solid(key, shape), edit).shape
+
+
 def apply_to_requests(requests, edits):
     """The requests, with the edits applied to the scenes of their own.
 
