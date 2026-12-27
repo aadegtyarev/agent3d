@@ -40,3 +40,7 @@ artifacts:
   title: 'Спецификация: утилита проверки прочности'
   id: qCcxLwLmgjWFVuirAQ011Q
   revision: 0e496702b3b4fbd495b25ac7740e551f
+- source: specs/product/manufacturing-ways.md
+  format: md
+  section: 1 · Продукт и исследования
+  title: 'Другие способы изготовления: исследование'
