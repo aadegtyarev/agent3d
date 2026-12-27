@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 27.12.2026: heat
+
+- New [`heat`](heat.md): how warm the air in a housing and its hot bodies get, and what helps. Declare `power_w` and `max_c` of the bodies and `Scene(heat=Enclosure(...))`. Other answers do not change, but the new packages (`ht`, `fluids`) count as another tool: the first `--since` after the update recalculates everything once.
+
 ## 27.12.2026: the model for a simulator
 
 - **[`agent3d export mujoco`](export.md)** writes the MuJoCo model of a state: rigid bodies, masses and inertia from the solids, contact shapes, and the hinges declared with `Hinge` in `Scene(hinges=…)`. Replace a hand-written description of bodies and masses for MuJoCo with an include of it; friction, motors and control stay in your own file. Nothing else changes.

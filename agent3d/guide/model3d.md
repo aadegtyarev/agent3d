@@ -21,6 +21,7 @@
 | `hole` | for a printed body: `True` for contact by a hole, `False` by a surface |
 | `thread` | `True` for a thread |
 | `print_down` | the side of a printed body that goes on the bed: `"-Z"`, `"+X"`… or three numbers; see [printing](printing.md) |
+| `power_w`, `max_c` | heat given off and the highest temperature allowed, for [`heat`](heat.md) only; changing them recalculates nothing else |
 | `color` | `"#c8403c"`, the colour in [picture and view](picture.md); without it a palette colour that tells neighbours apart. Changing it recalculates nothing |
 | `mass_g`, `fill` | weighed or datasheet mass; without it `fill`, the share of the volume filled with material (0…1). Only [`rest`](rest.md) needs them |
 | `measured` | `False`: the size or position is not measured, so 1 mm (or your `unmeasured_mm`) is added to the required clearance |
@@ -68,6 +69,10 @@ Declare each screw once, as a [`Screw` record](check.md#screws) in `Scene.screws
 ## Loads
 
 `joints`, `loads` and `limits` of `Scene` are for [strength](strength.md#declaring-loads), which shows a whole file.
+
+## Heat
+
+`Scene(heat=Enclosure(...))` and `power_w`, `max_c` of bodies: [heat](heat.md).
 
 ## Names
 

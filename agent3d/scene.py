@@ -61,6 +61,11 @@ class Body:
     print_down: object = field(default=None, repr=False, compare=False)
     """the side of a printed body that goes on the bed: "-Z", "+X"… or three
     numbers, in the axes of the scene; None: the tool proposes one"""
+    power_w: object = field(default=None, repr=False, compare=False)
+    """the heat the body gives off, W: a number or (typical, peak); read by
+    `heat` only, as max_c"""
+    max_c: float = field(default=None, repr=False, compare=False)
+    """the highest temperature the body may reach, °C"""
 
 
 @dataclass(frozen=True)
@@ -75,6 +80,38 @@ class Printer:
     """the thinnest wall asked for; None: two lines of the nozzle"""
     gap_mm: float = 0.3
     """the narrowest gap or hole that still comes out open"""
+
+
+@dataclass(frozen=True)
+class Cooling:
+    """How the air of an enclosure is cooled besides its walls; all zero: closed."""
+    low_cm2: float = 0.0
+    """the open area of the openings low in the walls"""
+    high_cm2: float = 0.0
+    """the open area of the openings high in the walls"""
+    height_mm: float = None
+    """from the low openings up to the high ones; None: 0.8 of the height"""
+    fan_m3_h: float = 0.0
+    """a fan that blows through the enclosure, its free-air rating"""
+    stir: bool = False
+    """a fan that only moves the air inside"""
+
+
+@dataclass(frozen=True)
+class Enclosure:
+    """What `heat` needs to know about a housing: Scene(heat=Enclosure(...))."""
+    bodies: tuple
+    """the IDs of the walls; every other body inside them heats their air"""
+    ambient_c: tuple = (20.0, 30.0)
+    """(lowest, highest) temperature around the housing"""
+    vents: Cooling = None
+    """the openings and fans as built; None: closed"""
+    options: dict = None
+    """name -> Cooling to compare with; None: the tool's own"""
+    covered: tuple = ("-Z",)
+    """the sides that give off no heat, such as the one on a table"""
+    max_air_c: float = None
+    """the highest temperature the air inside may reach, °C"""
 
 
 @dataclass(frozen=True)
@@ -188,6 +225,8 @@ class Scene:
     """the Screws of the model"""
     hinges: tuple = ()
     """the Hinges of the model"""
+    heat: Enclosure = None
+    """the housing that `heat` answers about"""
 
 
 @dataclass(frozen=True)
