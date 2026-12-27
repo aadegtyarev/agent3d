@@ -161,7 +161,7 @@ yours.
 
 A hollow body with many openings, such as a robot's shell, takes minutes and up to a few gigabytes.
 The pieces are kept in `.cache/` of the project, by the version of the body. A decomposition is stopped
-after `--timeout` seconds for one body (300 by default) or at 3 GB; that body is then exported as its
+after `--timeout` seconds for one body (120 by default) or at 3 GB; that body is then exported as its
 convex hull, **which closes every hollow**, and `problems` of the answer names it. CoACD can be slow on plain
 shapes too (a block with one narrow slot runs into the limit), so read `problems`.
 
