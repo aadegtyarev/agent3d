@@ -37,9 +37,12 @@ OPTIONS = {
     "--timeout": dict(type=float, metavar="SECONDS",
                       help="how long a run may take (default 900); used by check, challenge, "
                            "disassemble"),
-    "--from": dict(dest="view", default="iso", metavar="VIEW",
+    "--from": dict(REPEATED, dest="view", metavar="VIEW",
                    help='front, back, left, right, top, bottom, iso (default) or '
-                        '"elevation,azimuth"'),
+                        '"elevation,azimuth"; repeated: one picture of all these views'),
+    "--sheet": dict(REPEATED, metavar="PATTERN",
+                    help="a sheet of SHEETS in model3d.py, or a pattern; may be repeated, "
+                         "then --out is a folder"),
     "--cut": dict(metavar="PLANE", help='a section, for example "Y=0"'),
     "--problem": dict(metavar="REQUEST",
                       help="show the worst pair that the answer of a request names"),
