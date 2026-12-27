@@ -43,10 +43,11 @@ class Panel:
     """((x0, x1), (y0, y1), (z0, z1)): the box that fills the panel, to come
     close; None: the drawn bodies"""
 
-    def __post_init__(self):
-        for name in ("bodies", "hide"):
+    def __post_init__(self):  # one thing without its comma is that thing
+        for name, one in (("bodies", str), ("hide", str), ("marks", (Label, Segment)),
+                          ("overlay", (str, dict))):
             value = getattr(self, name)
-            if isinstance(value, str):
+            if isinstance(value, one):
                 object.__setattr__(self, name, (value,))
 
 
@@ -56,3 +57,32 @@ class Sheet:
     title: str = ""
     columns: int = None
     """panels in a row; None: about as many as there are rows"""
+
+    def __post_init__(self):
+        if isinstance(self.panels, Panel):
+            object.__setattr__(self, "panels", (self.panels,))
+
+
+def sheets_of(module):
+    """SHEETS of the project, checked as far as it needs no model."""
+    found = getattr(module, "SHEETS", {})
+    if not isinstance(found, dict) or not all(isinstance(name, str) for name in found):
+        raise ValueError("SHEETS must be {name: Sheet([Panel(...), ...])}")
+    for name, sheet in found.items():
+        problem = _problem(sheet)
+        if problem:
+            raise ValueError(f"SHEETS[{name!r}]: {problem}")
+    return found
+
+
+def _problem(sheet):
+    if not isinstance(sheet, Sheet):
+        return "not a Sheet([Panel(...), ...])"
+    if not (isinstance(sheet.panels, (tuple, list)) and sheet.panels
+            and all(isinstance(panel, Panel) for panel in sheet.panels)):
+        return 'the panels come first: Sheet([Panel(...), ...], title="...")'
+    if not isinstance(sheet.title, str):
+        return f"title takes a text, not {sheet.title!r}"
+    if sheet.columns is not None and not (type(sheet.columns) is int and sheet.columns > 0):
+        return f"columns takes a whole number from 1, not {sheet.columns!r}"
+    return None

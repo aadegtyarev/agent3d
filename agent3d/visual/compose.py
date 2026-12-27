@@ -5,12 +5,15 @@ matplotlib (a dependency of VTK).
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+from itertools import product
 from pathlib import Path
 
 import matplotlib
 import numpy as np
 import pyvista as pv
 from PIL import Image, ImageDraw, ImageFont
+
+from agent3d.answer import BAD_REQUEST, Refusal
 
 from . import model, picture
 
@@ -26,25 +29,30 @@ def _font(size):
 
 def write(path, title, columns, panels):
     """Draw the panels, each a dict(caption, shapes: [(id, solid, colour,
-    opacity)], view, cut, frame, marks), into one PNG."""
+    opacity)], view, cut, frame, marks, at), into one PNG; return what to say
+    about the marks of each."""
     heading, text = _font(26), _font(19)
     step = SIZE[0] + _GAP
     width = columns * step - _GAP
     title = _wrapped(title, heading, width - 2 * _GAP) if title else ""
     captions = [_wrapped(one["caption"], text, SIZE[0] - 2 * _GAP) for one in panels]
-    top = _height(title, heading) + 2 * _GAP if title else 0
-    below = max(_height(one, text) for one in captions) + _GAP
+    top = _extent(title, heading)[1] + 2 * _GAP if title else 0
+    below = max(_extent(one, text)[1] for one in captions) + _GAP
     rows = -(-len(panels) // columns)
     sheet = Image.new("RGB", (width, top + rows * (below + SIZE[1])), "white")
     pen = ImageDraw.Draw(sheet)
     _centred(pen, title, heading, width / 2, _GAP)
+    told = []
     for number, (panel, caption) in enumerate(zip(panels, captions)):
         row, column = divmod(number, columns)
         x, y = column * step, top + row * (below + SIZE[1])
         _centred(pen, caption, text, x + SIZE[0] / 2, y)
-        sheet.paste(_view(panel), (x, y + below))
+        image, notes = _view(panel)
+        sheet.paste(image, (x, y + below))
+        told.append(notes)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     sheet.save(path)
+    return told
 
 
 def _wrapped(text, font, width):
@@ -66,25 +74,34 @@ def _extent(text, font):
     return box[2], box[3]
 
 
-def _height(text, font):
-    return _extent(text, font)[1]
-
-
 def _centred(pen, text, font, middle, y):
-    pen.multiline_text((middle - _extent(text, font)[0] / 2, y), text, font=font, fill=_INK,
-                       align="center")
+    pen.multiline_text((middle, y), text, font=font, fill=_INK, anchor="ma", align="center")
 
 
-def _plotter(panel, shapes):
-    """A plotter with the camera of the panel, and where points are in it."""
-    direction, up = picture.camera(panel["view"])
+def _plotter():
     plot = pv.Plotter(off_screen=True, window_size=SIZE)
     plot.set_background("white")
-    box = panel["frame"] or _around(shapes, panel["marks"])
+    return plot
+
+
+def _aim(plot, panel):
+    """The camera of the panel, set when its meshes are in the plot; return
+    where points are in the picture."""
+    direction, up = picture.camera(panel["view"])
+    box = panel["frame"] or _around([shape for _, shape, _, _ in panel["shapes"]],
+                                    panel["marks"])
     labelled = any("at" in mark for mark in panel["marks"])  # room for the texts
     pixel = picture.frame(plot, box, direction, up,
                           margin=1.0 if panel["frame"] else 1.45 if labelled else 1.08)
-    return plot, pixel
+    # Behind everything drawn: a body in front of the box must not be behind the camera.
+    _, focus, _ = plot.camera_position
+    drawn = np.array(list(product(*np.reshape(plot.bounds, (3, 2)))))
+    reach = 4 * np.linalg.norm(drawn - focus, axis=1).max()
+    scale = plot.camera.parallel_scale
+    plot.camera_position = [np.add(focus, reach * np.array(direction)), focus, up]
+    plot.camera.parallel_scale = scale
+    plot.reset_camera_clipping_range()
+    return pixel
 
 
 def _around(shapes, marks):
@@ -97,66 +114,92 @@ def _around(shapes, marks):
 
 
 def _view(panel):
-    shapes = [shape for _, shape, _, _ in panel["shapes"]]
-    plot, pixel = _plotter(panel, shapes)
+    plot = _plotter()
     if any(opacity < 1 for *_, opacity in panel["shapes"]):
         plot.enable_depth_peeling(20)
     for _, shape, colour, opacity in panel["shapes"]:
         picture.draw(plot, shape, colour, panel["cut"], opacity,
                      "#222222" if opacity == 1 else "#777777")
+    pixel = _aim(plot, panel)
     plot.enable_anti_aliasing("msaa", multi_samples=8)
     image = Image.fromarray(plot.screenshot(return_img=True))
     plot.close()
-    if panel["marks"]:
-        _marks(image, panel, pixel)
-    return image
+    return image, _marks(image, panel, pixel) if panel["marks"] else {}
 
 
 def _seen(panel, names):
-    """{ID: the pixel of the body nearest to the middle of what is seen of it};
-    a body that is behind others is left out."""
-    plot, _ = _plotter(panel, [shape for _, shape, _, _ in panel["shapes"]])
+    """{ID: the pixel of the body nearest to the middle of what is seen of it},
+    of its first pose that is seen; a body that is behind others is left out."""
+    plot = _plotter()
     plot.disable_anti_aliasing()
-    for number, (_, shape, _, _) in enumerate(panel["shapes"]):
+    asked = []  # the IDs of the meshes that are numbered
+    for key, shape, _, _ in panel["shapes"]:
         surfaces = list(model.faces(shape))
-        if surfaces:
-            plot.add_mesh(picture.mesh(surfaces), color=(number / 255, 0, 0), lighting=False)
-    flat = plot.screenshot(return_img=True)
+        if not surfaces:
+            continue
+        number, blue = (len(asked), 0) if key in names else (0, 255)
+        if key in names:
+            asked.append(key)
+        plot.add_mesh(picture.mesh(surfaces), lighting=False,
+                      color=(number % 256 / 255, number // 256 / 255, blue / 255))
+    _aim(plot, panel)
+    flat = plot.screenshot(return_img=True)[:, :, :3].astype(int)
     plot.close()
+    numbers = np.where(flat[:, :, 2] == 0, flat[:, :, 0] + 256 * flat[:, :, 1], -1)
     found = {}
-    for number, (key, *_) in enumerate(panel["shapes"]):
-        rows, cols = np.nonzero((flat[:, :, 0] == number) & (flat[:, :, 1] == 0))
-        if key in names and len(rows):
+    for number, key in enumerate(asked):
+        rows, cols = np.nonzero(numbers == number)
+        if key not in found and len(rows):
             nearest = np.argmin((rows - rows.mean()) ** 2 + (cols - cols.mean()) ** 2)
             found[key] = (float(cols[nearest]), float(rows[nearest]))
     return found
 
 
-def _anchor(panel, pixel, seen, at):
-    """Where the arrow of a label ends: on the body, else in its middle."""
-    if not isinstance(at, str):
-        return pixel(at)
-    if at in seen:
-        return seen[at]
-    boxes = [picture.box_of([shape]) for key, shape, _, _ in panel["shapes"] if key == at]
-    return pixel(np.mean(boxes[0], axis=1))
+def _inside(point):
+    return 0 <= point[0] <= SIZE[0] and 0 <= point[1] <= SIZE[1]
+
+
+def _find(panel, pixel):
+    """([(a, b, mark)] of the segments, [(target, mark, hidden)] of the labels),
+    in pixels. A mark that would not be seen is refused."""
+    segments = [(pixel(m["a"]), pixel(m["b"]), m) for m in panel["marks"] if "a" in m]
+    for a, b, mark in segments:
+        if not any(_inside(np.add(a, np.subtract(b, a) * t)) for t in np.linspace(0, 1, 201)):
+            raise Refusal(BAD_REQUEST, "a segment is outside the panel: widen its frame",
+                          segment=mark["text"] or f"{mark['a']} - {mark['b']}", **panel["at"])
+    labels = [m for m in panel["marks"] if "at" in m]
+    names = {m["at"] for m in labels if isinstance(m["at"], str)}
+    seen = _seen(panel, names) if names else {}
+    targets = []
+    for mark in labels:
+        at = mark["at"]
+        hidden = isinstance(at, str) and at not in seen
+        if hidden:  # in the middle of the body, whatever is in front of it
+            at = np.mean(picture.box_of([s for key, s, _, _ in panel["shapes"] if key == at]), 1)
+        point = seen[at] if isinstance(at, str) else pixel(at)
+        if not _inside(point):
+            raise Refusal(BAD_REQUEST, "a label points outside the panel: widen its frame",
+                          label=mark["text"], **panel["at"])
+        targets.append((point, mark, hidden))
+    return segments, targets
 
 
 def _place(size, x, y, taken):
-    """A box of the size at (x, y), moved up or down until it covers nothing."""
+    """(a box of the size at (x, y), moved up or down until it covers nothing;
+    whether there was such a place)."""
     w, h = size
     x = min(max(x, 2), SIZE[0] - w - 2)
     y = min(max(y, 2), SIZE[1] - h - 2)
     for step in sorted(range(-60, 61), key=abs):
         box = (x, y + step * 12, x + w, y + step * 12 + h)
-        if 0 <= box[1] and box[3] <= SIZE[1] and not any(
-                box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3]
-                for b in taken):
+        fits = 0 <= box[1] and box[3] <= SIZE[1] and not any(
+            box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3] for b in taken)
+        if fits:
             break
     else:
         box = (x, y, x + w, y + h)
     taken.append(box)
-    return box
+    return box, fits
 
 
 def _spot(point, r=5):
@@ -168,36 +211,53 @@ def _line(pen, a, b, colour, width):
     pen.line([a, b], fill=colour, width=width)
 
 
-def _marks(image, panel, pixel):
-    """Segments first; then the texts, where they cover no segment, no target
-    and no other text: labels beside the model, the arrow to the target."""
-    font, pen = _font(17), ImageDraw.Draw(image)
-    filled = np.nonzero((np.asarray(image) != 255).any(axis=2).any(axis=0))[0]
-    left, right = (filled[0], filled[-1]) if len(filled) else (0, SIZE[0])
-    segments = [(pixel(m["a"]), pixel(m["b"]), m) for m in panel["marks"] if "a" in m]
-    labels = [m for m in panel["marks"] if "at" in m]
-    seen = _seen(panel, {m["at"] for m in labels}) if labels else {}
-    anchors = [(_anchor(panel, pixel, seen, m["at"]), m) for m in labels]
-    taken = [_spot(point) for point, _ in anchors]
-    for a, b, mark in segments:
-        _line(pen, a, b, mark["color"], 3)
+def _layout(segments, targets, sides, font):
+    """[(box, text, colour, target, fits)]: captions at the far end of their
+    segments, then labels beside the model; none covers a segment, a target or
+    another text."""
+    taken = [_spot(point) for point, _, _ in targets]
+    for a, b, _ in segments:
         taken += [_spot(np.add(a, np.subtract(b, a) * t)) for t in np.linspace(0, 1, 25)]
-    texts = []
+    wanted = []
     for a, b, mark in segments:
         if mark["text"]:
-            w, h = _extent(mark["text"], font)
             away = np.subtract(b, a) / max(np.linalg.norm(np.subtract(b, a)), 1e-9)
-            centre = np.add(b, away * (np.array([w, h]) / 2 + 10))
-            box = _place((w + 8, h + 6), centre[0] - w / 2, centre[1] - h / 2, taken)
-            texts.append((box, mark["text"], mark["color"]))
-    for point, mark in sorted(anchors, key=lambda one: one[0][1]):
-        w, h = _extent(mark["text"], font)
-        x = left - w - 30 if point[0] < (left + right) / 2 else right + 22
-        box = _place((w + 8, h + 6), x, point[1] - h / 2, taken)
-        end = (min(max(point[0], box[0]), box[2]), min(max(point[1], box[1]), box[3]))
-        _line(pen, end, point, _INK, 2)
-        pen.ellipse(_spot(point, 4), fill=_INK, outline="white")
-        texts.append((box, mark["text"], _INK))
-    for box, text, colour in texts:
+            wanted.append((mark, mark["color"], None, lambda w, h, b=b, away=away: (
+                b[0] + away[0] * (w / 2 + 10) - w / 2, b[1] + away[1] * (h / 2 + 10) - h / 2)))
+    left, right = sides
+    for point, mark, _ in sorted(targets, key=lambda one: one[0][1]):
+        wanted.append((mark, _INK, point, lambda w, h, p=point: (
+            left - w - 30 if p[0] < (left + right) / 2 else right + 22, p[1] - h / 2)))
+    texts = []
+    for mark, colour, target, where in wanted:
+        text = _wrapped(mark["text"], font, SIZE[0] // 3)
+        w, h = _extent(text, font)
+        box, fits = _place((w + 8, h + 6), *where(w, h), taken)
+        texts.append((box, text, colour, target, fits))
+    return texts
+
+
+def _marks(image, panel, pixel):
+    """Draw the marks over the picture; return what to say about them."""
+    font, pen = _font(17), ImageDraw.Draw(image)
+    filled = np.nonzero((np.asarray(image) != 255).any(axis=2).any(axis=0))[0]
+    sides = (filled[0], filled[-1]) if len(filled) else (0, SIZE[0])
+    segments, targets = _find(panel, pixel)
+    texts = _layout(segments, targets, sides, font)
+    for a, b, mark in segments:
+        _line(pen, a, b, mark["color"], 3)
+    hidden = {point for point, _, unseen in targets if unseen}
+    for box, _, _, target, _ in texts:
+        if target:
+            end = (min(max(target[0], box[0]), box[2]), min(max(target[1], box[1]), box[3]))
+            _line(pen, end, target, _INK, 2)
+            if target in hidden:  # hollow: the arrow goes through what is in front
+                pen.ellipse(_spot(target, 6), fill="white", outline=_INK, width=2)
+            else:
+                pen.ellipse(_spot(target, 4), fill=_INK, outline="white")
+    for box, text, colour, _, _ in texts:
         pen.rectangle(box, fill="white", outline="#bbbbbb")
         pen.multiline_text((box[0] + 4, box[1] + 2), text, font=font, fill=colour)
+    told = dict(hidden_labels=[mark["text"] for _, mark, unseen in targets if unseen],
+                crowded_labels=[text.replace("\n", " ") for _, text, _, _, fits in texts if not fits])
+    return {key: value for key, value in told.items() if value}

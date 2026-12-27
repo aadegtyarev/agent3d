@@ -41,8 +41,8 @@ OPTIONS = {
                    help='front, back, left, right, top, bottom, iso (default) or '
                         '"elevation,azimuth"; repeated: one picture of all these views'),
     "--sheet": dict(REPEATED, metavar="PATTERN",
-                    help="a sheet of SHEETS in model3d.py, or a pattern; may be repeated, "
-                         "then --out is a folder"),
+                    help="a sheet of SHEETS in model3d.py, or a pattern; may be repeated. "
+                         "--out: a .png file for one sheet, else a folder"),
     "--cut": dict(metavar="PLANE", help='a section, for example "Y=0"'),
     "--problem": dict(metavar="REQUEST",
                       help="show the worst pair that the answer of a request names"),
@@ -60,7 +60,9 @@ GONE = {"--run-all": "leave it out, without a selection everything is done",
         "--only": "write --body PATTERN",
         "--list": "type: agent3d list"}
 """former options -> what to type now"""
-WAS_POSITIONAL = {"rest": "--state", "disassemble": "--state", "sheets": "--out",
+GONE_COMMANDS = {"sheets": "drawings"}
+"""former commands -> their names now"""
+WAS_POSITIONAL = {"rest": "--state", "disassemble": "--state", "drawings": "--out",
                   "picture": "--out", "view": "--out"}
 """command -> the option that replaced its argument without a name"""
 

@@ -4,7 +4,7 @@
 
 ## Где мы
 
-Утилита отделена от первого проекта и подготовлена к передаче разработчику нового 3D-проекта: пакет и команда `agent3d` с подкомандами `check`, `disassemble`, `challenge`, `rest`, `sheets`, `strength` (D-20261227-04), проекты подключаются файлом `model3d.py`, есть кэш деталей и [руководство](agent3d/project-guide.md). Репозиторий: https://github.com/aadegtyarev/agent3d (на время разработки закрыт), основная ветка `main`.
+Утилита отделена от первого проекта и подготовлена к передаче разработчику нового 3D-проекта: пакет и команда `agent3d` с подкомандами `check`, `disassemble`, `challenge`, `rest`, `drawings`, `strength` (D-20261227-04), проекты подключаются файлом `model3d.py`, есть кэш деталей и [руководство](agent3d/project-guide.md). Репозиторий: https://github.com/aadegtyarev/agent3d (на время разработки закрыт), основная ветка `main`.
 
 `agent3d challenge` перепроверяет `clear` и `at_risk` вторым расчётом перед печатью (`checks/challenge.py`, R-CHAL-001…005).
 

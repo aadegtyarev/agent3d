@@ -1,4 +1,4 @@
-"""Tests for `agent3d sheets`: the sheets of small synthetic parts."""
+"""Tests for `agent3d drawings`: the drawings of small synthetic parts."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
@@ -14,8 +14,8 @@ from xml.etree import ElementTree
 try:
     import build123d as cad
     from agent3d import cad as solids
-    from agent3d.sheets import sheet
-    from agent3d.sheets.dimensions import Plan
+    from agent3d.drawings import sheet
+    from agent3d.drawings.dimensions import Plan
 except ImportError:
     cad = None
 
@@ -223,7 +223,7 @@ def load():
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "model3d.py").write_text(project, encoding="utf-8")
 
-            def run(*args, command="sheets"):
+            def run(*args, command="drawings"):
                 done = subprocess.run(
                     [sys.executable, "-m", "agent3d.cli", command, "--project", folder, *args],
                     capture_output=True, text=True, cwd=ROOT)
@@ -231,14 +231,14 @@ def load():
 
             code, out = run("--out", f"{folder}/out")
             self.assertEqual(code, 0, out)
-            self.assertEqual([(Path(s["file"]).name, s["bodies"]) for s in out["sheets"]],
+            self.assertEqual([(Path(s["file"]).name, s["bodies"]) for s in out["drawings"]],
                              [("clip_left.svg", ["clip/left", "clip/right"])])
-            self.assertEqual(out["sheets"][0]["not_dimensioned"], [])
-            self.assertTrue(re.match(r"<svg [^>]*width=\"\d+mm\"", Path(out["sheets"][0]["file"]).read_text()))
-            self.assertEqual(run("--out", f"{folder}/one", "--body", "c?ll")[1]["sheets"][0]["bodies"],
+            self.assertEqual(out["drawings"][0]["not_dimensioned"], [])
+            self.assertTrue(re.match(r"<svg [^>]*width=\"\d+mm\"", Path(out["drawings"][0]["file"]).read_text()))
+            self.assertEqual(run("--out", f"{folder}/one", "--body", "c?ll")[1]["drawings"][0]["bodies"],
                              ["cell"])
             self.assertEqual(run("--out", f"{folder}/one", "--body", "NOPE")[0], 1)
             self.assertEqual(run("--body", "cell", command="check")[0], 2)
             self.assertEqual(run(f"{folder}/one")[0], 2)  # the folder is named by --out
             code, out = run("--out", f"{folder}/big", "--page", "A3")
-            self.assertEqual((code, out["sheets"][0]["page"]), (0, "A3"))
+            self.assertEqual((code, out["drawings"][0]["page"]), (0, "A3"))

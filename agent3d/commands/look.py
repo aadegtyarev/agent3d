@@ -1,5 +1,5 @@
 """What is in a project and what it looks like: `agent3d list`, `picture`,
-`view` and `sheets`."""
+`view` and `drawings`."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import re
@@ -11,11 +11,12 @@ from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.checks import runner
 from agent3d.checks.engine import what_is_wrong
 from agent3d.common import build, command_line, extra, select
+from agent3d.pictures import sheets_of
 from agent3d.commands.check import options
 from agent3d.commands.moves import state_of
 from agent3d.forking import forked
 
-NOT_A_DRAWING = ("Sheets to compare a print with: no tolerances, sections or title block, "
+NOT_FOR_MAKING = ("Sheets to compare a print with: no tolerances, sections or title block, "
                  "and not every size; each sheet and not_dimensioned say what is left out.")
 SEEN = ("To look at, not to judge: overlaps and gaps are answered by check. Curved "
         "surfaces are drawn by triangles.")
@@ -24,7 +25,7 @@ SEEN = ("To look at, not to judge: overlaps and gaps are answered by check. Curv
 def listing(args):
     """What the project holds: the names the other commands take."""
     module = project.open_project(args.project)
-    declared = dict(sheets=sorted(getattr(module, "SHEETS", {})),
+    declared = dict(sheets=sorted(sheets_of(module)),
                     variants=sorted(getattr(module, "VARIANTS", {})),
                     parameters=getattr(module, "PARAMETERS", {}))
     models = sorted(getattr(module, "MODELS", {}))
@@ -53,7 +54,7 @@ def safe(name):
     return re.sub(r"[^\w.-]+", "_", name).strip("._-") or "model"
 
 
-def sheets(args):
+def drawings(args):
     module = project.open_project(args.project)
     scene, _, _ = build(module, args)
     ids = [part.id for part in scene.instances]
@@ -63,14 +64,14 @@ def sheets(args):
     if not named:
         raise Refusal(BAD_REQUEST, 'no body is made="printed"; name one with --body')
     try:
-        from agent3d.sheets import sheet
+        from agent3d.drawings import sheet
     except ImportError as error:
-        raise extra("sheets", "cad", error)
-    folder = args.out or f"{safe(scene.model)}-sheets"
+        raise extra("drawings", "cad", error)
+    folder = args.out or f"{safe(scene.model)}-drawings"
     written = sheet.write([part for part in scene.instances if part.id in named], folder,
                           args.page or "A4")
-    return {**project.head(args, scene), "folder": folder, "sheets": written,
-            "limitation": NOT_A_DRAWING}
+    return {**project.head(args, scene), "folder": folder, "drawings": written,
+            "limitation": NOT_FOR_MAKING}
 
 
 def shown(args, command, scene, states):
@@ -85,9 +86,13 @@ def shown(args, command, scene, states):
 def filtered(args, scene, parts, always=()):
     """The bodies that --body and --hide leave of those shown."""
     ids = [part.id for part in scene.instances]
-    kept = set(select(ids, args.body, "body"))
-    if args.hide:
-        kept -= set(select(ids, args.hide, "body"))
+    try:
+        kept = set(select(ids, args.body, "body"))
+        if args.hide:
+            kept -= set(select(ids, args.hide, "body"))
+    except Refusal as refusal:
+        refusal.record["bodies"] = ids
+        raise
     kept.update(always)
     return [part for part in parts if part.id in kept]
 
