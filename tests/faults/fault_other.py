@@ -235,9 +235,7 @@ def eye_in_window(front):
     """The lens under a cover drawn from z = `front`."""
     view = Sight("cam", at=(0, 0, 0), axis="+Z", cone_deg=30, reach_mm=50)
     return product([box("cover", -30, 30, -30, 30, front, front + 1),
-                    box("board", -5, 5, -5, 5, -3, -2)],
-                   sights=(view,)) if front > 0 else product(
-        [box("cover", -1, 1, -1, 1, -0.5, 0.5)], sights=(view,))
+                    box("board", -5, 5, -5, 5, -3, -2)], sights=(view,))
 
 
 def floating_lid(above):
@@ -298,7 +296,7 @@ CASES = [
     Case("long_bridge", "printing", bridged, 9.5, 10.5, ("part", "bridge")),
     Case("crumb_in_air", "printing", crumb_in_air, False, True, ("part", "in_air")),
     Case("eye_under_cover", "sight", eye_in_window, 60, 20, ("cam", "cover")),
-    Case("eye_inside_body", "sight", eye_in_window, 60, 0, ("cam", "cover")),
+    Case("eye_inside_body", "sight", eye_in_window, 60, -0.5, ("cam", "cover")),
     Case("lid_drawn_floating", "stack", floating_lid, 0.4, 0.6, ("lid", "unknown")),
     Case("chip_hot_at_peak", "heat", peak_load, 0.5, 12, ("chip", "at_risk")),
     Case("slope_near_45", "printing", slope, 46, 49, ("part", "overhang")),

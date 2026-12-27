@@ -135,12 +135,8 @@ def _mate(drawn, part, fixed, step, limit, offset, why):
 def _leaving(part, fixed, step, limit, probe, row):
     """A pair at risk that only touches where it stands is a seat the move may
     leave: it is measured over the rest of the step after 1, 2, 3 and 4 halves
-    of the required clearance of travel.
-
-    Off a seat alone the gap grows in proportion to the travel until it is
-    enough; a lip or a rib beside the seat makes it stand. So each gap is at
-    least 0.9 of that proportion, or the required clearance, and the last one
-    is the required clearance. Else the row is the smallest of those short.
+    of the required clearance of travel. No gap may be short (_short) and the
+    last one is free. Else the row is the smallest of those that fail.
     """
     need = row.get("required_mm", 0.0)
     if not (0 < 2 * need < step.stroke) or "detail" in row or not _touching(part, fixed):
@@ -152,17 +148,38 @@ def _leaving(part, fixed, step, limit, probe, row):
             return kind, said
     if any(kind is UNRESOLVED or "detail" in said for kind, said in after):
         return RISK, row
-    slack = _slack(part, fixed)
-    # The measured gap had the slack of the triangles taken off; none is added to a touch.
-    gaps = [said["gap_mm"] and said["gap_mm"] + slack for _, said in after]
-    # From a touch the gap is no more than the travel; a box distance with the slack can be.
-    rate = min(1.0, max(gap / travel for gap, travel in zip(gaps, travels)))
-    short = [said for (_, said), gap, travel in zip(after[:-1], gaps, travels)
-             if gap < min(need, 0.9 * rate * travel) - 1e-9]
+    short = _short(part, fixed, step.axis, need, travels, [said for _, said in after])
     kind, last = after[-1]
     if kind is not FREE:
         short.append(last)
     return (RISK, min(short, key=lambda said: said["gap_mm"])) if short else (SEATS, last)
+
+
+def _short(part, fixed, axis, need, travels, rows):
+    """The rows before the last one whose gap does not grow as off a seat alone.
+
+    Off a seat the gap grows in proportion to the travel, at the rate of its
+    first moment: the exact distance after need / 20, where only what is nearer
+    than that disturbs it. The four gaps count into the rate too: what is flush
+    or nearer holds the first moment back and would leave no rate to compare
+    with. Each gap is the required clearance or 0.9 of its part of the travel.
+    """
+    slack, first = _slack(part, fixed), _distance(part, fixed, axis, need / 20)
+    # The measured gap had the slack of the triangles taken off; none is added to a touch.
+    gaps = [row["gap_mm"] and row["gap_mm"] + slack for row in rows]
+    # From a touch the gap is no more than the travel; a box distance with the slack can be.
+    rate = min(1.0, max(first / (need / 20),
+                        *(gap / travel for gap, travel in zip(gaps, travels))))
+    return [row for row, gap, travel in zip(rows[:-1], gaps, travels)
+            if gap < min(need, 0.9 * rate * travel) - 1e-9]
+
+
+def _distance(part, fixed, axis, travel):
+    """The distance of the two, exact, after this travel of the part."""
+    if part.shape is None and fixed.shape is None:
+        return box_gap(shifted(part.bounds, along(axis, travel)), fixed.bounds)
+    from .probe import distance
+    return distance(part, fixed, axis, travel)
 
 
 def _slack(part, fixed):

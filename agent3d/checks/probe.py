@@ -108,6 +108,11 @@ def slack(one, other):
     return _mesh(one)[1] + _mesh(other)[1]
 
 
+def distance(moving, fixed, axis, travel):
+    """The distance of the solids after the moving one, as drawn, went so far."""
+    return _pose(moving, axis, travel, (0.0, 0.0, 0.0)).distance_to(_solid(fixed))
+
+
 def touching(one, other):
     """Do the solids touch or overlap where they stand?"""
     return _solid(one).distance_to(_solid(other)) <= TOUCH_MM

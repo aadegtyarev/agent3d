@@ -26,6 +26,30 @@ def rib_beside_seat(high):
     return scene
 
 
+def ribs_beside_seat(*ribs):
+    """A part lifts off a floor; ribs (side, aside, high) of the floor beside it, each
+    `aside` + `back` away: with `back` = 0 one is nearer than the 1 mm needed."""
+    def scene(back):
+        seat = cad.box(-6, 16, 0, 10, 0, 1)
+        for side, aside, high in ribs:
+            x = (10 + aside + back, 16) if side > 0 else (-6, -aside - back)
+            seat += cad.box(*x, 0, 10, 1, 1 + high)
+        return product([solid("seat", seat, BOUGHT), box("part", 0, 10, 0, 10, 1, 3)],
+                       move("up", ("part",), UP))
+    return scene
+
+
+def lid_in_stepped_rim(back):
+    """A 60 x 40 printed lid in a rim of two steps, `back` farther out; 0.78 mm needed."""
+    tray = cad.box(-5, 65, -5, 45, 0, 20)
+    for aside, high in ((0.2, 0.47), (0.43, 0.78)):
+        a = aside + back
+        tray += (cad.box(-5, 65, -5, 45, 20, 20 + high)
+                 - cad.box(-a, 60 + a, -a, 40 + a, 20, 20 + high))
+    return product([solid("tray", tray), solid("lid", cad.box(0, 60, 0, 40, 20, 22))],
+                   move("open", ("lid",), UP))
+
+
 def rib_on_the_way(gap):
     """A board slides 40 mm out; half way a rib `gap` above it. Bought: 1 mm."""
     return product([box("board", 0, 20, 0, 20, 0, 2),
@@ -265,6 +289,13 @@ CASES = [
     # 1.0 needed. Both left the seat by measurements at 2 and at 0.5 of the clearance.
     Case("rib_high_near_required", "check", rib_beside_seat(1.5), 1.05, 0.9,
          hit("up", "at_risk", "part", "seat")),
+    # Each rib alone was named; together they hid each other: the rate was theirs.
+    Case("two_ribs", "check", ribs_beside_seat((1, 0.25, 0.6), (-1, 0.55, 1.0)), 1.0, 0.0,
+         hit("up", "at_risk", "part", "seat")),
+    Case("stair_beside_seat", "check",
+         ribs_beside_seat((1, 0.25, 0.6), (1, 0.5, 1.05), (1, 0.75, 1.3)), 1.0, 0.0,
+         hit("up", "at_risk", "part", "seat")),
+    Case("lid_in_stepped_rim", "check", lid_in_stepped_rim, 1.0, 0.0, OPEN),
     Case("rib_low_half_aside", "check", rib_beside_seat(1.1), 1.05, 0.5,
          hit("up", "at_risk", "part", "seat")),
 ]

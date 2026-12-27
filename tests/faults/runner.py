@@ -15,7 +15,6 @@ from pathlib import Path
 
 FOLDER = Path(__file__).parent
 sys.path.insert(0, str(FOLDER))
-from model3d import CASES  # noqa: E402
 
 
 def findings(command, answer):
@@ -64,15 +63,16 @@ def ask(case, side, *more):
     return findings(case.command, json.loads(run.stdout))
 
 
-class Faults(unittest.TestCase):
+class Pairs(unittest.TestCase):
     """One test per pair; all the answers are asked at once, a few at a time."""
+    cases = ()
 
     @classmethod
     def setUpClass(cls):
         cls.pool = ThreadPoolExecutor(8)
         cls.folder = tempfile.TemporaryDirectory()
         cls.answers, cls.since = {}, {}
-        for case in CASES:
+        for case in cls.cases:
             report = str(Path(cls.folder.name) / f"{case.name}.json")
             keep = ("--report", report) if case.command == "check" else ()
             cls.answers[case.name, "good"] = cls.pool.submit(ask, case, "good", *keep)
@@ -107,12 +107,12 @@ class Faults(unittest.TestCase):
             self.assertIn(case.fault, bad, f"the fault is not named; answered {bad or 'nothing'}")
 
 
-def add(case):
-    def test(self):
-        self.judge(case)
-    test.__doc__ = case.wrong or None
-    setattr(Faults, f"test_{case.name}", unittest.expectedFailure(test) if case.wrong else test)
-
-
-for each in CASES:
-    add(each)
+def suite(cases):
+    """The test class of these cases; a test_*.py of this folder names it Faults."""
+    made = type("Faults", (Pairs,), {"cases": cases, "__module__": "tests.faults"})
+    for case in cases:
+        def test(self, case=case):
+            self.judge(case)
+        test.__doc__ = case.wrong or None
+        setattr(made, f"test_{case.name}", unittest.expectedFailure(test) if case.wrong else test)
+    return made
