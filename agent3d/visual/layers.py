@@ -60,6 +60,21 @@ def key(body):
     return body.replace("/", "|")
 
 
+def temperature(report, drawn):
+    """A layer per option of a heat answer: the high end at typical load, one
+    value per body, on one scale from the coldest room."""
+    rows = {row["body"]: row for row in report["temperatures_c"] if row["body"] in drawn}
+    options = [one["option"] for one in report["options"]]
+    top = max((row[name][1] for row in rows.values() for name in options), default=0)
+    return [dict(
+        id=f"temperature:{name}", case="heat", title=f"temperature, {name}", unit="°C",
+        bottom=report["ambient_c"][0], top=top, stops=STOPS, none="no temperature",
+        note="The high end of a range at typical load; one value for the whole body, "
+             "not a map inside it.",
+        bodies={key(body): dict(v=row[name][1]) for body, row in rows.items()}, marks=[])
+        for name in options]
+
+
 def _packed(array, kind):
     return b64encode(np.ascontiguousarray(array, kind).tobytes()).decode()
 

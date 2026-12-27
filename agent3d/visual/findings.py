@@ -16,28 +16,30 @@ from agent3d.checks import runner, turning
 from agent3d.checks.engine import bad_pairs, what_is_wrong
 from agent3d.report import same_model
 
-from . import model, picture
+from . import layers, model, picture
 
 OLD = "older than the model"
 _STILL = [0, 0, 0, 0, 0, 0, 1]
 
 
 def read(files, scene, states, requests, drawn):
-    """(findings [{text, at}], paths [{title, moves, hide}], notes) of the
-    report files."""
-    findings, paths, notes = [], [], []
+    """(findings [{text, at}], paths [{title, moves, hide}], notes, layers) of
+    the report files."""
+    findings, paths, notes, coloured = [], [], [], []
     for file in files:
         try:
             report = json.loads(file.read_text(encoding="utf-8"))
             kind = (_steps if "steps" in report else _check if "geometry" in report
-                    else _strength)
+                    else _heat if "temperatures_c" in report else _strength)
             found, ways, said = kind(report, scene, states, requests, drawn)
+            if kind is _heat:
+                coloured += layers.temperature(report, drawn)
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             raise Refusal(BAD_REQUEST, f"{file} is not a report to show: {error}") from None
         findings += found
         paths += ways
         notes += [f"{file.name}: {one}" for one in said]
-    return findings, paths, notes
+    return findings, paths, notes, coloured
 
 
 def _check(report, scene, states, requests, drawn):
@@ -136,6 +138,18 @@ def _steps(report, scene, states, requests, drawn):
                 hide=hide)
     said = ["a disassemble answer keeps no version of the model: make it again after an edit"]
     return [], [path] if moves else [], said
+
+
+def _heat(report, scene, states, requests, drawn):
+    """The problems of a `heat --json` answer, in the middle of their bodies."""
+    same_model(report, dict(model=scene.model))
+    middles = {part.id: [round(float(value), 2) for value in
+                         np.reshape(part.bounds, (3, 2)).mean(axis=1)]
+               for part in scene.instances if part.id in drawn}
+    found = [dict(text=f"{one['body']}: {one['status']}, {one['typical_c']} °C typical, "
+                       f"{one['peak_c']} peak, max {one['max_c']}",
+                  at=middles.get(one["body"]), case="heat") for one in report["problems"]]
+    return found, [], ["a heat answer keeps no version of the model: make it again after an edit"]
 
 
 def _strength(report, scene, states, requests, drawn):

@@ -87,9 +87,19 @@ The page only shows finished answers; it judges nothing. What it can lay over th
 | `--show check.json` | the findings of a `check --report` as numbered marks and a list (a click brings the camera there), and a slider along each path of each request with its verdict |
 | `--show strength.json` | the pairs of a `strength --report` that are not `within_limit` as marks at their places; under a stress or displacement layer only those of its case |
 | `--show steps.json` | a slider through the order of `disassemble --json > steps.json` |
+| `--show heat.json` | from `heat --json > heat.json`: a temperature layer per way of cooling and the bodies not within their limit as marks, see [below](#temperatures) |
 
 `--show` may be repeated. A mark of a path finding is where the two bodies meet in the pose of the finding, not where they stand. A mark stays when its body is hidden or cut away, and on a cut the faces are in the body colour: the map is on the surface only.
 
-**What is older than the model** is said in the answer (`notes`) and on the page. A stress field whose question changed is not shown (a picture of it is refused); findings and paths of an older report are shown and marked "older than the model": the slider then moves as `model3d.py` says now, the verdict is of then. After an update of the tool everything counts as older. A `disassemble` answer keeps no version, so make it again after an edit. Paths of a request with a `scene` of its own are not shown.
+### Temperatures
+
+```sh
+uv run agent3d heat --json                            # save its output as heat.json
+uv run agent3d view --show heat.json --out model.html
+```
+
+Each option of [`heat`](heat.md) is a layer: **the high end of the range at typical load, one value for the whole body, not a map inside it.** The scale runs from the lowest room temperature to the highest value of all options, so the options compare by colour. A body without a row in `temperatures_c` is grey "no temperature", a wall too. The marks are the `problems` of the answer (as built), in the middle of their bodies.
+
+**What is older than the model** is said in the answer (`notes`) and on the page. A stress field whose question changed is not shown (a picture of it is refused); findings and paths of an older report are shown and marked "older than the model": the slider then moves as `model3d.py` says now, the verdict is of then. After an update of the tool everything counts as older. A `disassemble` or `heat` answer keeps no version, so make it again after an edit. Paths of a request with a `scene` of its own are not shown.
 
 Inside are [three-cad-viewer](https://github.com/bernhard-42/three-cad-viewer) (MIT) and the triangles of the bodies: about 2 MB plus the model; each case of a stress map adds about as much as its mesh (for two parts of 15 000 surface triangles each, about 1 MB per case).

@@ -8,6 +8,7 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 - **[`strength --fields FILE.npz`](strength.md#the-stress-fields)** keeps the stress fields; [`picture --fields`](picture.md#a-stress-map) and `view --fields` draw them.
 - **[`view --show REPORT`](picture.md#view-in-3d)** puts the findings of `check` and `strength` on the model and moves the bodies along the checked paths and the order of `disassemble`. The page has the explode button now.
+- **[`view --show heat.json`](picture.md#temperatures)** colours the bodies by the temperatures of `heat --json`.
 - Nothing existing changes. A report of `check` made before the update counts as older than the model until the next run.
 
 ## 27.12.2026: heat

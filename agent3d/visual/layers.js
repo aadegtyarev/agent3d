@@ -13,7 +13,8 @@ const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const linear = (c) => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 
 function colour(layer, value) {
-  const share = Math.max(value / (layer.top || 1), 0);
+  const low_end = layer.bottom || 0;
+  const share = Math.max((value - low_end) / (layer.top - low_end || 1), 0);
   if (share > 1 && layer.over) return rgb(layer.over).map(linear);
   const at = Math.min(share, 1) * (layer.stops.length - 1);
   const low = rgb(layer.stops[Math.floor(at)]), high = rgb(layer.stops[Math.ceil(at)]);
@@ -70,7 +71,7 @@ function paint(group, layer, entry) {
   } else if (entry) {
     material.color.setRGB(...colour(layer, entry.v).map((c) => c * SHADE));
   } else if (layer) {
-    material.color.set("#b8b8b8");
+    material.color.set("#b8b8b8").multiplyScalar(SHADE);
   }
   material.needsUpdate = true;
 }
@@ -79,12 +80,14 @@ function scale(layer) {
   if (!layer) return [];
   const bar = element("div", { className: "bar" });
   bar.style.background = `linear-gradient(to right, ${layer.stops})`;
-  const ticks = [0, 0.5, 1].map((share) => element("span", {}, `${+(share * layer.top).toPrecision(3)}`));
+  const low = layer.bottom || 0;
+  const ticks = [0, 0.5, 1].map((share) =>
+    element("span", {}, `${+(low + share * (layer.top - low)).toPrecision(3)}`));
   const swatch = (hex, text) => element("span", { className: "swatch" },
     element("i", { style: `background:${hex}` }), text);
   return [element("div", {}, layer.unit), bar, element("div", { className: "ticks" }, ...ticks),
     element("div", {}, ...(layer.over ? [swatch(layer.over, "above the limit")] : []),
-      swatch("#b8b8b8", "no field")), element("small", {}, layer.note || "")];
+      swatch("#b8b8b8", layer.none || "no field")), element("small", {}, layer.note || "")];
 }
 
 // Marks: numbered dots that follow the model, their texts in the panel.

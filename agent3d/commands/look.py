@@ -215,8 +215,9 @@ def _over(args, scene, states, requests, drawn):
         data["surfaces"], data["layers"] = layers.for_page(fresh, drawn)
     elif args.case:
         raise Refusal(BAD_REQUEST, "--case of view is a case of --fields: give both")
-    data["findings"], data["paths"], data["notes"] = findings.read(
+    data["findings"], data["paths"], data["notes"], shown_layers = findings.read(
         args.show, scene, states, requests, drawn)
+    data["layers"] = data.get("layers", []) + shown_layers
     if stale:
         data["notes"].append(f"stress not shown, older than the model: {', '.join(stale)}")
     told = dict(layers=[layer["title"] for layer in data.get("layers", ())],

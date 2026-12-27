@@ -168,6 +168,23 @@ class Layers(unittest.TestCase):
         self.assertEqual(code, 2, out)
         self.assertIn("strength --fields", out["reason"])
 
+    def test_a_heat_answer_gives_layers_and_marks(self):
+        answer = dict(model="layers", ambient_c=[18, 30],
+                      options=[dict(option="as_built"), dict(option="fan")],
+                      temperatures_c=[dict(body="lid", as_built=[40, 70], fan=[30, 50]),
+                                      dict(body="air", as_built=[30, 60], fan=[28, 40])],
+                      problems=[dict(body="lid", status="at_risk", max_c=60,
+                                     typical_c=[40, 70], peak_c=[50, 90])])
+        path = self.folder / "heat.json"
+        path.write_text(json.dumps(answer), encoding="utf-8")
+        out, data = self.view("--show", str(path))
+        self.assertEqual(out["layers"], ["temperature, as_built", "temperature, fan"])
+        first, second = data["layers"]
+        self.assertEqual((first["bottom"], first["top"], second["top"]), (18, 70, 70))
+        self.assertEqual(second["bodies"], {"lid": {"v": 50}})
+        self.assertEqual(data["findings"][0]["at"], [30.0, 20.0, 10.0])
+        self.assertIn("no version", out["notes"][0])
+
     def test_a_straight_path_ends_at_its_stroke(self):
         way = Operation("out", (Step("+X", 7), Step("-Z", 3)))
         self.assertEqual(findings._poses(way)[-1][:3], [7.0, 0.0, -3.0])

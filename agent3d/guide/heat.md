@@ -9,6 +9,8 @@ uv run agent3d heat                    # the only state
 uv run agent3d heat --state closed     # one of several
 ```
 
+To see the temperatures on the model, save the output of `uv run agent3d heat --json` as `heat.json`, then [`view --show heat.json`](picture.md#temperatures).
+
 ## Declaring the housing and the heat
 
 The heat is a property of a body; the housing is a property of the scene.
