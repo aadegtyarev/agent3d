@@ -19,7 +19,7 @@
 
 ## Примеры
 
-Нужны [uv](https://docs.astral.sh/uv/), Linux и Python 3.12 или новее.
+Поддерживается только Linux на x86-64 (обычные компьютеры и серверы); ARM, например Raspberry Pi, не поддерживается. Нужны [uv](https://docs.astral.sh/uv/) и Python 3.12 или новее.
 
 ```sh
 git clone https://github.com/aadegtyarev/agent3d && cd agent3d
