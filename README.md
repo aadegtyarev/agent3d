@@ -36,6 +36,7 @@ uv sync
 uv run agent3d check --project examples/cassette                 # boxes only, no CAD
 uv run agent3d check --project examples/rounded                  # build123d solids and the cache of parts
 uv run agent3d strength --project examples/beam                  # cases of loading
+uv run agent3d heat --project examples/warm-box                  # how warm it gets inside
 ```
 
 The case `steady` of `examples/beam` answers `exceeded` on purpose: the beam is thin and the load large.

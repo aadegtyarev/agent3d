@@ -1,4 +1,4 @@
-"""`agent3d disassemble` and `agent3d rest`: the commands about one state."""
+"""`agent3d disassemble`, `rest` and `heat`: the commands about one state."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from agent3d import project
@@ -41,6 +41,25 @@ def rest(args):
     return {**project.head(args, scene), "state": state.name,
             **lie([part for part in scene.instances if part.id in state.installed]),
             "limitation": AT_REST}
+
+
+NO_ENCLOSURE = ('this model declares no enclosure. In model3d.py: '
+                'Scene(…, heat=Enclosure(bodies=("box", "lid"))) and, on each body that '
+                'gives off heat, Body(…, power_w=2.5, max_c=70); see '
+                f"{project.PAGES / 'heat.md'}")
+
+
+def heat(args):
+    module = project.open_project(args.project)
+    from agent3d import thermal
+    scene, states, _ = build(module, args)
+    if scene.heat is None:
+        raise Refusal(BAD_REQUEST, NO_ENCLOSURE)
+    state = state_of(args, "heat", scene, states)
+    found = thermal.answer(scene, state)
+    return {**project.head(args, scene), "state": state.name, **found,
+            "next": [command_line(args, "picture", ("--state", state.name),
+                                  *(("--hide", one) for one in scene.heat.bodies))]}
 
 
 def _verdict(state, stuck):

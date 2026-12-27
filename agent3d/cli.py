@@ -14,7 +14,7 @@ from agent3d.strength import cli as strength
 ABOUT = "agent3d answers questions about a product from its 3D model (model3d.py)."
 GROUPS = {"Look": ("list", "picture", "view"),
           "Check": ("check", "disassemble", "rest"),
-          "Calculate": ("strength",),
+          "Calculate": ("strength", "heat"),
           "Before printing": ("challenge", "drawings", "printing", "parts"),
           "Hand over": ("export",)}
 EXITS = "Exit codes: 0 answered, 1 no such name in the project, 2 invalid command or project"
@@ -43,6 +43,8 @@ COMMANDS = {
                  ("--case", "--body", "--report", "--since", "--mesh-mm", "--fields"),
                  "beam",
                  ("", "--case steady --body beam", "--report strength.json")),
+    "heat": (moves.heat, "how warm the air in the enclosure and the hot bodies get",
+             ("--state",), "warm-box", ("", "--json")),
     "challenge": (check.challenge, "doubt the clear and at_risk answers by a second calculation",
                   ("--request",), "rounded", ("", "--request battery")),
     "drawings": (look.drawings, "write a dimensioned SVG drawing of every printed body",

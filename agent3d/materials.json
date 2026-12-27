@@ -22,6 +22,11 @@
         "20": 0.16
       },
       "source": "creative3dp (shrinkage 0.40 %), CTE measured on printed parts",
+      "thermal": {
+        "conductivity_w_mk": 0.2,
+        "emissivity": 0.9,
+        "source": "typical handbook value of the solid polymer, assumed; measured printed samples in the literature differ by tens of percent (PLA about 0.12, ABS up to 0.25); the wall is a few percent of the whole thermal resistance"
+      },
       "force": {
         "youngs_mpa": 2000.0,
         "poisson": 0.38,
@@ -43,6 +48,11 @@
         "20": 0.08
       },
       "source": "creative3dp (shrinkage 0.30 %), CTE measured on printed parts",
+      "thermal": {
+        "conductivity_w_mk": 0.13,
+        "emissivity": 0.9,
+        "source": "typical handbook value of the solid polymer, assumed; measured printed samples in the literature differ by tens of percent (PLA about 0.12, ABS up to 0.25); the wall is a few percent of the whole thermal resistance"
+      },
       "force": {
         "density_g_cm3": 1.24,
         "source": "typical PLA datasheet density"
@@ -62,6 +72,11 @@
         "20": 0.36
       },
       "source": "creative3dp (shrinkage 0.70 %), CTE measured on printed parts",
+      "thermal": {
+        "conductivity_w_mk": 0.17,
+        "emissivity": 0.9,
+        "source": "typical handbook value of the solid polymer, assumed; measured printed samples in the literature differ by tens of percent (PLA about 0.12, ABS up to 0.25); the wall is a few percent of the whole thermal resistance"
+      },
       "force": {
         "density_g_cm3": 1.04,
         "source": "typical ABS datasheet density"
@@ -81,6 +96,11 @@
         "20": 0.18
       },
       "source": "creative3dp (shrinkage 0.60 %); the CTE of printed TPU was not measured",
+      "thermal": {
+        "conductivity_w_mk": 0.2,
+        "emissivity": 0.9,
+        "source": "typical handbook value of the solid polymer, assumed; measured printed samples in the literature differ by tens of percent (PLA about 0.12, ABS up to 0.25); the wall is a few percent of the whole thermal resistance"
+      },
       "force": {
         "youngs_mpa": 26.0,
         "poisson": 0.45,

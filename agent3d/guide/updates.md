@@ -10,6 +10,10 @@ After every update do a full run with `--report`: `changes` shows which answers 
 - **[`view --show REPORT`](picture.md#view-in-3d)** puts the findings of `check` and `strength` on the model and moves the bodies along the checked paths and the order of `disassemble`. The page has the explode button now.
 - Nothing existing changes. A report of `check` made before the update counts as older than the model until the next run.
 
+## 27.12.2026: heat
+
+- New [`heat`](heat.md): how warm the air in a housing and its hot bodies get, and what helps. Declare `power_w` and `max_c` of the bodies and `Scene(heat=Enclosure(...))`. Other answers do not change, but the new packages (`ht`, `fluids`) count as another tool: the first `--since` after the update recalculates everything once.
+
 ## 27.12.2026: the model for a simulator
 
 - **[`agent3d export mujoco`](export.md)** writes the MuJoCo model of a state: rigid bodies, masses and inertia from the solids, contact shapes, and the hinges declared with `Hinge` in `Scene(hinges=…)`. Replace a hand-written description of bodies and masses for MuJoCo with an include of it; friction, motors and control stay in your own file. Nothing else changes.
