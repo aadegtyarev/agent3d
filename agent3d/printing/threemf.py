@@ -9,55 +9,47 @@ GAP_MM = 5.0
 """between the bodies on the bed"""
 
 
-def layout(sizes, bed_x):
-    """[(x, y)] of the corner of every body, in rows from the front left corner."""
-    places, x, y, deep = [], GAP_MM, GAP_MM, 0.0
+def row_of(sizes, bed):
+    """[(x, y)] of the corner of every body: one row along X from the front left
+    corner. The margin shrinks for a body that only fits without it."""
+    places, x = [], None
     for width, depth in sizes:
-        if x > GAP_MM and x + width + GAP_MM > bed_x:
-            x, y, deep = GAP_MM, y + deep + GAP_MM, 0.0
-        places.append((x, y))
-        x, deep = x + width + GAP_MM, max(deep, depth)
+        if x is None:
+            x = max(0.0, min(GAP_MM, (bed[0] - width) / 2))
+        places.append((float(x), float(max(0.0, min(GAP_MM, (bed[1] - depth) / 2)))))
+        x += width + GAP_MM
     return places
 
 
-def write(path, items, bed_x):
-    """items: [{name, solid (Manifold on z = 0 at x, y = 0), material, color,
-    count}]. Copies are one mesh placed several times. Returns the corners."""
+def write(path, items, bed):
+    """items: [{name, vertices, faces (of a body on z = 0 at x, y = 0),
+    material, color, count}]. Copies are one mesh placed several times."""
     wrapper = Lib3MF.Wrapper()
     model = wrapper.CreateModel()
     model.SetUnit(Lib3MF.ModelUnit.MilliMeter)
     materials = model.AddBaseMaterialGroup()
-    sizes = [np.ptp(np.reshape(i["solid"].bounding_box(), (2, 3)), axis=0)[:2]
-             for i in items for _ in range(i["count"])]
-    places = iter(layout(sizes, bed_x))
-    used = []
+    places = iter(row_of([np.ptp(i["vertices"], axis=0)[:2]
+                          for i in items for _ in range(i["count"])], bed))
     for item in items:
-        mesh = _mesh(model, item["name"], item["solid"])
+        mesh = _mesh(model, item)
         colour = wrapper.RGBAToColor(*bytes.fromhex(item["color"].lstrip("#")), 255)
         index = materials.AddMaterial(item["material"] or "unknown", colour)
         mesh.SetObjectLevelProperty(materials.GetResourceID(), index)
         for _ in range(item["count"]):
-            x, y = next(places)
-            model.AddBuildItem(mesh, _shift(wrapper, x, y))
-            used.append((float(x), float(y)))
+            model.AddBuildItem(mesh, _shift(wrapper, *next(places)))
     model.QueryWriter("3mf").WriteToFile(str(path))
-    return used
 
 
-def _mesh(model, name, solid):
-    data = solid.to_mesh64()
+def _mesh(model, item):
     mesh = model.AddMeshObject()
-    mesh.SetName(name)
-    vertices, faces = [], []
-    for corner in np.asarray(data.vert_properties)[:, :3]:
-        vertices.append(Lib3MF.Position((float(corner[0]), float(corner[1]), float(corner[2]))))
-    for triangle in np.asarray(data.tri_verts):
-        faces.append(Lib3MF.Triangle(tuple(int(i) for i in triangle)))
-    mesh.SetGeometry(vertices, faces)
+    mesh.SetName(item["name"])
+    mesh.SetGeometry(
+        [Lib3MF.Position((float(x), float(y), float(z))) for x, y, z in item["vertices"]],
+        [Lib3MF.Triangle(tuple(int(i) for i in face)) for face in item["faces"]])
     return mesh
 
 
 def _shift(wrapper, x, y):
     transform = wrapper.GetIdentityTransform()
-    transform.Fields[3][0], transform.Fields[3][1] = float(x), float(y)
+    transform.Fields[3][0], transform.Fields[3][1] = x, y
     return transform

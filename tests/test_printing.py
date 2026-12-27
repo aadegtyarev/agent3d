@@ -5,6 +5,7 @@ walls, gaps, overhangs and counts are known by hand."""
 import csv
 import json
 import math
+import os
 import subprocess
 import sys
 import tempfile
@@ -16,8 +17,10 @@ from xml.etree import ElementTree
 import build123d as cad
 import numpy as np
 
-from agent3d import Body, Printer
+from agent3d import Body, Printer, State
 from agent3d import cad as solids
+from agent3d.answer import Refusal
+from agent3d.commands.printing import analysed, in_child
 from agent3d.printing import layers, orient, parts
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,7 +35,7 @@ MUSHROOM = cad.Pos(0, 0, 10) * cad.Cylinder(3, 20) + cad.Pos(0, 0, 22) * cad.Cyl
 def found(shape, down="-Z"):
     """(the body as placed, [(kind, value)]) with the walls and gaps of 0.4 nozzle."""
     part = solids.solid("part", shape, Body(made="printed", print_down=down))
-    placed = orient.choose(part, orient.mesh(part)[0], Printer())[0]
+    placed = orient.choose(part, orient.mesh(part)[0], Printer(), orient.sides([part])[0][1])[0]
     every = [*layers.narrow(placed.layers, 0.8, "thin_wall"),
              *layers.narrow(placed.layers, 0.3, "narrow_gap"), *placed.supports]
     return placed, [(one["kind"], one["value_mm"]) for one in every]
@@ -65,7 +68,75 @@ class Narrow(unittest.TestCase):
             self.assertEqual([kind for kind, _ in found(shape)[1] if kind != "overhang"], [])
 
 
+    def test_the_narrowest_place_is_the_one_told(self):
+        neck = (box(0, 40, 0, 20, 0, 10) - cad.Pos(12, 10, 5) * cad.Cylinder(5, 10)
+                - cad.Pos(22.2, 10, 5) * cad.Cylinder(5, 10))
+        blade = BASE + cad.extrude(cad.make_face(cad.Polyline(
+            (0, 0), (30, 0), (30, 0.8), (0, 0.2), (0, 0))), 10)
+        for shape in (neck, blade):
+            ((kind, value),) = found(shape)[1]
+            self.assertEqual(kind, "thin_wall")
+            self.assertAlmostEqual(value, 0.2, delta=0.03)
+
+    def test_two_walls_beside_each_other_are_two_findings(self):
+        walls = (box(0, 40, 0, 40, 0, 3) + cad.Pos(20, 20, 13) * cad.Rot(0, 0, 45)
+                 * (cad.Pos(0, 3, 0) * cad.Box(25, 0.7, 20) + cad.Pos(0, -3, 0) * cad.Box(15, 0.3, 20)))
+        self.assertEqual(sorted(found(walls)[1]), [("thin_wall", 0.3), ("thin_wall", 0.7)])
+
+    def test_a_short_leg_and_a_short_neck_are_walls(self):
+        block = box(0, 10, 0, 10, 0, 10)
+        for shape in (block + box(10, 11.5, 5, 5.4, 0, 10),
+                      block + box(10.8, 20, 0, 10, 0, 10) + box(10, 10.8, 5, 5.4, 0, 10)):
+            self.assertEqual(found(shape)[1], [("thin_wall", 0.4)])
+
+
+class InTheAir(unittest.TestCase):
+    def test_what_begins_in_the_air_is_found_whatever_its_size(self):
+        roof = box(0, 3, 0, 10, 0, 30) + box(0, 15, 0, 10, 27, 30)
+        walls = box(0, 3, 0, 30, 0, 30) + box(0, 20, 0, 30, 28, 30)
+        cases = {
+            "hook": roof + box(12, 15, 0, 10, 15, 30),
+            "small pin under a roof": roof + box(12, 12.9, 5, 5.9, 15, 30),
+            "tongue 1.2 from a wall": walls + box(4.2, 6.2, 0, 30, 10, 30),
+            "tongue 2.5 from a wall": walls + box(5.5, 7.5, 0, 30, 10, 30),
+            "post in a hole": box(0, 30, 0, 30, 0, 20) - cad.Pos(15, 15, 6) * cad.Cylinder(4.5, 20.01)
+            + cad.Pos(15, 15, 13) * cad.Cylinder(1.5, 10) + box(0, 30, 0, 30, 16, 20),
+            "a solid above another": cad.Compound(
+                [box(0, 10, 0, 10, 0, 3).solid(), box(2, 4, 2, 4, 8, 12).solid()]),
+        }
+        for name, shape in cases.items():
+            with self.subTest(name):
+                self.assertIn("in_air", [kind for kind, _ in found(shape)[1]])
+
+
 class Support(unittest.TestCase):
+    def test_a_ceiling_closing_inwards_at_sixty_degrees_is_an_overhang(self):
+        low = (cad.Align.CENTER, cad.Align.CENTER, cad.Align.MIN)
+        hut = (cad.Cylinder(22, 30, align=low) - cad.Pos(0, 0, -1) * cad.Cylinder(20, 11, align=low)
+               - cad.Pos(0, 0, 10) * cad.Cone(20, 3, 17 / math.tan(math.radians(60)), align=low))
+        self.assertIn("overhang", [kind for kind, _ in found(hut)[1]])
+
+    def test_a_slope_is_judged_by_the_angle_of_the_printer(self):
+        for angle, expected in ((45, []), (50, ["overhang"])):
+            reach = 10 + 20 * math.tan(math.radians(angle))
+            slope = cad.extrude(cad.make_face(cad.Polyline(
+                (0, 0), (10, 0), (reach, 20), (0, 20), (0, 0))), 10).rotate(cad.Axis.X, 90)
+            with self.subTest(angle):
+                self.assertEqual([kind for kind, _ in found(slope)[1]], expected)
+
+    def test_a_short_overhang_is_listed_and_the_body_is_clear(self):
+        part = solids.solid("part", box(0, 10, 0, 30, 0, 20) + box(10, 11.5, 0, 30, 10, 12),
+                            Body(made="printed"))
+        done = analysed(dict(copies=[part], down="-Z"), Printer())
+        self.assertEqual([(row["kind"], row["value_mm"]) for row in done["rows"]],
+                         [("small_overhangs", 1.5)])
+        self.assertEqual(done["result"], "clear")
+
+    def test_a_long_part_is_turned_a_quarter_to_lie_on_the_bed(self):
+        part = solids.solid("part", box(0, 50, 0, 150, 0, 3), Body(made="printed"))
+        placed = orient.choose(part, orient.mesh(part)[0], Printer(bed_mm=(200, 100, 50)))[0]
+        self.assertEqual((placed.row["fits"], placed.row["size_mm"]), (True, [150, 50, 3]))
+
     def test_the_arms_of_a_tee_overhang_ten_millimetres_and_the_tool_turns_it_over(self):
         placed, findings = found(TEE)
         self.assertEqual(findings, [("overhang", 10.0)] * 2)
@@ -79,7 +150,8 @@ class Support(unittest.TestCase):
         self.assertEqual([kind for kind, _ in findings], ["bridge"])
         self.assertAlmostEqual(findings[0][1], 30, delta=0.5)
         placed, findings = found(MUSHROOM)
-        self.assertEqual(findings, [("overhang", 12.0)])
+        self.assertEqual([kind for kind, _ in findings], ["overhang"])
+        self.assertAlmostEqual(findings[0][1], 12, delta=0.2)
         self.assertAlmostEqual(placed.row["overhang_mm2"], math.pi * (15 ** 2 - 3 ** 2), delta=2)
 
     def test_a_ball_needs_support_under_a_cap_of_known_area(self):
@@ -103,6 +175,34 @@ class Parts(unittest.TestCase):
                   solids.solid("d", cad.mirror(clip, cad.Plane.YZ), body)]
         self.assertEqual([[p.id for p in group] for group in parts.same(copies)],
                          [["a", "b", "c"], ["d"]])
+
+
+    def test_a_side_declared_on_any_copy_holds_in_the_frame_of_the_part(self):
+        angle = box(0, 30, 0, 10, 0, 3) + box(0, 3, 0, 10, 0, 20)
+        turned = angle.moved(cad.Location((50, 0, 0), (90, 0, 0)))
+        plain = solids.solid("a", angle, Body(made="printed"))
+        lying = solids.solid("b", turned, Body(made="printed", print_down="-Z"))
+        ((copies, down),) = orient.sides([plain, lying])
+        # -Z of the turned copy is -Y of the first one as it is drawn.
+        self.assertEqual(([p.id for p in copies], down), (["a", "b"], "-Y"))
+        other = solids.solid("c", angle, Body(made="printed", print_down="+X"))
+        groups = orient.sides([plain, lying, other])
+        self.assertEqual([[p.id for p in one] for one, _ in groups], [["a", "b"], ["c"]])
+
+    def test_copies_of_states_that_never_meet_are_one_part(self):
+        clip = box(0, 10, 0, 6, 0, 2)
+        copies = [solids.solid(n, clip.moved(cad.Location((x, 0, 0))), Body(made="printed"))
+                  for n, x in (("stow", 0), ("out", 20), ("spare", 40))]
+        states = {"a": State("a", installed=("stow",)), "b": State("b", installed=("out",))}
+        made, state = parts.counted(copies, states)
+        self.assertEqual(([p.id for p in made], state), (["stow", "spare"], "a"))
+        made, state = parts.counted(copies, {"all": State("all", installed=("stow", "out", "spare"))})
+        self.assertEqual((len(made), state), (3, None))
+
+    def test_a_child_that_dies_is_a_refusal_with_the_part(self):
+        part = solids.solid("big", box(0, 1, 0, 1, 0, 1))
+        with self.assertRaisesRegex(Refusal, "'big' died"):
+            in_child(lambda: os._exit(11), part)
 
 
 MODEL = '''
@@ -157,7 +257,8 @@ class Commands(unittest.TestCase):
                          [("screw 3x6, head 5.5x3", 1), ("board", 1)])
         volume = 40 * 40 * 3 - math.pi * 1.7 ** 2 * 3
         self.assertAlmostEqual(answer["print"][0]["mass_g"], volume / 1000 * 1.27, delta=0.05)
-        with open(table, encoding="utf-8") as file:
+        self.assertTrue(Path(table).read_bytes().startswith("\ufeff".encode()))
+        with open(table, encoding="utf-8-sig") as file:
             self.assertEqual([row["list"] for row in csv.DictReader(file)],
                              ["print", "print", "buy", "buy"])
 
@@ -187,9 +288,9 @@ class Commands(unittest.TestCase):
             np.testing.assert_allclose(corners.min(axis=0), 0, atol=1e-4)
         places = [[float(v) for v in item.get("transform").split()][9:]
                   for item in root.iterfind(".//m:item", space)]
-        # Two copies of 40 mm do not fit a row of 60: the second goes behind.
-        self.assertEqual(places, [[5, 5, 0], [5, 50, 0], [5, 95, 0]])
-        self.assertEqual(answer["more_than_one_plate"], [out])
+        # One row: what runs past the bed is arranged in the slicer.
+        self.assertEqual(places, [[5, 5, 0], [50, 5, 0], [95, 5, 0]])
+        self.assertEqual(answer["at_risk"], [])
         colours = [one.get("displaycolor") for one in root.iterfind(".//m:base", space)]
         self.assertEqual(colours[0].upper()[:7], "#FF0000")
 

@@ -46,11 +46,11 @@ COMMANDS = {
     "drawings": (look.drawings, "write a dimensioned SVG drawing of every printed body",
                ("--body", "--out", "--page"), "rounded", ("", "--body lid --out lid")),
     "printing": (printing.printing, "which side goes on the bed, and what will not print",
-                 ("--body",), "rounded", ("", "--body lid --json")),
+                 ("--state", "--body"), "rounded", ("", "--body lid --json")),
     "parts": (printing.parts_list, "what to print and what to buy, also as a CSV table",
-              ("--out",), "cassette", ("", "--out parts.csv")),
+              ("--state", "--out"), "cassette", ("", "--out parts.csv")),
     "export": (export.export, "write a file for another program: 3mf for a slicer",
-               ("format", "--body", "--out"), "rounded", ("3mf", "3mf --out plate.3mf")),
+               ("format", "--state", "--body", "--out"), "rounded", ("3mf", "3mf --out plate.3mf")),
 }
 
 

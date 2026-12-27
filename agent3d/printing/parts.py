@@ -5,7 +5,7 @@ import csv
 
 from build123d import Location
 
-from agent3d import cad, rest
+from agent3d import cad, rest, screws
 
 NOT_RECOGNISED = ("Identical means the same solid moved, or turned by a move of the CAD "
                   "model. Copies built apart in another turn, and mirrored parts, are "
@@ -31,7 +31,20 @@ def same(instances):
     return list(found.values())
 
 
-def _row(group):
+def counted(group, states):
+    """(the copies to make, the state that gave their number or None): copies of
+    a part that no state holds together are one part drawn in several places, so
+    the number is the most that one state holds; a copy that no state holds
+    counts too."""
+    held = {name: [p for p in group if p.id in state.installed]
+            for name, state in states.items() if not name.startswith(screws.SCREW)}
+    anywhere = {p.id for copies in held.values() for p in copies}
+    name, most = max(held.items(), key=lambda one: len(one[1]), default=(None, []))
+    made = [p for p in group if p in most or p.id not in anywhere]
+    return made, name if len(made) < len(group) else None
+
+
+def _row(group, state):
     """One line of the list."""
     first = group[0]
     body = first.body
@@ -42,7 +55,7 @@ def _row(group):
                 mass_g=round(float(mass), 1) if known else None,
                 total_g=round(float(mass) * len(group), 1) if known else None,
                 size_mm=[round(edges[i], 1) for i in (1, 3, 5)],
-                bodies=[part.id for part in group])
+                bodies=[part.id for part in group], counted_in=state)
 
 
 def _screws(screws):
@@ -55,29 +68,37 @@ def _screws(screws):
             for (thread, length, head, height), ids in found.items()]
 
 
-def lists(scene):
-    """{"print": rows, "buy": rows, "other": rows}."""
-    screws = {one.id for one in scene.screws}
+def lists(scene, states, state=None):
+    """{"print": rows, "buy": rows, "other": rows}, of one state or of all."""
+    screwed = {one.id for one in scene.screws}
+    there = set(states[state].installed) if state else None
     made = lambda part: part.body.made if part.body else None
-    rest_of = [part for part in scene.instances
-               if part.id not in screws and made(part) != "virtual"]
-    of = lambda *kinds: [_row(group) for group in same([p for p in rest_of if made(p) in kinds])]
-    return {"print": of("printed"), "buy": _screws(scene.screws) + of("bought"),
+    kept = [part for part in scene.instances
+            if part.id not in screwed and made(part) != "virtual"
+            and (there is None or part.id in there)]
+
+    def of(*kinds):
+        groups = same([p for p in kept if made(p) in kinds])
+        return [_row(*((group, None) if state else counted(group, states))) for group in groups]
+
+    screws_of = [one for one in scene.screws if there is None or one.id in there]
+    return {"print": of("printed"), "buy": _screws(screws_of) + of("bought"),
             "other": [{**row, "made": made_of} for made_of in ("machined", None)
                       for row in of(made_of)]}
 
 
 COLUMNS = ("list", "name", "count", "material", "made", "mass_g", "total_g", "size_mm",
-           "thread_mm", "length_mm", "bodies")
+           "thread_mm", "length_mm", "bodies", "counted_in")
 
 
 def write_csv(path, found):
     """One table of all the lists, for a spreadsheet."""
-    with open(path, "w", newline="", encoding="utf-8") as file:
+    # utf-8-sig: a spreadsheet then reads the letters as they are.
+    with open(path, "w", newline="", encoding="utf-8-sig") as file:
         table = csv.DictWriter(file, COLUMNS)
         table.writeheader()
         for name, rows in found.items():
             for row in rows:
                 joined = {key: " x ".join(map(str, row[key])) if key == "size_mm" else
-                          " ".join(row[key]) if key == "bodies" else row[key] for key in row}
+                          "; ".join(row[key]) if key == "bodies" else row[key] for key in row}
                 table.writerow(dict(joined, list=name))

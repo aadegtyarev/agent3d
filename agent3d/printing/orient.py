@@ -27,6 +27,7 @@ class Placed(NamedTuple):
     lift: np.ndarray
     """print = turn @ scene + lift"""
     layers: tuple
+    """the cross-sections; kept for the first orientation only"""
     supports: list
 
     def scene_point(self, at):
@@ -41,15 +42,57 @@ def mesh(part):
 
 
 def declared(part):
-    """The side of the body that the project puts on the bed, or None."""
+    """The side of the body that the project puts on the bed, as a vector of
+    the scene, or None."""
     down = part.body.print_down if part.body else None
     if down is None:
         return None
     if isinstance(down, str) and down in AXES:
-        return down
+        return np.array(along(down, 1.0))
     if not isinstance(down, str) and len(down) == 3 and all(map(is_number, down)) and any(down):
-        return tuple(down)
+        return np.array(down, dtype=float) / np.linalg.norm(down)
     raise ValueError(f"print_down of {part.id!r}: expected \"-Z\", \"+X\"… or three numbers: {down!r}")
+
+
+def _own_turn(part):
+    """The rotation of the CAD model that put the part in the scene."""
+    if part.shape is None:
+        return np.eye(3)
+    move = part.shape.location.wrapped.Transformation()
+    return np.array([[move.Value(i, j) for j in (1, 2, 3)] for i in (1, 2, 3)])
+
+
+def _named(vector):
+    """"-Z" for an axis, else three numbers."""
+    for side in AXES:
+        if vector @ np.array(along(side, 1.0)) > 0.99999:
+            return side
+    return tuple(round(float(v), 5) + 0.0 for v in vector)
+
+
+def sides(group):
+    """[(copies, the side of the first of them or None)]: a side that any copy
+    declares holds for all of them, in the frame of the part; copies that
+    declare different sides are printed apart."""
+    found, free = [], []
+    for part in group:
+        vector = declared(part)
+        if vector is None:
+            free.append(part)
+            continue
+        local = _own_turn(part).T @ vector
+        for copies, other in found:
+            if local @ other > 0.9999:
+                copies.append(part)
+                break
+        else:
+            found.append(([part], local))
+    if not found:
+        return [(free, None)]
+    found[0][0].extend(free)
+    for copies, _ in found:  # in the order of the model
+        copies.sort(key=lambda part: next(n for n, one in enumerate(group) if one is part))
+    return [(copies, _named(_own_turn(copies[0]) @ local)) for copies, local in found]
 
 
 def candidates(part):
@@ -88,26 +131,35 @@ def _faces(solid, overhang_deg):
     return twice[bed].sum() / 2, twice[over].sum() / 2, steepest
 
 
-def place(solid, down, printer):
-    """The body with this side down."""
-    turn = _turn(down)
+def _laid(solid, turn, bed):
+    """(turn, the solid on z = 0 at x, y = 0, lift, size): turned a quarter
+    about Z when only so it lies within the bed."""
     turned = solid.transform(np.column_stack([turn, np.zeros(3)]))
     low, high = np.reshape(turned.bounding_box(), (2, 3))
-    lift = -low
-    turned = turned.translate(lift)
-    size = high - low
+    x, y, _ = high - low
+    if (x > bed[0] or y > bed[1]) and y <= bed[0] and x <= bed[1]:
+        return _laid(solid, np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]]) @ turn, bed)
+    return turn, turned.translate(-low), -low, high - low
+
+
+def _row(solid, down, size, supports, printer):
     bed = printer.bed_mm
     fits = size[2] <= bed[2] and all(a <= b for a, b in zip(sorted(size[:2]), sorted(bed[:2])))
+    area, over, steepest = _faces(solid, printer.overhang_deg)
+    bridges = [one["value_mm"] for one in supports if one["kind"] == "bridge"]
+    return dict(down=down if isinstance(down, str) else list(down), fits=bool(fits),
+                bed_mm2=round(float(area)), overhang_mm2=round(float(over)),
+                overhang_deg=round(steepest), long_bridges=len(bridges),
+                longest_bridge_mm=max(bridges, default=0),
+                size_mm=[round(float(v), 1) for v in size], height_mm=round(float(size[2]), 1))
+
+
+def place(solid, down, printer):
+    """The body with this side down."""
+    turn, turned, lift, size = _laid(solid, _turn(down), printer.bed_mm)
     cut = layers.cut(turned)
     supports = layers.unsupported(cut, printer.overhang_deg)
-    area, over, steepest = _faces(turned, printer.overhang_deg)
-    bridges = [one["value_mm"] for one in supports if one["kind"] == "bridge"]
-    row = dict(down=down if isinstance(down, str) else list(down), fits=bool(fits),
-               bed_mm2=round(float(area)), overhang_mm2=round(float(over)),
-               overhang_deg=round(steepest), long_bridges=len(bridges),
-               longest_bridge_mm=max(bridges, default=0),
-               size_mm=[round(float(v), 1) for v in size], height_mm=round(float(size[2]), 1))
-    return Placed(row, turned, turn, lift, cut, supports)
+    return Placed(_row(turned, down, size, supports, printer), turned, turn, lift, cut, supports)
 
 
 def small_base(row):
@@ -116,13 +168,21 @@ def small_base(row):
 
 def _cost(placed):
     row = placed.row
-    return (not row["fits"], small_base(row), round(row["overhang_mm2"], -1), row["long_bridges"],
-            -row["bed_mm2"], row["height_mm"])
+    return (not row["fits"], small_base(row), round(row["overhang_mm2"], -1),
+            row["long_bridges"], -row["bed_mm2"], row["height_mm"])
 
 
-def choose(part, solid, printer):
-    """[Placed], the one to print first: the declared side, else the best."""
-    wanted = declared(part)
-    sides = [side for side in candidates(part) if side != wanted]
-    ranked = sorted((place(solid, side, printer) for side in sides), key=_cost)
-    return ([place(solid, wanted, printer)] if wanted is not None else []) + ranked
+def choose(part, solid, printer, wanted=None):
+    """[Placed], the one to print first: the declared side, else the best.
+    Only the first keeps its layers: a large part takes much memory."""
+    ranked = [] if wanted is None else [place(solid, wanted, printer)]
+    others = []
+    for side in candidates(part):
+        if side == wanted:
+            continue
+        one = place(solid, side, printer)
+        if wanted is None and (not others or _cost(one) < _cost(others[0])):
+            others = [one, *(o._replace(layers=None) for o in others)]
+        else:
+            others.append(one._replace(layers=None))
+    return ranked + sorted(others, key=_cost)
