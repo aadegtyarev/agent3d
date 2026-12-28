@@ -196,7 +196,7 @@ class Layers(unittest.TestCase):
         self.assertAlmostEqual(high, 10 + 40 / 3)
 
     def test_what_is_no_layer_is_refused(self):
-        for layers in ((), ((0, 1, 1),), ((1, -1, 1),), ((1, 1, 0),)):
+        for layers in ((), ((0, 1, 1),), ((1, -1, 1),), ((1, 1, 0),), ((1, 1, float("nan")),), (("1", 1, 1),)):
             with self.subTest(layers), self.assertRaises(ValueError):
                 conduction(*layers)
 

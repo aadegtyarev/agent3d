@@ -31,7 +31,7 @@ from importlib import metadata
 from pathlib import Path
 
 # A function that names one of these depends on something the key cannot see.
-_UNSEEN = {"getattr", "eval", "exec", "globals", "locals", "vars", "dir",
+_UNSEEN = {"getattr", "getattr_static", "__doc__", "getdoc", "eval", "exec", "globals", "locals", "vars", "dir",
            "getmembers", "__import__", "import_module", "__dict__",
            "__getattribute__", "attrgetter", "methodcaller", "open", "FileIO",
            "Mesher", "ZipFile", "read_text", "read_bytes", "linecache", "getline", "listdir",

@@ -3,4 +3,3 @@ __pycache__/
 .cache/
 *.egg-info/
 /build/
-*.egg-info/

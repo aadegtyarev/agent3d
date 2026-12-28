@@ -225,9 +225,14 @@ class Cache(unittest.TestCase):
             """Opens."""
             return "{0} open"
 
+        def read():
+            """{0.WIDTH}"""
+            return read.__doc__.format(os)
+
         self.assertTrue(part_key(told))
-        with self.assertRaises(Unfollowable):
-            part_key(used)
+        for one in (used, read):
+            with self.subTest(one.__name__), self.assertRaises(Unfollowable):
+                part_key(one)
 
     def test_no_edit_that_changes_the_result_keeps_the_key(self):
         for what, files, edited in STALE:

@@ -9,11 +9,11 @@
 A part is built every time if it uses:
 
 - a class of the project or its object;
-- `getattr`, `eval`, `dir`;
+- `getattr`, `eval`, `dir`, `__doc__`;
 - files: `open`, `read_text`, `import_step` and the like;
 - environment variables, time, random numbers, external commands.
 
-The tool writes the reason to stderr. These words count anywhere in the code of the part and in texts that name something, not in docstrings.
+The tool writes the reason to stderr. These words count anywhere in the code of the part and in its texts, but not in the docstring of a function (one inside another function excepted).
 
 Parts that one function makes together may stay together: `build({"robot": robot})["robot"]` keeps the whole result, a dict of bodies too. An unchanged model is then not drawn again; an edit draws all of it.
 
