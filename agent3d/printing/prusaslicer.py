@@ -41,9 +41,3 @@ def config(objects):
 def _metadata(parent, kind, key, value):
     ElementTree.SubElement(parent, "metadata", type=kind, key=key, value=str(value))
 
-
-def attach(model, objects):
-    """Put the file into a lib3mf model."""
-    data = config(objects)
-    model.AddCustomContentType("config", "text/xml")
-    model.AddAttachment(PATH, RELATION).ReadFromBuffer(data)

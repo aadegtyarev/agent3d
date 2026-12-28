@@ -24,7 +24,7 @@ PRINTER = Printer(bed_mm=(220, 220, 250), nozzle_mm=0.4,
                   gap_mm=0.3)        # narrowest gap or hole that comes out open
 ```
 
-`Printer` is imported from `agent3d`.
+`Printer` is imported from `agent3d`. A Bambu Lab P2S with the 0.4 nozzle, by Bambu's own profile: `Printer(bed_mm=(256, 256, 256))`. The profile excludes no part of the bed; its `wrapping_exclude_area` (X 153–216, Y 235–256, at the back) is kept free only when "clumping detection" is on in the slicer, which the standard process profile leaves off. Plates do not avoid it: with the detection on, move a part that lies there.
 
 ## Print settings of a body
 
@@ -45,7 +45,7 @@ PETG = Body("petg", "printed", print_down="-Z",
 
 `PrintSettings` is imported from `agent3d`. `fill` and `print_settings` on one body are refused.
 
-**Mass from them** is counted by layers in the side `print_down`: walls, solid layers on top and bottom, infill in the rest; small patches, anchors and bridges roughly. Every body with `print_settings` needs its `print_down`, else its mass is unknown; `export 3mf` lays it that side. It is an estimate, `mass_estimate` in the answer says how far off. Supports, skirt, brim and purge are not in it. A weighed `mass_g` overrides it. Settings that leave nothing to print are refused.
+**Mass from them** is counted by layers in the side `print_down`: walls, solid layers on top and bottom, infill in the rest; small patches, anchors and bridges roughly. Every body with `print_settings` needs its `print_down`, else its mass is unknown; `export 3mf` lays it that side. It is an estimate, `mass_estimate` in the answer says how far off. Bambu Studio's grams also follow the flow ratio of its filament profile (0.95 for Generic PETG, 0.98 for PLA), so they are a few per cent below the mass here. Supports, skirt, brim and purge are not in it. A weighed `mass_g` overrides it. Settings that leave nothing to print are refused.
 
 ## What printing answers
 
@@ -89,17 +89,64 @@ An empty `problems` is not a promise: slice and look.
 
 ## export 3mf
 
-**PrusaSlicer is the only supported slicer.** Another one opens the meshes, but knows nothing of walls, infill and layer height: set them there by hand and tell the person so.
+**PrusaSlicer and Bambu Studio are supported** by one file: nothing to choose. Another slicer opens the meshes, but knows nothing of walls, infill and layer height: set them there by hand and tell the person so.
 
 Named meshes in millimetres, watertight, in the side `printing` puts first; the name of the material and the colour of the plastic (`Body.print_color`, else the colour in [picture](picture.md)) are in the file. `tolerance_mm` is how far the triangles may be from the solids. `at_risk` names the parts that `printing` does not pass. `--body PATTERN` takes one part or a few.
 
-**Plates.** `--out` a folder (default `<model>-3mf`) gets a file per plate, each of one `material` and colour of the plastic (`Body.print_color`, else `color`) (`petg-1.3mf`, `tpu-ff0000-1.3mf`): the parts lie on the bed of `Printer` without overlap, 5 mm apart, and `plates` says how many files there are. They are packed by their boxes and not turned on the bed, so the slicer may manage with fewer. A part too large for the bed has a plate of its own; `at_risk` names it. The next export into the folder removes its own plates first; a folder with any other 3MF file (also a plate that a slicer has saved again) is refused.
+**Plates.** `--out` a folder (default `<model>-3mf`) gets a file per plate, each of one `material` and colour of the plastic (`Body.print_color`, else `color`) (`petg-1.3mf`, `tpu-ff0000-1.3mf`): the parts lie on the bed of `Printer` without overlap, 5 mm apart, and `plates` says how many files there are. All bodies of a plate carry one colour, so that a slicer asks for one filament. They are packed by their boxes and not turned on the bed, so the slicer may manage with fewer. A part too large for the bed has a plate of its own; `at_risk` names it. The next export into the folder removes its own plates first; a folder with any other 3MF file (also a plate that a slicer has saved again) is refused.
 
 **One file.** `--out name.3mf` holds everything asked for, copies in one row from the front left corner: arrange them on plates in the slicer.
 
-**Settings** (`carried`). The 3MF standard has no place for walls or infill. The `print_settings` of the bodies go into PrusaSlicer's own file inside (`Metadata/Slic3r_PE_model.config`, per object). In such a file every copy is an object of its own, because the slicer gives settings to only one copy of a shared object. `without_settings` names the bodies that have none.
+**Settings** (`carried`). The 3MF standard has no place for walls or infill. The `print_settings` of the bodies go into each slicer's own file inside, per object: `Metadata/Slic3r_PE_model.config` for PrusaSlicer, `Metadata/model_settings.config` for Bambu Studio (`rectilinear` is its `zig-zag`). Printer, filament and process profiles are not in the file: they stay what the person chose. In such a file every copy is an object of its own, because a slicer may give settings to only one copy of a shared object. `without_settings` names the bodies that have none.
 
 **Not in the file** (`not_carried`): supports, temperatures, speeds, the height of the first layer; without `print_settings` also walls, infill and layer height. Set them in the slicer.
+
+**In the window of Bambu Studio** open the file as a project (File → Open, or drop it on an empty one); "Import" drops the settings. It may say that the file is not from Bambu Lab and loads geometry and colour only, or ask to match the colour to a filament: by its source the settings are kept all the same. The window has not been tried.
+
+## Slicing with Bambu Studio in a console
+
+No window is needed (Bambu Studio 2.9). Its profiles inherit from each other and the command line does not follow that: **a profile file given as it is slices for another printer and plastic, with exit code 0**. So make three whole files once:
+
+```sh
+bambu-studio --appimage-extract 'resources/profiles/BBL/*' >/dev/null   # or take resources/ of an install
+python3 - <<'EOF'
+import json
+from pathlib import Path
+
+def whole(kind, name):
+    files = {json.loads(p.read_bytes()).get("name"): p
+             for p in Path("squashfs-root/resources/profiles/BBL", kind).rglob("*.json")}
+    def load(name):
+        own, out = json.loads(files[name].read_bytes()), {}
+        for base in [own.get("inherits"), *own.get("include", [])]:
+            if base:
+                out.update(load(base))
+        return {**out, **own}
+    out = load(name)
+    out.pop("include", None)
+    Path(f"{kind}.json").write_text(json.dumps(out))
+
+whole("machine", "Bambu Lab P2S 0.4 nozzle")
+whole("process", "0.20mm Standard @BBL P2S")
+whole("filament", "Generic PETG @BBL P2S")   # the plastic of the plate
+EOF
+```
+
+Then, per plate:
+
+```sh
+mkdir -p sliced/petg-1   # the slicer makes one level only
+bambu-studio --load-settings "machine.json;process.json" --load-filaments filament.json \
+  --curr-bed-type "Textured PEI Plate" --arrange 0 --slice 0 \
+  --export-3mf petg-1.gcode.3mf --outputdir sliced/petg-1 printed/petg-1.3mf
+```
+
+- Filaments of the P2S: `Generic PLA @BBL P2S`, `Bambu PLA Basic @BBL P2S`, `Generic PETG @BBL P2S`, `Bambu PETG Basic @BBL P2S 0.4 nozzle`, `Generic TPU @BBL P2S`, `Bambu TPU 95A @BBL P2S`. The process profile gives what a body does not say (supports, speeds, the first layer); its `print_settings` win over the profile.
+- The bed type is the build plate on the printer; without it the slicer takes a cool plate. `bambu-studio --arrange 0` keeps the layout of the file.
+- Exit code 0: sliced. 195: the filament does not suit the bed type; 204: a part is outside the bed (a one-file export in a row often is); 253: no such input file; 254: wrong arguments.
+- `sliced/petg-1/result.json`: `return_code`, `error_string`, and per plate `warning_message` (floating regions or cantilevers that want support: **the exit code is 0 all the same, read it**), `total_predication` (seconds), `filaments[].total_used_g`. `Metadata/slice_info.config` inside the sliced file has the time, the grams and `support_used`.
+- Without a display there is no picture of the plate: no thumbnails in the sliced file, and `bambu-studio --export-png` writes nothing.
+- These commands send nothing anywhere. Nothing sliced this way has been printed, and whether the printer takes the file as it is has not been checked.
 
 ## parts
 

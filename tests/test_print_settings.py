@@ -3,6 +3,7 @@ PrusaSlicer 2.9.4 runs (tools/print_mass), the file for the slicer, the plates."
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -15,7 +16,7 @@ import numpy as np
 from lib3mf import Lib3MF
 
 from agent3d import Body, PrintSettings, cad, rest
-from agent3d.printing import fill
+from agent3d.printing import fill, orient, threemf
 from tools.print_mass.compare import SETTINGS, SHAPES
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,7 +92,7 @@ class Files(unittest.TestCase):
     @classmethod
     def run_command(cls, *words):
         run = subprocess.run([sys.executable, "-m", "agent3d.cli", *words, "--project",
-                              cls.folder.name], capture_output=True, text=True, cwd=ROOT)
+                              cls.folder.name], capture_output=True, encoding="utf-8", cwd=ROOT)
         assert run.returncode == 0, run.stdout + run.stderr
         return json.loads(run.stdout)
 
@@ -115,6 +116,10 @@ class Files(unittest.TestCase):
             config = ElementTree.fromstring(packed.read("Metadata/Slic3r_PE_model.config"))
             model = ElementTree.fromstring(packed.read("3D/3dmodel.model"))
             self.assertIn(b'Extension="config"', packed.read("[Content_Types].xml"))
+            bambu = ElementTree.fromstring(packed.read("Metadata/model_settings.config"))
+            # Not marked as Bambu Studio's own: the profiles stay the person's.
+            self.assertNotIn(b"BambuStudio-", packed.read("3D/3dmodel.model"))
+            self.assertNotIn("Metadata/project_settings.config", packed.namelist())
         space = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
         ids = [one.get("id") for one in model.iterfind("m:resources/m:object", space)]
         self.assertEqual([one.get("objectid") for one in model.iterfind("m:build/m:item", space)],
@@ -124,8 +129,31 @@ class Files(unittest.TestCase):
             said = {m.get("key"): m.get("value") for m in one.findall("metadata")}
             self.assertEqual((said["name"], said["perimeters"], said["fill_density"],
                               said["top_solid_layers"]), ("clip0", "3", "30%", "5"))
+        self.assertEqual([one.get("id") for one in bambu], ids)
+        for one in bambu:
+            said = {m.get("key"): m.get("value") for m in one.findall("metadata")}
+            self.assertEqual((said["name"], said["wall_loops"], said["sparse_infill_density"],
+                              said["top_shell_layers"], said["layer_height"]),
+                             ("clip0", "3", "30%", "5", "0.2"))
         with zipfile.ZipFile(self.plates["files"][2]["file"]) as plain:
             self.assertNotIn("Metadata/Slic3r_PE_model.config", plain.namelist())
+            self.assertNotIn("Metadata/model_settings.config", plain.namelist())
+
+    def test_a_plate_asks_for_one_filament(self):
+        data = cad.box(0, 10, 0, 10, 0, 2)
+        mesh = orient.mesh(cad.solid("a", data))[0].to_mesh64()
+        items = [dict(name=name, vertices=mesh.vert_properties[:, :3], faces=mesh.tri_verts,
+                      material="petg", color=colour, count=1,
+                      settings=PrintSettings(pattern="rectilinear"))
+                 for name, colour in (("крышка/верх", "#112233"), ("b", "#445566"))]
+        path = Path(self.folder.name, "one-colour.3mf")
+        threemf.write(path, items, (100, 100, 100), plate=True)
+        with zipfile.ZipFile(path) as packed:
+            model = packed.read("3D/3dmodel.model").decode()
+            bambu = ElementTree.fromstring(packed.read("Metadata/model_settings.config"))
+        self.assertEqual(set(re.findall(r'displaycolor="(#\w+)"', model)), {"#112233FF"})
+        said = {m.get("key"): m.get("value") for m in bambu[0].findall("metadata")}
+        self.assertEqual((said["name"], said["sparse_infill_pattern"]), ("крышка/верх", "zig-zag"))
 
     def test_a_later_export_removes_its_own_plates_only(self):
         folder = str(Path(self.folder.name, "again"))

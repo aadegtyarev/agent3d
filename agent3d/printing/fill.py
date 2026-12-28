@@ -15,7 +15,8 @@ from agent3d.printing import orient
 
 ESTIMATE = ("Mass from print_settings is an estimate by layers, not a slicing: against "
             "PrusaSlicer 2.9 on parts the estimate was not fitted to, half were within 3 %, "
-            "9 in 10 within 8 %, the worst 15 % off.")
+            "9 in 10 within 8 %, the worst 15 % off. Against Bambu Studio 2.9 (P2S, Generic "
+            "PETG) on parts of 1.8 to 48 cm3: -2 to +7 %, one of one wall +16 %.")
 _KNOWN = {}
 """(the solid, its side down, the settings) -> mm3: a command asks several times,
 and copies are one solid"""

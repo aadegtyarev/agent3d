@@ -4,6 +4,11 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 28.12.2026: Bambu Studio
+
+- [`export 3mf`](printing.md#export-3mf) writes the `print_settings` for Bambu Studio too, in the same file; PrusaSlicer is unchanged. To get it, export again. [Slicing it in a console](printing.md#slicing-with-bambu-studio-in-a-console) needs no window.
+- All bodies of a plate file now carry one colour, also where no colour is declared, so that the slicer asks for one filament.
+
 ## 28.12.2026: views in one tap
 
 - The page of [`view`](picture.md#the-buttons-of-views) has the buttons All, See-through, No housing and Electronics.

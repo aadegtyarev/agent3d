@@ -17,8 +17,8 @@ NOT_CARRIED = ["walls, infill, layer height, supports and temperatures: set them
                "the material is a name only: choose the filament in the slicer",
                "the declared fill is not an infill setting"]
 CARRIED = ("walls, solid layers, infill, layer height and line width of the bodies with "
-           "print_settings, in PrusaSlicer's own file inside (Metadata/Slic3r_PE_model.config): "
-           "another slicer ignores it, set them there")
+           "print_settings, for PrusaSlicer and Bambu Studio, each in its own file inside: "
+           "another slicer ignores them, set them there")
 SETTINGS_NOT_CARRIED = [
     "supports, temperatures, speeds and the height of the first layer: set them in the slicer",
     "the material is a name only: choose the filament in the slicer"]

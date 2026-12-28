@@ -7,8 +7,10 @@ import zipfile
 import numpy as np
 from lib3mf import Lib3MF
 
-from agent3d.printing import prusaslicer
+from agent3d.printing import bambustudio, prusaslicer
 
+SLICERS = (prusaslicer, bambustudio)
+"""each writes its own file of settings; a slicer reads its own only"""
 PLATE_MARK = "/Metadata/agent3d-plate.txt"
 """in every plate file, so that a later export knows its own; a slicer that
 saves the file again drops it"""
@@ -41,7 +43,10 @@ def write(path, items, bed, places=None, plate=False):
     filled = any(item["settings"] for item in items)
     objects = []
     for item in items:
-        colour = wrapper.RGBAToColor(*bytes.fromhex(item["color"].lstrip("#")), 255)
+        # A plate is one plastic: a slicer asks for a filament per colour, so
+        # bodies with no declared colour must not differ on it.
+        shade = items[0]["color"] if plate else item["color"]
+        colour = wrapper.RGBAToColor(*bytes.fromhex(shade.lstrip("#")), 255)
         index = materials.AddMaterial(item["material"] or "unknown", colour)
         # The slicer gives the settings to one placing of an object only: a
         # file with settings has an object per copy.
@@ -53,12 +58,19 @@ def write(path, items, bed, places=None, plate=False):
             objects.append((mesh.GetModelResourceID(), item["name"], len(item["faces"]),
                             item["settings"]))
     if filled:
-        prusaslicer.attach(model, objects)
+        _settings(model, objects)
     if plate:
         model.AddCustomContentType("txt", "text/plain")
         model.AddAttachment(PLATE_MARK, "http://schemas.agent3d/3mf/plate") \
             .ReadFromBuffer(b"A plate written by agent3d export 3mf.")
     model.QueryWriter("3mf").WriteToFile(str(path))
+
+
+def _settings(model, objects):
+    model.AddCustomContentType("config", "text/xml")
+    for slicer in SLICERS:
+        data = slicer.config(objects)
+        model.AddAttachment(slicer.PATH, slicer.RELATION).ReadFromBuffer(data)
 
 
 def _mesh(model, item):

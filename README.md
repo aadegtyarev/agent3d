@@ -51,12 +51,12 @@ The [guide](agent3d/project-guide.md) has the rest: where to begin, the file, a 
 |---|---|---|
 | Computer | Linux on x86-64 | ARM, Windows, macOS |
 | Way of making | printing with filament | resin, powder, moulding: such a part is checked for assembly only |
-| Slicer | **PrusaSlicer only** | any other opens the meshes of the 3MF, but walls, infill and layer height are to be set there by hand |
+| Slicer | PrusaSlicer and Bambu Studio, by one 3MF file | any other opens the meshes of the 3MF, but walls, infill and layer height are to be set there by hand |
 | CAD | build123d, and any CAD through STEP, both ways | changes made in a CAD do not come back into the code |
 | Electronics | KiCad 6 and newer, read only: the [board as bodies](agent3d/guide/kicad.md) | older files, other EDA programs |
 | Simulator | MuJoCo | others |
 
-We add what we need ourselves. Need another slicer? It is one small module like [`agent3d/printing/prusaslicer.py`](agent3d/printing/prusaslicer.py), and a pull request is welcome.
+We add what we need ourselves. Need another slicer? It is one small module like [`agent3d/printing/bambustudio.py`](agent3d/printing/bambustudio.py), and a pull request is welcome.
 
 ## Examples
 
