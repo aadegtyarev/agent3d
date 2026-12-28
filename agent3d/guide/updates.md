@@ -11,6 +11,9 @@ After every update do a full run with `--report`: `changes` shows which answers 
 - A [test print](printing.md#a-test-print-for-the-printers-numbers) gives `gap_mm`, `wall_mm` and `overhang_deg` of your printer.
 - `printing` has a new finding, `lost_wall`: a wall narrower than the `line_mm` of the body is not printed. A body that was `clear` with `wall_mm` set low may be `at_risk` now; check again.
 - All bodies of a plate file now carry one colour, also where no colour is declared, so that the slicer asks for one filament.
+## 29.12.2026: taking apart on the page
+
+- On the page of [`view`](picture.md#view-in-3d) a moving part no longer passes through parts already out: they stand further away, what left first furthest. Make the page again; no answer changes.
 
 ## 28.12.2026: views in one tap
 

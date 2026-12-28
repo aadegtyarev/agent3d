@@ -105,17 +105,24 @@ const offAt = (moves, at) =>
 // A box is [[x, y, z], [x, y, z]], its lowest and highest corner.
 const shifted = (box, by) => box.map((corner) => corner.map((c, a) => c + by[a]));
 
-// How far a box must go on along `way` (one axis, 1 or -1) to stand clear.
-function beyond(box, [axis, sign], others, gap) {
+// How far boxes that move as one must go on along `way` (one axis, 1 or -1) to
+// stand clear of the others.
+function beyond(boxes, [axis, sign], others, gap) {
   let far = 0, again = true;
-  const at = () => shifted(box, [0, 1, 2].map((a) => (a === axis ? sign * far : 0)));
+  const along = [0, 0, 0];
   while (again) {
     again = false;
-    for (const other of others) {
-      const [low, high] = at();
-      if ([0, 1, 2].every((a) => low[a] < other[1][a] + gap - 1e-6 && high[a] > other[0][a] - gap + 1e-6)) {
-        far += sign > 0 ? other[1][axis] + gap - low[axis] : high[axis] - other[0][axis] + gap;
-        again = true;
+    along[axis] = sign * far;
+    for (const box of boxes) {
+      const [low, high] = shifted(box, along);
+      for (const other of others) {
+        if ([0, 1, 2].every((a) => low[a] < other[1][a] + gap - 1e-6 && high[a] > other[0][a] - gap + 1e-6)) {
+          const more = sign > 0 ? other[1][axis] + gap - low[axis] : high[axis] - other[0][axis] + gap;
+          far += more;
+          along[axis] = sign * far;
+          [low[axis], high[axis]] = [low[axis] + sign * more, high[axis] + sign * more];
+          again = true;
+        }
       }
     }
   }
@@ -134,29 +141,61 @@ function moved(moves, at) {
   return found;
 }
 
-// Each move goes on, after its checked way and in its last direction, until its
-// bodies are clear of all the others as they then stand: those still in place,
-// those out before, the rest of its group. boxes: {body: box} of the drawn
-// bodies; to be seen only, nothing is judged.
-function spread(moves, boxes, gap) {
-  const now = { ...boxes };
-  return moves.map((move) => {
-    const mine = move.bodies.filter((id) => now[id]);
-    if (!mine.length) return move;
-    const end = move.poses[last(move)], step = end.map((c, a) => c - move.poses[last(move) - 1][a]);
-    const axis = [0, 1, 2].reduce((best, a) => (Math.abs(step[a]) > Math.abs(step[best]) ? a : best), 0);
-    const sign = Math.sign(step[axis]);
-    const box = shifted([0, 1].map((side) => [0, 1, 2].map((a) =>
-      Math[side ? "max" : "min"](...mine.map((id) => now[id][side][a])))), end);
-    const others = Object.keys(now).filter((id) => !mine.includes(id)).map((id) => now[id]);
-    const far = sign ? beyond(box, [axis, sign], others, gap) : 0;
-    const total = [0, 1, 2].map((a) => end[a] + (a === axis ? sign * far : 0));
-    mine.forEach((id) => { now[id] = shifted(now[id], total); });
-    if (!far) return move;
-    const more = Array.from({ length: 10 }, (_, i) =>
-      end.map((c, a) => (a === axis ? c + (sign * far * (i + 1)) / 10 : c)));
-    return { ...move, poses: [...move.poses, ...more] };
-  });
+const around = (a, b) => [a[0].map((c, i) => Math.min(c, b[0][i])), a[1].map((c, i) => Math.max(c, b[1][i]))];
+
+// The poses of a move, gone on by `far` along its last direction.
+function further(move, [axis, sign], far) {
+  if (!far) return move;
+  const end = move.poses[last(move)];
+  return { ...move, poses: [...move.poses, ...Array.from({ length: 10 }, (_, i) =>
+    end.map((c, a) => (a === axis ? c + (sign * far * (i + 1)) / 10 : c)))] };
+}
+
+const direction = (move) => {
+  const end = move.poses[last(move)], step = end.map((c, a) => c - move.poses[last(move) - 1][a]);
+  const axis = [1, 2].reduce((best, a) => (Math.abs(step[a]) > Math.abs(step[best]) ? a : best), 0);
+  return [axis, Math.sign(step[axis])];
+};
+
+// Each move goes on, after its checked way and in its last direction, until
+// where it stops is clear of what still stands and of the whole way of every
+// later move: an exploded view, what leaves first ends furthest, and nothing
+// is driven through. A group and what leaves it (`within`) is a view of its own,
+// and the group stops with room for all of it. `order`: the numbers of the
+// moves as they are made. boxes: {body: box} of the drawn bodies; to be seen
+// only, nothing is judged.
+function spread(moves, boxes, gap, order = moves.map((_, k) => k)) {
+  const level = (move) => `${move.within || []}`;
+  const gone = {}, taken = [];  // the bodies that left a level before a move
+  for (const k of order) {
+    taken[k] = gone[level(moves[k])] || [];
+    gone[level(moves[k])] = [...taken[k], ...moves[k].bodies];
+  }
+  const found = [...moves], later = {};  // {level: [{bodies, box}]} on the ways of later moves
+  for (const k of [...order].reverse()) {
+    const move = moves[k], mine = move.bodies.filter((id) => boxes[id]);
+    if (!mine.length) continue;
+    // The room that leaving what is inside will take, carried along.
+    const room = Object.entries(later).filter(([, ways]) =>
+      ways[0].group.length && ways[0].group.every((id) => move.bodies.includes(id)))
+      .flatMap(([, ways]) => ways.map((way) => way.box));
+    const here = [...mine.map((id) => boxes[id]), ...room];
+    const scope = move.within?.length ? move.within.filter((id) => boxes[id]) : Object.keys(boxes);
+    const others = [...scope.filter((id) => !mine.includes(id) && !taken[k].includes(id)).map((id) => boxes[id]),
+      ...(later[level(move)] || []).filter((way) => !way.bodies.some((id) => mine.includes(id)))
+        .map((way) => way.box)];
+    const end = move.poses[last(move)], [axis, sign] = direction(move);
+    const far = sign ? beyond(here.map((box) => shifted(box, end)), [axis, sign], others, gap) : 0;
+    found[k] = further(move, [axis, sign], far);
+    const stop = found[k].poses[last(found[k])];
+    const corners = [...move.poses, ...(far ? [stop] : [])];
+    const boxesOfWay = [...corners.slice(1).flatMap((pose, i) => mine.map((id) =>
+      around(shifted(boxes[id], corners[i]), shifted(boxes[id], pose)))),
+      ...room.map((box) => shifted(box, stop))];
+    (later[level(move)] ||= []).push(...boxesOfWay.map((box) =>
+      ({ box, bodies: mine, group: move.within || [] })));
+  }
+  return found;
 }
 
 if (typeof module !== "undefined") {

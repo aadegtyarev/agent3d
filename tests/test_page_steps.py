@@ -85,8 +85,37 @@ class Steps(unittest.TestCase):
                  for name in ("shell", "board")]
         ends = self.js(f"s.spread({json.dumps(moves)}, {json.dumps(boxes)}, 1)"
                        ".map((move) => move.poses[move.poses.length - 1][0])")
-        # the shell is clear after its checked way; the board goes on past it
-        self.assertEqual(ends, [-12, -21])
+        # the board's checked way is enough; the shell left first and ends beyond it
+        self.assertEqual(ends, [-21, -12])
+
+    def test_what_leaves_first_ends_furthest_and_nothing_is_driven_through(self):
+        # on one axis: a cap, then the rim round the hub, then the tyre
+        boxes = dict(hub=[[0, 0, 0], [10, 10, 10]], rim=[[-1, -1, 2], [11, 11, 8]],
+                     tyre=[[-2, -2, 2], [12, 12, 8]], cap=[[3, 3, 10], [7, 7, 12]])
+        way = [[0, 0, 0, 0, 0, 0, 1], [0, 0, 12, 0, 0, 0, 1]]
+        moves = [dict(bodies=[name], after=[], poses=way) for name in ("cap", "rim", "tyre")]
+        ends = self.js(f"s.spread({json.dumps(moves)}, {json.dumps(boxes)}, 1)"
+                       ".map((move) => move.poses[move.poses.length - 1][2])")
+        cap, rim, tyre = ([boxes[name][side][2] + end for side in (0, 1)]
+                          for name, end in zip(("cap", "rim", "tyre"), ends))
+        self.assertGreater(rim[0], tyre[1])
+        self.assertGreater(cap[0], rim[1], "parked on no later way")
+        # the tap order: the rim first, the cap is taken after it and goes on past
+        again = self.js(f"s.spread({json.dumps(moves)}, {json.dumps(boxes)}, 1, [1, 2, 0])"
+                        ".map((move) => move.poses[move.poses.length - 1][2])")
+        self.assertGreater(boxes["rim"][0][2] + again[1], boxes["cap"][1][2] + again[0])
+
+    def test_a_group_stops_with_room_for_what_leaves_it(self):
+        side = lambda x: [[0, 0, 0, 0, 0, 0, 1], [x, 0, 0, 0, 0, 0, 1]]
+        boxes = dict(stop=[[-30, 0, 0], [-25, 10, 10]], cup=[[0, 0, 0], [10, 10, 10]],
+                     fan=[[2, 2, 2], [8, 8, 8]])
+        moves = [dict(bodies=["stop"], after=[], poses=side(-1)),
+                 dict(bodies=["cup", "fan"], after=[], poses=side(-12)),
+                 dict(bodies=["fan"], after=[], within=["cup", "fan"], poses=side(14))]
+        ends = self.js(f"s.spread({json.dumps(moves)}, {json.dumps(boxes)}, 1)"
+                       ".map((move) => move.poses[move.poses.length - 1][0])")
+        self.assertLess(-25 + ends[0], 0 + ends[1], "the part that left first is beyond the group")
+        self.assertGreater(2 + ends[2] + ends[1], -25 + ends[0] + 5, "also beyond the fan taken out")
 
 
 if __name__ == "__main__":

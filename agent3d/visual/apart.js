@@ -126,7 +126,7 @@ function fit(panel) {
 
 // The state: the order in use, what is out, the tapped body and its track.
 function takeApart(orders, box) {
-  let moves, held, hide, out, off, chosen, way;
+  let moves, steps, drawn, gone, held, hide, out, off, chosen, way;
   const head = element("b"), line = element("div"), title = element("small");
   const slider = element("input", { type: "range", min: 0, value: 0 });
   const back = element("button", { textContent: "◀ Back" });
@@ -191,13 +191,26 @@ function takeApart(orders, box) {
     return `does not come off${way}`;
   }
 
+  // Where the parked stop goes by the order the moves are really made in: what
+  // was taken out early steps further out of the way of a later one.
+  function park() {
+    const made = [...(way?.left || []), ...(way?.right || [])].filter(([, taken]) => taken);
+    const order = new Set([...gone, ...made.map(([k]) => k), ...steps.keys()]);
+    moves = spread(steps, drawn, GAP_MM, [...order]);
+  }
+
   // What is out now stays out; the slider starts again from here.
   function select(id) {
-    if (way) off = offAt(moves, place(moves, off, way, +slider.value).at);
+    if (way) {
+      off = offAt(moves, place(moves, off, way, +slider.value).at);
+      const made = [...way.left, ...way.right].filter(([, taken]) => taken).map(([k]) => k);
+      gone = [...new Set([...gone, ...made])].filter((k) => off.has(k));  // as they left
+    }
     chosen = id;
     const i = id === undefined ? -1 : moveOf(id);
     way = i >= 0 ? track(moves, off, i)
       : id === undefined ? track(moves, off) : { left: [], right: [] };
+    park();
     slider.max = span(moves, way.left) + span(moves, way.right);
     slider.value = span(moves, way.left);
     slider.disabled = back.disabled = forward.disabled = +slider.max === 0;
@@ -206,10 +219,11 @@ function takeApart(orders, box) {
 
   function use(order) {
     ({ moves, held, hide, out } = stepsOf(order));
+    steps = moves;
     arrange();  // boxes are taken where the bodies stand assembled
-    moves = spread(moves, Object.fromEntries(Object.entries(boxes())
-      .filter(([id]) => !hide.includes(id))), GAP_MM);
+    drawn = Object.fromEntries(Object.entries(boxes()).filter(([id]) => !hide.includes(id)));
     off = new Set();
+    gone = [];
     way = undefined;
     title.textContent = order.title;
     select();
@@ -219,7 +233,7 @@ function takeApart(orders, box) {
   const step = (to) => { if (to !== undefined) { slider.value = to; settle(); } };
   back.onclick = () => step(stops(moves, way).filter((v) => v < +slider.value).pop());
   forward.onclick = () => step(stops(moves, way).find((v) => v > +slider.value));
-  all.onclick = () => { off = new Set(); way = undefined; select(); ownView = false; fit(box); };
+  all.onclick = () => { off = new Set(); gone = []; way = undefined; select(); ownView = false; fit(box); };
   slider.oninput = draw;
   slider.onchange = () => fit(box);
   const which = element("select", { hidden: orders.length < 2 },
