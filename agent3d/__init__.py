@@ -9,7 +9,7 @@ on their own, because they are heavier.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from .operation import Operation, Step
 from .pictures import Label, Panel, Segment, Sheet
-from .scene import Body, Chain, Cooling, Drop, Enclosure, Hinge, Instance, Joint, Load, Pair, PrintSettings, Printer, Scene, Screw, Sight, Soft, State
+from .scene import Body, Chain, Cooling, Drop, Enclosure, Hinge, Instance, Joint, Load, Pair, PrintSettings, Printer, Scene, Screw, Sight, Soft, State, conduction
 
 __all__ = ["Body", "Chain", "Cooling", "Drop", "Enclosure", "Hinge", "Instance", "Joint", "Label", "Load", "Operation", "Pair", "Panel", "PrintSettings", "Printer", "Scene", "Screw", "Sight", "Soft",
-           "Segment", "Sheet", "State", "Step"]
+           "Segment", "Sheet", "State", "Step", "conduction"]

@@ -56,6 +56,17 @@ charger = Body(material="pcb_fr4", made="bought", power_w=(2.5, 3.3), sink={"air
 
 K/W (a number or `(lowest, highest)`) is yours: a datasheet of a pad or heatsink, or a measurement (rise in kelvins / watts through it). Declare each path once, on one of the two bodies (twice is refused). A target that is not installed in the state carries nothing; a virtual body or a wire takes no `power_w` and no `sink`. A range is solved with all paths at their lower K/W and again with all at their higher, and every temperature takes the worse of the two for its end of the answer; a body between two ranged paths can still fall outside: give one of them as a number to see.
 
+**Through a metal strip and a pad** `conduction` adds the layers up, each (W/(m·K), mm along the heat, cm² across it): here a pad, 40 mm of aluminium 1 × 15 mm, adhesive tape. The conductivity is the datasheet's; the contact between the layers is not in it.
+
+```python
+from agent3d import conduction
+
+board = Body(material="pcb_fr4", made="bought", power_w=2, max_c=80,
+             sink={"body": conduction((3, 1, 2.25), (200, 40, 0.15), ((0.2, 0.6), 0.15, 6))})
+```
+
+The spot on the wall is then taken by the faces of the board. If the strip meets the wall on another area, draw the strip as a body: `board` with `sink={"strip": …}`, `strip` with `sink={"body": …}`.
+
 - **To a neighbour:** the neighbour warms and gives the heat off by its own surface.
 - **To a wall:** the K/W reaches the spot touched; from there the tool adds the way through the wall. The heat spreads along a thin wall only a little and leaves by both faces, partly **without warming the inside air first**. The spot is taken as a circle of the largest face of the body (low end) or the smallest (high end), with the fin around it: W/K = h·π·a² + 2π·a·k·t·m·K1(m·a)/K0(m·a), m² = h/(k·t), a its radius, k·t of that wall, h both faces together (the ordinary solution of an endless circular fin); never above h over that wall's area, which all paths into one wall share equally. For 2 mm of PETG with both faces open that is about 60–90 K/W on top of yours for a spot of 10 mm radius, 25–45 for 17 mm, 15–25 for 25 mm; metal far less. The spot is on the nearest side of the enclosure that the wall reaches. On a `covered` side its outer face counts only as far as the fin reaches past that side (r·K1(m·r) at the side's radius r over the same at a): hardly at all on plastic, mostly on metal.
 - **To `"air"`:** a heatsink's K/W to the air around it, **instead of** the body's own surface.

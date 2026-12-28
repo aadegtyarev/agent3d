@@ -8,7 +8,8 @@ from pathlib import Path
 
 from scipy.optimize import fsolve
 
-from agent3d import Body, Cooling, Enclosure, Instance, Scene, State, cad, heat, thermal
+from agent3d import (Body, Cooling, Enclosure, Instance, Scene, State, cad, conduction, heat,
+                     thermal)
 from agent3d.answer import Refusal
 from agent3d.checks.incremental import versions
 from agent3d.cli import main
@@ -183,6 +184,21 @@ def metal(power_w=4, more=(), **fields):
     ids = tuple(p.id for p in parts)
     scene = Scene("t", tuple(parts), heat=Enclosure(("box", "lid"), ambient_c=(25, 25)))
     return thermal.answer(scene, State("s", installed=ids))
+
+
+class Layers(unittest.TestCase):
+    def test_layers_in_series_by_hand(self):
+        # 1 mm of 0.5 W/(m·K) over 4 cm²: 0.001 / (0.5 * 0.0004) = 5 K/W
+        self.assertAlmostEqual(conduction((0.5, 1, 4)), 5)
+        self.assertAlmostEqual(conduction((0.5, 1, 4), (200, 40, 0.15)), 5 + 40 / 3)
+        low, high = conduction(((0.25, 0.5), 1, 4), (200, 40, 0.15))
+        self.assertAlmostEqual(low, 5 + 40 / 3)
+        self.assertAlmostEqual(high, 10 + 40 / 3)
+
+    def test_what_is_no_layer_is_refused(self):
+        for layers in ((), ((0, 1, 1),), ((1, -1, 1),), ((1, 1, 0),)):
+            with self.subTest(layers), self.assertRaises(ValueError):
+                conduction(*layers)
 
 
 class Paths(unittest.TestCase):

@@ -191,6 +191,18 @@ class Cooling:
     """the heat of the fan's motor, given off inside"""
 
 
+def conduction(*layers):
+    """The K/W of a way for heat through layers in series, for Body.sink. A layer
+    is (W/(m·K), mm along the heat, cm² across it); a conductivity may be
+    (lowest, highest), and the answer is then (lowest, highest) too."""
+    ends = [k if isinstance(k, tuple) else (k, k) for k, _, _ in layers]
+    if not layers or min(*(min(k) for k in ends), *(min(one[1:]) for one in layers)) <= 0:
+        raise ValueError("conduction: layers of (W/(m·K), mm, cm²), all above zero")
+    best, worst = (sum(10 * mm / (end(k) * cm2) for k, (_, mm, cm2) in zip(ends, layers))
+                   for end in (max, min))
+    return best if best == worst else (best, worst)
+
+
 @dataclass(frozen=True)
 class Enclosure:
     """What `heat` needs to know about a housing: Scene(heat=Enclosure(...))."""

@@ -1,4 +1,0 @@
-layers.js of the page reaches inside three-cad-viewer (the meshes of the bodies,
-their materials, the camera, explode): these are not its public interface.
-After an upgrade open a page with --fields and --show in a browser and try the
-layer switch, the marks, a path, explode and a cut.

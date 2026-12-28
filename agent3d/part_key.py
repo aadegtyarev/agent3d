@@ -62,7 +62,7 @@ def part_key(function):
             new, walked = reached[walked:], len(reached)
             for one in new:
                 if isinstance(one, types.FunctionType):
-                    names |= _code(one.__code__, one.__globals__, digest, reached)
+                    names |= _code(one.__code__, one.__globals__, digest, reached, one.__doc__)
                     digest.update(_content(_own(one), reached))
             if names & _UNSEEN:
                 raise Unfollowable(f"it uses {', '.join(sorted(names & _UNSEEN))}")
@@ -93,12 +93,12 @@ def _own(function):
             [cell.cell_contents for cell in function.__closure__ or ()])
 
 
-def _code(code, space, digest, reached):
+def _code(code, space, digest, reached, doc=None):
     """Put the bytecode into the key; return the names that it mentions.
 
     A text constant may name something as well, and so may the fields of a
-    format. What the code imports is imported here, so that its names can be
-    found.
+    format; the docstring, doc, does not. What the code imports is imported
+    here, so that its names can be found.
     """
     digest.update(repr((code.co_code, code.co_names, code.co_varnames, code.co_argcount,
                         code.co_posonlyargcount, code.co_kwonlyargcount, code.co_flags,
@@ -115,7 +115,7 @@ def _code(code, space, digest, reached):
             names |= _code(constant, space, digest, reached)
             continue
         digest.update(_content(constant, reached))
-        if isinstance(constant, str):
+        if isinstance(constant, str) and constant != doc:
             names |= {constant, *(re.findall(r"\w+", constant) if "{" in constant else ())}
     return names
 

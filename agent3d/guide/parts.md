@@ -13,7 +13,9 @@ A part is built every time if it uses:
 - files: `open`, `read_text`, `import_step` and the like;
 - environment variables, time, random numbers, external commands.
 
-The tool writes the reason to stderr.
+The tool writes the reason to stderr. These words count anywhere in the code of the part and in texts that name something, not in docstrings.
+
+Parts that one function makes together may stay together: `build({"robot": robot})["robot"]` keeps the whole result, a dict of bodies too. An unchanged model is then not drawn again; an edit draws all of it.
 
 **The version of a body.** With fillets and boolean operations the version of a shape changes from run to run (the order inside the CAD kernel), and `--since` recalculates such parts for nothing. Build them through `build()`: the result is read from the cache on the first run too, so the version is the same as later. The one thing the cache does not notice is a change of a file that an installed library reads.
 

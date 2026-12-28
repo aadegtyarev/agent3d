@@ -216,6 +216,19 @@ class Cache(unittest.TestCase):
                     part_key(self.module(source).part)
                 self.assertNotEqual(self.built(source)[3], self.built(source)[3])
 
+    def test_a_word_in_a_docstring_is_no_use_of_it(self):
+        def told():
+            """The {slots} stay open all the time."""
+            return 1
+
+        def used():
+            """Opens."""
+            return "{0} open"
+
+        self.assertTrue(part_key(told))
+        with self.assertRaises(Unfollowable):
+            part_key(used)
+
     def test_no_edit_that_changes_the_result_keeps_the_key(self):
         for what, files, edited in STALE:
             with self.subTest(what):

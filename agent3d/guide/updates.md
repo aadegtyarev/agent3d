@@ -4,6 +4,11 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 28.12.2026: heat through a strip, and docstrings
+
+- New [`conduction`](heat.md#heat-through-touching): the K/W for `Body.sink` from the layers of a strip, a pad and tape.
+- [`build()`](parts.md) no longer refuses to cache a part whose docstring has a word like `open` or `time`. Look at stderr for `is built every time`: if it named such a word, the cache works now.
+
 ## 28.12.2026: what bodies meet is remembered
 
 - `check` after an edit computes only the pairs of the parts that changed, also [without `--since`](check.md#what-is-remembered). No answer changes.
