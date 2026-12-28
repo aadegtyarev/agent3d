@@ -12,7 +12,9 @@ import math
 from typing import NamedTuple
 
 import ht
+import numpy as np
 from fluids.atmosphere import ATMOSPHERE_1976 as AIR
+from scipy.integrate import solve_ivp
 from scipy.optimize import brentq, root
 from scipy.special import k0e, k1e
 
@@ -305,15 +307,19 @@ def _spot(wall, rise, room, inner, outer):
     return given, min(spot_w_k(radius, kt, h), h * area), inner / h, room + rise * inner / h
 
 
-def network(box, nodes, rise, room, end, cooling):
-    """(temperature °C of every node, W of the inside nodes that does not reach
-    the air) when the air inside is `rise` above the room. A spot of a wall is
-    warmer than the wall around it; that excess goes to both faces in the ratio
-    of their h (what the wall passes without it is walls_w's)."""
+def _balance(box, nodes, rise, room, end, cooling, low=None):
+    """The nodes in air `rise` above the room: functions of their temperatures,
+    surplus(t) (W each gives off above its power), to_air(i, t) and to_wall(i, t),
+    and the temperature around each. A spot of a wall is warmer than the wall
+    around it; that excess goes to both faces in the ratio of their h (what the
+    wall passes without it is walls_w's). With `low` a spot's conductance is that
+    at this rise or at `low`, whichever leaves the node warmer."""
     stirred = bool(cooling.stir or cooling.fan_m3_h)
     around = [room + rise if node.inside else room for node in nodes]
-    faces = _wall_faces(box, rise, room + ZERO_C, end, cooling)
-    walls = [[_spot(wall, rise, room, *faces) for wall in node.walls] for node in nodes]
+    faces = [_wall_faces(box, one, room + ZERO_C, end, cooling)
+             for one in (rise, rise if low is None else low)]
+    walls = [[[_spot(wall, rise, room, *one) for one in faces] for wall in node.walls]
+             for node in nodes]
 
     def to_air(i, t):
         node, over = nodes[i], t[i] - around[i]
@@ -321,13 +327,33 @@ def network(box, nodes, rise, room, end, cooling):
 
     def to_wall(i, t):
         """[(W into the spot, the share of it that reaches the air)]"""
-        return [((t[i] - between) / (given + 1 / g), share)
-                for given, g, share, between in walls[i]]
+        return [(min((t[i] - between) / (given + 1 / g), (t[i] - between) / (given + 1 / weak)),
+                 share) for (given, g, share, between), (_, weak, *_) in walls[i]]
 
     def surplus(t):
         return [to_air(i, t) + sum(g * (t[i] - t[j]) for j, g in node.links)
                 + sum(q for q, _ in to_wall(i, t)) - node.power for i, node in enumerate(nodes)]
 
+    return surplus, to_air, to_wall, around
+
+
+def after(box, nodes, start, j_k, rises, room, end, cooling, seconds):
+    """°C of every node, `seconds` after they were at `start`, each with its heat
+    capacity, J/K. rises: (the lowest, the highest) the air can be above the room
+    meanwhile. The air is taken at the highest all along; the walls pass heat
+    worse in cooler air, so a spot takes the worse of the two."""
+    surplus = _balance(box, nodes, rises[1], room, end, cooling, rises[0])[0]
+    found = solve_ivp(lambda _, t: -np.divide(surplus(t), j_k), (0, seconds), start,
+                      method="LSODA", rtol=1e-6, atol=1e-4)
+    if not found.success:
+        raise ValueError(f"the warming of the bodies was not solved: {found.message}")
+    return [float(v) for v in found.y[:, -1]]
+
+
+def network(box, nodes, rise, room, end, cooling):
+    """(temperature °C of every node, W of the inside nodes that does not reach
+    the air) when the air inside is `rise` above the room, for good."""
+    surplus, to_air, to_wall, around = _balance(box, nodes, rise, room, end, cooling)
     for method in ("hybr", "lm"):  # hybr stalls on conductances far apart
         found = root(surplus, [a + 1.0 for a in around], method=method, tol=1e-10)
         if max(map(abs, surplus(found.x))) <= 1e-4:

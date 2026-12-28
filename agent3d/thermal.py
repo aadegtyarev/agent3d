@@ -21,6 +21,8 @@ TOUCH_MM = 0.5
 HULL_EXCESS = 1.3
 """the hull's area over half the walls' surface, above which it is doubted"""
 NO_POWER_W = 1e-3
+NO_MASS_J_K = 1e-3
+"""of a body of no mass between bodies that have one: less is never colder"""
 FAN_M3_H = 5.0
 """the default fan to compare with: a 30–40 mm one"""
 ENDS = (heat.KIND, heat.HARSH)
@@ -56,6 +58,8 @@ class Load(NamedTuple):
     path is declared as a range"""
     walls_kg: float = None
     """of the walls alone, what a short peak warms; None: not known"""
+    j_k: tuple = ()
+    """the heat capacity of each body of ids, J/K; None: its mass is not known"""
 
 
 def powers(body, key, state_w=None):
@@ -236,6 +240,8 @@ def _record(part, spec, hull, others, state_w, ids):
                          "of its own; declare the path on the body that touches it")
     if not wall:
         one.update(_size_of(part))
+        grams = mass_of(part)
+        one["j_k"] = None if isinstance(grams, str) else grams / 1000 * MASS_J_PER_KG_K[0]
         if watts and watts[1]:
             one["touches"] = _touching(part, others)
     return one
@@ -408,12 +414,38 @@ def _temperature(one, level, t_air, room, end, stirred):
         watts, one["areas"][ENDS.index(end)], one["length"], around, end, stirred)
 
 
+def _short(load):
+    """Does the peak end? Else every temperature is the steady one."""
+    return load.peak_s is not None and load.walls_kg is not None
+
+
+def _after_peak(load, nodes, j_k, rises, room, end, cooling):
+    """°C of bodies when the peak has lasted; nodes: theirs at typical and at
+    peak power; rises: the air's at typical load and its bound at the peak. With
+    the air at the bound from the start they begin no colder than in truth and
+    then warm with their own capacity."""
+    typical, peak = nodes
+    start = heat.network(load.box, typical, rises[1], room, end, cooling)[0]
+    return heat.after(load.box, peak, start, [c or NO_MASS_J_K for c in j_k], rises, room, end,
+                      cooling, load.peak_s)
+
+
+def _alone(one, end):
+    """The nodes of a body of no declared path, at typical and at peak power."""
+    return [(heat.Node(watts, one["areas"][ENDS.index(end)], one["length"], one["inside"],
+                       0.0, (), ()),) for watts in one["power"]]
+
+
 def _one_end(cooling, bodies, load, end, room, kw):
     """({'air' or id: [°C at typical, at peak]}, W through the walls at typical)."""
     stirred = bool(cooling.stir or cooling.fan_m3_h)
     rises, walls = _air(load, kw, cooling, end, room)
     air = [room + rise for rise in rises]
     paths = [_solved(load, kw, level, rises[level], room, end, cooling)[0] for level in (0, 1)]
+    if _short(load) and any(load.j_k):
+        nodes = load.nodes[ENDS.index(end)][kw]
+        paths[1] = dict(zip(load.ids, _after_peak(load, nodes, load.j_k, rises, room, end,
+                                                  cooling)))
     found = {"air": air}
     for one in bodies:
         key = one["id"]
@@ -421,6 +453,10 @@ def _one_end(cooling, bodies, load, end, room, kw):
             found[key] = [paths[level][key] if key in load.ids
                           else _temperature(one, level, air[level], room, end, stirred)
                           for level in (0, 1)]
+            if _short(load) and key not in load.ids and one["power"] and not one["wall"] \
+                    and one["j_k"] and one["power"][1] > one["power"][0]:
+                found[key][1], = _after_peak(load, _alone(one, end), [one["j_k"]], rises,
+                                             room, end, cooling)
     return found, walls[0]
 
 
@@ -616,13 +652,18 @@ def _peak_note(load):
     if load.walls_kg is None:
         return ("peak_min is not used, the peak is taken as lasting: the walls have no "
                 "mass, see time_constant")
-    return (f"air_peak_c: what a peak of {load.peak_s / 60:g} min reaches from the typical "
-            "state; a body's own rise over the air is taken in full")
+    return (f"air_peak_c and the peak temperatures: what a peak of {load.peak_s / 60:g} min "
+            "reaches from the typical state; a body with a mass warms with it")
 
 
 def _notes(spec, bodies, load, over_built, doubtful_hull):
     built = spec.vents or Cooling()
     notes = [_peak_note(load)]
+    heavy = [one["id"] for one in bodies if _short(load) and not one["wall"] and one["power"]
+             and one["power"][1] > one["power"][0] and not one["j_k"]]
+    if heavy:
+        notes.append("no mass, so at the peak these are taken as warmed through at once "
+                     f"(give mass_g): {', '.join(heavy)}")
     if built.fan_m3_h and built.fan_pa is None:
         notes.append("the fan's flow does not fall with the resistance of the openings: "
                      "hold openings_pa of the options against its curve, and give fan_pa "
@@ -693,7 +734,8 @@ def answer(scene, state):
     mass, why = _mass(bodies, ids)
     peak_s = None if spec.peak_min is None else spec.peak_min * 60
     walls_kg = _mass([one for one in bodies if one["wall"]], ())[0]
-    load = Load(box, total, peak_s, mass, ids, nodes, walls_kg)
+    j_k = {one["id"]: one.get("j_k") for one in bodies}
+    load = Load(box, total, peak_s, mass, ids, nodes, walls_kg, tuple(j_k[i] for i in ids))
     return _answer(spec, load, bodies, why, doubtful,
                    dict(enclosure=facts, **unpowered,
                         **fill.note([one["part"] for one in bodies if one["inside"]])))

@@ -17,6 +17,7 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 - [`heat`](heat.md#reading-the-answer) no longer takes a peak as lasting for good because a body has `sink`: `peak_min` works.
 - **Answers with `peak_min` without `sink` are now warmer**: `air_peak_c`, `as_built_peak`, statuses and `needed`. The old rule let the mass of everything inside slow the peak, though a heavy part may hardly take heat, and could be several kelvin too cool. Now only the walls take time, so check statuses again. Only the walls need a mass for a short peak.
+- Then a [body with a mass](heat.md#reading-the-answer) no longer takes its whole own rise the moment the peak begins: its peak temperatures may come out cooler. Without its mass nothing changes, and `notes` name it.
 
 ## 28.12.2026: a KiCad board
 

@@ -12,8 +12,9 @@ from agent3d.scene import Cooling
 
 
 def network(case, end, room):
-    """The air rise after the peak has lasted, solved in time: the walls hold
-    their capacity, the air none, every body its own."""
+    """(the air rise, {id: the rise of a body over the room}) after the peak has
+    lasted, solved in time: the walls hold their capacity, the air none, every
+    body its own."""
     load, cooling, free = case["load"], case["cooling"], case["free"]
     box, t0 = load.box, room + heat.ZERO_C
     e = thermal.ENDS.index(end)
@@ -73,7 +74,20 @@ def network(case, end, room):
                       rtol=1e-5, atol=1e-4)
     assert found.success, found.message
     last = found.y[:, -1]
-    return air_of(last[0], last[1:1 + len(free)], last[1 + len(free):], 1)
+    ids = [*(f"free{i}" for i in range(len(free))), *load.ids]
+    return (air_of(last[0], last[1:1 + len(free)], last[1 + len(free):], 1),
+            dict(zip(ids, last[1:])))
+
+
+def said_bodies(case, end, room):
+    """{id: the rise over the room the tool says for a body at the peak}."""
+    load = case["load"]
+    records = [dict(id=f"free{i}", power=body["w"], j_k=body["known"] and body["j_k"],
+                    areas=(body["size"][0],) * 2, length=body["size"][1], inside=True,
+                    wall=False, max_c=None) for i, body in enumerate(case["free"])]
+    records += [dict(id=key, power=(1, 1), j_k=None, wall=False, max_c=None) for key in load.ids]
+    found = thermal._one_end(case["cooling"], records, load, end, room, 0)[0]
+    return {key: pair[1] - room for key, pair in found.items() if key != "air"}
 
 
 def said(case, end, room):
@@ -107,7 +121,7 @@ def random_case(rng, sinks=None):
     for i in range(n):
         if i not in joined:
             watts = 0.0 if rng.random() < .3 else peak[i]
-            free.append(dict(w=(watts * low, watts), j_k=lu(.5, 3000),
+            free.append(dict(w=(watts * low, watts), j_k=lu(.5, 3000), known=rng.random() < .8,
                              size=(lu(2e-4, 2e-2), lu(.01, .1))))
     m = len(joined)
     inside = [bool(rng.random() < .85) for _ in range(m)]
@@ -138,11 +152,12 @@ def random_case(rng, sinks=None):
     vents = dict(low_cm2=opening, high_cm2=opening)
     cooling = [Cooling(), Cooling(**vents), Cooling(**vents, fan_m3_h=lu(1, 20)),
                Cooling(stir=True)][int(rng.integers(0, 4))]
+    node_j_k = [lu(.5, 3000) for _ in joined]
     load = thermal.Load(box, total, lu(60, 36000), mass,
                         tuple(map(str, range(m))),
                         tuple((tuple(nodes(e, level) for level in (0, 1)),) for e in (0, 1)),
-                        mass)
-    return dict(load=load, cooling=cooling, free=free, node_j_k=[lu(.5, 3000) for _ in joined],
+                        mass, tuple(c if rng.random() < .8 else None for c in node_j_k))
+    return dict(load=load, cooling=cooling, free=free, node_j_k=node_j_k,
                 walls_j_k=mass * thermal.MASS_J_PER_KG_K[0])
 
 
@@ -156,5 +171,8 @@ class AgainstANetwork(unittest.TestCase):
             if steady <= typical + .05:
                 continue
             with self.subTest(number):
-                self.assertGreaterEqual(rise, network(case, end, room) - .1)
+                air, solved = network(case, end, room)
+                self.assertGreaterEqual(rise, air - .1)
                 self.assertLessEqual(rise, steady)
+                for key, told in said_bodies(case, end, room).items():
+                    self.assertGreaterEqual(told, solved[key] - .1, key)

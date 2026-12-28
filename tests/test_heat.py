@@ -532,6 +532,22 @@ class Answers(unittest.TestCase):
         typical = thermal.answer(scene, state)["options"][0]["air_c"][1]
         self.assertTrue(typical < peaks[0] < peaks[1] < peaks[2], (typical, peaks))
 
+    def test_a_body_of_a_mass_warms_over_a_short_peak(self):
+        # 10 g of 800 J/(kg K) is 8 J/K; 2 cm² give 0.003 W/K: τ over half an hour.
+        scene, state = model(peak_min=1)
+        parts = [replace(p, body=replace(p.body, mass_g=90)) for p in scene.instances]
+        told = {}
+        for name, sink, grams in (("free", None, 10), ("free", None, None),
+                                  ("joined", {"box": 20}, 500), ("joined", {"box": 20}, None)):
+            chip = replace(parts[1].body, power_w=(.2, 4), mass_g=grams, sink=sink)
+            answer = thermal.answer(replace(scene, instances=(
+                parts[0], replace(parts[1], body=chip), *parts[2:])), state)
+            told[name, grams] = rows_of(answer, "chip")["as_built_peak"][1]
+            self.assertEqual("chip" in " ".join(n for n in answer["notes"] if "no mass" in n),
+                             grams is None)
+        self.assertLess(told["free", 10], told["free", None] - 10)
+        self.assertLess(told["joined", 500], told["joined", None] - 10)
+
     def test_what_cannot_be_is_refused(self):
         for spec in (dict(vents=Cooling(fan_m3_h=5)),
                      dict(covered=("+X", "-X", "+Y", "-Y", "+Z", "-Z"))):
