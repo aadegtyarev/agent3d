@@ -17,8 +17,9 @@ _STILL = [[0, 0, 0], [0, 0, 0, 1]]
 _HOUSING = ("printed", "machined")  # made for this product
 
 
-def _numbers(array):
-    return np.round(array, 3).ravel().tolist()
+def _numbers(array, digits=3):
+    """Short numbers make a small page: 5, not 5.0."""
+    return [int(n) if n == int(n) else n for n in np.round(array, digits).ravel().tolist()]
 
 
 def _normals(corners, triangles):
@@ -41,7 +42,7 @@ def _shape(solid):
     corners, normals, triangles, per_face, count = [], [], [], [], 0
     for _, points, faces in model.faces(solid):
         corners += _numbers(points)
-        normals += _numbers(_normals(points, faces))
+        normals += _numbers(_normals(points, faces), 2)
         triangles += (faces + count).ravel().tolist()
         per_face.append(len(faces))
         count += len(points)
@@ -100,7 +101,7 @@ def views(parts):
 
 
 def _inline(value):
-    return json.dumps(value).replace("<", "\\u003c")
+    return json.dumps(value, separators=(",", ":")).replace("<", "\\u003c")
 
 
 def write(path, title, parts, colours, data):
@@ -116,7 +117,8 @@ def write(path, title, parts, colours, data):
             *((name.upper(), (_HERE / f"{name}.js").read_text(encoding="utf-8"))
               for name in ("steps", "apart", "layers", "views")),
             # No "<": a name must not end or open anything inside the script.
-            ("DATA", _inline(dict(data, views=views(parts)))), ("SHAPES", _inline(_tree(title, parts, colours)))):
+            ("DATA", _inline(dict(data, views=views(parts)))),
+            ("SHAPES", _inline(_tree(title, parts, colours)))):
         text = text.replace(f"@{key}@", value)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(text, encoding="utf-8")
