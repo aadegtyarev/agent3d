@@ -348,12 +348,12 @@ def assembled(scene, state, *, limit=0.0):
 
 def overlap_at_rest(first, second, limit):
     """The evidence of an overlap of two bodies at rest, or None."""
-    first, second = wires.clear_of_ends(first, second)
-    if first is None or second is None:  # a wire all inside its connector
-        return None
     a, b = first.bounds, second.bounds
     sides = [min(a[i + 1], b[i + 1]) - max(a[i], b[i]) for i in (0, 2, 4)]
-    if min(sides) < 1e-6:  # they touch
+    if min(sides) < 1e-6:  # they touch; asked first: trimming a wire keeps its bounds
+        return None
+    first, second = wires.clear_of_ends(first, second)
+    if first is None or second is None:  # a wire all inside its connector
         return None
     if first.shape is None and second.shape is None:
         volume = prod(sides)

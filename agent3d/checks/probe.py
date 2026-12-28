@@ -14,6 +14,7 @@ from dataclasses import replace
 from agent3d.boxes import along, shifted, swept_box, unit
 from agent3d.cad import bounds, box, volume
 from . import sweep, triangles
+from .memo import kept
 
 CLOSE_MM, FAR_MM = 2.0, 20.0
 """a gap is measured up to the latter; within the former first, since a search
@@ -33,6 +34,7 @@ CRUMB_MM = 0.05
 _MESHES, _SWEEPS = {}, {}
 
 
+@kept
 def probe(moving, fixed, axis, stroke, limit, offset=(0.0, 0.0, 0.0), upto=FAR_MM):
     """Decide one pair against a real solid.
 
@@ -67,6 +69,7 @@ def probe(moving, fixed, axis, stroke, limit, offset=(0.0, 0.0, 0.0), upto=FAR_M
     return dict(reason="no_overlap", gap_mm=0.0)
 
 
+@kept
 def overlap(first, second, limit):
     """The overlap of two bodies where they stand: evidence, or None."""
     one, slack = _mesh(first)
@@ -118,6 +121,7 @@ def shared_at(moving, fixed, ways):
                (slack + more) * common.surface_area() / 2)
 
 
+@kept
 def narrow_point(moving, fixed, axis, stroke, offset, gap):
     """The middle of the narrowest place between the space the moving body passes
     and the fixed one; gap: about how far apart the two are there."""
@@ -217,16 +221,19 @@ def grown_point(moving, fixed, way):
     return point_in(common if grown.is_empty() else grown)
 
 
+@kept
 def slack(one, other):
     """How far the triangles of two bodies may lie from them."""
     return _mesh(one)[1] + _mesh(other)[1]
 
 
+@kept
 def distance(moving, fixed, axis, travel):
     """The distance of the solids after the moving one, as drawn, went so far."""
     return _pose(moving, axis, travel, (0.0, 0.0, 0.0)).distance_to(_solid(fixed))
 
 
+@kept
 def touching(one, other):
     """Do the solids touch or overlap where they stand?"""
     return _solid(one).distance_to(_solid(other)) <= TOUCH_MM

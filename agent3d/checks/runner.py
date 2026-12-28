@@ -14,7 +14,7 @@ from agent3d.project import state_problem
 from agent3d.forking import WORKERS, forked
 from agent3d.report import same_model, summary
 from agent3d.scene import in_state
-from . import apart
+from . import apart, memo
 from .engine import AT_RISK, BLOCKED, CLEAR, EVIDENCE, UNKNOWN, assembled, evaluate
 from .incremental import changed, select, versions
 from .pairs import Kept
@@ -93,9 +93,10 @@ def run_requests(scene, states, requests, *, workers=WORKERS, timeout=TIMEOUT):
     return {name: found[name] for name in sorted(requests)}
 
 
-def run(project, scene, states, requests, *, base=None, **options):
+def run(project, scene, states, requests, *, base=None, store=None, **options):
     """A report: the answer of every request, the version of every body, and
-    what every answer was asked and computed with.
+    what every answer was asked and computed with. store: the file of
+    memo.py, where what bodies meet is kept between runs.
 
     With a base report only the requests are run that a changed body touches
     or that are asked otherwise; the other answers are carried over and named
@@ -108,7 +109,9 @@ def run(project, scene, states, requests, *, base=None, **options):
         same_model(base, dict(model=scene.model))
         stale = outdated(base, scene, states, requests)
         names = [name for name in names if name in stale]
-    results = run_requests(scene, states, {name: requests[name] for name in names}, **options)
+    with memo.store(store):
+        results = run_requests(scene, states, {name: requests[name] for name in names},
+                               **options)
     carried = sorted(set(requests) - set(names))
     results.update((name, base["results"][name]) for name in carried)
     return dict(project=project, model=scene.model,

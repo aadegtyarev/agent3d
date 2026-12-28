@@ -112,9 +112,25 @@ def version(shape):
     return sha256(repr(sorted(rows)).encode()).hexdigest()[:16]
 
 
+_VERSIONS = {}
+"""id of a shape -> (its version, the shape, kept so that the id stays its own)"""
+
+
+def _noted(shape):
+    """version(shape), remembered for version_of."""
+    _VERSIONS[id(shape)] = version(shape), shape
+    return _VERSIONS[id(shape)][0]
+
+
+def version_of(shape):
+    """version(shape) of a solid that nobody changes in place: that of the one a
+    body was built with is not measured again."""
+    return _VERSIONS[id(shape)][0] if id(shape) in _VERSIONS else _noted(shape)
+
+
 def solid(id, shape, body=None):
     """The instance of a solid: its bounds and its version come from the shape."""
-    return Instance(id, bounds(shape), shape, body=body, geometry=version(shape))
+    return Instance(id, bounds(shape), shape, body=body, geometry=_noted(shape))
 
 
 def reshaped(instance, shape):
@@ -122,7 +138,7 @@ def reshaped(instance, shape):
     if instance.wire:  # its points would stay where they were
         raise ValueError(f"wire {instance.id!r} cannot be moved or reshaped: move its points "
                          "and call cad.wire again")
-    return replace(instance, shape=shape, bounds=bounds(shape), geometry=version(shape))
+    return replace(instance, shape=shape, bounds=bounds(shape), geometry=_noted(shape))
 
 
 def is_box(instance):

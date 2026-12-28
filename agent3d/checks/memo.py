@@ -1,0 +1,163 @@
+"""The answers of the pure functions of probe.py, kept between runs in a file.
+
+While a store is open (runner.py: a `check`, never a `challenge`) a function
+under `@kept` asks the file first. Its key is the tool with the installed
+packages, the version of the shape and the bounds of every body, and every other
+argument. An error is not kept. A store that cannot be read or written means:
+compute.
+"""
+# Copyright (C) 2026 the agent3d authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import functools
+import inspect
+import json
+import os
+import sqlite3
+import time
+from contextlib import contextmanager
+from hashlib import sha256
+
+from agent3d.part_key import installed
+from agent3d.scene import Instance
+
+UNUSED_DAYS = 30
+"""an answer nobody asked for this long is dropped"""
+WAIT_S = 2.0
+"""for another process that writes; then the answer is computed or not kept"""
+
+_FILE, _TOOL = None, None  # of the open store; forked children inherit both
+_DB = None  # the connection of this process
+_MISS = object()
+
+
+@contextmanager
+def store(file):
+    """Keep answers in this file inside the block; None keeps nothing."""
+    global _FILE, _TOOL
+    before = _FILE, _TOOL
+    _close()
+    _FILE, _TOOL = file, file and sha256(repr(installed()).encode()).hexdigest()
+    try:
+        _prune()
+        yield
+    finally:
+        _close()
+        _FILE, _TOOL = before
+
+
+def kept(function):
+    """Remember what a pure function says about bodies: only their shapes and
+    bounds may tell in it."""
+    signature = inspect.signature(function)
+
+    @functools.wraps(function)
+    def call(*args, **options):
+        key = _FILE and _key(function.__name__, signature.bind(*args, **options))
+        found = _get(key) if key else _MISS
+        if found is not _MISS:
+            return found
+        value = function(*args, **options)
+        if key:
+            _put(key, value)
+        return value
+    return call
+
+
+def _key(name, bound):
+    """None when a body has a solid that the project gave no version."""
+    bound.apply_defaults()
+    said = []
+    for value in bound.arguments.values():
+        if isinstance(value, Instance):
+            value = _body(value)
+            if value is None:
+                return None
+        said.append(value)
+    return sha256(repr((_TOOL, name, said)).encode()).hexdigest()
+
+
+def _body(part):
+    """The version of the shape that is there now, not of the one the body was
+    built with: a turned or trimmed copy may still carry that."""
+    bounds = [round(float(value), 9) for value in part.bounds]
+    if part.shape is None:
+        return None, bounds
+    if part.geometry is None:
+        return None
+    from agent3d import cad
+    return cad.version_of(part.shape), bounds
+
+
+def _db():
+    global _DB
+    if _DB is None:
+        _FILE.parent.mkdir(parents=True, exist_ok=True)
+        _DB = sqlite3.connect(_FILE, timeout=WAIT_S, isolation_level=None)  # _close ends it
+        _DB.execute("PRAGMA journal_mode=WAL")
+        _DB.execute("PRAGMA synchronous=NORMAL")
+        _DB.execute("CREATE TABLE IF NOT EXISTS answers"
+                    "(key TEXT PRIMARY KEY, value TEXT, used INTEGER)")
+    return _DB
+
+
+def _close():
+    """Also before every fork: a connection must not cross one."""
+    global _DB
+    if _DB is not None:
+        _DB.close()
+        _DB = None
+
+
+os.register_at_fork(before=_close)
+
+
+def _today():
+    return int(time.time() // 86400)
+
+
+def _get(key):
+    try:
+        row = _db().execute("SELECT value, used FROM answers WHERE key=?", (key,)).fetchone()
+        if row is None:
+            return _MISS
+        if row[1] != _today():
+            _db().execute("UPDATE answers SET used=? WHERE key=?", (_today(), key))
+        return json.loads(row[0])
+    except (sqlite3.Error, OSError, ValueError, TypeError) as error:
+        _failed(error)
+        return _MISS
+
+
+def _put(key, value):
+    try:
+        _db().execute("INSERT OR REPLACE INTO answers VALUES(?,?,?)",
+                      (key, json.dumps(value), _today()))
+    except (sqlite3.Error, OSError, ValueError, TypeError) as error:
+        _failed(error)
+
+
+def _failed(error):
+    """Locked for longer than WAIT_S, full or unwritable: this process stops
+    asking, so that a run never waits again and again."""
+    global _FILE
+    if isinstance(error, (sqlite3.OperationalError, OSError)):
+        _close()
+        _FILE = None
+
+
+def _prune():
+    """Make the store, before any child does, and drop what was not asked for
+    long; a file that is no database is made anew."""
+    if not _FILE:
+        return
+    try:
+        _db().execute("DELETE FROM answers WHERE used<?", (_today() - UNUSED_DAYS,))
+    except (sqlite3.OperationalError, OSError) as error:
+        _failed(error)
+    except sqlite3.DatabaseError:
+        _close()
+        try:
+            _FILE.unlink()
+            _db()
+        except (sqlite3.Error, OSError) as error:
+            _failed(error)

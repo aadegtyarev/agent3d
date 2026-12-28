@@ -4,6 +4,10 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 28.12.2026: what bodies meet is remembered
+
+- `check` after an edit computes only the pairs of the parts that changed, also [without `--since`](check.md#what-is-remembered). No answer changes.
+
 ## 28.12.2026: where a gap is short, and what a trial found
 
 - A row of a short gap says [`at`](check.md#the-answer), the middle of its narrowest place.

@@ -4,10 +4,10 @@
 
 ```sh
 uv run agent3d check --report checks.json   # a full run
-uv run agent3d check --since checks.json    # after an edit: only what it touched
+uv run agent3d check --since checks.json    # after an edit: only the requests it touched
 ```
 
-- **After every edit of the model** use `--since`. It runs again the requests you rewrote in `model3d.py`, and all of them after an update of the tool, which it says in `recalculated_all`.
+- **After every edit of the model** run `check` again: a full run [costs little more than what changed](#what-is-remembered). `--since` is not needed for speed; it still leaves out the requests an edit does not touch (`carried_over`), and runs all of them after an update of the tool, which it says in `recalculated_all`.
 - **Before publishing and printing** do a run of all [stages](#stages) with `--report`. If there was a report already, the differences are in `changes`.
 - `check` uses as many processes as there are cores, at most 8; `--workers` sets another number.
 - Before an expensive print add [challenge](challenge.md).
@@ -95,6 +95,12 @@ What two bodies are to each other belongs to the product, so it is said once, in
 `State.mated` stays for what is so in one state only. A screw and the parts of its `through` are not asked for a gap: the hole is the screw's own and [`screw:`](#screws) looks at it.
 
 The answers of the pairs, of the shifts and of the paths are kept in `.cache/` beside `model3d.py`, one file per model, by the shape and place of the bodies they read, so a later run judges only what changed (a folder that cannot be written keeps nothing). The first run of a product with many bodies takes noticeably longer.
+
+## What is remembered
+
+`check` also keeps in `.cache/meets.sqlite` beside `model3d.py` what two bodies meet: along a move, where they stand, the narrowest place and the distance. The key is the shapes and places of the two bodies, the move and the version of the tool and of the installed packages, not names or requests: after an edit of one part only the pairs that part is in are computed, with `--since` or without, and an edit taken back costs nothing. A remembered answer is the computed one; an error is never remembered. A solid without a version (an `Instance` with `geometry=None`) is computed every time, so build solids by `cad.solid`, and do not change a solid in place after that. An entry not asked for 30 days is dropped. A store that is broken, locked or cannot be written is computed without. [`challenge`](challenge.md) never reads it. Delete `.cache/` to compute everything anew.
+
+Drawing the model is not part of this: it takes what `model3d.py` takes, and [`build()`](model3d.md) caches its parts.
 
 ## How a pair is judged
 

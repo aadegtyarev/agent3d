@@ -2,6 +2,7 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
+from pathlib import Path
 
 from agent3d import project, report
 from agent3d.answer import ANSWERED, BAD_REQUEST, DOUBTED, Refusal
@@ -103,9 +104,12 @@ def _run_model(module, args):
         report.same_model(earlier, dict(model=scene.model))
     if since and since.get("variant"):
         since = None  # nothing of a what-if is carried into another run
+    file = getattr(module, "__file__", None)  # none: nothing is kept
+    store = file and Path(file).parent / ".cache" / "meets.sqlite"
     # A request named by the caller is run, whether it changed or not.
     current = runner.run(args.project, scene, states, chosen,
-                         base=None if args.request else since, **options(args))
+                         base=None if args.request else since,
+                         store=store, **options(args))
     recalculated = report.recalculated(since, current)
     if edits is not None:
         earlier = dict(current, params=args.params)  # the ordinary build
@@ -113,7 +117,7 @@ def _run_model(module, args):
         states = variants.apply_to_states(states, edits)
         chosen = variants.apply_to_requests(chosen, edits)
         current = runner.run(args.project, scene, states, chosen, base=earlier,
-                             **options(args))
+                             store=store, **options(args))
     current.update(project.head(args, scene), params=args.params, **stage)
     current["measure_first"] = measure_first(current["results"], scene.instances)
     current["never_installed"] = never_installed(scene, states)
