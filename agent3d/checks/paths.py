@@ -48,7 +48,7 @@ class Paths:
         """{moves: {(moving, obstacle): evidence}} of the pairs at risk on the way"""
         self.ways, self.judged, self.forking = None, {}, True
         self.outer = outer
-        self.tilted = None if outer else Tilted(scene, order, self._copy)
+        self.tilted = None if outer else Tilted(scene, order, self._copy, kept)
 
     def _copy(self, scene):
         prints = {part.id: print_of(part) for part in scene.instances}

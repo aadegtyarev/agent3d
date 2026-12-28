@@ -11,7 +11,9 @@ from itertools import permutations, product
 import numpy as np
 
 from agent3d.boxes import AXES, said, unit
+from .prints import print_of
 
+_FRAMES = {}
 SAME = 1e-9
 """1 - the cosine of two directions that are one (about 0.003 degrees)"""
 SHARED = 0.25
@@ -21,34 +23,35 @@ large part of it, not a pair of angled sensors"""
 
 
 def normals(part):
-    """[(normal, mm2)] of the flat faces, those of one line added up."""
+    """(normals, mm2) of the flat faces, those of one line added up, the
+    largest first."""
     if part.shape is None:
-        return [(np.eye(3)[i], 1.0) for i in range(3)]
+        return np.eye(3), np.ones(3)
     from agent3d import cad
-    found = []
-    for face in part.shape.faces():
-        if face.geom_type != cad.cad.GeomType.PLANE:
-            continue
-        normal = np.array(tuple(face.normal_at()))
-        for row in found:
-            if abs(row[0] @ normal) > 1 - SAME:
-                row[1] += face.area
-                break
-        else:
-            found.append([normal, face.area])
-    return found
+    faces = [f for f in part.shape.faces() if f.geom_type == cad.cad.GeomType.PLANE]
+    if not faces:
+        return np.empty((0, 3)), np.empty(0)
+    found = np.array([tuple(face.normal_at()) for face in faces])
+    # One line, whichever way it looks: the first component that is not zero is positive.
+    lead = found[np.arange(len(found)), np.argmax(np.abs(found) > 1e-5, axis=1)]
+    found = found * np.sign(lead)[:, None]
+    _, first, group = np.unique(found.round(5), axis=0, return_index=True, return_inverse=True)
+    areas = np.bincount(group.ravel(), [face.area for face in faces])
+    order = np.argsort(-areas, kind="stable")
+    return found[first[order]], areas[order]
 
 
 def own_frame(faces):
     """The turn whose axes are those of the largest faces, the nearest to none;
     None when the faces do not give two directions at right angles."""
-    ordered = [normal for normal, _ in sorted(faces, key=lambda row: -row[1])]
+    ordered = faces[0]
     for i, first in enumerate(ordered):
-        for second in ordered[i + 1:]:
-            if abs(first @ second) < 1e-5:
-                second = second - (first @ second) * first
-                second /= np.linalg.norm(second)
-                return _nearest(np.array((first, second, np.cross(first, second))).T)
+        square = np.flatnonzero(np.abs(ordered[i + 1:] @ first) < 1e-5)
+        if len(square):
+            second = ordered[i + 1 + square[0]]
+            second = second - (first @ second) * first
+            second /= np.linalg.norm(second)
+            return _nearest(np.array((first, second, np.cross(first, second))).T)
     return None
 
 
@@ -67,14 +70,31 @@ def _same(one, other):
     return one is not None and np.trace(one.T @ other) > 3 - 4 * SAME
 
 
+def _remembered(part, kept):
+    """own_frame of a body, found once for a shape in its place."""
+    known = print_of(part)
+    if known not in _FRAMES or known is None:
+        key = known and f"frame {known}"
+        if key and kept is not None and key in kept:
+            turn = kept.take(key)
+        else:
+            turn = own_frame(normals(part))
+            turn = None if turn is None else turn.tolist()
+        _FRAMES[known] = turn
+    if known and kept is not None:
+        kept.asked[f"frame {known}"] = _FRAMES[known]
+    turn = _FRAMES[known]
+    return None if turn is None else np.array(turn)
+
+
 class Tilted:
     """The tilted frames of the bodies of a state. paths_of(scene) gives the
     Paths that judges a turned copy of it."""
 
-    def __init__(self, scene, order, paths_of):
+    def __init__(self, scene, order, paths_of, kept=None):
         self.scene, self.order, self.paths_of = scene, order, paths_of
         self.parts = {part.id: part for part in scene.instances}
-        self.own = {key: own_frame(normals(self.parts[key])) for key in order}
+        self.own = {key: _remembered(self.parts[key], kept) for key in order}
         self.frames, self.copies = [], {}
         turns = [turn for turn in self.own.values() if turn is not None]
         for turn in turns:

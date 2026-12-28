@@ -173,14 +173,14 @@ def stepped():
     return dict(case=case, cup=cad.box(4, 26, 4, 16, 1, 6) + cad.box(3, 27, 4, 16, 1, 2))
 
 
-def taken_apart(parts, turn, station=None):
+def taken_apart(parts, turn, station=None, pairs=()):
     """The answer about the parts turned together; the station is not turned."""
     body = Body(material="petg", made="printed", hole=False, measured=True)
     made = [cad.solid(name, shape.moved(turn_of(turn)), body) for name, shape in parts.items()]
     if station is not None:
         made.append(cad.solid("station", station, body))
     state = State("s", installed=tuple(part.id for part in made))
-    return answer(Scene("m", tuple(made)), state, [], workers=1)
+    return answer(Scene("m", tuple(made), pairs=pairs), state, [], workers=1)
 
 
 def in_brief(record):
@@ -215,6 +215,15 @@ class Tilted(unittest.TestCase):
     def test_a_short_shift_along_its_own_axes(self):
         record = self.same_however_it_stands(stepped())
         self.assertEqual(len(record["steps"][0]["moves"]), 2)
+
+    def test_a_snap_gives_way_by_its_own_depth(self):
+        case = cad.box(0, 40, 0, 30, 0, 20) - cad.box(2, 38, 2, 28, 2, 30) + cad.box(2, 3, 2, 28, 15, 16)
+        parts = dict(case=case, core=cad.box(2.4, 37.6, 2.4, 27.6, 2, 12))
+        for turn in ((), (("X", 37), ("Y", 10))):
+            record = taken_apart(parts, turn, pairs=(Pair("core", "case", "snaps", "clip"),))
+            with self.subTest(turn=turn):
+                self.assertEqual([snap["depth_mm"] for step in record["steps"]
+                                  for snap in step.get("snapped", ())], [0.6])
 
     def test_what_holds_still_holds(self):
         record = self.same_however_it_stands(dict(shell=shell(), core=cad.box(3, 7, 3, 7, 3, 7)))

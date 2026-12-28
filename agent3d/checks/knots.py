@@ -54,9 +54,12 @@ class _World:
 
     def directions(self, group):
         """The paths first: of equal moves the declared one is taken; then the
-        axes, then those of the group's tilted frames and the slants: of equal
-        moves an axis is taken."""
-        return (*self.more.get(group, ()), *AXES, *self.tilted.get(group, ()), *self.slants)
+        axes and those of the tilted frames, of a group that stands tilted its
+        own first, then the slants: of equal moves the first is taken."""
+        frames = self.tilted.get(group, ())
+        straight = not frames or all(map(self.paths.tilted.straight, group))
+        ways = (*AXES, *frames) if straight else (*frames, *AXES)
+        return (*self.more.get(group, ()), *ways, *self.slants)
 
     def straight(self, group):
         """The directions of one straight move, a knot is named along one: of a
