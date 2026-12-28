@@ -179,11 +179,14 @@ class Printer:
     gap_mm: float = 0.3
     """the narrowest gap or hole that still comes out open"""
     profile: str = None
-    """the slicer's name of this printer and nozzle, for `agent3d slice`"""
+    """for `agent3d slice`: the slicer's name of this printer and nozzle, or a
+    configuration exported by PrusaSlicer, an .ini file beside model3d.py"""
     filaments: dict = None
     """{material of a body: the slicer's name of the filament}"""
     process: str = None
     """the slicer's name of the process; None: the printer profile's own"""
+    slicer: str = None
+    """"bambu-studio" or "prusaslicer"; None: the installed one that has the profile"""
 
 
 @dataclass(frozen=True)

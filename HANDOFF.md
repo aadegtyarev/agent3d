@@ -2,6 +2,10 @@
 
 Обновлено 27.12.2026. Краткое состояние для следующей сессии; подробности — [specs/state.md](specs/state.md) и [specs/plan.md](specs/plan.md).
 
+## slice с PrusaSlicer, два принтера (29.12.2026, ветка prusaslice, не опубликовано)
+
+`printing/prusaslice.py`, общее — `printing/sliced.py`; R-PRINT-012, D-20261229-01. Проверено настоящим PrusaSlicer 2.9.4 (Ender-3, MK4S с `.bgcode`, `.ini` на 220×220), не печатью. Открыто: марка старого принтера не названа; `lost_wall` посчитан по Bambu, PrusaSlicer с этими профилями тонкие стены печатает.
+
 ## Bambu Studio (28.12.2026, ветка bambu, не опубликовано)
 
 `printing/bambustudio.py`: тот же 3MF несёт настройки тел для PrusaSlicer и Bambu Studio; нарезка из консоли — `agent3d slice` (`printing/bambuslice.py`, `commands/slicing.py`, R-PRINT-011, D-20261228-52/53), пример `examples/printer-test`. Проверено командной строкой Bambu Studio 2.9.2.65 (P2S 0.4) и PrusaSlicer 2.9.4; окно не проверено, ничего не напечатано, примет ли принтер такой `.gcode.3mf` — не проверено (`printer_model_id` командная строка оставляет пустым, `slice` вписывает значение окна). Открыто: напечатать тестовую деталь и вписать числа в `PRINTER`.

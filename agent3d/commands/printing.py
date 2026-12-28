@@ -25,9 +25,16 @@ POSES = ("No state holds all of these bodies: some may be one part drawn in seve
          "poses, --state NAME takes one state.")
 
 
-def printer_of(module):
-    """(the printer of the project, was it declared)."""
-    printer = getattr(module, "PRINTER", None)
+def printer_of(module, name=None):
+    """(the printer of the project, was it declared): PRINTER, or of
+    PRINTERS = {name: Printer} the named one, else the first."""
+    printers = getattr(module, "PRINTERS", None)
+    if printers is not None and hasattr(module, "PRINTER"):
+        raise ValueError("model3d.py declares both PRINTER and PRINTERS: leave one")
+    if name is not None and name not in (printers or ()):
+        raise Refusal(BAD_REQUEST, f"--printer {name}: PRINTERS of model3d.py has "
+                                   f"{list(printers or ())}")
+    printer = printers[name or next(iter(printers))] if printers else getattr(module, "PRINTER", None)
     if printer is None:
         return Printer(), False
     if not isinstance(printer, Printer):
@@ -66,7 +73,7 @@ def chosen(args, command):
     if not named:
         raise Refusal(BAD_REQUEST, 'no body is made="printed"; name one with --body')
     bodies = [p for p in scene.instances if p.id in named]
-    _through_nozzle(bodies, *printer_of(module))
+    _through_nozzle(bodies, *printer_of(module, args.printer))
     note = None if args.state else _poses(named, states)
     return module, scene, states, _jobs(args, bodies, states), note
 
@@ -169,7 +176,7 @@ def _rows(body, found, placed):
 
 def printing(args):
     module, scene, states, jobs, note = chosen(args, "printing")
-    printer, declared = printer_of(module)
+    printer, declared = printer_of(module, args.printer)
     bodies, problems, look = [], [], None
     for job, done in zip(jobs, analyses(jobs, printer)):
         first = job["copies"][0]

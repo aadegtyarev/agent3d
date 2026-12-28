@@ -34,7 +34,7 @@ Do not write a script or calculate by hand what a command below answers. It meas
 | When it falls, does something hard hit the floor, how many g | `drop` |
 | How warm does it get, vents or a fan | `heat` |
 | Can it be printed, which side down | `printing` |
-| Slice for the printer: prints from a console, no window | `slice` (Bambu Studio) |
+| Slice for the printer: prints from a console, no window | `slice` (PrusaSlicer, Bambu Studio) |
 | Files and lists: slicer, another CAD, simulator, what to buy | `export 3mf`, `export step`, `export mujoco`, `parts` |
 | Look at it: PNG, a turnable HTML page, a dimensioned drawing | `picture`, `view`, `drawings` |
 | What is on a KiCad board, which models it lacks, what can heat on it | `board --pcb FILE` |

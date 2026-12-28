@@ -75,3 +75,76 @@ def load():
              for i, name in enumerate(("крышка", "base"))]
     return Scene("toy", tuple(parts)), {{"all": State("all", installed=("крышка", "base"))}}, {{}}
 """
+
+
+VENDOR = """[vendor]
+name = Toy
+
+[printer_model:TOY]
+variants = 0.4
+
+[printer:*base*]
+bed_shape = 3x3,103x3,103x103,3x103
+max_print_height = 100
+nozzle_diameter = 0.4
+binary_gcode = 0
+
+[printer:Toy Prusa]
+inherits = *base*
+default_print_profile = fine
+
+[printer:Toy Binary]
+inherits = Toy Prusa
+binary_gcode = 1
+"""
+
+PRUSA = """#!{python}
+import configparser, json, os, sys, zipfile
+from pathlib import Path
+args = sys.argv[1:]
+given = lambda name: args[args.index(name) + 1]
+if "--query-print-filament-profiles" in args:
+    Path(given("-o")).write_text(json.dumps({{"print_profiles": [
+        {{"name": "fine", "filament_profiles": ["PETG toy"]}}]}}))
+    sys.exit(1)
+said = {{"binary_gcode": "0"}}
+if "--load" in args:
+    for at, word in enumerate(args):
+        if word == "--load":
+            said.update(line.split(" = ", 1) for line in Path(args[at + 1]).read_text().splitlines() if not line.startswith("#"))
+else:
+    said.update(printer_settings_id=given("--printer-profile"),
+                print_settings_id=given("--print-profile"),
+                filament_settings_id='"%s"' % given("--material-profile"),
+                bed_shape="3x3,103x3,103x103,3x103", max_print_height="100",
+                binary_gcode=str(int("Binary" in given("--printer-profile"))))
+said.update(json.loads(os.environ.get("FAKE_SAYS", "{{}}")))
+if said["binary_gcode"] == "1" and "--binary-gcode=0" not in args:
+    Path(given("-o")).write_bytes(b"GCDE")
+else:
+    with zipfile.ZipFile(args[-1]) as plate:
+        model = plate.read("3D/3dmodel.model").decode()
+    names = [part.split('name="')[1].split('"')[0] for part in model.split("<object ")[1:]]
+    names = names[int(os.environ.get("FAKE_DROPS", "0")):]
+    Path(given("-o")).write_text("".join(
+        [";LAYER_CHANGE\\n;Z:%s\\n" % os.environ.get("FAKE_TOP", "5")] +
+        ["; printing object %s id:%d copy 0\\n" % (name, at) for at, name in enumerate(names)] +
+        ["; total filament used [g] = 4.20\\n",
+         "; estimated printing time (normal mode) = 1h 0m 30s\\n"] +
+        ["; %s = %s\\n" % one for one in said.items()]), encoding="utf-8")
+if warned := os.environ.get("FAKE_WARNS"):
+    print("print warning: Detected print stability issues:\\n\\n" + warned.replace("NAME", names[0])
+          + "\\nLoose extrusions\\n90 => Exporting")
+"""
+
+
+def install_prusa(folder):
+    """The same of PrusaSlicer."""
+    profiles = Path(folder, "share/PrusaSlicer/profiles")
+    profiles.mkdir(parents=True)
+    Path(profiles, "Toy.ini").write_text(VENDOR, encoding="utf-8")
+    program = Path(folder, "bin", "prusa-slicer")
+    program.parent.mkdir()
+    program.write_text(PRUSA.format(python=sys.executable), encoding="utf-8")
+    program.chmod(0o755)
+    return program

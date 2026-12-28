@@ -45,7 +45,7 @@ def export(args):
 
 def threemf(args):
     module, scene, _, jobs, note = chosen(args, "export")
-    printer, declared = printer_of(module)
+    printer, declared = printer_of(module, args.printer)
     out = args.out or f"{safe(scene.model)}-3mf"
     single = Path(out).suffix.lower() == ".3mf"
     old = [] if single else _old(out)  # refused before the long part
@@ -88,11 +88,12 @@ def _old(folder):
     return found
 
 
-def _plates(out, old, items, printer, declared, left=0.0):
+def _plates(out, old, items, printer, declared, area=None):
     """Write a file per plate in place of those of the earlier export; what the
-    answer says of them. left: mm of the bed along X that stay empty."""
+    answer says of them. area: (x0, y0, x1, y1) of the bed that is printed on."""
     from agent3d.printing import plates, threemf as writer
-    laid = plates.plates(items, (printer.bed_mm[0] - left, *printer.bed_mm[1:]))
+    x0, y0, x1, y1 = area or (0, 0, *printer.bed_mm[:2])
+    laid = plates.plates(items, (x1 - x0, y1 - y0, printer.bed_mm[2]))
     Path(out).mkdir(parents=True, exist_ok=True)
     for file in old:
         file.unlink()
@@ -102,7 +103,7 @@ def _plates(out, old, items, printer, declared, left=0.0):
         numbers[stem] += 1
         path = Path(out) / f"{stem}-{numbers[stem]}.3mf"
         writer.write(path, [item for item, _ in placed], printer.bed_mm,
-                     [(x + left, y) for _, places in placed for x, y in places], plate=True)
+                     [(x + x0, y + y0) for _, places in placed for x, y in places], plate=True)
         found.append(dict(file=str(path), material=material, color=colour,
                           parts={item["name"]: item["count"] for item, _ in placed}))
     return {"plates": len(found), "files": found,

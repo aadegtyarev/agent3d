@@ -20,7 +20,7 @@ from .screws import declared
 
 CHECKS = ("printing", "slice", "strength", "heat", "drop", "rest", "sight", "stack", "challenge")
 _PARTS = ("request", "state", "body", "case", "chain", "sight", "mesh_mm", "variant", "params",
-          "stage")
+          "stage", "printer")
 """the options that make a run one of a part, not of the whole"""
 _GOOD = ("passed", "read")
 """results that nothing speaks against; read: an answer without a verdict"""
@@ -56,7 +56,13 @@ def _note(args, out, module, scene, states, requests):
     if args.command == "check" and not part:
         out["checks"] = _standing(kept, now, scene, states, requests,
                                   getattr(module, "NOT_NEEDED", {}),
-                                  getattr(module, "PRINTER", None))
+                                  _printer(module))
+
+
+def _printer(module):
+    """The default printer of the project."""
+    printers = getattr(module, "PRINTERS", None)
+    return next(iter(printers.values()), None) if printers else getattr(module, "PRINTER", None)
 
 
 def _result(command, out):
@@ -95,7 +101,7 @@ def _fingerprint(module, scene, states, requests):
     asked = {name: {key: value for key, value in one.items() if key != "kept"}
              for name, one in requests.items()}
     said = _plain((sys.version_info[:2], installed(), getattr(module, "PRINTER", None),
-                   scene, states, asked))
+                   getattr(module, "PRINTERS", None), scene, states, asked))
     return sha256(repr(said).encode()).hexdigest()[:20]
 
 

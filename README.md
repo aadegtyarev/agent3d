@@ -51,12 +51,12 @@ The [guide](agent3d/project-guide.md) has the rest: where to begin, the file, a 
 |---|---|---|
 | Computer | Linux on x86-64 | ARM, Windows, macOS |
 | Way of making | printing with filament | resin, powder, moulding: such a part is checked for assembly only |
-| Slicer | PrusaSlicer and Bambu Studio, by one 3MF file; `agent3d slice` runs Bambu Studio from a console | any other opens the meshes of the 3MF, but walls, infill and layer height are to be set there by hand |
+| Slicer | PrusaSlicer and Bambu Studio, by one 3MF file; `agent3d slice` runs either from a console | any other opens the meshes of the 3MF, but walls, infill and layer height are to be set there by hand |
 | CAD | build123d, and any CAD through STEP, both ways | changes made in a CAD do not come back into the code |
 | Electronics | KiCad 6 and newer, read only: the [board as bodies](agent3d/guide/kicad.md) | older files, other EDA programs |
 | Simulator | MuJoCo | others |
 
-We add what we need ourselves. Need another slicer? It is one small module like [`agent3d/printing/bambustudio.py`](agent3d/printing/bambustudio.py), and a pull request is welcome.
+We add what we need ourselves. Need another slicer? It is one small module like [`agent3d/printing/bambustudio.py`](agent3d/printing/bambustudio.py) for the settings and [`prusaslice.py`](agent3d/printing/prusaslice.py) for the run, and a pull request is welcome.
 
 ## Examples
 
@@ -70,7 +70,7 @@ uv run agent3d heat --project examples/warm-box                  # how warm it g
 uv run agent3d board --pcb examples/kicad-board/board.kicad_pcb  # what is on a KiCad board
 uv run agent3d check --project examples/kicad-board              # the board in a tray
 uv run agent3d sight --project examples/rounded                  # is a field of view free
-uv run agent3d slice --project examples/printer-test           # files for the printer; needs Bambu Studio
+uv run agent3d slice --project examples/printer-test           # files for the printer; needs Bambu Studio or PrusaSlicer
 uv run agent3d route --project examples/warm-box --end board@80,35,11,+X --end battery@90,35,11,-X --diameter-mm 2  # a way for a wire
 uv run agent3d stack --project examples/warm-box                 # do the deviations of the parts add up
 uv run agent3d rest --project examples/rounded                   # how it lies on a floor; soft travel in a fall: drop

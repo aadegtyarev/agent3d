@@ -7,7 +7,7 @@ uv run agent3d printing                       # which side down, and what will n
 uv run agent3d export 3mf --out printed       # a folder: a file per plate, material and colour
 uv run agent3d export 3mf --out plate.3mf     # one file with every copy in a row
 uv run agent3d parts --out parts.csv          # what to print and what to buy
-uv run agent3d slice                          # files for the printer, with Bambu Studio
+uv run agent3d slice                          # files for the printer, with PrusaSlicer or Bambu Studio
 ```
 
 All three take `--state NAME`; `printing` and `export` take the bodies with `made="printed"`, or `--body PATTERN`. Only `slice` slices; the others leave it to the slicer.
@@ -65,7 +65,7 @@ The tool's order: fits; stands on enough area; least overhang; fewest long bridg
 
 | `problems.kind` | `value_mm` |
 |---|---|
-| `lost_wall` | a wall, pin or neck narrower than the body's `line_mm`: it is **not printed** (Bambu Studio's standard process; its "detect thin walls", off there, prints it), whatever `wall_mm` says. Bodies with `print_settings` only |
+| `lost_wall` | a wall, pin or neck narrower than the body's `line_mm`: it is **not printed** (measured with Bambu Studio's standard process; its "detect thin walls", off there, prints it; PrusaSlicer with the Ender-3 and MK4S profiles prints walls down to 0.3 mm: there look at the sliced file), whatever `wall_mm` says. Bodies with `print_settings` only |
 | `thin_wall` | the narrowest width of a wall, pin, leg or neck narrower than `wall_mm` |
 | `narrow_gap` | the narrowest width of a gap or hole narrower than `gap_mm` |
 | `overhang` | how far it reaches past what holds it where it begins |
@@ -106,25 +106,34 @@ Named meshes in millimetres, watertight, in the side `printing` puts first; the 
 
 **In the window of Bambu Studio** open the file as a project (File → Open, or drop it on an empty one); "Import" drops the settings. It may say that the file is not from Bambu Lab and loads geometry and colour only, or ask to match the colour to a filament: by its source the settings are kept all the same. The window has not been tried.
 
-## slice: with Bambu Studio, from a console
+## slice: from a console
 
 ```sh
-uv run agent3d slice --out sliced     # sliced/petg-1.gcode.3mf, one file per plate
+uv run agent3d slice --out sliced     # sliced/petg-1.gcode.3mf or .gcode or .bgcode, one file per plate
 ```
 
-The plates of `export 3mf` (they stay in `sliced/plates/`), sliced by the installed Bambu Studio 2.9, without a window; nothing is sent to a network or a printer. PrusaSlicer is not run by it: open the plates there. It takes `--state` and `--body`. Declare once, by the names Bambu Studio has:
+The plates of `export 3mf` (they stay in `sliced/plates/`), sliced by the installed Bambu Studio 2.9 or PrusaSlicer 2.9, without a window; nothing is sent to a network or a printer. It takes `--state` and `--body`. Declare once, by the names the slicer has:
 
 ```python
 PRINTER = Printer(bed_mm=(256, 256, 256), profile="Bambu Lab P2S 0.4 nozzle",
                   filaments={"petg": "Generic PETG @BBL P2S", "tpu": "Generic TPU @BBL P2S"},
-                  process=None)   # None: the default of the printer's profile
+                  process=None,   # None: the default of the printer's profile
+                  slicer=None)    # None: the installed program that has the profile
 ```
 
-A name it has not is refused with the nearest ones; so are a material without a filament, a `bed_mm` or `nozzle_mm` other than the profile's and a part larger than the bed. Where the profile excludes a corner of the bed (`bed_exclude_area`: P1S, X1C), the plates of `slice` start to the right of it; `export 3mf` does not know of it. A body's `print_settings` win over the process, which gives the rest (supports, speeds, the first layer). The build plate is the default of the printer's model (P2S: textured PEI). The program is `bambu-studio` on `PATH`, or `AGENT3D_BAMBU_STUDIO`; an AppImage is unpacked once into `~/.cache/agent3d` (about 500 MB).
+**Which program.** The one that has a printer profile of this name; when both have it, or none, the run is refused: say `slicer="bambu-studio"` or `"prusaslicer"`. A `profile` that ends with `.ini` is PrusaSlicer's. The answer says `slicer`.
 
-Per plate: `file`, `time_min`, `grams` (the slicer's), `estimated_g` (ours, when every body has `print_settings`), `layers`, `warning`. `result` is `at_risk` when the slicer warns (floating regions that want support) or `printing` does not pass a part of the plate, and `problems` names the plate and the body; the exit code is 0, as with `printing`. It names one warning per plate: after a change, slice again. Every file is checked to be for the declared printer, bed, process and filament and to hold every body and to reach the height of the tallest one, but for 1 mm (the slicer leaves out what is narrower than a line without a word), else it is refused; a shorter body that lost its top shows only as `lost_wall`; so do not slice by hand with the profile files as they lie, which gives a file for another printer with exit code 0. The next run removes its own files from the folder.
+**PrusaSlicer by a vendor's profile**, with the names its window shows (the vendors' files are in `resources/profiles` or `share/PrusaSlicer/profiles` of the installation): `Printer(bed_mm=(225, 225, 250), profile="Creality Ender-3 (0.4 mm nozzle)", filaments={"petg": "Generic PETG @CREALITY"})`.
 
-**Not verified until a real print:** that the printer takes the file (the command line leaves the printer's model id empty, `slice` writes it as the window does); there is no picture of the plate in it, as that needs a display, and the program leaves `first_layer_time` in it 0.
+**PrusaSlicer by an exported configuration**, for a printer it has no profile of, or your own settings: in its window File → Export → Export config, put the file beside `model3d.py` and declare `Printer(bed_mm=..., profile="old.ini", filaments={"petg": "..."})`. A filament is the name that file has, or an exported `.ini` of another filament, loaded over it.
+
+**Two printers.** Instead of `PRINTER`: `PRINTERS = {"p2s": Printer(...), "old": Printer(...)}`. `printing`, `export 3mf` and `slice` take `--printer NAME`, without it the first; `slice` then writes to `<model>-sliced-NAME`.
+
+A name the program has not is refused with the nearest ones; so are a material without a filament, a `bed_mm` or `nozzle_mm` other than the profile's and a part larger than the bed. Only a rectangular bed is packed. Where the profile excludes a corner of the bed (`bed_exclude_area`: P1S, X1C), the plates of `slice` start to the right of it; where the bed does not begin at 0, the plates of `slice` follow it; `export 3mf` knows of neither. A body's `print_settings` win over the process, which gives the rest (supports, speeds, the first layer). The build plate of Bambu Studio is the default of the printer's model (P2S: textured PEI). The programs are `bambu-studio` and `prusa-slicer` on `PATH`, or `AGENT3D_BAMBU_STUDIO` and `AGENT3D_PRUSA_SLICER`; an AppImage of Bambu Studio is unpacked once into `~/.cache/agent3d` (about 500 MB). PrusaSlicer makes `.gcode`, or `.bgcode` where the profile says binary.
+
+Per plate: `file`, `time_min`, `grams` (the slicer's), `estimated_g` (ours, when every body has `print_settings`), `layers`, `warning`. `result` is `at_risk` when the slicer warns (floating regions, long bridges) or `printing` does not pass a part of the plate, and `problems` names the plate and the body; the exit code is 0, as with `printing`. Bambu Studio names one warning per plate: after a change, slice again. Every file is checked to be for the declared printer, bed, process and filament, to hold every body and to reach the height of the tallest one, but for 1 mm (a slicer may leave out what is narrower than a line without a word), else it is refused; a shorter body that lost its top shows only as `lost_wall`. A `.bgcode` is checked by slicing the same as text first. So do not slice by hand with Bambu's profile files as they lie: that gives a file for another printer with exit code 0. The next run removes its own files from the folder.
+
+**Not verified until a real print:** that the printer takes the file. For Bambu the command line leaves the printer's model id empty (`slice` writes it as the window does); there is no picture of the plate in it, as that needs a display, and the program leaves `first_layer_time` in it 0.
 
 ## A test print for the printer's numbers
 
