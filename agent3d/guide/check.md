@@ -235,7 +235,7 @@ Scene(MODEL, instances, screws=(
 ))
 ```
 
-`axis` is `"+Z"`, `"-X"` and the like, or any vector, not necessarily one long. Compute it from what tilts the face, `axis=(0, sin(radians(15)), -cos(radians(15)))`, or take it from the face, `axis=tuple(-face.normal_at())`: never round it, a screw a fraction of a degree off its seat is `blocked` with next to no volume. The answers name such a direction by its vector. In [`disassemble`](disassemble.md) and `apart:` every body may also move along the directions of the tilted screws, both ways, as well as along the axes: what is put into a tilted face comes out the way its screws do. A tilted face without a tilted screw gets no such direction.
+`axis` is `"+Z"`, `"-X"` and the like, or any vector, not necessarily one long. Compute it from what tilts the face, `axis=(0, sin(radians(15)), -cos(radians(15)))`, or take it from the face, `axis=tuple(-face.normal_at())`: never round it, a screw a fraction of a degree off its seat is `blocked` with next to no volume. The answers name such a direction by its vector. In [`disassemble`](disassemble.md) and `apart:` every body may also move along the directions of the tilted screws, both ways, as well as along the axes: what is put into a tilted face comes out the way its screws do. A tilted face without a tilted screw gets no such direction, unless [the bodies themselves stand tilted](disassemble.md#a-tilted-product).
 
 From the record the tool itself makes:
 

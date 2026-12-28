@@ -16,6 +16,8 @@ from agent3d.forking import WORKERS, forked
 from agent3d.operation import Operation, Step
 from .disassemble import _depth, _mated, _passed_from, giving, met
 from .engine import FREE, _judge, _mates, _needs, evaluate, unscrews
+from .prints import print_of
+from .tilted import Tilted
 
 LONGEST_MM = 20.0
 """the longest first move of two; one that long is a path to declare"""
@@ -33,10 +35,11 @@ class _NotKept(Exception):
 
 class Paths:
     """requested is (name, group, operation) of the project; kept are the
-    answers of pairs.py and prints the versions of the bodies."""
+    answers of pairs.py and prints the versions of the bodies. outer is the
+    Paths that this one judges a turned copy for (tilted.py)."""
 
     def __init__(self, scene, state, order, requested, unit, *, prints, kept,
-                 workers=WORKERS, timeout=None):
+                 workers=WORKERS, timeout=None, outer=None):
         self.scene, self.state, self.order = scene, state, order
         self.declared, self.unit, self.prints, self.kept = requested, unit, prints, kept
         self.running = dict(workers=workers, timeout=timeout)
@@ -44,6 +47,13 @@ class Paths:
         self.short = {}
         """{moves: {(moving, obstacle): evidence}} of the pairs at risk on the way"""
         self.ways, self.judged, self.forking = None, {}, True
+        self.outer = outer
+        self.tilted = None if outer else Tilted(scene, order, self._copy)
+
+    def _copy(self, scene):
+        prints = {part.id: print_of(part) for part in scene.instances}
+        return Paths(scene, self.state, self.order, (), self.unit, prints=prints, kept=self.kept,
+                     outer=self, **self.running)
 
     def requested(self):
         """{(group, name): way} of the paths of the project that have several
@@ -69,19 +79,33 @@ class Paths:
         return tuple(dict.fromkeys(way for one in ways for way in (opposite(one), one)))
 
     def slanted(self, groups):
-        """{(group, direction): way} of the groups along the slants."""
+        """{(group, direction): way} of the groups along the axes of the frames
+        they stand tilted in, then along the slants."""
+        found = self.tilted.ways(groups)
+        asked = [(group, way) for group in groups for way in self.slants()
+                 if (group, way) not in found]
+        return {**found, **self.straight(asked)}
+
+    def straight(self, asked):
+        """{(group, direction): way} of one move out, for (group, direction)."""
         asked = [(group, way, Operation(said(way), (Step(way, self._out_of(group, way)),)))
-                 for group in groups for way in self.slants()]
+                 for group, way in asked]
         self._judge_ahead([(group, operation) for group, _, operation in asked])
         return {(group, way): self._judged(group, operation) for group, way, operation in asked}
 
     def size(self, group):
-        """mm3 of the boxes of its bodies."""
-        return sum((b[1] - b[0]) * (b[3] - b[2]) * (b[5] - b[4])
-                   for b in (self.parts[key].bounds for key in group))
+        """mm3 of the boxes of its bodies, however they stand."""
+        bounds = self.tilted.bounds if self.tilted else lambda key: self.parts[key].bounds
+        return sum((b[1] - b[0]) * (b[3] - b[2]) * (b[5] - b[4]) for b in map(bounds, group))
 
     def shifted(self, units, standing):
-        """{(group, name): way} of the units that a short shift lets straight out."""
+        """{(group, name): way} of the units that a short shift lets straight out:
+        along the axes of the tilted frames, and, of what stands straight and
+        found none there, along those of the scene."""
+        found = self.tilted.shifted(units, standing) if self.tilted else {}
+        if self.tilted and self.tilted.frames:
+            units = [group for group in units if all(map(self.tilted.straight, group))
+                     and not any(group == one for one, _ in found)]
         standing = [key for key in self.order if key in standing]
         named = [(group, legs, "shift " + " then ".join(f"{axis} {mm:g}" for axis, mm in legs))
                  for group, legs in self._searched(units, standing).items()]
@@ -90,7 +114,7 @@ class Paths:
         self._judge_ahead([(group, operation) for (group, _), operation in asked.items()])
         for (group, legs), operation in asked.items():
             self.judged[group, legs] = self._judged(group, operation)
-        return {(group, name): self.judged[group, legs] for group, legs, name in named}
+        return {**found, **{(group, name): self.judged[group, legs] for group, legs, name in named}}
 
     def _searched(self, units, standing):
         """{group: the two moves that leave everything standing untouched}, of

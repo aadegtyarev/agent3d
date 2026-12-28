@@ -10,12 +10,14 @@ from agent3d import Body, Instance, Scene, State
 from agent3d.checks.apart import answer, disassemble
 from agent3d.checks.engine import _mates
 from agent3d.checks.runner import _fingerprint
+from agent3d.checks.tilted import Tilted as Frames
 from agent3d.commands.check import _problems
 from agent3d.project import _apart
 from agent3d.checks.pairs import Kept, Pairs
 from agent3d.boxes import AXES
 from agent3d.operation import Operation, Step
 from agent3d.scene import Pair, Screw
+from agent3d.screws import expand
 
 from agent3d import cad
 
@@ -140,6 +142,121 @@ def shell(x=0):
 def named(knots):
     return [(knot["bodies"], knot["axis"], [row["obstacle"] for row in knot["pairs"]])
             for knot in knots]
+
+
+TURNS = ((("X", 1.5),), (("Y", 10),), (("X", 37),), (("X", 1.5), ("Y", 10)), (("Z", 37), ("X", 10)))
+
+
+def turn_of(turn):
+    import build123d as bd
+    place = bd.Location((0, 0, 0))
+    for axis, angle in turn:
+        place = bd.Rotation(*[angle if one == axis else 0 for one in "XYZ"]) * place
+    return place
+
+
+def fitted():
+    """A case with two bays, a part seated in one with 0.4 mm, a cell in the
+    other, a lid with a lip in both."""
+    box = cad.box
+    case = box(0, 60, 0, 40, 0, 20) - box(2, 58, 2, 38, 2, 30) + box(20, 22, 2, 38, 2, 12)
+    lid = box(0, 60, 0, 40, 20, 22) + (box(2.4, 57.6, 2.4, 37.6, 16, 20)
+                                       - box(4, 56, 4, 36, 15, 20))
+    return dict(case=case, drive=box(2.4, 19.6, 2.4, 37.6, 2, 14),
+                cell=box(22.4, 57.6, 2.4, 37.6, 2, 10), lid=lid)
+
+
+def stepped():
+    """A cup that one lip of the case holds: off by a short shift."""
+    case = (cad.box(0, 30, 0, 20, 0, 12) - cad.box(2, 28, 2, 18, -1, 10)
+            + cad.box(2, 4, 2, 18, 0, 1))
+    return dict(case=case, cup=cad.box(4, 26, 4, 16, 1, 6) + cad.box(3, 27, 4, 16, 1, 2))
+
+
+def taken_apart(parts, turn, station=None):
+    """The answer about the parts turned together; the station is not turned."""
+    body = Body(material="petg", made="printed", hole=False, measured=True)
+    made = [cad.solid(name, shape.moved(turn_of(turn)), body) for name, shape in parts.items()]
+    if station is not None:
+        made.append(cad.solid("station", station, body))
+    state = State("s", installed=tuple(part.id for part in made))
+    return answer(Scene("m", tuple(made)), state, [], workers=1)
+
+
+def in_brief(record):
+    """What must not depend on how the product stands."""
+    return (record["result"],
+            [(step["bodies"], step["result"], max(len(step.get("moves", ())), 1), step["after"])
+             for step in record["steps"]],
+            sorted(record["stuck"]),
+            [(knot["bodies"], [row["obstacle"] for row in knot["pairs"]]) for knot in record["knots"]],
+            [(row["moving"], row["obstacle"]) for row in record["risks"]])
+
+
+class Tilted(unittest.TestCase):
+    def same_however_it_stands(self, parts, turns=TURNS):
+        straight = taken_apart(parts, ())
+        for turn in turns:
+            with self.subTest(turn=turn):
+                self.assertEqual(in_brief(taken_apart(parts, turn)), in_brief(straight))
+        return straight
+
+    def test_seated_parts_come_out_as_of_the_straight_product(self):
+        record = self.same_however_it_stands(fitted())
+        self.assertEqual(record["stuck"], {})
+
+    def test_a_move_is_said_along_the_axis_of_the_product(self):
+        step = taken_apart(fitted(), (("X", 37),))["steps"][1]
+        self.assertEqual(step["bodies"], ["drive"])
+        self.assertEqual(step["moves"], [[step["axis"], step["stroke_mm"]]])
+        for value, wanted in zip(step["axis"], (0, -0.601815, 0.798636)):
+            self.assertAlmostEqual(value, wanted, places=5)
+
+    def test_a_short_shift_along_its_own_axes(self):
+        record = self.same_however_it_stands(stepped())
+        self.assertEqual(len(record["steps"][0]["moves"]), 2)
+
+    def test_what_holds_still_holds(self):
+        record = self.same_however_it_stands(dict(shell=shell(), core=cad.box(3, 7, 3, 7, 3, 7)))
+        self.assertEqual(record["result"], "blocked")
+
+    def test_a_screw_comes_out_first_along_its_tilted_axis(self):
+        box = cad.box
+        base = box(0, 30, 0, 30, 0, 10) - cad.cylinder(2.5, 2, 11).moved(cad.cad.Location((15, 15, 0)))
+        lid = box(0, 30, 0, 30, 10, 13) - cad.cylinder(3.4, 9, 14).moved(cad.cad.Location((15, 15, 0)))
+        body = Body(material="petg", made="printed", hole=False, measured=True)
+        found = []
+        for turn in ((), (("X", 37), ("Y", 10))):
+            place = turn_of(turn)
+            screw = Screw("s", at=tuple((place * cad.cad.Pos(15, 15, 13)).position),
+                          axis=tuple((place * cad.cad.Pos(0, 0, -1)).position), thread_mm=3,
+                          length_mm=9, head_mm=(5.5, 3), through={"lid": 3}, into="base",
+                          tool_mm=(6, 40), state="s")
+            made = tuple(cad.solid(name, shape.moved(place), body)
+                         for name, shape in (("base", base), ("lid", lid)))
+            scene, states, _ = expand(Scene("m", made, screws=(screw,)),
+                                      {"s": State("s", installed=("base", "lid"))}, {})
+            found.append(in_brief(answer(scene, states["s"], [], workers=1)))
+        self.assertEqual(found[0], found[1])
+        self.assertEqual([step[0] for step in found[0][1]], [["s"], ["lid"]])
+
+    def test_a_tilted_pair_among_straight_parts_is_no_frame(self):
+        lean = cad.cad.Rot(0, 20, 0)
+        for plain, frames in ((8, 0), (4, 1)):  # 2 tilted of 10, then of 6
+            parts = [cad.solid(f"p{i}", cad.box(20 * i, 20 * i + 10, 0, 8, 0, 6)) for i in range(plain)]
+            parts += [cad.solid(name, cad.box(0, 10, y, y + 8, 40, 46).moved(lean))
+                      for name, y in (("a", 0), ("b", 20))]
+            order = [part.id for part in parts]
+            self.assertEqual(len(Frames(Scene("m", tuple(parts)), order, None).frames), frames)
+
+    def test_on_a_station_that_is_not_turned(self):
+        import build123d as bd
+        for turn in ((("X", 1.5),), (("X", 37),)):
+            with self.subTest(turn=turn):  # its top follows the product
+                below = cad.box(-200, 200, -200, 200, -100, 0).moved(turn_of(turn))
+                station = cad.box(-20, 90, -20, 60, -40, 40) & below
+                self.assertEqual(in_brief(taken_apart(fitted(), turn, station)),
+                                 in_brief(taken_apart(fitted(), (), cad.box(-20, 90, -20, 60, -10, 0))))
 
 
 class Knots(unittest.TestCase):

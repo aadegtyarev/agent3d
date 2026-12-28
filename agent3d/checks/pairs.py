@@ -10,7 +10,6 @@ the gap, only of the pairs asked for, those of the ways that are free.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
 import os
-from hashlib import sha256
 from dataclasses import replace
 from itertools import combinations
 
@@ -21,6 +20,7 @@ from agent3d.part_key import installed_hash
 from agent3d.scene import TOUCH
 from .disassemble import _depth, _mated, _stroke
 from .knots import units
+from .prints import print_of
 from .engine import (FREE, RISK, UNRESOLVED, WITNESS, _far, _judge, _leaving, _mates,
                      _needs, _pair, unscrews)
 
@@ -60,7 +60,7 @@ class Pairs:
         self.scene, self.state, self.order, self.kept = scene, state, order, kept
         self.running = dict(workers=workers, timeout=timeout)
         self.parts = {part.id: part for part in scene.instances}
-        self.prints = {part.id: _print(part) for part in scene.instances}
+        self.prints = {part.id: print_of(part) for part in scene.instances}
         # One stroke per body and axis: the space it passes is then computed once.
         self.strokes = {(key, axis): _stroke(scene, order, (key,), axis)
                         for key in order for axis in AXES}
@@ -197,15 +197,6 @@ def _reversed(met, axis):
         said["at"] = [round(value - step, 2) + 0.0
                       for value, step in zip(met["at"], along(axis, met["offset_mm"]))]
     return said
-
-
-def _print(part):
-    """The version of where a body is and what it is in shape; None without one.
-    Not how it is made: that changes no overlap, and a computed mass is not the
-    same to the last digit in every run."""
-    if part.shape is not None and part.geometry is None:
-        return None
-    return sha256(repr((part.geometry, [round(v, 6) for v in part.bounds])).encode()).hexdigest()[:16]
 
 
 def _gap(one, other, step):

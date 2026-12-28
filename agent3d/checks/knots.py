@@ -28,8 +28,8 @@ class _World:
         self.paths, self.ways, self.more = paths, {}, {}
         self.unit = unit
         self.slants = paths.slants() if paths else ()
-        self.straight = (*AXES, *self.slants)
-        """the directions of one straight move, a knot is named along one"""
+        self.tilted = {}
+        """{group: the directions of the frames it stands tilted in}"""
         self.add(candidates)
         if paths:
             self.follow(paths.requested())
@@ -53,9 +53,15 @@ class _World:
         return len({self.unit[key] for key in left}) < 2
 
     def directions(self, group):
-        """The paths first: of equal moves the declared one is taken; the slants
-        last: of equal moves an axis is taken."""
-        return (*self.more.get(group, ()), *self.straight)
+        """The paths first: of equal moves the declared one is taken; then the
+        axes, then those of the group's tilted frames and the slants: of equal
+        moves an axis is taken."""
+        return (*self.more.get(group, ()), *AXES, *self.tilted.get(group, ()), *self.slants)
+
+    def straight(self, group):
+        """The directions of one straight move, a knot is named along one: of a
+        tilted group its own axes first."""
+        return (*self.tilted.get(group, ()), *AXES, *self.slants)
 
     def biggest(self, left):
         """The bodies of the one unit bigger than every other left, the one the
@@ -81,9 +87,11 @@ class _World:
         if new:
             for job, way in self.computed(new).items():
                 self._keep(job, way)
-            if self.slants:
-                for job, way in self.paths.slanted(new).items():
-                    self._keep(job, way)
+            if self.paths:
+                for (group, axis), way in self.paths.slanted(new).items():
+                    self._keep((group, axis), way)
+                    if axis not in self.slants:
+                        self.tilted.setdefault(group, []).append(axis)
         return groups
 
     def _keep(self, job, way):
@@ -112,7 +120,7 @@ class _World:
         direction, or that the project says give way."""
         only = {}
         for one in self.units(left):
-            for axis in self.straight:
+            for axis in self.straight(one):
                 holding = self.units(other for _, other in self.against(one, axis, left, solved))
                 if len(holding) == 1:
                     only[one, axis] = holding[0]
@@ -272,7 +280,7 @@ def _weakest(world, left, solved):
     """The way with the fewest obstacles; among those, the one that lets the
     most go on."""
     ways = [(group, axis, world.against(group, axis, left, solved, True))
-            for group in world.candidates + world.pairs(left, solved) for axis in world.straight
+            for group in world.candidates + world.pairs(left, solved) for axis in world.straight(group)
             if 0 < len([key for key in group if key in left]) < len(left)]
     fewest = min(len(pairs) for _, _, pairs in ways if pairs)
     knots = [_knot(world, group, axis, pairs, left)
@@ -312,5 +320,5 @@ def _stuck(world, left):
         return {}
     return {key: {said(axis): {other: why for (_, other), why in
                                world.against(world.unit[key], axis, left).items()}
-                  for axis in world.straight}
+                  for axis in world.straight(world.unit[key])}
             for key in world.order if key in left}

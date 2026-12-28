@@ -80,6 +80,16 @@ def shelf_over_board(over):
     return product([solid("tray", tray), box("board", 8, 30, 5, 25, 2, 4)])
 
 
+def leaning_part(over):
+    """A part in a pocket under a lip, the whole leaning by 10 degrees; the lip
+    takes `over` mm of it from above: with none it comes out along the pocket."""
+    pocket = cad.box(0, 30, 0, 20, 0, 15) - cad.box(2, 28, 2, 18, 2, 16)
+    pocket += cad.box(2, 4 + over, 2, 18, 13, 15)
+    part = cad.box(5, 27, 4.4, 15.6, 2, 9)
+    place = cad.cad.Rot(0, 10, 0)
+    return product([solid("pocket", pocket.moved(place)), solid("part", part.moved(place))])
+
+
 def open_side(gap):
     """A battery in a box with a lid; `gap` mm of the side wall are cut away
     beside it (0: none, the battery leaves only after the lid)."""
@@ -343,6 +353,7 @@ CASES = [
     Case("board_close_to_shelf", "disassemble", shelf_over_board, -1.05, -0.3,
          ("at_risk", "board")),
     Case("battery_not_held", "disassemble", open_side, 0, 1, ("loose", "battery")),
+    Case("lip_over_a_leaning_part", "disassemble", leaning_part, 0, 3, ("stuck", "part")),
     Case("chip_overheats", "heat", warm, 0.5, 12, ("chip", "exceeded")),
     Case("cell_cooked", "heat", warm_cell, 0.3, 12, ("cell", "exceeded")),
     Case("beam_overloaded", "strength", beam, 4, 30, ("push/beam", "exceeded")),

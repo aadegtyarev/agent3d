@@ -193,7 +193,9 @@ def _gap_rows(scene, order, steps, pairs, paths):
                 if short and frozenset((one, other)) not in declared:
                     evidence = {key: value for key, value in short.items() if key != "result"}
                     if "required_mm" in short:  # the terms, for measure_first
-                        terms = _terms(parts[one], parts[other], _needs(parts[one], parts[other]),
+                        # a body's size, of a tilted move, in the frame of the move
+                        of = paths.tilted.parts_of.get(tuple(map(tuple, step.get("moves", ()))), parts)
+                        terms = _terms(of[one], of[other], _needs(of[one], of[other]),
                                        short["gap_mm"])
                         evidence.update(required_mm=terms["required_mm"],
                                         clearance=terms["clearance"])

@@ -6,7 +6,7 @@
 uv run agent3d disassemble --state closed
 ```
 
-How the product in this state comes apart by straight moves along the axes. Assembly is the same order reversed. [`check`](check.md#does-it-come-apart) asks this by itself; this command answers about any state, every step with its gaps.
+How the product in this state comes apart by straight moves along the axes, [its own too where it stands tilted](#a-tilted-product). Assembly is the same order reversed. [`check`](check.md#does-it-come-apart) asks this by itself; this command answers about any state, every step with its gaps.
 
 - `verdict` in one line: `everything comes apart`, `stuck: …` or `one body: nothing to take apart`.
 - **The biggest body stays to the end** while another can be taken: the others are taken out of it, and assembly begins with it.
@@ -16,6 +16,12 @@ How the product in this state comes apart by straight moves along the axes. Asse
 - A step over a [`snaps` pair](check.md#how-two-bodies-part-anyway) is `at_risk` with the reason. A step of [several moves](check.md#the-moves-it-tries) holds `moves` as `[axis, mm]` (`axis` and `stroke_mm` are the last one) and, from your request, `request`.
 - `stuck`: who remains and what is in its way in each direction, with the reason: `overlap`, `more overlap than at rest` (a `mated` pair), `no_pose_witness`, `CAD error` (could not be decided). It is either a real lock, or a move the tool does not know: a turn, a bend, sideways and then up. Only single bodies are named: what is in the way of a whole group `stuck` does not show.
 - Pairs of `mated` are not named in `at_risk`: no clearance applies to them.
+
+## A tilted product
+
+A robot leaning on its station by 1.5° needs no declaration: the tool reads the directions from the flat faces. When at least a quarter of the bodies (and two) have their largest faces at one tilt, every body and group may also move along the six axes of that frame, with the short shift (a tilted body is shifted along the tilted axes only). Such a move is judged on a copy of the state turned back, so gaps and results are those of the straight product; `axis` and `moves` are vectors of the scene. The axes of the scene are tried first.
+
+Not found: a tilted part or subassembly that is less than a quarter of the bodies (it moves along the axes of the scene and of [tilted screws](check.md#screws)). Then the answer is `blocked`, not `clear`.
 
 What to declare in the model:
 
