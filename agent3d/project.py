@@ -14,10 +14,12 @@ import sys
 from contextlib import redirect_stdout
 from hashlib import sha256
 from pathlib import Path
+from time import monotonic
 
 from . import journal, screws, wires
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal
 from .boxes import AXES, along, is_number, validate_box
+from .forking import say
 from .operation import is_axis, is_point
 from .scene import Drop, KINDS, MADE, PAIRS, PROCESSES, Soft
 
@@ -25,6 +27,9 @@ FILE = "model3d.py"
 _FORMER = "checks.py"
 GUIDE = f"How to write model3d.py and read the answers: {Path(__file__).with_name('project-guide.md')}"
 PAGES = Path(__file__).with_name("guide")
+
+SLOW_S = 3.0
+"""a model drawn longer than this is worth keeping by build()"""
 
 _NEEDED = {"state", "group", "paths", "limit_mm3"}
 _OPTIONAL = {"scene", "every_path", "screw"}
@@ -173,8 +178,10 @@ def read(module, params=None, model=None):
     """(scene, states, requests) of a project, checked: what comes out of here
     is not validated again."""
     build = _builder(module, params, model)
+    started = monotonic()
     with redirect_stdout(sys.stderr):
         scene, states, requests = _twice(build)
+        _advise_build(monotonic() - started)
         scene, states, requests = screws.expand(scene, states, requests)
         states, requests = wires.expand(scene, states, requests)
     own = [r["scene"] for r in requests.values() if "scene" in r]
@@ -195,6 +202,13 @@ def read(module, params=None, model=None):
                 **_apart(module, scene, states, requests, judged)}
     journal.seen(module, model, scene, states, requests)
     return scene, states, requests
+
+
+def _advise_build(seconds):
+    """Every command draws the model anew where the project does not keep its parts."""
+    if seconds > SLOW_S and "agent3d.build" not in sys.modules:
+        say("the model is drawn anew by every command", f", now in {seconds:.0f} s: let "
+            f"agent3d.build keep its parts, see {PAGES / 'parts.md'}")
 
 
 def _check_pairs(scene, own):

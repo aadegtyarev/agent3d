@@ -169,6 +169,13 @@ def load():
         self.assertEqual(self.said(self.source)[0]["never_installed"], ["lid"])
         self.assertNotIn("never_installed", self.said(self.source.replace('("a",)', '("a", "lid")'))[0])
 
+    def test_a_model_drawn_long_without_build_is_told_of_it(self):
+        slow = self.source.replace("    parts =", "    import time; time.sleep(3.1)\n    parts =")
+        for source, told in ((slow, True), (self.source, False),
+                             ("from agent3d.build import build\n" + slow, False)):
+            with self.subTest(told=told):
+                self.assertEqual("agent3d.build keep its parts" in self.said(source)[1], told)
+
     def test_stderr_shows_the_line_of_the_project_and_nothing_of_the_tool(self):
         out, noise = self.said(self.source.replace("    parts =", "    1 / 0\n    parts ="))
         self.assertIn("ZeroDivisionError", out["reason"])

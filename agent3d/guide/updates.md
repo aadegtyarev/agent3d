@@ -6,6 +6,7 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 ## 28.12.2026: heat through a strip, and docstrings
 
+- A command says on stderr when the model takes over 3 s to draw and the project does not use [`build()`](parts.md): two lines in `model3d.py` make every later run shorter by that time. The [block for `AGENTS.md`](../project-guide.md#the-block-for-a-projects-agentsmd) has it too.
 - New [`conduction`](heat.md#heat-through-touching): the K/W for `Body.sink` from the layers of a strip, a pad and tape.
 - [`build()`](parts.md) no longer refuses to cache a part whose docstring has a word like `open` or `time`. Look at stderr for `is built every time`: if it named such a word, the cache works now.
 

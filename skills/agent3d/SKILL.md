@@ -9,7 +9,8 @@ Do not write a script or calculate by hand what a command below answers. It meas
 
 ## Start
 
-1. Look for `model3d.py` in the project. If it is there, follow the project's `AGENTS.md`, then `uv run agent3d list`: models, states, bodies, requests.
+1. Look for `model3d.py` in the project. If it is there, follow the project's `AGENTS.md`, then `uv run agent3d list`: models, states, bodies, requests. What a command says on stderr about the project itself (parts drawn anew by every command, what stops the cache) is worth doing: offer it.
+   After an update of agent3d (`uv lock --upgrade-package agent3d && uv sync`) read `guide/updates.md` from the version you had, change `model3d.py` accordingly and renew the project's block in `AGENTS.md`.
 2. If agent3d is not installed (Linux x86-64, [uv](https://docs.astral.sh/uv/), Python 3.12+): `uv add --dev "agent3d @ git+https://github.com/aadegtyarev/agent3d"`, after `uv init --bare` where there is no `pyproject.toml`. It adds a dependency to the project: tell the person.
 3. **Read the guide before the first edit of `model3d.py`.** `uv run agent3d check --help` prints its path; it has a minimal `model3d.py`, the order of work and a block for the project's `AGENTS.md`. The guide belongs to the installed version, so trust it over this page and over your memory. Of the pages in `guide/`, read only that of the command you are about to use.
 

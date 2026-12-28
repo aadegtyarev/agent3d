@@ -176,6 +176,7 @@ uv run agent3d check --request plug      # one request, the whole answer
 ## Assembly checks
 - All 3D is checked with agent3d; rules and limits are in its guide, whose path `uv run agent3d check --help` prints. Read it, and the page of a command, before the first edit of `model3d.py`.
 - Add every new body, state or service operation to `model3d.py` at once: a stable ID, material, `measured`, the real section. A screw is a `Screw` record, not a body and joints by hand.
+- The solids are made through `build({name: function})`: unchanged parts are then not drawn again by every command. `is built every time` on stderr says what stops it.
 - Names of module-level functions and constants are unique across the project: `LID_WALL`, not `WALL` in every file.
 - After an edit of the model: `uv run agent3d check --since checks.json`; before publishing and printing: `uv run agent3d check --report checks.json`.
 - Before printing: `uv run agent3d challenge`; code 3 (`verdict` `not_confirmed` or `nothing_challenged`) is not a pass; `without_faults` and `not_challenged` are what stayed unchallenged. A second agent that knows what the product is for and does not see the tool's answers reviews the model.
@@ -186,6 +187,6 @@ uv run agent3d check --request plug      # one request, the whole answer
 - Offer the next step yourself, in plain words, and say exactly what is needed from the person: `guide/initiative.md`.
 - Do not write your own scripts for these tasks (assembly, disassembly, strength, resting positions, dimensioned sheets, pictures and viewing, the model for a simulator). If something is missing, open an issue in [the tool's repository](https://github.com/aadegtyarev/agent3d/issues).
 - To show the model: `uv run agent3d picture --out view.png` (a section with `--cut`, a finding with `--problem REQUEST`), for a person `uv run agent3d view --out model.html`. Judge overlaps and gaps by `check`, not by a picture.
-- After updating the tool, read "Updates" in its guide and do a full run.
+- After updating the tool, read "Updates" in its guide, do in `model3d.py` what it asks, and do a full run.
 - `blocked`, `unknown` and `exceeded` are not a pass; write down each accepted `at_risk` with its reason.
 ```
