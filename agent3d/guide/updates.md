@@ -9,6 +9,7 @@ After every update do a full run with `--report`: `changes` shows which answers 
 - [`export 3mf`](printing.md#export-3mf) writes the `print_settings` for Bambu Studio too, in the same file; PrusaSlicer is unchanged. To get it, export again. Slicing it needs no window.
 - New command [`agent3d slice`](printing.md#slice-with-bambu-studio-from-a-console): files ready for the printer, with Bambu Studio. It needs `Printer(profile=..., filaments=...)`; with them `check` lists it among the checks to run.
 - A [test print](printing.md#a-test-print-for-the-printers-numbers) gives `gap_mm`, `wall_mm` and `overhang_deg` of your printer.
+- `printing` has a new finding, `lost_wall`: a wall narrower than the `line_mm` of the body is not printed. A body that was `clear` with `wall_mm` set low may be `at_risk` now; check again.
 - All bodies of a plate file now carry one colour, also where no colour is declared, so that the slicer asks for one filament.
 
 ## 28.12.2026: views in one tap

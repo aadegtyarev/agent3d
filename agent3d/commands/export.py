@@ -54,7 +54,7 @@ def threemf(args):
     say("writing the 3MF files")
     laid = _one_file(out, items, printer) if single else _plates(out, old, items, printer, declared)
     return {**project.head(args, scene), "out": out, "bodies": rows, **laid,
-            "tolerance_mm": round(tolerance, 3), "at_risk": risky, **_carried(items, rows),
+            "tolerance_mm": round(tolerance, 3), "at_risk": list(risky), **_carried(items, rows),
             "note": note, "limitation": ROW if single else PACKED,
             "next": [command_line(args, "printing")]}
 
@@ -88,11 +88,11 @@ def _old(folder):
     return found
 
 
-def _plates(out, old, items, printer, declared):
+def _plates(out, old, items, printer, declared, left=0.0):
     """Write a file per plate in place of those of the earlier export; what the
-    answer says of them."""
+    answer says of them. left: mm of the bed along X that stay empty."""
     from agent3d.printing import plates, threemf as writer
-    laid = plates.plates(items, printer.bed_mm)
+    laid = plates.plates(items, (printer.bed_mm[0] - left, *printer.bed_mm[1:]))
     Path(out).mkdir(parents=True, exist_ok=True)
     for file in old:
         file.unlink()
@@ -102,7 +102,7 @@ def _plates(out, old, items, printer, declared):
         numbers[stem] += 1
         path = Path(out) / f"{stem}-{numbers[stem]}.3mf"
         writer.write(path, [item for item, _ in placed], printer.bed_mm,
-                     [place for _, places in placed for place in places], plate=True)
+                     [(x + left, y) for _, places in placed for x, y in places], plate=True)
         found.append(dict(file=str(path), material=material, color=colour,
                           parts={item["name"]: item["count"] for item, _ in placed}))
     return {"plates": len(found), "files": found,
@@ -110,11 +110,11 @@ def _plates(out, old, items, printer, declared):
 
 
 def _items(scene, jobs, printer):
-    """(what to write, rows of the answer, the parts printing does not pass, the
-    largest tolerance)."""
+    """(what to write, rows of the answer, {part printing does not pass: what it
+    finds}, the largest tolerance)."""
     from agent3d.visual import model
     colours = model.colours(scene.instances)
-    items, rows, risky, tolerance = [], [], [], 0.0
+    items, rows, risky, tolerance = [], [], {}, 0.0
     for job, done in zip(jobs, analyses(jobs, printer)):
         first = job["copies"][0]
         tolerance = max(tolerance, done["error"])
@@ -129,7 +129,8 @@ def _items(scene, jobs, printer):
                          material=material, down=best["down"], size_mm=best["size_mm"],
                          volume_mm3=round(done["volume"], 1), counted_in=job["counted_in"]))
         if done["result"] != "clear":
-            risky.append(first.id)
+            risky[first.id] = sorted({found["kind"] for found in done["rows"]
+                                      if found["kind"] != "small_overhangs"})
     return items, rows, risky, tolerance
 
 

@@ -40,4 +40,3 @@ def config(objects):
 
 def _metadata(parent, kind, key, value):
     ElementTree.SubElement(parent, "metadata", type=kind, key=key, value=str(value))
-

@@ -122,8 +122,9 @@ def analysed(job, printer):
     solid, error = orient.mesh(first)
     ways = orient.choose(first, solid, printer, job["down"])
     used = ways[0]
-    wall = printer.wall_mm or 2 * printer.nozzle_mm
-    found = [*layers.narrow(used.layers, wall, "thin_wall"),
+    line = first.body.print_settings.line_mm if first.body and first.body.print_settings else 0
+    wall = max(printer.wall_mm or 2 * printer.nozzle_mm, line)
+    found = [*_walls(layers.narrow(used.layers, wall, "thin_wall"), line),
              *layers.narrow(used.layers, printer.gap_mm, "narrow_gap"), *used.supports]
     rows = _rows(first.id, found, used)
     data = used.solid.to_mesh64()
@@ -131,6 +132,11 @@ def analysed(job, printer):
                 orientations=[one.row for one in ways[:SHOWN]],
                 volume=float(used.solid.volume()), vertices=data.vert_properties[:, :3].copy(),
                 faces=data.tri_verts.copy())
+
+
+def _walls(found, line):
+    """A wall narrower than the line of the body is not thin: it is left out."""
+    return [dict(one, kind="lost_wall") if one["value_mm"] < line - 0.01 else one for one in found]
 
 
 def _result(row, rows):

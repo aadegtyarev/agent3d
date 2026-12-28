@@ -21,6 +21,9 @@ from agent3d.printing.threemf import PLATE_MARK
 
 ENV = "AGENT3D_BAMBU_STUDIO"
 TIMEOUT = 1800
+TIP_MM = 1.0
+"""how much of the top may be lost: the tip of a corner or a ball is narrower than
+a line"""
 """seconds for one plate"""
 
 
@@ -50,10 +53,23 @@ def _unpacked(image):
         say("unpacking Bambu Studio, once", f": into {folder}")
         cached.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=cached) as new:
-            subprocess.run([image, "--appimage-extract"], cwd=new, check=True,
-                           capture_output=True)
-            os.replace(Path(new, "squashfs-root"), folder)
+            code, said = _run([image, "--appimage-extract"], new)
+            if code or not Path(new, "squashfs-root").is_dir():
+                raise Refusal(BAD_REQUEST, f"{image} cannot be unpacked (exit {code}): {said}")
+            try:
+                os.replace(Path(new, "squashfs-root"), folder)
+            except OSError:
+                if not folder.exists():  # else another run was faster
+                    raise
+        _forget_older(folder)
     return folder / "AppRun"
+
+
+def _forget_older(folder):
+    """Remove the unpacked other versions: half a gigabyte each."""
+    for other in folder.parent.glob("bambu-studio-*-*"):
+        if other != folder and other.name.replace("-", "").removeprefix("bambustudio").isdigit():
+            shutil.rmtree(other, ignore_errors=True)
 
 
 @cache
@@ -103,9 +119,16 @@ def differences(printer, machine):
             for key in ours if ours[key] != theirs[key]]
 
 
-def sliced(program, profiles, bed_type, model_id, plate, names, out):
+def excluded(machine):
+    """mm along X from the left that the profile keeps off the bed."""
+    corners = [tuple(map(float, one.split("x"))) for one in machine.get("bed_exclude_area", ())]
+    return max((x for x, _ in corners), default=0.0)
+
+
+def sliced(program, profiles, bed_type, model_id, plate, names, out, tallest):
     """Slice one plate file into out, check what was made and give
-    {time_min, grams, layers, warning}. names: {body name: copies} of the plate."""
+    {time_min, grams, layers, warning}. names: {body name: copies} of the plate;
+    tallest: (name, height) of its tallest body."""
     with tempfile.TemporaryDirectory() as folder:
         for kind, data in profiles.items():
             Path(folder, f"{kind}.json").write_text(json.dumps(data), encoding="utf-8")
@@ -120,7 +143,7 @@ def sliced(program, profiles, bed_type, model_id, plate, names, out):
         if code or not made.exists():
             raise Refusal(BAD_REQUEST, f"{Path(plate).name}: Bambu Studio did not slice it (exit "
                                        f"{code}): {result.get('error_string') or said}")
-        layers = _checked(made, profiles, names)
+        layers = _checked(made, profiles, names, tallest)
         _finished(made, out, model_id)
     one = result["sliced_plates"][0]
     return dict(time_min=round(one["total_predication"] / 60, 1),
@@ -142,9 +165,10 @@ def _result(path):
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
-def _checked(made, profiles, names):
+def _checked(made, profiles, names, tallest):
     """The number of layers; a refusal when the file is not for the declared
-    printer and plastic, or a body is not in it. Exit code 0 proves neither."""
+    printer and plastic, a body is not in it, or it ends below the tallest one.
+    Exit code 0 proves none of these: walls too thin are left out in silence."""
     with zipfile.ZipFile(made) as packed:
         gcode = packed.read("Metadata/plate_1.gcode").decode(errors="replace")
         objects = json.loads(packed.read("Metadata/plate_1.json"))["bbox_objects"]
@@ -158,6 +182,11 @@ def _checked(made, profiles, names):
                   printable_height=machine["printable_height"])
     wrong = [f"{key} is {says.get(key)!r}, not {value!r}"
              for key, value in wanted.items() if says.get(key) != value]
+    name, height = tallest
+    top = max(map(float, re.findall(r"^; Z_HEIGHT: ([\d.]+)", gcode, re.M)), default=0.0)
+    if height - top > TIP_MM:
+        wrong.append(f"it ends at {top:g} mm of the {height:g} mm of {name!r}: what is above is "
+                     "left out, most likely walls narrower than a line (agent3d printing)")
     found = Counter(one["name"] for one in objects)
     if found != Counter(names):
         wrong.append(f"bodies {dict(found)}, not {names}")
@@ -171,10 +200,12 @@ def _finished(made, out, model_id):
     empty, the window writes the model's id there; our mark says that a later
     run may remove the file."""
     empty = b'key="printer_model_id" value=""'
-    with zipfile.ZipFile(made) as old, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
+    part = Path(out).with_suffix(".part")  # a whole file or none
+    with zipfile.ZipFile(made) as old, zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as new:
         for one in old.namelist():
             data = old.read(one)
             if one == "Metadata/slice_info.config" and model_id:
                 data = data.replace(empty, empty[:-1] + model_id.encode() + b'"')
             new.writestr(one, data)
         new.writestr(PLATE_MARK[1:], b"Sliced by agent3d slice.")
+    os.replace(part, out)

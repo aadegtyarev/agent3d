@@ -36,7 +36,8 @@ names = [part.split('name="')[1].split('"')[0] for part in model.split("<object 
 names = names[int(os.environ.get("FAKE_DROPS", "0")):]
 out = Path(given("--outputdir"))
 with zipfile.ZipFile(out / "out.gcode.3mf", "w") as made:
-    made.writestr("Metadata/plate_1.gcode", "; total layer number: 7\\n" +
+    made.writestr("Metadata/plate_1.gcode", "; total layer number: 7\\n; Z_HEIGHT: " +
+                  os.environ.get("FAKE_TOP", "5") + "\\n" +
                   "".join("; %s = %s\\n" % one for one in said.items()))
     made.writestr("Metadata/plate_1.json", json.dumps(
         {{"bbox_objects": [{{"name": name}} for name in names]}}))

@@ -1,19 +1,25 @@
 """A small test print for the three numbers of Printer(...), one part of a few grams.
 
-Print it, then look and measure. The chamfered corner of the base is at the
-front left; sizes grow from the left (X).
+Hold it with the cut-off corner of the base at the front left; sizes grow from
+left to right.
 
-- Front row, five slots between blocks, 0.1 0.2 0.3 0.4 0.5 mm: the narrowest
-  one that light comes through from top to bottom is Printer(gap_mm=...).
-- Middle row, five walls, 0.4 0.6 0.8 1.0 1.2 mm: the thinnest one that stands
-  firm and measures what is drawn is Printer(wall_mm=...).
-- Back right, six tongues at 30 40 45 50 60 70 degrees from the vertical: the
-  steepest with a clean underside is Printer(overhang_deg=...).
-- Back left, a 20 mm bridge: does it sag.
-- The tab on the right, holes of 2, 2.5 and 3 mm (M2, M2.5, M3) from the front:
-  draw holes larger by what the caliper finds missing.
+- Front row: six low blocks with five slits between them, 0.1 0.2 0.3 0.4 0.5 mm,
+  open through the base too. Hold it against a lamp and look down the slits, or
+  try feelers: the narrowest slit that is open all the way is
+  Printer(gap_mm=...).
+- Middle row: five walls, 0.45 0.6 0.8 1.0 1.2 mm (0.45 is one line, a thinner
+  wall is not printed at all). Push each with a finger and measure it: the
+  thinnest one that stands firm and measures what is drawn is
+  Printer(wall_mm=...).
+- Back right: six tongues leaning back, 30 40 45 50 60 70 degrees from the
+  vertical. Look at their undersides: the steepest one that is still clean is
+  Printer(overhang_deg=...).
+- Back left: a bridge 20 mm long; does it sag.
+- The tab on the right: holes drawn 2, 2.5 and 3 mm (for M2, M2.5, M3), the smallest at
+  the front. Measure them; draw your holes larger by what is missing.
 
-`agent3d printing` calls it at_risk, and the slicer may warn: that is the test.
+`agent3d printing` and `agent3d slice` call it at_risk, and the slicer may warn:
+that is the test.
 """
 from build123d import Box, Cylinder, Pos, Rot
 
@@ -22,7 +28,7 @@ from agent3d import Body, PrintSettings, Printer, Scene, State, cad
 PRINTER = Printer(bed_mm=(256, 256, 256), profile="Bambu Lab P2S 0.4 nozzle",
                   filaments={"petg": "Generic PETG @BBL P2S"})
 SLOTS = (0.1, 0.2, 0.3, 0.4, 0.5)
-WALLS = (0.4, 0.6, 0.8, 1.0, 1.2)
+WALLS = (0.45, 0.6, 0.8, 1.0, 1.2)
 TONGUES = (30, 40, 45, 50, 60, 70)
 HOLES = (2.0, 2.5, 3.0)
 BASE = 1.2
@@ -36,8 +42,10 @@ def shape():
     part = box(0, 80, 0, 46, 0, BASE) - Rot(0, 0, 45) * Box(6, 6, 10)
     x = 4
     for gap in (0, *SLOTS):  # blocks in a row, a slot between every two
+        if gap:
+            part -= box(x, x + gap, 0, 8, -1, BASE)  # the slit goes through the base
         x += gap
-        part += box(x, x + 6, 4, 8, 0, 8)
+        part += box(x, x + 6, 4, 8, 0, 4)
         x += 6
     for number, wall in enumerate(WALLS):
         part += box(6 + 12 * number, 6 + 12 * number + wall, 14, 24, 0, 10)

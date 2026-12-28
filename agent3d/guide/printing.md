@@ -65,6 +65,7 @@ The tool's order: fits; stands on enough area; least overhang; fewest long bridg
 
 | `problems.kind` | `value_mm` |
 |---|---|
+| `lost_wall` | a wall, pin or neck narrower than the body's `line_mm`: it is **not printed** (Bambu Studio's standard process; its "detect thin walls", off there, prints it), whatever `wall_mm` says. Bodies with `print_settings` only |
 | `thin_wall` | the narrowest width of a wall, pin, leg or neck narrower than `wall_mm` |
 | `narrow_gap` | the narrowest width of a gap or hole narrower than `gap_mm` |
 | `overhang` | how far it reaches past what holds it where it begins |
@@ -119,15 +120,15 @@ PRINTER = Printer(bed_mm=(256, 256, 256), profile="Bambu Lab P2S 0.4 nozzle",
                   process=None)   # None: the default of the printer's profile
 ```
 
-A name it has not is refused with the nearest ones; so are a material without a filament and a `bed_mm` or `nozzle_mm` other than the profile's. A body's `print_settings` win over the process, which gives the rest (supports, speeds, the first layer). The build plate is the default of the printer's model (P2S: textured PEI). The program is `bambu-studio` on `PATH`, or `AGENT3D_BAMBU_STUDIO`; an AppImage is unpacked once into `~/.cache/agent3d` (about 500 MB).
+A name it has not is refused with the nearest ones; so are a material without a filament, a `bed_mm` or `nozzle_mm` other than the profile's and a part larger than the bed. Where the profile excludes a corner of the bed (`bed_exclude_area`: P1S, X1C), the plates of `slice` start to the right of it; `export 3mf` does not know of it. A body's `print_settings` win over the process, which gives the rest (supports, speeds, the first layer). The build plate is the default of the printer's model (P2S: textured PEI). The program is `bambu-studio` on `PATH`, or `AGENT3D_BAMBU_STUDIO`; an AppImage is unpacked once into `~/.cache/agent3d` (about 500 MB).
 
-Per plate: `file`, `time_min`, `grams` (the slicer's), `estimated_g` (ours, when every body has `print_settings`), `layers`, `warning`. `result` is `at_risk` when the slicer warns (floating regions that want support), and `problems` names the plate and the body; the exit code is 0, as with `printing`. It names one warning per plate: after a change, slice again. Every file is checked to be for the declared printer, bed, process and filament and to hold every body, else it is refused; so do not slice by hand with the profile files as they lie, which gives a file for another printer with exit code 0. The next run removes its own files from the folder.
+Per plate: `file`, `time_min`, `grams` (the slicer's), `estimated_g` (ours, when every body has `print_settings`), `layers`, `warning`. `result` is `at_risk` when the slicer warns (floating regions that want support) or `printing` does not pass a part of the plate, and `problems` names the plate and the body; the exit code is 0, as with `printing`. It names one warning per plate: after a change, slice again. Every file is checked to be for the declared printer, bed, process and filament and to hold every body and to reach the height of the tallest one, but for 1 mm (the slicer leaves out what is narrower than a line without a word), else it is refused; a shorter body that lost its top shows only as `lost_wall`; so do not slice by hand with the profile files as they lie, which gives a file for another printer with exit code 0. The next run removes its own files from the folder.
 
-**Not verified until a real print:** that the printer takes the file (the command line leaves the printer's model id empty, `slice` writes it as the window does); there is no picture of the plate in it, as that needs a display.
+**Not verified until a real print:** that the printer takes the file (the command line leaves the printer's model id empty, `slice` writes it as the window does); there is no picture of the plate in it, as that needs a display, and the program leaves `first_layer_time` in it 0.
 
 ## A test print for the printer's numbers
 
-[`examples/printer-test`](../../examples/printer-test/model3d.py) is one part, about 33 minutes and 10 g of PETG on a P2S: slots for `gap_mm`, walls for `wall_mm`, tongues for `overhang_deg`, a bridge, holes of M2, M2.5 and M3. Its docstring says what to look at; write what you find into `PRINTER`. For more on the same: the FDM test of [Kickstarter and Autodesk](https://github.com/kickstarter/kickstarter-autodesk-3d/tree/master/FDM-protocol).
+[`examples/printer-test`](../../examples/printer-test/model3d.py) is one part, about 33 minutes and 10 g of PETG on a P2S: slits for `gap_mm`, walls for `wall_mm`, tongues for `overhang_deg`, a bridge, holes of M2, M2.5 and M3. Its docstring says what to look at; write what you find into `PRINTER`. For more on the same: the FDM test of [Kickstarter and Autodesk](https://github.com/kickstarter/kickstarter-autodesk-3d/tree/master/FDM-protocol).
 
 ## parts
 

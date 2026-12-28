@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -67,6 +68,53 @@ class Sliced(unittest.TestCase):
         self.model(text)
         self.assertIn("is not found", self.run_slice(**{bambuslice.ENV: "nothing"})[1]["reason"])
 
+    def test_the_excluded_corner_stays_empty(self):
+        machine = self.folder / "studio/resources/profiles/BBL/machine/1.json"
+        data = json.loads(machine.read_text())
+        machine.write_text(json.dumps(dict(data, bed_exclude_area=["0x0", "18x0", "18x28"])))
+        code, out = self.run_slice()
+        self.assertEqual(code, 0, out)
+        with zipfile.ZipFile(self.folder / "out/plates/petg-1.3mf") as plate:
+            items = re.findall(r'<item [^>]*transform="([^"]+)"',
+                               plate.read("3D/3dmodel.model").decode())
+        self.assertEqual(min(float(one.split()[9]) for one in items), 23.0)
+
+    def test_a_part_larger_than_the_bed_and_a_refused_run(self):
+        self.assertEqual(self.run_slice()[0], 0)
+        self.model(MODEL.format().replace("i * 30 + 20", "i * 30 + 120"))
+        code, out = self.run_slice()
+        self.assertEqual(code, 2, out)
+        self.assertIn("larger than", out["reason"])
+        self.assertIn("крышка", out["reason"])
+        self.assertEqual(list((self.folder / "out").glob("*.gcode.3mf")), [])
+
+    def test_what_printing_finds_is_not_clear(self):
+        self.model(MODEL.format().replace(
+            "cad.box(i * 30, i * 30 + 20, 0, 20, 0, 5)",
+            "cad.box(i * 30, i * 30 + 20, 0, 20, 0, 2) + "
+            "cad.box(i * 30 + 5, i * 30 + 5.3, 0, 20, 2, 5)").replace(
+            "filaments=", "wall_mm=0.15, filaments="))
+        code, out = self.run_slice()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["summary"], {"at_risk": 1})
+        self.assertIn("lost_wall", out["problems"][0]["what"])
+        self.assertIn("ends at 2 mm", self.run_slice(FAKE_TOP="2")[1]["reason"])
+
+    def test_old_versions_go_and_a_broken_image_is_said(self):
+        old = self.folder / "cache/agent3d/bambu-studio-1-2"
+        other = self.folder / "cache/agent3d/bambu-studio-mine-keep"
+        for folder in (old, other):
+            folder.mkdir(parents=True)
+        image = self.folder / "Studio.AppImage"
+        image.write_text("#!/bin/sh\nmkdir squashfs-root\n")
+        image.chmod(0o755)
+        with mock.patch.dict(os.environ, XDG_CACHE_HOME=str(self.folder / "cache")):
+            bambuslice._unpacked(image)
+            self.assertEqual((old.exists(), other.exists()), (False, True))
+            image.write_text("#!/bin/sh\necho broken >&2; exit 1\n")
+            with self.assertRaisesRegex(Refusal, "cannot be unpacked.*broken"):
+                bambuslice._unpacked(image)
+
     def test_an_app_image_is_unpacked_once(self):
         image = self.folder / "Studio.AppImage"
         image.write_text("#!/bin/sh\nmkdir -p squashfs-root && echo x >> " +
@@ -103,7 +151,7 @@ class Installed(unittest.TestCase):
             threemf.write(plate, [item], (256, 256, 256), places=[(100, 100)], plate=True)
             made = Path(folder, "a.gcode.3mf")
             row = bambuslice.sliced(program, whole, "Textured PEI Plate", "N7", plate, {"a": 1},
-                                    made)
+                                    made, ("a", 2.0))
             self.assertEqual(row["layers"], 10)
             # The same names, each file as it lies: the program ends well all the same.
             for kind, one in files.items():
@@ -114,7 +162,8 @@ class Installed(unittest.TestCase):
                  "raw.gcode.3mf", "--outputdir", folder, plate], folder)
             self.assertEqual(code, 0, said)
             with self.assertRaisesRegex(Refusal, "printable_area"):
-                bambuslice._checked(Path(folder, "raw.gcode.3mf"), whole, {"a": 1})
+                bambuslice._checked(Path(folder, "raw.gcode.3mf"), whole, {"a": 1},
+                                    ("a", 2.0))
 
 
 if __name__ == "__main__":
