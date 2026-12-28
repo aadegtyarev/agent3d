@@ -98,7 +98,11 @@ The answers of the pairs, of the shifts and of the paths are kept in `.cache/` b
 
 ## What is remembered
 
-`check` also keeps in `.cache/meets.sqlite` beside `model3d.py` what two bodies meet: along a move, where they stand, the narrowest place and the distance. The key is the shapes and places of the two bodies, the move and the version of the tool and of the installed packages, not names or requests: after an edit of one part only the pairs that part is in are computed, with `--since` or without, and an edit taken back costs nothing. A remembered answer is the computed one; an error is never remembered. A solid without a version (an `Instance` with `geometry=None`) is computed every time, so build solids by `cad.solid`, and do not change a solid in place after that. An entry not asked for 30 days is dropped. A store that is broken, locked or cannot be written is computed without. [`challenge`](challenge.md) never reads it. Delete `.cache/` to compute everything anew.
+`check` keeps in `.cache/meets.sqlite` beside `model3d.py` what every two bodies meet. After an edit of one part only its pairs are computed, with `--since` or without, and an edit taken back costs nothing.
+
+- **The key** is the shapes and places of the two bodies, the move, the version of the tool and of the installed packages; not names or requests. Differences of a shape below 0.00001 mm are not told apart.
+- **Build solids by `cad.solid` and do not change them after that** (`locate`, `move`, `.position =`): the body keeps its old bounds, and the answer is wrong. Move first, or use `cad.moved`. A solid without a version (`Instance` with `geometry=None`) is computed every time.
+- [`challenge`](challenge.md) never reads the store. Delete `.cache/` to compute everything anew.
 
 Drawing the model is not part of this: it takes what `model3d.py` takes, and [`build()`](model3d.md) caches its parts.
 

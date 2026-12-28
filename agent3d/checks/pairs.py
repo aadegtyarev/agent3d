@@ -17,7 +17,7 @@ from itertools import combinations
 from agent3d.boxes import AXES, along, box_gap, opposite, swept_box
 from agent3d.forking import forked
 from agent3d.operation import Step
-from agent3d.part_key import installed
+from agent3d.part_key import installed_hash
 from agent3d.scene import TOUCH
 from .disassemble import _depth, _mated, _stroke
 from .engine import (FREE, RISK, UNRESOLVED, WITNESS, _far, _judge, _leaving, _mates,
@@ -226,7 +226,7 @@ def _read(file):
     """The kept answers of this very tool and these packages."""
     try:
         found = json.loads(file.read_text(encoding="utf-8")) if file else {}
-        return found["pairs"] if found.get("tool") == _tool() else {}
+        return found["pairs"] if found.get("tool") == installed_hash() else {}
     except (OSError, ValueError, KeyError, AttributeError):
         return {}
 
@@ -237,11 +237,7 @@ def _write(file, answers):
     part = file.with_name(f"{file.name}.{os.getpid()}")
     try:
         file.parent.mkdir(parents=True, exist_ok=True)
-        part.write_text(json.dumps(dict(tool=_tool(), pairs=answers)), encoding="utf-8")
+        part.write_text(json.dumps(dict(tool=installed_hash(), pairs=answers)), encoding="utf-8")
         part.replace(file)
     except OSError:
         pass
-
-
-def _tool():
-    return sha256(repr(installed()).encode()).hexdigest()

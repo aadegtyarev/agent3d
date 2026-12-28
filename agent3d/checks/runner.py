@@ -9,7 +9,7 @@ from dataclasses import replace
 from hashlib import sha256
 
 from agent3d import screws, wires
-from agent3d.part_key import installed
+from agent3d.part_key import installed_hash
 from agent3d.project import state_problem
 from agent3d.forking import WORKERS, forked
 from agent3d.report import same_model, summary
@@ -102,7 +102,7 @@ def run(project, scene, states, requests, *, base=None, store=None, **options):
     or that are asked otherwise; the other answers are carried over and named
     in the report. Another tool, or a base that does not say, runs them all.
     """
-    tool = _tool()
+    tool = installed_hash()
     prints = {name: _fingerprint(scene, states, request) for name, request in requests.items()}
     names = list(requests)
     if base:
@@ -120,15 +120,11 @@ def run(project, scene, states, requests, *, base=None, store=None, **options):
                 tool=tool, fingerprints=prints)
 
 
-def _tool():
-    return sha256(repr(installed()).encode()).hexdigest()
-
-
 def outdated(report, scene, states, requests):
     """The names of the requests that a report does not answer for the model as
     it is: a changed body touches them, they are asked otherwise, or another
     tool answered."""
-    if report.get("tool") != _tool() or "fingerprints" not in report:
+    if report.get("tool") != installed_hash() or "fingerprints" not in report:
         return set(requests)
     touched = changed(report["geometry"], versions(scene))
     selected = set(select(report["results"], touched, scene, states, requests))

@@ -190,6 +190,10 @@ def installed():
     return packages, tool_hash()
 
 
+def installed_hash():
+    return hashlib.sha256(repr(installed()).encode()).hexdigest()
+
+
 @functools.cache
 def tool_hash():
     """The version of this tool: the hash of its sources and its reference."""

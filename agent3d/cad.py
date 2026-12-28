@@ -113,19 +113,21 @@ def version(shape):
 
 
 _VERSIONS = {}
-"""id of a shape -> (its version, the shape, kept so that the id stays its own)"""
+"""(id of a shape, its hash) -> (its version, the shape, kept so that the id stays
+its own); the hash follows a shape that is moved in place"""
 
 
 def _noted(shape):
     """version(shape), remembered for version_of."""
-    _VERSIONS[id(shape)] = version(shape), shape
-    return _VERSIONS[id(shape)][0]
+    key = id(shape), hash(shape)
+    _VERSIONS[key] = version(shape), shape
+    return _VERSIONS[key][0]
 
 
 def version_of(shape):
-    """version(shape) of a solid that nobody changes in place: that of the one a
-    body was built with is not measured again."""
-    return _VERSIONS[id(shape)][0] if id(shape) in _VERSIONS else _noted(shape)
+    """version(shape), not measured again of the solid a body was built with."""
+    known = _VERSIONS.get((id(shape), hash(shape)))
+    return known[0] if known else _noted(shape)
 
 
 def solid(id, shape, body=None):

@@ -96,6 +96,39 @@ class Memo(unittest.TestCase):
         self.assertAlmostEqual(self.ask(cube(side=11))["mm3"], 1331)
         self.assertEqual(self.ask(cube()), first)
 
+    def test_a_store_that_fails_while_an_answer_is_computed(self):
+        """The inner answer finds the file locked, the outer one is then kept nowhere."""
+        @memo.kept
+        def outer(part):
+            other.execute("BEGIN IMMEDIATE")
+            return size(part)
+
+        before, memo.WAIT_S = memo.WAIT_S, 0.1
+        self.addCleanup(setattr, memo, "WAIT_S", before)
+        with memo.store(self.file):
+            other = sqlite3.connect(self.file, isolation_level=None)
+            self.addCleanup(other.close)
+            self.assertAlmostEqual(outer(cube())["mm3"], 1000)
+
+    def test_a_store_that_fails_on_the_mark_of_the_day(self):
+        self.ask(cube())
+        other = sqlite3.connect(self.file, isolation_level=None)
+        self.addCleanup(other.close)
+        other.execute("UPDATE answers SET used = used - 1")
+        before, memo.WAIT_S = memo.WAIT_S, 0.1
+        self.addCleanup(setattr, memo, "WAIT_S", before)
+        with memo.store(self.file):
+            other.execute("BEGIN IMMEDIATE")
+            self.assertAlmostEqual(size(cube())["mm3"], 1000)
+
+    def test_a_solid_moved_in_place_is_another(self):
+        for how in ("locate", "move"):
+            with self.subTest(how):
+                body = cube()
+                before = cad.version_of(body.shape)
+                getattr(body.shape, how)(cad.cad.Location((3, 0, 0)))
+                self.assertNotEqual(cad.version_of(body.shape), before)
+
     def test_what_was_not_asked_for_long_is_dropped(self):
         self.ask(cube())
         with sqlite3.connect(self.file) as db:

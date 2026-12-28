@@ -17,7 +17,7 @@ import time
 from contextlib import contextmanager
 from hashlib import sha256
 
-from agent3d.part_key import installed
+from agent3d.part_key import installed_hash
 from agent3d.scene import Instance
 
 UNUSED_DAYS = 30
@@ -36,7 +36,7 @@ def store(file):
     global _FILE, _TOOL
     before = _FILE, _TOOL
     _close()
-    _FILE, _TOOL = file, file and sha256(repr(installed()).encode()).hexdigest()
+    _FILE, _TOOL = file, file and installed_hash()
     try:
         _prune()
         yield
@@ -57,7 +57,7 @@ def kept(function):
         if found is not _MISS:
             return found
         value = function(*args, **options)
-        if key:
+        if key and _FILE:  # it may have failed since
             _put(key, value)
         return value
     return call
