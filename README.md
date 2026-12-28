@@ -85,4 +85,4 @@ Requirements and decisions are in [specs/](specs/README.md) (in Russian), the de
 
 ## Licence
 
-Copyright (C) 2026 Degtyarev Alexandr. AGPL-3.0-or-later, text in [LICENSE](LICENSE): a changed version that you pass on or let others use over a network must be open too. The dependencies are compatible with it: dijkstra3d is GPL-3.0-or-later, NGSolve and Netgen are LGPL-2.1, the OpenCASCADE kernel LGPL-2.1 with an exception, the others permissive. NGSolve has Linux wheels for x86_64 only.
+Copyright (C) 2026 Degtyarev Alexandr. AGPL-3.0-or-later, text in [LICENSE](LICENSE): a changed version that you pass on or let others use over a network must be open too. **Your models and results are yours**: the licence does not extend to them, see [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md). The dependencies are compatible with it: dijkstra3d is GPL-3.0-or-later, NGSolve and Netgen are LGPL-2.1, the OpenCASCADE kernel LGPL-2.1 with an exception, the others permissive. NGSolve has Linux wheels for x86_64 only.

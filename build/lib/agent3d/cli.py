@@ -1,0 +1,173 @@
+"""The command line of agent3d: its commands, their help and the entry point."""
+# Copyright (C) 2026 the agent3d authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import argparse
+import json
+import sys
+
+from agent3d import journal, project
+from agent3d.answer import BAD_REQUEST, PLATFORM, Refusal, emit, run_command
+from agent3d.commands import check, export, look, moves, printing, route
+from agent3d.options import GONE_COMMANDS, add, add_common, former
+from agent3d.strength import cli as strength
+
+ABOUT = "agent3d answers questions about a product from its 3D model (model3d.py)."
+GROUPS = {"Look": ("list", "picture", "view"),
+          "Check": ("check", "sight", "stack", "disassemble", "rest", "drop"),
+          "Calculate": ("strength", "heat", "route"),
+          "Before printing": ("challenge", "drawings", "printing", "parts"),
+          "Hand over": ("export",)}
+EXITS = "Exit codes: 0 answered, 1 no such name in the project, 2 invalid command or project"
+
+# name: (function, what for, the options of its own, an example project, examples)
+COMMANDS = {
+    "list": (look.listing, "what the project holds: models, states, bodies, requests, cases",
+             (), "cassette", ("", "--params '{\"tab_mm\": 8}'")),
+    "picture": (look.picture, "draw a PNG of the model, a section or a found problem",
+                ("--state", "--body", "--hide", "--out", "--from", "--cut", "--problem", "--sheet",
+                 "--fields", "--case", "--sight", "--assembly", "--draft"),
+                "cassette", ("", "--cut Y=3 --out cut.png", "--from front --from top",
+                             "--problem drawer+X_stop", "--assembly --state with_stop --draft")),
+    "view": (look.view, "write one HTML file that turns, zooms and cuts the model",
+             ("--state", "--body", "--hide", "--out", "--fields", "--case", "--show"), "rounded",
+             ("", "--state service --hide lid --out box.html")),
+    "check": (check.check, "can the product be assembled and serviced",
+              ("--request", "--report", "--since", "--stage"), "cassette",
+              ("", "--request 'drawer+X*'", "--report checks.json")),
+    "sight": (moves.sight, "is a field of view free, and where does its spot lie on the floor",
+              ("--sight", "--state"), "rounded", ("", "--sight eye --json")),
+    "stack": (moves.stack, "do the deviations of the parts add up to a jam or a rattle",
+              ("--chain", "--state"), "warm-box", ("", "--chain 'cell*' --json")),
+    "disassemble": (moves.disassemble, "how the bodies of a state come apart by straight moves",
+                    ("--state",), "cassette",
+                    ("--state with_stop", "--state with_stop --json")),
+    "rest": (moves.rest, "how the bodies of a state lie on a floor and where they roll to",
+             ("--state", "--push", "--friction"), "rounded",
+             ("", "--state service --json", "--push 20,10,13,+X --friction 0.4")),
+    "drop": (moves.drop, "is there enough soft travel before anything hard, whichever way it falls",
+             ("--state",), "rounded", ("", "--json")),
+    "strength": (strength.command, "do the bodies hold the declared cases of loading",
+                 ("--case", "--body", "--report", "--since", "--mesh-mm", "--fields"),
+                 "beam",
+                 ("", "--case steady --body beam", "--report strength.json")),
+    "heat": (moves.heat, "how warm the air in the enclosure and the hot bodies get",
+             ("--state",), "warm-box", ("", "--json")),
+    "route": (route.route, "propose a way for a wire, with the holes through printed walls",
+              ("--end", "--through", "--diameter-mm", "--wall-cost", "--name", "--state",
+               "--out"), "warm-box",
+              ("--end board@80,35,11,+X --end battery@90,35,11,-X --diameter-mm 2",
+               "--end board@80,35,11,+X --end=130,40,20 --diameter-mm 2 --out way.png")),
+    "challenge": (check.challenge, "doubt the clear and at_risk answers by a second calculation",
+                  ("--request",), "rounded", ("", "--request battery")),
+    "drawings": (look.drawings, "write a dimensioned SVG drawing of every printed body",
+               ("--body", "--out", "--page"), "rounded", ("", "--body lid --out lid")),
+    "printing": (printing.printing, "which side goes on the bed, and what will not print",
+                 ("--state", "--body"), "rounded", ("", "--body lid --json")),
+    "parts": (printing.parts_list, "what to print and what to buy, also as a CSV table",
+              ("--state", "--out"), "cassette", ("", "--out parts.csv")),
+    "export": (export.export, "write a file for another program: a slicer, a CAD or a simulator",
+               ("format", "--state", "--body", "--out"), "rounded",
+               ("3mf", "3mf --out plate.3mf", "step", "mujoco",
+                                                                "mujoco --state service --out rounded-sim")),
+}
+
+
+def start():
+    """What `agent3d` alone prints."""
+    lines = [ABOUT, "Every answer says what it does not prove.",
+             f"Supported: {PLATFORM}.", ""]
+    for group, names in GROUPS.items():
+        lines.append(f"{group}:")
+        lines += [f"  {name:12} {COMMANDS[name][1]}" for name in names]
+    lines += ["", "Begin with:", "  agent3d list", "  agent3d picture", "  agent3d check", "",
+              "Help of a command: agent3d COMMAND --help", project.GUIDE]
+    return "\n".join(lines) + "\n"
+
+
+class _Parser(argparse.ArgumentParser):
+    """A wrong command line is answered like any other refusal."""
+
+    readable = False
+
+    def __init__(self, **kwargs):
+        # A shortened option is a typo, not a choice: it is refused.
+        super().__init__(allow_abbrev=False, **kwargs)
+
+    def error(self, message):
+        refusal = Refusal(BAD_REQUEST, message, next=[f"{self.prog} --help"])
+        emit(refusal.record, readable=self.readable, refused=True)
+        self.exit(BAD_REQUEST)
+
+
+class _Top(_Parser):
+    def format_help(self):
+        return start()
+
+
+PAGES = {"list": "model3d", "view": "picture", "parts": "printing", "export": "printing"}
+"""command -> its page of the guide, where the two names differ"""
+
+
+def _epilog(name):
+    _, _, _, example, lines = COMMANDS[name]
+    exits = EXITS + (", 3 not confirmed." if name == "challenge" else ".")
+    return "\n".join([f"examples (in examples/{example} of the repository):",
+                      *(f"  agent3d {name} {line}".rstrip() for line in lines),
+                      "", exits,
+                      f"Page of this command: {project.PAGES / (PAGES.get(name, name) + '.md')}",
+                      project.GUIDE])
+
+
+def parser():
+    top = _Top(prog="agent3d")
+    commands = top.add_subparsers(metavar="command", dest="command", required=True,
+                                  parser_class=_Parser)
+    for name, (run, about, own, _, _) in COMMANDS.items():
+        one = commands.add_parser(name, description=about, epilog=_epilog(name),
+                                  formatter_class=argparse.RawDescriptionHelpFormatter)
+        one.set_defaults(run=run, full=name == "list")
+        add(one, *own)
+        add_common(one)
+    return top
+
+
+def _params(text):
+    """The parameters of --params; none when the option is not given."""
+    if text is None:
+        return {}
+    try:
+        params = json.loads(text)
+    except ValueError as error:
+        raise Refusal(BAD_REQUEST, f"--params is not JSON: {error}") from None
+    if not isinstance(params, dict):
+        raise Refusal(BAD_REQUEST, "--params: expected a JSON object")
+    return params
+
+
+def _command(args):
+    args.params = _params(args.params)
+    out = args.run(args)
+    journal.note(args, out[0] if isinstance(out, tuple) else out)
+    return out
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv:
+        print(start(), end="")
+        return 0
+    # Before parsing: a wrong command line is answered in the same way.
+    _Parser.readable = "--text" in argv or "--json" not in argv and sys.stdout.isatty()
+    if argv[0] in GONE_COMMANDS:
+        new = GONE_COMMANDS[argv[0]]
+        _Parser(prog="agent3d").error(f"{argv[0]} is now {new}: write "
+                                      f"{' '.join(['agent3d', new, *argv[1:]])}")
+    top = parser()
+    args, unknown = top.parse_known_args(argv)
+    if unknown:
+        _Parser(prog=f"agent3d {args.command}").error(former(args.command, unknown))
+    return run_command(_command, args, readable=_Parser.readable)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

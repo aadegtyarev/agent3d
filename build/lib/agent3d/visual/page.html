@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
+<title>@TITLE@</title>
+<!-- three-cad-viewer 5.2.2
+@LICENSE@
+@THIRD_PARTY@
+-->
+<style>@CSS@</style>
+<style>/* The list over the model must read without a touch: a phone has no hover. */
+[data-theme="light"] { --tcv-bg-overlay-color: #fffc; --tcv-bg-overlay-rest-color: #fffc; }
+[hidden] { display: none !important; }
+/* The filter of the picking tools, which this page does not have. */
+.tcv_shape_filter { display: none !important; }
+/* The coordinates of a picked point: the pick here is only for the name. */
+.tcv_status_line { display: none !important; }
+/* A tooltip past the edge must not widen the page of a phone. */
+html { overflow: hidden; }
+body { margin: 0; overflow: hidden; font: 13px sans-serif; }
+/* A group of the top bar that is opened must not push buttons off the screen. */
+.tcv_cad_toolbar { flex-wrap: wrap; height: auto !important; }
+#name { position: fixed; left: 50%; transform: translateX(-50%); bottom: 110px; padding: 4px 10px;
+  background: #333; color: #fff; border-radius: 6px; font-size: 15px; z-index: 998; pointer-events: none; }
+#name:empty, body:has(#take:not([hidden])) #name { display: none; }
+#bar { position: fixed; left: 8px; right: 8px; bottom: 6px; display: flex; gap: 8px; justify-content: center;
+  z-index: 1000; }
+button { min-height: 44px; padding: 0 16px; font-size: 15px; border: 1px solid #888; border-radius: 8px;
+  background: #fff; }
+button.on { background: #dbe9ff; }
+.panel { position: fixed; left: 8px; right: 8px; bottom: 56px; max-width: 420px; margin: 0 auto;
+  max-height: 40%; overflow: auto; background: #fffffff0; border: 1px solid #bbb; border-radius: 8px;
+  padding: 6px 8px; z-index: 1000; box-sizing: border-box; font-size: 14px; }
+.panel[hidden] { display: none; }
+.panel select, .panel input { display: block; width: 100%; margin: 4px 0; min-height: 32px; }
+.panel li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+  overflow: hidden; } .panel li.whole span { display: block; }
+#take b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.panel small { display: block; color: #555; margin-top: 4px; }
+.panel ol, .panel ul { padding-left: 22px; margin: 6px 0; }
+.panel li { cursor: pointer; overflow-wrap: anywhere; }
+.panel summary { min-height: 28px; line-height: 28px; }
+.buttons { display: flex; gap: 8px; margin-top: 4px; } .buttons button { flex: 1; padding: 0 4px; }
+/* A phone on its side: the panel beside the model, not over it. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .panel { left: auto; width: 320px; max-height: calc(100% - 110px); }  /* under the top bar */
+}
+.bar { height: 14px; } .ticks { display: flex; justify-content: space-between; }
+.swatch { margin-right: 10px; white-space: nowrap; }
+.swatch i { display: inline-block; width: 12px; height: 12px; margin-right: 4px; }
+.mark { position: fixed; width: 20px; height: 20px; margin: -10px; border-radius: 10px; color: #fff;
+  border: 2px solid #fff; box-sizing: border-box; text-align: center; font: bold 11px/16px sans-serif;
+  cursor: pointer; z-index: 999; }</style>
+</head>
+<body>
+<div id="view"></div>
+<div id="name"></div>
+<script>@JS@</script>
+<script>
+const narrow = () => window.innerWidth < 700 || window.innerHeight < 500;  // a phone, either way up
+// On a narrow screen the list and the cut lie over the model ("glass").
+const size = () => ({
+  cadWidth: window.innerWidth - (narrow() ? 12 : 262),
+  height: window.innerHeight - 110,  // the top bar and ours
+  treeWidth: narrow() ? 180 : 240,
+  glass: narrow(),
+});
+const options = {
+  ...size(), up: "Z", theme: "light", pinning: false, measureTools: false,
+  selectTool: false, explodeTool: true, zebraTool: false, studioTool: false,
+};
+const display = new CadViewer.Display(document.getElementById("view"), options);
+let picked;
+const viewer = new CadViewer.Viewer(display, options, ({ lastPick }) => {
+  if (lastPick) picked = lastPick.new?.name;
+});
+viewer.render(@SHAPES@,
+  { ambientIntensity: 1.0, directIntensity: 1.1, metalness: 0.2, roughness: 0.7,
+    edgeColor: 0x333333, defaultOpacity: 0.5 },
+  { up: "Z", control: "orbit", clipObjectColors: true, ortho: true });
+viewer.collapseNodes(1);
+if (narrow()) viewer.showToolsPanel(false);  // the model first; "Tools" opens the list
+window.addEventListener("resize", () => {
+  const s = size();
+  viewer.resizeCadView(s.cadWidth, s.treeWidth, s.height, s.glass);
+});
+// The viewer picks a body on a double click; here a click or a tap does it.
+// Not one that ends a turn or a zoom with two fingers.
+const canvas = viewer.renderer.domElement;
+let pressed = null;
+const far = (e) => Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) > 5;
+// A turn, a zoom or a pan makes the view the person's own.
+canvas.addEventListener("pointerdown", (e) => {
+  pressed = e.isPrimary ? [e.clientX, e.clientY] : null;
+  if (!e.isPrimary) ownView = true;
+}, true);
+canvas.addEventListener("pointermove", (e) => {
+  if (pressed && e.buttons && far(e)) { pressed = null; ownView = true; }
+}, true);
+canvas.addEventListener("wheel", () => { ownView = true; }, true);
+canvas.addEventListener("dblclick", (e) => { if (e.isTrusted) e.stopImmediatePropagation(); }, true);
+canvas.addEventListener("click", (e) => {
+  if (!pressed || far(e)) return;
+  picked = undefined;
+  canvas.dispatchEvent(new MouseEvent("dblclick", e));
+  viewer.removeLastBbox();  // it would stay behind a part that moves
+  document.getElementById("name").textContent = picked || "";
+  apart?.tap(picked);
+});
+const DATA = @DATA@;
+@STEPS@
+@APART@
+@LAYERS@
+</script>
+</body>
+</html>

@@ -1,0 +1,131 @@
+# heat: how warm does it get inside
+
+[Guide](../project-guide.md) · [model3d.py](model3d.md)
+
+The steady heat balance of a housing: the temperature of the air inside and of each hot body, as built and with other ways of cooling. Every temperature is a range.
+
+```sh
+uv run agent3d heat                    # the only state
+uv run agent3d heat --state docked     # one of several
+```
+
+To see the temperatures on the model, save the output of `uv run agent3d heat --json` as `heat.json`, then [`view --show heat.json`](picture.md#temperatures).
+
+## Declaring the housing and the heat
+
+The heat is a property of a body; the housing is a property of the scene.
+
+```python
+chip = Body(material="pcb_fr4", made="bought", power_w=(2.5, 6), max_c=70)
+cell = Body(material="pouch_cell", made="bought", max_c=45)
+housing = Enclosure(bodies=("box", "lid"), ambient_c=(18, 30), peak_min=10,
+                    vents=Cooling(low_cm2=4, high_cm2=4, height_mm=35),
+                    options={"bigger": Cooling(low_cm2=12, high_cm2=12),
+                             "sealed_with_fan_inside": Cooling(stir=True)})
+scene = Scene(MODEL, instances, heat=housing)
+```
+
+| Field of `Body` | Meaning |
+|---|---|
+| `power_w` | heat given off, W: a number, or `(typical, peak)`. `0` says the body is cold |
+| `max_c` | the highest temperature it may reach, °C (datasheet, or the softening of a plastic) |
+| `sink` | [where its heat goes by touching](#heat-through-touching): `{ID or "air": K/W}` |
+| `surface_cm2` | the wetted area of a finned heatsink, from its datasheet, instead of that of its box |
+
+Fins close together [trap their own warm air](https://www.electronicdesign.com/content/article/21186303/optimize-fin-spacing-how-close-is-too-close) and give off less than their area, so `surface_cm2` counts in full at the low end only; the high end takes the box. A heatsink whose datasheet gives K/W in natural convection is better declared as `sink={"air": …}`.
+
+## Loads of a state
+
+One scene can hold several modes of the product:
+
+```python
+docked = State("docked", installed=("box", "lid", "charger", "servo_l"),
+               power_w={"charger": (2.5, 3.3), "servo_l": 0.05})
+```
+
+`State.power_w` stands over `Body.power_w` in that state; a body it does not name keeps its own, so say `0` for what rests. A dock or a stand that lands inside the hull of the walls goes into `Enclosure.outside` (the tool cannot tell it from a part inside an open housing).
+
+## Heat through touching
+
+Without `sink` a body gives its heat to the air alone, so one that touches another is hotter here than in life: an upper estimate, and by how much it could fall is not known. No estimate is made from the contact area: [most measured contact resistances lie between 0.000005 and 0.0005 m²·K/W](https://en.wikipedia.org/wiki/Thermal_contact_conductance), a hundredfold, with pressure, roughness and what fills the gaps.
+
+```python
+led = Body(material="pcb_fr4", made="bought", power_w=0.2, max_c=80, sink={"body": (20, 60)})
+charger = Body(material="pcb_fr4", made="bought", power_w=(2.5, 3.3), sink={"air": 25})
+```
+
+K/W (a number or `(lowest, highest)`) is yours: a datasheet of a pad or heatsink, or a measurement (rise in kelvins / watts through it). Declare each path once, on one of the two bodies (twice is refused). A target that is not installed in the state carries nothing; a virtual body or a wire takes no `power_w` and no `sink`. A range is solved with all paths at their lower K/W and again with all at their higher, and every temperature takes the worse of the two for its end of the answer; a body between two ranged paths can still fall outside: give one of them as a number to see.
+
+- **To a neighbour:** the neighbour warms and gives the heat off by its own surface.
+- **To a wall:** the K/W reaches the spot touched; from there the tool adds the way through the wall. The heat spreads along a thin wall only a little and leaves by both faces, partly **without warming the inside air first**. The spot is taken as a circle of the largest face of the body (low end) or the smallest (high end), with the fin around it: W/K = h·π·a² + 2π·a·k·t·m·K1(m·a)/K0(m·a), m² = h/(k·t), a its radius, k·t of that wall, h both faces together (the ordinary solution of an endless circular fin); never above h over that wall's area, which all paths into one wall share equally. For 2 mm of PETG with both faces open that is about 60–90 K/W on top of yours for a spot of 10 mm radius, 25–45 for 17 mm, 15–25 for 25 mm; metal far less. The spot is on the nearest side of the enclosure that the wall reaches. On a `covered` side its outer face counts only as far as the fin reaches past that side (r·K1(m·r) at the side's radius r over the same at a): hardly at all on plastic, mostly on metal.
+- **To `"air"`:** a heatsink's K/W to the air around it, **instead of** the body's own surface.
+
+Heat that a body outside leads in warms the walls and the air; `power_w`, `by_walls_w` and `by_air_w` count what is given off inside.
+
+A body with `sink` can be `exceeded` when all it touches is named in the paths. These bodies, joined, are solved together as one small network of resistances.
+
+| Field of `Enclosure` | Meaning |
+|---|---|
+| `bodies` | the IDs of the walls, all installed in the state. Every other body whose centre is inside their convex hull heats their air |
+| `outside` | IDs of bodies that do not heat the air, wherever they are |
+| `peak_min` | how long a peak lasts, minutes; left out: it lasts for good |
+| `ambient_c` | `(lowest, highest)` temperature around; default `(20, 30)` |
+| `vents` | the openings, narrowest section and fan **as built**; left out: closed. Openings are not looked for in the geometry |
+| `options` | name → `Cooling` to compare with; left out: `fan_inside` (closed), openings of 2 % of the outer area low and high, a fan of 5 m³/h through such openings |
+| `covered` | sides that give off no heat: `("-Z",)` (default, stands on a table), `()` for a thing on wheels or legs; not all six |
+| `max_air_c` | a limit for the air itself |
+
+`Cooling(low_cm2, high_cm2, height_mm, fan_m3_h, stir, slot_mm, fan_pa, fan_w)`: the **open** area of the openings low and high (holes, not the grille around them); `height_mm` from the low ones up to the high ones (default 0.8 of the height); `fan_m3_h` the free-air rating of a fan that blows through; `stir` a fan that only moves the air inside. `slot_mm=(width, gap, length)` is the narrowest slit of the air's way (behind a grille, a gap to a wheel), `length` along the flow. It counts in series with the openings, pressure drops added: its cross-section as one more orifice, and the laminar friction between its two walls, Δp = 12·µ·L·Q/(width·gap³) (plane Poiseuille flow). A 2 mm slit passes several times less than its cross-section would say. `fan_w` is the heat of the fan's motor in that cooling; leave it out when the fan is a body with `power_w`.
+
+**A fan against resistance.** Without `fan_pa` the flow is 50–80 % of the rating whatever the openings; each option with a fan says `fan_flow_m3_h` and `openings_pa`, the pressure the openings and the slot take at that flow (both ends). Hold it against the fan's curve: if it gives less there, put that flow in `fan_m3_h`. With `fan_pa`, its maximum static pressure, the curve is taken as a straight line from there to the free-air flow, the flow is where it meets the pressure drop of the openings, Δp = ρ/2·(Q/(Cd·A))², and of the slot, and 50–80 % of that is counted. A real curve often dips below the line: the flow given by the maker for your pressure is better.
+
+The default options and `needed` keep the `slot_mm` of `vents`, and for their fan its `fan_pa` and `fan_w` (with `fan_pa` or `fan_w` the default fan is the declared one, with its `fan_m3_h`). A `fan_m3_h` row of `needed` also says `openings_pa`, what the fan of that size has to give. Openings only low or only high move no air in this calculation. A fan that blows through needs openings; one that only moves the air inside is `stir=True`. A power below 1 mW counts as zero.
+
+Leave a mast, feet and wheels out of `bodies`: the answer doubts a convex hull much larger than the walls.
+
+Wall thickness, outer area and height come from the walls; conductivity and emissivity from the material (`material_data={"thermal": {"conductivity_w_mk": 0.2, "emissivity": 0.9}}` for your own; a wall without them is `unknown`).
+
+## Reading the answer
+
+- `options`: one row per way of cooling, `as_built` first. `air_c` at typical and `air_peak_c` at peak load; `by_walls_w` and `by_air_w` share the typical heat (by the low end, then the high one); `over_at_typical` and `over_only_at_peak` name the bodies that may pass their `max_c`.
+- `temperatures_c`: every body with `power_w` or `max_c`, one column per option, `[low, high]` at typical load. A body without power has the temperature of the air unless a declared path leads to it; a wall always.
+- `problems`: the bodies not `within_limit` as built.
+- `needed`: the reverse question, exact in the temperature of the air for bodies with `sink`; a row per load and way: `vents_cm2_each` (cm² low **and** high each) or `fan_m3_h` (through openings of 2 % each). `size` keeps the air under `air_limit_c` in the warmest room; `set_by` names the body that sets the limit. All three are pairs: by the kind end, then by the harsh one. `not_helped` are bodies over their limit even in air at room temperature, which the sizes leave out: lower their power or spread their heat (copper, a heatsink, contact with a wall). `too much`: beyond openings of a tenth of the outer area each, or 200 m³/h; `none`: no limit is left to keep; a fan of `0`: the openings it would blow through are enough by themselves.
+- `air_peak_c` with `peak_min`: from the typical state the drop from the air to the wall comes at once and the walls warm with their time constant, so `peak = typical + (peak − typical) · (s + (1 − s)(1 − e^(−t/τ)))`, `s` = that drop's share of the air's rise, `τ` the shorter time constant; a body's own rise over the air is taken in full. It needs the masses; without them, with a `sink` (heat past the air is quicker, by how much is not computed) or without `peak_min` the peak lasts for good, and `notes` say so.
+- `time_constant`: minutes to 63 % of the rise, when every body inside has `mass_g`, `fill` or [`print_settings`](printing.md#print-settings-of-a-body) (the answer then has `mass_estimate`).
+- `no_power`: bought bodies that declare nothing. They are **not** known to be cold.
+
+| `status` | Meaning |
+|---|---|
+| `within_limit` | the high end at peak load is under `max_c` |
+| `exceeded` | even the low end at typical load is over, and the body touches nothing that `sink` does not name |
+| `at_risk` | in between, also when only the peak is over; always for a body that touches another (within 0.5 mm) without a `sink` path instead of `exceeded`, because the heat it gives away that way is not counted (`notes` name it) |
+| `unknown` | no `max_c`, no `power_w` in the whole model, or a wall without thermal data |
+
+**What to try, in this order:** openings low and high (the higher apart the better); less power or the heat spread into a wall (declare the [path](#heat-through-touching)); a fan, last, or a larger housing when it must stay closed. A fan inside a closed housing only mixes the air: parts cool a little, the heat still leaves through the walls.
+
+## Tolerances
+
+The two ends of a range are two sets of assumptions, listed in `why_ranges`: room temperature, convection 0.85–1.6 of the textbook value outside and 0.8–1.55 inside, radiation from parts to walls, discharge coefficient 0.6–0.75, warm air mixed or collected at the top, a fan delivering 50–80 % of its rating, parts cooled by 75–100 % of their surface and 50–100 % of its radiation, the two ends of a `sink`, fins' area or the box's, the spot on a wall. `slot_mm`, `fan_pa` and `sink` are compared with no measurement; a metal housing with heat led into it agrees within a few kelvin with a separate balance of three nodes, the tool on the warm side.
+
+Compared with published measurements:
+
+| Source | Case | Inside the range | Outside |
+|---|---|---|---|
+| [nVent Hoffman Spec-00488](https://www.nvent.com/sites/default/files/acquiadam_assets/2021-02/Spec-00488.pdf) | sealed, painted or non-metallic, 22–172 W/m², rise 4.9–31.8 K | four sizes from 0.15 to 1.2 m, 1.0–1.25 of the low end and 0.57–0.76 of the high end | one point 0.1 K below (the graph is read to ±0.5 K). The low end was fitted to this curve |
+| Beckhoff PS2001-2405 and -2410 manuals, "Use in a tightly sealed enclosure" | sealed plastic, 3.3 and 5.3 l, 5.9–12.1 W, rise 12–27 K | all six with the back on a wall | with all sides open one is 0.2 K above the high end |
+| NI, "Cooling NI Single-Board RIO Systems" (2012) | sealed plastic, 2.45 l, 8.3–20.2 W, air away from the board, rise 9.5–31 K | the upper half of the values | the lower ones are up to 3 K **below** the low end. 5 mm from the board the air is 22–47 K up: **at or above** the high end |
+| [M. Misale, Electronics Cooling 1997](https://www.electronics-cooling.com/1997/09/a-practical-formula-for-air-cooled-boards-in-ventilated-enclosures/) | vented, 6–10 cm² low and high, 5–15 W, rise 15–43 K | all nine, 1.3–1.5 of the low end and 0.7–0.8 of the high end | |
+| TI AN-2020, rule 1 | a board of 15.29 cm², 1 W, 40 K over the air | yes | |
+
+**Openings and fans rest on one published source** (Misale; no fan was compared at all). A range is roughly ±30 % around its middle. It compares options well; it does not decide a margin of a few degrees. The rise of a body over the air is wider still.
+
+## What it does not see
+
+- No airflow simulation: one air temperature. At the top of a vented box and beside a hot board the air can be up to twice as warm over the room as the answer says: a battery or a sensor there is judged too kindly. No hot spots, no short circuit of air from an opening to the next one, no resistance of a crowded inside to the flow.
+- A body's own rise comes from its surface alone (of its solid or its box, the smaller) and from the paths you declare: heat that goes into a board, a bracket or a wire without `sink` is not counted. Small hot bodies come out too hot.
+- No sun, no wind, no altitude, no heat from outside, no condensation.
+- Openings are what you declare; their place along the wall is not looked at.
+- The walls are one layer of the thinnest-conducting material; a metal insert or heatsink through a wall is not seen. Spots of one wall share its area equally, however unequal their heat; the slit is taken as laminar (a fan can make it turbulent, which resists more).
+
+The first print is measured: a thermometer inside at the typical load, then adjust the powers.

@@ -9,6 +9,7 @@ description = "Checks a product from its 3D model before it is made: assembly, w
 readme = "README.md"
 requires-python = ">=3.12"
 license = "AGPL-3.0-or-later"
+license-files = ["LICENSE", "LICENSE-EXCEPTION.md"]
 authors = [{ name = "Degtyarev Alexandr", email = "adegtyarev.ap@gmail.com" }]
 # One install: the CAD kernel, the solver and the renderer come together, so
 # that no command finds a part missing. NGSolve (LGPL) has wheels for Linux on
