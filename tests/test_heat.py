@@ -1,11 +1,16 @@
 """The heat balance against hand calculations and published temperature rises."""
 import json
+import math
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
 from io import StringIO
 from pathlib import Path
+from unittest import mock
 
+import numpy as np
+from scipy.integrate import solve_ivp
+from scipy.linalg import expm
 from scipy.optimize import fsolve
 
 from agent3d import (Body, Cooling, Enclosure, Instance, Scene, State, cad, conduction, heat,
@@ -368,6 +373,102 @@ class Paths(unittest.TestCase):
                 chip_with(**fields)
 
 
+def sunk_peaks(minutes, mass=50, k_w=20):
+    """(answer, the calls of _peak_rise with what they returned) of the box whose
+    chip peaks at 8 W and leads heat into the wall by k_w K/W (None: no sink)."""
+    scene, state = model(peak_min=minutes)
+    parts = [replace(p, body=replace(p.body, mass_g=mass)) for p in scene.instances]
+    said = dict(power_w=(1, 8), mass_g=1e-9 if k_w is None else None,
+                sink=None if k_w is None else {"box": k_w})
+    parts[1] = replace(parts[1], body=replace(parts[1].body, **said))
+    calls, real = [], thermal._peak_rise
+
+    def spy(*args):
+        calls.append((args, real(*args)))
+        return calls[-1][1]
+
+    with mock.patch.object(thermal, "_peak_rise", spy):
+        return thermal.answer(replace(scene, instances=tuple(parts)), state), calls
+
+
+def fine(load, cooling, end, room, start, seconds, chip_j_k):
+    """The air rise after `seconds` of the peak, solved in time: the housing and
+    what is in it one capacity at the air, the chip its own."""
+    node, = load.nodes[thermal.ENDS.index(end)][0][1]
+    capacity = load.mass_kg * thermal.MASS_J_PER_KG_K[0]
+
+    def flows(rise, t_chip):
+        inner, outer = heat._wall_faces(load.box, rise, room + heat.ZERO_C, end, cooling)
+        given, g, share, between = heat._spot(node.walls[0], rise, room, inner, outer)
+        to_air = heat.surface_w(t_chip - room - rise, node.area, node.length, room + rise,
+                                end, False)
+        return to_air, (t_chip - between) / (given + 1 / g), share
+
+    def slope(_, y):
+        to_air, to_wall, share = flows(*y)
+        out = heat.walls_w(load.box, y[0], room + heat.ZERO_C, end, cooling)
+        return [(load.total[1] - node.power + to_air + to_wall * share - out) / capacity,
+                (node.power - to_air - to_wall) / chip_j_k]
+
+    typical = load.nodes[thermal.ENDS.index(end)][0][0]
+    chip, = heat.network(load.box, typical, start, room, end, cooling)[0]
+    return solve_ivp(slope, (0, seconds), [start, chip], method="LSODA", rtol=1e-6).y[0, -1]
+
+
+class ShortPeakWithPaths(unittest.TestCase):
+    def test_two_bodies_by_their_exact_solution(self):
+        # A housing of 40 J/K, 0.5 W/K to the room, a chip joined by 2 W/K; the
+        # chip's power steps from 1 to 8 W. Exact: the matrix exponential.
+        g, k, c = 0.5, 2.0, 40.0
+        rate = heat.fastest_w_k(lambda x: 8 - g * x, 8 / g)
+        self.assertAlmostEqual(rate, g)
+        start, end = np.array([2.0, 2.5]), np.array([16.0, 20.0])
+        for chip in (0.01, 3.0, 100.0):
+            matrix = np.array([[-(g + k) / c, k / c], [k / chip, -k / chip]])
+            for seconds in (0, 5, 60, 300, 1e5):
+                exact = (end + expm(matrix * seconds) @ (start - end))[0]
+                lump = 16 - 14 * math.exp(-rate * seconds / c)
+                self.assertGreaterEqual(lump, exact - 1e-9)
+                if chip == 0.01:  # a chip of no capacity: the bound is exact
+                    self.assertAlmostEqual(lump, exact, delta=0.05)
+
+    def test_never_cooler_than_solved_in_time(self):
+        for minutes in (0.5, 5, 40):
+            for (load, kw, typical, peak, t0, end, cooling), said in sunk_peaks(minutes)[1][:2]:
+                for chip_j_k in (0.5, 10, 100):
+                    solved = fine(load, cooling, end, t0 - heat.ZERO_C, typical,
+                                  minutes * 60, chip_j_k)
+                    with self.subTest(minutes=minutes, end=end is heat.KIND, chip=chip_j_k):
+                        self.assertLess(typical, solved)
+                        self.assertGreaterEqual(said, solved - 0.01)
+                        self.assertLessEqual(said, peak)
+
+    def test_between_the_typical_and_the_steady(self):
+        steady = sunk_peaks(None)[0]["options"][0]
+        said = [sunk_peaks(minutes)[0]["options"][0] for minutes in (0, 5, 1e5)]
+        self.assertEqual(said[2]["air_peak_c"], steady["air_peak_c"])
+        self.assertLess(said[1]["air_peak_c"][1], steady["air_peak_c"][1])
+        # no time: the drop from the air to the wall alone, which comes at once
+        self.assertLess(said[0]["air_peak_c"][1], said[1]["air_peak_c"][1])
+        for (load, _, typical, peak, t0, end, cooling), rise in sunk_peaks(0)[1][:2]:
+            drop = 1 - heat.surface_rise(load.box, peak, t0, end, cooling) / peak
+            self.assertAlmostEqual(rise, typical + (peak - typical) * drop)
+
+    def test_the_joined_body_needs_no_mass_and_the_others_do(self):
+        answer = sunk_peaks(5)[0]  # the chip has no mass
+        self.assertIn("minutes", answer["time_constant"])
+        self.assertIn("air_peak_c", " ".join(answer["notes"]))
+        lacking = sunk_peaks(5, mass=None)[0]
+        self.assertIn("box", lacking["time_constant"]["reason"])
+        self.assertIn("peak_min is not used", " ".join(lacking["notes"]))
+
+    def test_a_path_of_no_use_keeps_the_peak(self):
+        bare, far = (sunk_peaks(5, mass=200, k_w=k)[0]["options"][0] for k in (None, 1e9))
+        for end in (0, 1):  # never cooler than without the path, and near it
+            self.assertGreaterEqual(far["air_peak_c"][end], bare["air_peak_c"][end])
+            self.assertLessEqual(far["air_peak_c"][end], bare["air_peak_c"][end] + 3)
+
+
 class Answers(unittest.TestCase):
     def test_parts_outside_and_without_power(self):
         answer = thermal.answer(*model(max_air_c=50))
@@ -455,14 +556,6 @@ class Answers(unittest.TestCase):
                  for minutes in (1, 30, None)]
         typical = thermal.answer(scene, state)["options"][0]["air_c"][1]
         self.assertTrue(typical < peaks[0] < peaks[1] < peaks[2], (typical, peaks))
-        # Heat past the air: how fast is not known, so the peak is taken as lasting.
-        parts = tuple(replace(p, body=replace(p.body, sink={"box": 20})) if p.id == "chip" else p
-                      for p in scene.instances)
-        sunk = [thermal.answer(replace(scene, instances=parts,
-                                       heat=replace(scene.heat, peak_min=minutes)), state)
-                for minutes in (1, None)]
-        self.assertEqual(*[one["options"][0]["air_peak_c"] for one in sunk])
-        self.assertIn("Body.sink", sunk[0]["time_constant"]["reason"])
 
     def test_what_cannot_be_is_refused(self):
         for spec in (dict(vents=Cooling(fan_m3_h=5)),

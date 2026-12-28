@@ -372,6 +372,19 @@ def _air_rise(load, kw, level, room, end, cooling):
                          lambda rise: _solved(load, kw, level, rise, room, end, cooling)[1])
 
 
+def _rate_w_k(load, kw, t0_k, cooling):
+    """W/K at which the housing closes on its peak: the faster kind end. With
+    declared paths the heat past the air depends on the air itself, and the
+    joined bodies are taken as having no heat capacity, which is never slower."""
+    room = t0_k - heat.ZERO_C
+    rise = _air_rise(load, kw, 1, room, heat.KIND, cooling)[0]
+    if not load.ids or not rise:
+        return load.total[1] / rise if rise else math.inf
+    return heat.fastest_w_k(
+        lambda x: heat.gain(load.box, x, load.total[1], room, heat.KIND, cooling,
+                            lambda r: _solved(load, kw, 1, r, room, heat.KIND, cooling)[1]), rise)
+
+
 def _peak_rise(load, kw, typical, peak, t0_k, end, cooling):
     """The air rise a peak of limited time reaches from the typical one: the
     drop from the air to the wall comes at once, the walls warm with their
@@ -379,9 +392,8 @@ def _peak_rise(load, kw, typical, peak, t0_k, end, cooling):
     if load.peak_s is None or load.mass_kg is None or peak <= typical:
         return peak
     at_once = 1 - heat.surface_rise(load.box, peak, t0_k, end, cooling) / peak
-    kind = _air_rise(load, kw, 1, t0_k - heat.ZERO_C, heat.KIND, cooling)[0]
-    tau = _time_s(load, kind, load.total[1], MASS_J_PER_KG_K[0])
-    share = at_once + (1 - at_once) * -math.expm1(-load.peak_s / tau)
+    tau = load.mass_kg * MASS_J_PER_KG_K[0] / _rate_w_k(load, kw, t0_k, cooling)
+    share = at_once + (1 - at_once) * -math.expm1(-load.peak_s / tau) if tau else 1.0
     return typical + (peak - typical) * share
 
 
@@ -584,11 +596,11 @@ def _needed(load, bodies, limits, spec):
             for level in range(1 + (load.total[1] > load.total[0])) for way in rows]
 
 
-def _mass(bodies):
-    """(kg of the walls and what is inside, None) or (None, why not known)."""
-    if any(one["part"].body and one["part"].body.sink for one in bodies):
-        return None, "heat goes past the air through Body.sink, which the time does not know"
-    masses = {one["id"]: mass_of(one["part"]) for one in bodies if one["inside"]}
+def _mass(bodies, joined):
+    """(kg of the walls and what is inside, None) or (None, why not known). The
+    bodies of the declared paths are left out: see _rate_w_k."""
+    masses = {one["id"]: mass_of(one["part"]) for one in bodies
+              if one["inside"] and one["id"] not in joined}
     unknown = [f"{key}: {why}" for key, why in masses.items() if isinstance(why, str)]
     if unknown:
         return None, "; ".join(unknown)
@@ -600,9 +612,11 @@ def _minutes(load, rows, why, rooms):
     if why or not load.total[0]:
         return dict(reason=f"not told: {why or 'no power at typical load'}")
     rise = rows["air"][0]
+    short = ("; bodies joined by sink are left out of the mass, so it takes at least this long"
+             if load.ids else "")
     return {"minutes": [round(_time_s(load, t_air - room, load.total[0], c) / 60)
                         for t_air, room, c in zip(rise, rooms, MASS_J_PER_KG_K)],
-            "meaning": "63 % of the rise is reached after this long"}
+            "meaning": "63 % of the rise is reached after this long" + short}
 
 
 def _peak_note(load):
@@ -686,9 +700,10 @@ def answer(scene, state):
                   for i in (0, 1))
     solids = sum(_shape(one["part"]).volume for one in bodies if one["inside"])
     facts["free_air_cm3"] = round(max(facts.pop("hull_cm3") - solids / 1000, 0))
-    mass, why = _mass(bodies)
+    ids, nodes = _network(bodies, spec, sum(box.area.values()))
+    mass, why = _mass(bodies, ids)
     peak_s = None if spec.peak_min is None else spec.peak_min * 60
-    load = Load(box, total, peak_s, mass, *_network(bodies, spec, sum(box.area.values())))
+    load = Load(box, total, peak_s, mass, ids, nodes)
     return _answer(spec, load, bodies, why, doubtful,
                    dict(enclosure=facts, **unpowered,
                         **fill.note([one["part"] for one in bodies if one["inside"]])))

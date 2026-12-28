@@ -189,14 +189,29 @@ def air_w(box, rise, t0_k, end, cooling):
     return _air(t0_k)[3] * CP_AIR * flow * end.outlet * rise
 
 
+def gain(box, rise, power, t0_c, end, cooling, leak):
+    """W the housing and what is in it still take in, the air `rise` above the
+    room: the power less what leaves through the walls, with the air and past it."""
+    t0 = t0_c + ZERO_C
+    return (power - walls_w(box, rise, t0, end, cooling) - air_w(box, rise, t0, end, cooling)
+            - leak(rise))
+
+
+def fastest_w_k(gain_w, rise):
+    """G such that gain_w(x) <= G·(rise − x) on the way up to `rise`, the steady
+    rise at which gain_w is 0. A lump of C J/K is then never further on after t
+    seconds than rise − (rise − start)·exp(−G·t/C). Sampled: gain_w is nearly
+    straight or bends down, so the point next to `rise` sets it."""
+    return max(gain_w(rise * (1 - part)) / (rise * part) for part in (0.01, 0.3, 0.7))
+
+
 def air_rise(box, power, t0_c, end, cooling, leak=lambda rise: 0.0):
     """(rise of the mean air inside over the room in K, W through the walls).
     `leak(rise)`: W of `power` that declared paths take out past the air."""
     t0 = t0_c + ZERO_C
 
     def surplus(rise):
-        return (walls_w(box, rise, t0, end, cooling) + air_w(box, rise, t0, end, cooling)
-                + leak(rise) - power)
+        return -gain(box, rise, power, t0_c, end, cooling, leak)
 
     rise = brentq(surplus, 1e-4, 2000.0, xtol=1e-4) if surplus(1e-4) < 0 else 0.0
     return rise, walls_w(box, rise, t0, end, cooling) + leak(rise) if rise else power

@@ -296,6 +296,17 @@ def peak_load(watts):
     return warm((0.5, watts))
 
 
+def peak_through_a_pad(minutes):
+    """5 W for `minutes` after 0.5 W, the chip on a heatsink of 3 K/W; the box
+    has a mass, so a short peak does not warm it through."""
+    scene, states, requests = warm((0.5, 5))
+    shell, chip = scene.instances
+    shell = replace(shell, body=replace(shell.body, mass_g=300))
+    chip = replace(chip, body=replace(chip.body, sink={"air": 3}))
+    return (replace(scene, instances=(shell, chip),
+                    heat=replace(scene.heat, peak_min=minutes)), states, requests)
+
+
 def printed_instruction(gap):
     """A printed block in a printed tray, `gap` mm aside: the order of assembly is
     drawn only of a gap that is enough."""
@@ -359,6 +370,7 @@ CASES = [
     Case("eye_inside_body", "sight", eye_in_window, 60, -0.5, ("cam", "cover")),
     Case("lid_drawn_floating", "stack", floating_lid, 0.4, 0.6, ("lid", "unknown")),
     Case("chip_hot_at_peak", "heat", peak_load, 0.5, 12, ("chip", "at_risk")),
+    Case("long_peak_through_a_pad", "heat", peak_through_a_pad, 0.5, 600, ("chip", "at_risk")),
     Case("chip_without_way_out", "heat", on_heatsink, 5, 200, ("chip", "exceeded")),
     Case("vents_into_a_slit", "heat", behind_slit, 20, 0.5, ("chip", "at_risk")),
     Case("robot_head_more_walls", "rest", filled_head, 1, 10, ("tips",)),

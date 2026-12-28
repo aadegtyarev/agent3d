@@ -8,6 +8,9 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 - The page of [`view`](picture.md#the-buttons-of-views) has the buttons All, See-through, No housing and Electronics.
 - New optional `Body(electronics=True/False)`: tap Electronics on the page and mark what is missing there (a camera, a connector, a button) or does not belong. It recalculates nothing.
+## 28.12.2026: a short peak with `Body.sink`
+
+- [`heat`](heat.md#reading-the-answer) no longer takes a peak as lasting for good because a body has `sink`: `peak_min` works, so `air_peak_c`, `as_built_peak` and statuses may come out cooler. Answers without `sink` are the same. The bodies joined by `sink` need no mass.
 
 ## 28.12.2026: a KiCad board
 
