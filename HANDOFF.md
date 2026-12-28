@@ -4,7 +4,7 @@
 
 ## Bambu Studio (28.12.2026, ветка bambu, не опубликовано)
 
-`printing/bambustudio.py`: тот же 3MF несёт настройки тел для PrusaSlicer и Bambu Studio; нарезка из консоли — в `agent3d/guide/printing.md` (D-20261228-52). Проверено командной строкой Bambu Studio 2.9.2.65 (P2S 0.4) и PrusaSlicer 2.9.4; окно не проверено, ничего не напечатано, примет ли принтер такой `.gcode.3mf` — не проверено (`printer_model_id` в нём пуст). Открыто: нужна ли команда, режущая все столы одной строкой.
+`printing/bambustudio.py`: тот же 3MF несёт настройки тел для PrusaSlicer и Bambu Studio; нарезка из консоли — `agent3d slice` (`printing/bambuslice.py`, `commands/slicing.py`, R-PRINT-011, D-20261228-52/53), пример `examples/printer-test`. Проверено командной строкой Bambu Studio 2.9.2.65 (P2S 0.4) и PrusaSlicer 2.9.4; окно не проверено, ничего не напечатано, примет ли принтер такой `.gcode.3mf` — не проверено (`printer_model_id` в нём пуст). Открыто: напечатать тестовую деталь и вписать числа в `PRINTER`.
 
 ## Issues 26 и 27 (28.12.2026, ветка issues2627, не опубликовано)
 

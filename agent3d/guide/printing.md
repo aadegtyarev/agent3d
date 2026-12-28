@@ -1,4 +1,4 @@
-# printing, export 3mf, parts: right before the print
+# printing, export 3mf, parts, slice: right before the print
 
 [Guide](../project-guide.md) · [model3d.py](model3d.md) · [drawings](drawings.md)
 
@@ -7,9 +7,10 @@ uv run agent3d printing                       # which side down, and what will n
 uv run agent3d export 3mf --out printed       # a folder: a file per plate, material and colour
 uv run agent3d export 3mf --out plate.3mf     # one file with every copy in a row
 uv run agent3d parts --out parts.csv          # what to print and what to buy
+uv run agent3d slice                          # files for the printer, with Bambu Studio
 ```
 
-All three take `--state NAME`; `printing` and `export` take the bodies with `made="printed"`, or `--body PATTERN`. Nothing is sliced: the slicer does that.
+All three take `--state NAME`; `printing` and `export` take the bodies with `made="printed"`, or `--body PATTERN`. Only `slice` slices; the others leave it to the slicer.
 
 **States and counts.** `--state NAME` takes the bodies installed in that state. Without it, identical copies that no state holds together are one part drawn in several places: the count is the most that one state holds, plus copies in no state, and `counted_in` names that state. Poses whose solids differ (gear teeth turned to mesh) are different parts to the tool: `note` says when no state holds all the bodies.
 
@@ -22,6 +23,7 @@ PRINTER = Printer(bed_mm=(220, 220, 250), nozzle_mm=0.4,
                   overhang_deg=45,   # from the vertical: 0 is a wall, 90 a ceiling
                   wall_mm=None,      # thinnest wall asked for; None: two nozzles
                   gap_mm=0.3)        # narrowest gap or hole that comes out open
+                  # profile, filaments, process: for slice, below
 ```
 
 `Printer` is imported from `agent3d`. A Bambu Lab P2S with the 0.4 nozzle, by Bambu's own profile: `Printer(bed_mm=(256, 256, 256))`. The profile excludes no part of the bed; its `wrapping_exclude_area` (X 153–216, Y 235–256, at the back) is kept free only when "clumping detection" is on in the slicer, which the standard process profile leaves off. Plates do not avoid it: with the detection on, move a part that lies there.
@@ -103,50 +105,29 @@ Named meshes in millimetres, watertight, in the side `printing` puts first; the 
 
 **In the window of Bambu Studio** open the file as a project (File → Open, or drop it on an empty one); "Import" drops the settings. It may say that the file is not from Bambu Lab and loads geometry and colour only, or ask to match the colour to a filament: by its source the settings are kept all the same. The window has not been tried.
 
-## Slicing with Bambu Studio in a console
-
-No window is needed (Bambu Studio 2.9). Its profiles inherit from each other and the command line does not follow that: **a profile file given as it is slices for another printer and plastic, with exit code 0**. So make three whole files once:
+## slice: with Bambu Studio, from a console
 
 ```sh
-bambu-studio --appimage-extract 'resources/profiles/BBL/*' >/dev/null   # or take resources/ of an install
-python3 - <<'EOF'
-import json
-from pathlib import Path
-
-def whole(kind, name):
-    files = {json.loads(p.read_bytes()).get("name"): p
-             for p in Path("squashfs-root/resources/profiles/BBL", kind).rglob("*.json")}
-    def load(name):
-        own, out = json.loads(files[name].read_bytes()), {}
-        for base in [own.get("inherits"), *own.get("include", [])]:
-            if base:
-                out.update(load(base))
-        return {**out, **own}
-    out = load(name)
-    out.pop("include", None)
-    Path(f"{kind}.json").write_text(json.dumps(out))
-
-whole("machine", "Bambu Lab P2S 0.4 nozzle")
-whole("process", "0.20mm Standard @BBL P2S")
-whole("filament", "Generic PETG @BBL P2S")   # the plastic of the plate
-EOF
+uv run agent3d slice --out sliced     # sliced/petg-1.gcode.3mf, one file per plate
 ```
 
-Then, per plate:
+The plates of `export 3mf` (they stay in `sliced/plates/`), sliced by the installed Bambu Studio 2.9, without a window; nothing is sent to a network or a printer. PrusaSlicer is not run by it: open the plates there. It takes `--state` and `--body`. Declare once, by the names Bambu Studio has:
 
-```sh
-mkdir -p sliced/petg-1   # the slicer makes one level only
-bambu-studio --load-settings "machine.json;process.json" --load-filaments filament.json \
-  --curr-bed-type "Textured PEI Plate" --arrange 0 --slice 0 \
-  --export-3mf petg-1.gcode.3mf --outputdir sliced/petg-1 printed/petg-1.3mf
+```python
+PRINTER = Printer(bed_mm=(256, 256, 256), profile="Bambu Lab P2S 0.4 nozzle",
+                  filaments={"petg": "Generic PETG @BBL P2S", "tpu": "Generic TPU @BBL P2S"},
+                  process=None)   # None: the default of the printer's profile
 ```
 
-- Filaments of the P2S: `Generic PLA @BBL P2S`, `Bambu PLA Basic @BBL P2S`, `Generic PETG @BBL P2S`, `Bambu PETG Basic @BBL P2S 0.4 nozzle`, `Generic TPU @BBL P2S`, `Bambu TPU 95A @BBL P2S`. The process profile gives what a body does not say (supports, speeds, the first layer); its `print_settings` win over the profile.
-- The bed type is the build plate on the printer; without it the slicer takes a cool plate. `bambu-studio --arrange 0` keeps the layout of the file.
-- Exit code 0: sliced. 195: the filament does not suit the bed type; 204: a part is outside the bed (a one-file export in a row often is); 253: no such input file; 254: wrong arguments.
-- `sliced/petg-1/result.json`: `return_code`, `error_string`, and per plate `warning_message` (floating regions or cantilevers that want support: **the exit code is 0 all the same, read it**), `total_predication` (seconds), `filaments[].total_used_g`. `Metadata/slice_info.config` inside the sliced file has the time, the grams and `support_used`.
-- Without a display there is no picture of the plate: no thumbnails in the sliced file, and `bambu-studio --export-png` writes nothing.
-- These commands send nothing anywhere. Nothing sliced this way has been printed, and whether the printer takes the file as it is has not been checked.
+A name it has not is refused with the nearest ones; so are a material without a filament and a `bed_mm` or `nozzle_mm` other than the profile's. A body's `print_settings` win over the process, which gives the rest (supports, speeds, the first layer). The build plate is the default of the printer's model (P2S: textured PEI). The program is `bambu-studio` on `PATH`, or `AGENT3D_BAMBU_STUDIO`; an AppImage is unpacked once into `~/.cache/agent3d` (about 500 MB).
+
+Per plate: `file`, `time_min`, `grams` (the slicer's), `estimated_g` (ours, when every body has `print_settings`), `layers`, `warning`. `result` is `at_risk` when the slicer warns (floating regions that want support), and `problems` names the plate and the body; the exit code is 0, as with `printing`. It names one warning per plate: after a change, slice again. Every file is checked to be for the declared printer, bed, process and filament and to hold every body, else it is refused; so do not slice by hand with the profile files as they lie, which gives a file for another printer with exit code 0. The next run removes its own files from the folder.
+
+**Not verified until a real print:** that the printer takes the file (the command line leaves the printer's model id empty, `slice` writes it as the window does); there is no picture of the plate in it, as that needs a display.
+
+## A test print for the printer's numbers
+
+[`examples/printer-test`](../../examples/printer-test/model3d.py) is one part, about 33 minutes and 10 g of PETG on a P2S: slots for `gap_mm`, walls for `wall_mm`, tongues for `overhang_deg`, a bridge, holes of M2, M2.5 and M3. Its docstring says what to look at; write what you find into `PRINTER`. For more on the same: the FDM test of [Kickstarter and Autodesk](https://github.com/kickstarter/kickstarter-autodesk-3d/tree/master/FDM-protocol).
 
 ## parts
 

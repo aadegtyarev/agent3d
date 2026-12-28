@@ -2,6 +2,7 @@
 laid on the bed. Written by lib3mf, the library of the 3MF Consortium."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import locale
 import zipfile
 
 import numpy as np
@@ -63,7 +64,9 @@ def write(path, items, bed, places=None, plate=False):
         model.AddCustomContentType("txt", "text/plain")
         model.AddAttachment(PLATE_MARK, "http://schemas.agent3d/3mf/plate") \
             .ReadFromBuffer(b"A plate written by agent3d export 3mf.")
+    before = locale.setlocale(locale.LC_ALL)
     model.QueryWriter("3mf").WriteToFile(str(path))
+    locale.setlocale(locale.LC_ALL, before)  # lib3mf leaves it "C"
 
 
 def _settings(model, objects):

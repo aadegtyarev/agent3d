@@ -178,6 +178,12 @@ class Printer:
     """the thinnest wall asked for; None: two lines of the nozzle"""
     gap_mm: float = 0.3
     """the narrowest gap or hole that still comes out open"""
+    profile: str = None
+    """the slicer's name of this printer and nozzle, for `agent3d slice`"""
+    filaments: dict = None
+    """{material of a body: the slicer's name of the filament}"""
+    process: str = None
+    """the slicer's name of the process; None: the printer profile's own"""
 
 
 @dataclass(frozen=True)

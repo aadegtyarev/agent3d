@@ -18,7 +18,7 @@ from .part_key import installed
 from .render import PASSED
 from .screws import declared
 
-CHECKS = ("printing", "strength", "heat", "drop", "rest", "sight", "stack", "challenge")
+CHECKS = ("printing", "slice", "strength", "heat", "drop", "rest", "sight", "stack", "challenge")
 _PARTS = ("request", "state", "body", "case", "chain", "sight", "mesh_mm", "variant", "params",
           "stage")
 """the options that make a run one of a part, not of the whole"""
@@ -55,7 +55,8 @@ def _note(args, out, module, scene, states, requests):
         out["journal"] = "not_kept"
     if args.command == "check" and not part:
         out["checks"] = _standing(kept, now, scene, states, requests,
-                                  getattr(module, "NOT_NEEDED", {}))
+                                  getattr(module, "NOT_NEEDED", {}),
+                                  getattr(module, "PRINTER", None))
 
 
 def _result(command, out):
@@ -155,10 +156,11 @@ def _needed(command, scene, states):
     return [name for name, state in declared(states).items() if not state_problem(scene, state)]
 
 
-def _undeclared(scene, states, requests):
+def _undeclared(scene, states, requests, printer):
     """The checks that model3d.py gives nothing to."""
     from .checks.engine import comparable
-    given = dict(printing=any(p.body and p.body.made == "printed" for p in scene.instances),
+    printed = any(p.body and p.body.made == "printed" for p in scene.instances)
+    given = dict(printing=printed, slice=printed and getattr(printer, "profile", None),
                  strength=scene.loads or scene.limits, heat=scene.heat, drop=scene.drop,
                  sight=scene.sights, stack=scene.chains,
                  challenge=any(comparable(scene, states, one) for one in requests.values()))
@@ -179,10 +181,10 @@ def last_check(args):
     return result if print_ == _fingerprint(module, scene, states, requests) else "outdated"
 
 
-def _standing(kept, now, scene, states, requests, not_needed):
+def _standing(kept, now, scene, states, requests, not_needed, printer):
     """{what to do about it: the checks}, of this model as it is."""
     out = {key: [] for key in ("passed", "look_at", "run", "nothing_declared", "not_needed")}
-    undeclared = _undeclared(scene, states, requests)
+    undeclared = _undeclared(scene, states, requests, printer)
     for command in CHECKS:
         runs = {part: run for part, run in _load(Path(f"{kept}.{command}.json")).items()
                 if "--variant" not in part and "--params" not in part}  # other builds

@@ -7,7 +7,7 @@ import sys
 
 from agent3d import journal, project
 from agent3d.answer import BAD_REQUEST, PLATFORM, Refusal, emit, run_command
-from agent3d.commands import check, export, look, moves, printing, route
+from agent3d.commands import check, export, look, moves, printing, route, slicing
 from agent3d.options import GONE_COMMANDS, add, add_common, former
 from agent3d.strength import cli as strength
 
@@ -15,7 +15,7 @@ ABOUT = "agent3d answers questions about a product from its 3D model (model3d.py
 GROUPS = {"Look": ("list", "picture", "view", "board"),
           "Check": ("check", "sight", "stack", "disassemble", "rest", "drop"),
           "Calculate": ("strength", "heat", "route"),
-          "Before printing": ("challenge", "drawings", "printing", "parts"),
+          "Before printing": ("challenge", "drawings", "printing", "parts", "slice"),
           "Hand over": ("export",)}
 EXITS = "Exit codes: 0 answered, 1 no such name in the project, 2 invalid command or project"
 
@@ -68,6 +68,8 @@ COMMANDS = {
                  ("--state", "--body"), "rounded", ("", "--body lid --json")),
     "parts": (printing.parts_list, "what to print and what to buy, also as a CSV table",
               ("--state", "--out"), "cassette", ("", "--out parts.csv")),
+    "slice": (slicing.slice_plates, "slice the plates with Bambu Studio into files for the printer",
+              ("--state", "--body", "--out"), "printer-test", ("", "--out sliced")),
     "export": (export.export, "write a file for another program: a slicer, a CAD or a simulator",
                ("format", "--state", "--body", "--out"), "rounded",
                ("3mf", "3mf --out plate.3mf", "step", "mujoco",
@@ -107,7 +109,8 @@ class _Top(_Parser):
         return start()
 
 
-PAGES = {"board": "kicad", "list": "model3d", "view": "picture", "parts": "printing", "export": "printing"}
+PAGES = {"board": "kicad", "list": "model3d", "view": "picture", "parts": "printing", "export": "printing",
+         "slice": "printing"}
 """command -> its page of the guide, where the two names differ"""
 
 
