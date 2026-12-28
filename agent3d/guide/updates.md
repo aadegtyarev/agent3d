@@ -8,6 +8,7 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 - The page of [`view`](picture.md#the-buttons-of-views) has the buttons All, See-through, No housing and Electronics.
 - New optional `Body(electronics=True/False)`: tap Electronics on the page and mark what is missing there (a camera, a connector, a button) or does not belong. It recalculates nothing.
+
 ## 28.12.2026: a tilted product comes apart
 
 - `apart:` and [`disassemble`](disassemble.md#a-tilted-product) move bodies that stand tilted along their own axes too, so a product leaning on its station is no longer falsely `blocked`. Remove service paths written only for the tilted copy. A product with a quarter of its bodies or more at one tilt may see `blocked` or `at_risk` turn `clear`, with a vector as `axis`.
