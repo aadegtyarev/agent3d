@@ -51,7 +51,7 @@ While the design is young, `check --stage look` or `layout` checks less and says
 
 1. List the board: `uv run agent3d board --pcb FILE.kicad_pcb` (`--models FOLDER` for its 3D models, `--json` for places and nets). Refused as older: ask the person to open and save it in a current KiCad.
 2. `no model`: look for the folder of models in the project; add `--library` to download KiCad's standard ones; for the rest ask the person for the height or to measure it. Never guess one.
-3. In `model3d.py`: `from agent3d import kicad`, `main = kicad.read_board("main", "FILE.kicad_pcb", models=["FOLDER"], heights={"REF": mm}, own=("J*",))` (`library=True` for KiCad's); put `main.instances`, `main.ids`, `main.pairs`, `main.mated` where the guide shows. `own`: the parts that meet the housing and are not large.
+3. In `model3d.py`: `from agent3d import kicad`, `main = kicad.read_board("main", "FILE.kicad_pcb", models=["FOLDER"], heights={…}, own=(…))` (`library=True` for KiCad's); put `main.instances`, `main.ids`, `main.pairs`, `main.mated` where the guide shows. Fill `heights` (`"REF": mm`) and `own` (references of the parts that meet the housing and are not large) from the list of step 1; a name the board does not have is refused.
 4. Heat: from the list pick what can heat, read its datasheets, ask the person for the currents and the mode of work, one question at a time with your guess, compute `power_w` by the formulas and write it in `bodies={"REF": {"power_w": …, "max_c": …}}` with the source and the assumption in a comment. Unknown stays unknown, not zero.
 5. `uv run agent3d check`, then `uv run agent3d heat` (it needs an `Enclosure`). Tell the person what was not clear, what has no model or no power, and which currents you assumed.
 

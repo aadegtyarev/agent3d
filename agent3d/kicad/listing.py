@@ -27,14 +27,20 @@ def _row(reference, footprint, corner, thickness, finder, cache):
                nets=pcb.nets(footprint))
     if pcb.not_fitted(footprint):
         row["not_fitted"] = True
-    shape, why = component(footprint, None, thickness, finder, cache)
+    shape, why, damaged = component(footprint, None, thickness, finder, cache)
     if shape is None:
         return {**row, "no_model": why}
     if why:
         row["not_drawn"] = why
-    x0, x1, y0, y1 = cad.bounds(shape)[:4]
+    if damaged:
+        row["damaged_model"] = f"its model is damaged, taken as its box: {', '.join(damaged)}"
+    x0, x1, y0, y1, z0, z1 = cad.bounds(shape)
+    x0, x1, y0, y1 = x0 - corner[0], x1 - corner[0], y0 - corner[2], y1 - corner[2]
+    box = {axis: [round(low, 2), round(high, 2)]
+           for axis, low, high in (("x", x0, x1), ("y", y0, y1), ("z", z0, z1))}
     height, _ = extent(shape, pcb.is_bottom(footprint), thickness)
-    return {**row, "size_mm": [round(x1 - x0, 2), round(y1 - y0, 2)], "height_mm": round(height, 2)}
+    return {**row, "box_mm": box, "size_mm": [round(x1 - x0, 2), round(y1 - y0, 2)],
+            "height_mm": round(height, 2)}
 
 
 def _large(row):
@@ -80,7 +86,7 @@ def _line(row):
     """One component on one line: reference, value, footprint, side, height, fields."""
     height = f"{row['height_mm']:g} mm" if "height_mm" in row else "no model"
     said = [row["reference"], row["value"] or "-", row["footprint"].split(":")[-1], row["side"],
-            height, *([row["not_drawn"]] if "not_drawn" in row else []),
+            height, *(row[key] for key in ("not_drawn", "damaged_model") if key in row),
             *(["NOT FITTED"] if row.get("not_fitted") else []),
             *(f"{key}={value}" for key, value in row["fields"].items()
               if not key.startswith(("Sheet", "ki_")))]
@@ -91,7 +97,7 @@ def brief(record):
     """The record as a person reads it: the small resistors and capacitors that
     have their models counted, a line for every other component, no nets."""
     small = [row for row in record["components"] if _prefix(row) in PASSIVE and not _large(row)
-             and "height_mm" in row and "not_drawn" not in row]
+             and "height_mm" in row and not {"not_drawn", "damaged_model"} & set(row)]
     count = {}
     for row in small:
         count[_prefix(row)] = count.get(_prefix(row), 0) + 1

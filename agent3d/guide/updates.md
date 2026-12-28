@@ -8,6 +8,7 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 - [`kicad.read_board`](kicad.md) puts a `.kicad_pcb` (KiCad 6 or newer) into the model: if the project draws a board by hand as boxes and has its KiCad file, take the file.
 - `view --state` of a state that holds fewer bodies than the states `check` takes apart no longer fails with `KeyError: 'whole'`.
+- `State.power_w` with a name that is no body of the scene is refused by every command, not by `heat` alone.
 - New command [`agent3d board`](kicad.md#what-is-on-the-board): the components of a board with their fields and nets, for the [heat](kicad.md#heat-of-a-board).
 - `Pair(…, "glued")`: what is glued together is no longer asked about each other when the product is taken apart, so `check` of a large glued assembly is faster. No answer changes.
 

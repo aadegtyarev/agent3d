@@ -1,4 +1,6 @@
 """check: lids, ribs, turning, what stands assembled, connectors, state shapes."""
+from dataclasses import replace
+
 from build123d import Pos
 
 from agent3d import Body
@@ -77,6 +79,12 @@ def walled_in_group(roof):
     return product([box("core", 10, 20, 10, 20, 18, 28), solid("shell", shell),
                     solid("housing", housing), solid("plate", plate)],
                    move("pull", ("core", "shell"), Step("+Z", 60)))
+
+
+def powered(name):
+    """A state that gives power to a body by this name."""
+    scene, states, requests = product([box("main.REL1", 0, 10, 0, 10, 0, 6)])
+    return scene, {"closed": replace(states["closed"], power_w={name: 0.4})}, requests
 
 
 def accepted_gap(gap):
@@ -308,6 +316,9 @@ def board_from(source):
 
 
 CASES = [
+    Case("power_of_no_body", "check", powered, "main.REL1", "REL1",
+         ("refused", "ValueError: state 'closed', power_w of 'REL1': the scene does not have "
+                     "it; the nearest: main.REL1")),
     Case("caught_in_shell", "check", caught_in_shell, 0, 2,
          hit("apart:closed", "blocked", "cup", "shell")),
     Case("glued_sunk_into_base", "check", glued_sunk, 0, 0.5,

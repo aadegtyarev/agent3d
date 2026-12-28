@@ -21,6 +21,8 @@ def findings(command, answer):
     """What the answer holds against the product."""
     problems = answer.get("problems", [])
     if command == "check":
+        if "results" not in answer:  # the project is refused as it is read
+            return {("refused", answer["reason"])}
         return ({(r["request"], r["result"], frozenset(r.get("bodies", ()))) for r in problems}
                 | {("never_installed", body) for body in answer.get("never_installed", ())}
                 | {("no_source", body) for body in answer.get("no_source", ())}
@@ -112,7 +114,7 @@ def ask(case, side, *more):
             command += ["--out", os.path.join(drawn, "a.pdf")]
         run = subprocess.run(command, capture_output=True, text=True, timeout=300,
                              env={**os.environ, "OMP_NUM_THREADS": "1"})
-    if run.returncode and (case.command, run.returncode) != ("picture", 2):
+    if run.returncode and (case.command, run.returncode) not in (("picture", 2), ("check", 2)):
         raise AssertionError(f"exit {run.returncode}: {run.stdout[-2000:]}{run.stderr[-2000:]}")
     if case.command == "route":
         return confirmed(case, side, json.loads(run.stdout))

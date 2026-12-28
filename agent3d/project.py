@@ -10,6 +10,7 @@ function} in place of load(). The projects in examples/ show how.
 import importlib.util
 import math
 import re
+from difflib import get_close_matches
 import sys
 from contextlib import redirect_stdout
 from hashlib import sha256
@@ -189,6 +190,7 @@ def read(module, params=None, model=None):
         _check_scene(one, states)
     _check_pairs(scene, own)
     _check_shapes(scene, own, states)
+    _check_power(scene, own, states)
     _check_drawn_twice(scene, requests, states)
     for name, request in requests.items():
         problem = _problem(scene, states, request)
@@ -360,6 +362,19 @@ def _check_shapes(scene, own, states):
                        f"expected a solid, not {type(shape).__name__}")
             if problem:
                 raise ValueError(f"state {name!r}, shapes of {key!r}: {problem}")
+
+
+def _check_power(scene, own, states):
+    """Only `heat` reads power_w: a name that is no body would pass all else."""
+    ids = sorted({part.id for one in (scene, *own) for part in one.instances})
+    for name, state in states.items():
+        for key in state.power_w:
+            if key in ids:
+                continue
+            near = [one for one in ids if one.endswith(f".{key}")] or get_close_matches(key, ids)
+            meant = f"; the nearest: {', '.join(near[:3])}" if near else ""
+            raise ValueError(f"state {name!r}, power_w of {key!r}: the scene does not have it"
+                             + meant)
 
 
 def _check_drawn_twice(scene, requests, states):

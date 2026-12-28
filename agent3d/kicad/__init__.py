@@ -10,7 +10,7 @@ z = 0, seen from above as in KiCad; `at` moves it into the housing.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import math
 import sys
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, field, fields, replace
 from fnmatch import fnmatchcase
 from hashlib import sha256
 from itertools import combinations
@@ -56,6 +56,8 @@ class Board:
     """reference -> mm between its model and its footprint"""
     not_fitted: tuple
     """the references marked "do not populate" """
+    damaged: dict = field(default_factory=dict)
+    """reference -> the model files that the checks cannot use: taken as their box"""
     skipped: tuple = ()
     """the footprints with no pad to solder and no model: logos, mounting holes"""
     large: tuple = LARGE
@@ -115,30 +117,33 @@ def _given(reference, heights):
 
 
 def component(footprint, height, thickness, finder, cache):
-    """(its shape on the board or None, why there is none); height: instead of a model."""
+    """(its shape on the board or None, why it or a part of it is not there, the
+    damaged model files taken as their box); height: instead of a model."""
     if height is not None:
         yard = courtyard(footprint)
         if not height or not yard:
-            return None, None if not height else "no courtyard and no pads to stand on"
+            return None, None if not height else "no courtyard and no pads to stand on", ()
         z = (-height, 0) if pcb.is_bottom(footprint) else (thickness, thickness + height)
-        return cad.box(*yard, *z), None
-    shapes, lost = [], []
+        return cad.box(*yard, *z), None, ()
+    shapes, lost, damaged = [], [], []
     for model in pcb.every(footprint, "model"):
         if "hide" in model or pcb.values(model, "hide") == ["yes"]:
             continue
         written = str(model[1])
         path = finder.find(written)
-        shape = path and shape_of(path, cache)
+        shape, boxed = shape_of(path, cache) if path else (None, False)
+        if boxed:
+            damaged.append(path.name)
         if shape is None:
             lost.append(f"model not readable: {path.name}" if path else finder.why(written))
             continue
         stand_in = written.lower().endswith(".wrl") and path.suffix.lower() != ".wrl"
         shapes.append(_on_board(shape, footprint, model, thickness, stand_in))
     if not shapes:
-        return None, "; ".join(lost) or "the footprint has no 3D model"
+        return None, "; ".join(lost) or "the footprint has no 3D model", ()
     shape = shapes[0] if len(shapes) == 1 else bd.Compound(
         [solid for one in shapes for solid in one.solids()])
-    return shape, PARTLY + "; ".join(lost) if lost else None
+    return shape, PARTLY + "; ".join(lost) if lost else None, tuple(damaged)
 
 
 def _away(shape, yard):
@@ -239,7 +244,7 @@ def _made(name, source, tree, finder, cache, at, own, large, heights, bodies, ma
         return cad.solid(id, shape.moved(place), body)
 
     sides, merged, missing, partly, misplaced, own_parts = {}, {}, {}, {}, {}, []
-    unfitted, skipped, zero = [], [], []
+    unfitted, skipped, zero, damaged = [], [], [], {}
     for reference, footprint in footprints.items():
         height = _given(reference, heights)
         if height is None and not pcb.is_component(footprint):
@@ -248,7 +253,9 @@ def _made(name, source, tree, finder, cache, at, own, large, heights, bodies, ma
         if pcb.not_fitted(footprint):
             unfitted.append(reference)
             continue
-        shape, why = component(footprint, height, thickness, finder, cache)
+        shape, why, files = component(footprint, height, thickness, finder, cache)
+        if files:
+            damaged[reference] = files
         if shape is None:
             if why:
                 missing[reference] = why
@@ -301,7 +308,7 @@ def _made(name, source, tree, finder, cache, at, own, large, heights, bodies, ma
         mated=_overlapping(parts), size=(corner[1] - corner[0], corner[3] - corner[2], thickness),
         holes=holes, merged={id: tuple(refs) for id, refs in merged.items()},
         missing={**missing, **partly}, misplaced=misplaced, not_fitted=tuple(unfitted),
-        skipped=tuple(skipped), large=tuple(large))
+        damaged=damaged, skipped=tuple(skipped), large=tuple(large))
 
 
 def _files(footprints, finder):
@@ -335,6 +342,9 @@ def _say(name, found):
         said = (f"is PARTLY in the model: {why}" if why.startswith(PARTLY) else
                 f'is NOT in the model: {why}; or give heights={{"{reference}": mm}}')
         print(f"[kicad] {name}: {reference} {said}", file=sys.stderr)
+    for reference, files in found.damaged.items():
+        print(f"[kicad] {name}: the model of {reference} is damaged, taken as its box: "
+              f"{', '.join(files)}", file=sys.stderr)
     if found.skipped:
         print(f"[kicad] {name}: no pads to solder and no model, not drawn: "
               f"{', '.join(found.skipped)}", file=sys.stderr)

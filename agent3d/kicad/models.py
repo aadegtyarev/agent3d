@@ -18,6 +18,8 @@ from nanocct.BRepBuilderAPI import BRepBuilderAPI_Sewing
 
 from agent3d import cad
 from agent3d.build import _store
+from agent3d.checks import triangles
+from agent3d.part_key import installed_hash
 
 LIBRARY = "https://gitlab.com/kicad/libraries/kicad-packages3D/-/raw/master/"
 """KiCad's own 3D models (CC-BY-SA 4.0, with an exception for designs that use them)"""
@@ -127,10 +129,25 @@ class Finder:
 
 
 def shape_of(path, cache):
-    """The solids of a model file, read once by its content; None if unreadable."""
-    digest = sha256(path.read_bytes()).hexdigest()
-    return cached(cache / f"kicadmodel-{digest[:24]}.{path.suffix[1:].lower()}.pkl",
-                  lambda: _loaded(path))
+    """(the solids of a model file, whether its box stands for them), read once
+    by its content; (None, False) if unreadable."""
+    digest = sha256(path.read_bytes()).hexdigest()[:24] + installed_hash()[:8]
+    return cached(cache / f"kicadmodel-{digest}.{path.suffix[1:].lower()}.pkl",
+                  lambda: _usable(_loaded(path)))
+
+
+def _usable(shape):
+    """A model that the checks cannot take would make every answer about it
+    `unknown`: its box, which is never smaller, stands for it."""
+    if shape is None:
+        return None, False
+    try:
+        triangles.mesh(shape)
+        if all(solid.is_valid for solid in shape.solids()):
+            return shape, False
+    except Exception:  # not manifold, inside out, a surface alone
+        pass
+    return cad.box(*cad.bounds(shape)), True
 
 
 def _loaded(path):

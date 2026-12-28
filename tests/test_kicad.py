@@ -188,6 +188,19 @@ class Components(Folder):
         self.assertIn("not readable: half.step", found.missing["U1"])
         self.assertEqual(found.merged, {"main.top": ("U5",)})
 
+    def test_a_damaged_model_is_taken_as_its_box(self):
+        # A real one (USB4105-GF-A.stp, "Not manifold") is not ours to keep here, and the
+        # kernel repairs what it writes itself: the pair check's refusal is stood in.
+        bd.export_step(cad.box(0, 4, 0, 1, 0, 2) - cad.box(0, 3, 0, 1, 1, 2),
+                       self.folder / "3d" / "torn.step")
+        with mock.patch("agent3d.checks.triangles.mesh", side_effect=ValueError("Not manifold")):
+            found = self.read(board(footprint("J1", (110, 110, 0), models=[("torn.step", *PLAIN)])),
+                              own=("J1",))
+        self.assertEqual(found.damaged, {"J1": ("torn.step",)})
+        self.assertBox(self.part(found, "main.J1").bounds, (10, 14, 20, 21, 1.6, 3.6))
+        self.assertAlmostEqual(cad.volume(self.part(found, "main.J1").shape), 8)  # not 5
+        self.assertIn("J1 is damaged, taken as its box", self.said)
+
     def test_a_comment_in_vrml_is_not_read(self):
         (self.folder / "3d" / "led.wrl").write_text("# scale each\npoint [ 0 0 0, 1 1 1 ]")
         found = self.read(board(footprint("D1", (110, 110, 0), models=[("led.wrl", *PLAIN)])),
@@ -370,6 +383,7 @@ class Listing(Folder):
         self.assertEqual((rows["U1"]["x_mm"], rows["U1"]["y_mm"], rows["U1"]["no_model"]),
                          (20, 20, "the footprint has no 3D model"))
         self.assertEqual((rows["R1"]["size_mm"], rows["R1"]["height_mm"]), ([4, 1], 0.5))
+        self.assertEqual(rows["R1"]["box_mm"], {"x": [10, 14], "y": [20, 21], "z": [1.6, 2.1]})
         self.assertTrue(rows["C9"]["not_fitted"])
         short = brief(record)
         self.assertEqual(short["small_passives"], {"R": 1})
