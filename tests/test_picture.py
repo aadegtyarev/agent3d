@@ -128,7 +128,7 @@ class Seen(unittest.TestCase):
         self.assertEqual(code, 0, out)
         page = (self.folder / "out.html").read_text(encoding="utf-8")
         for name in out["bodies"]:
-            self.assertIn(f'"name": "{name}"', page)
+            self.assertIn(f'"name":"{name}"', page)
         self.assertEqual(len(out["bodies"]), 7)
         for link in ('<script src', '<link ', 'src="http', 'href="http', "@import"):
             self.assertNotIn(link, page)
