@@ -132,6 +132,9 @@ class Body:
     its heat goes by touching; "air" replaces its own surface"""
     surface_cm2: float = field(default=None, repr=False, compare=False)
     """the wetted area of a finned heatsink, instead of that of its box"""
+    components: tuple = field(default=None, repr=False, compare=False)
+    """the names of the parts that one body stands for, as the small parts of a
+    board's side: `heat` lists them where the body has no power_w"""
 
     @property
     def plastic(self):

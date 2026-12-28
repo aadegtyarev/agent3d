@@ -663,8 +663,11 @@ def answer(scene, state):
     no_power = [one["id"] for one in bodies
                 if one["power"] is None and not one["wall"] and one["part"].body is not None
                 and one["part"].body.made == "bought" and not one["part"].body.thread]
+    within = {one["id"]: list(one["part"].body.components) for one in bodies
+              if one["id"] in no_power and one["part"].body.components}
+    unpowered = dict(no_power=no_power, **({"no_power_within": within} if within else {}))
     if not any(one["power"] for one in bodies):
-        return dict(result="unknown", no_power=no_power,
+        return dict(result="unknown", **unpowered,
                     reason="no body declares power_w: nothing is known about the heat")
     total = tuple(sum(one["power"][i] for one in bodies if one["power"] and one["inside"])
                   for i in (0, 1))
@@ -674,7 +677,7 @@ def answer(scene, state):
     peak_s = None if spec.peak_min is None else spec.peak_min * 60
     load = Load(box, total, peak_s, mass, *_network(bodies, spec, sum(box.area.values())))
     return _answer(spec, load, bodies, why, doubtful,
-                   dict(enclosure=facts, no_power=no_power,
+                   dict(enclosure=facts, **unpowered,
                         **fill.note([one["part"] for one in bodies if one["inside"]])))
 
 

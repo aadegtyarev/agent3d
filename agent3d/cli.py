@@ -12,7 +12,7 @@ from agent3d.options import GONE_COMMANDS, add, add_common, former
 from agent3d.strength import cli as strength
 
 ABOUT = "agent3d answers questions about a product from its 3D model (model3d.py)."
-GROUPS = {"Look": ("list", "picture", "view"),
+GROUPS = {"Look": ("list", "picture", "view", "board"),
           "Check": ("check", "sight", "stack", "disassemble", "rest", "drop"),
           "Calculate": ("strength", "heat", "route"),
           "Before printing": ("challenge", "drawings", "printing", "parts"),
@@ -31,6 +31,9 @@ COMMANDS = {
     "view": (look.view, "write one HTML file that turns, zooms and cuts the model",
              ("--state", "--body", "--hide", "--out", "--fields", "--case", "--show"), "rounded",
              ("", "--state service --hide lid --out box.html")),
+    "board": (look.board, "what is on a KiCad board: components, fields, nets, heights",
+              ("--pcb", "--models", "--library"), "kicad-board",
+              ("--pcb board.kicad_pcb", "--pcb board.kicad_pcb --json")),
     "check": (check.check, "can the product be assembled and serviced",
               ("--request", "--report", "--since", "--stage"), "cassette",
               ("", "--request 'drawer+X*'", "--report checks.json")),
@@ -104,7 +107,7 @@ class _Top(_Parser):
         return start()
 
 
-PAGES = {"list": "model3d", "view": "picture", "parts": "printing", "export": "printing"}
+PAGES = {"board": "kicad", "list": "model3d", "view": "picture", "parts": "printing", "export": "printing"}
 """command -> its page of the guide, where the two names differ"""
 
 
@@ -125,7 +128,7 @@ def parser():
     for name, (run, about, own, _, _) in COMMANDS.items():
         one = commands.add_parser(name, description=about, epilog=_epilog(name),
                                   formatter_class=argparse.RawDescriptionHelpFormatter)
-        one.set_defaults(run=run, full=name == "list")
+        one.set_defaults(run=run, full=name in ("list", "board"))
         add(one, *own)
         add_common(one)
     return top

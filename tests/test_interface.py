@@ -290,6 +290,23 @@ def load():
                          "one body: nothing to take apart")
 
 
+TWO_STATES = """from agent3d import Instance, Scene, State
+
+
+def load():
+    parts = (Instance("floor", (0, 10, 0, 10, 0, 1)), Instance("block", (0, 10, 0, 10, 1, 2)))
+    return Scene("m", parts), {"all": State("all", ("floor", "block")),
+                               "bare": State("bare", ("floor",), absent={"block": "off"})}, {}
+"""
+
+
+class SmallerState(unittest.TestCase):
+    def test_view_shows_a_state_that_check_does_not_take_apart(self):
+        folder = project(self, TWO_STATES)
+        done = run(folder, ["view", "--state", "bare", "--out", "v.html"])
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+
 class Platform(unittest.TestCase):
     def test_a_library_that_does_not_load_names_the_platform_when_it_is_not_supported(self):
         with patch("platform.system", lambda: "Linux"), patch("platform.machine", lambda: "x86_64"):

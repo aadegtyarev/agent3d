@@ -53,6 +53,7 @@ The [guide](agent3d/project-guide.md) has the rest: where to begin, the file, a 
 | Way of making | printing with filament | resin, powder, moulding: such a part is checked for assembly only |
 | Slicer | **PrusaSlicer only** | any other opens the meshes of the 3MF, but walls, infill and layer height are to be set there by hand |
 | CAD | build123d, and any CAD through STEP, both ways | changes made in a CAD do not come back into the code |
+| Electronics | KiCad 6 and newer, read only: the [board as bodies](agent3d/guide/kicad.md) | older files, other EDA programs |
 | Simulator | MuJoCo | others |
 
 We add what we need ourselves. Need another slicer? It is one small module like [`agent3d/printing/prusaslicer.py`](agent3d/printing/prusaslicer.py), and a pull request is welcome.
@@ -66,6 +67,8 @@ uv run agent3d check --project examples/cassette                 # boxes only, n
 uv run agent3d check --project examples/rounded                  # build123d solids and the cache of parts
 uv run agent3d strength --project examples/beam                  # cases of loading
 uv run agent3d heat --project examples/warm-box                  # how warm it gets inside
+uv run agent3d board --pcb examples/kicad-board/board.kicad_pcb  # what is on a KiCad board
+uv run agent3d check --project examples/kicad-board              # the board in a tray
 uv run agent3d sight --project examples/rounded                  # is a field of view free
 uv run agent3d route --project examples/warm-box --end board@80,35,11,+X --end battery@90,35,11,-X --diameter-mm 2  # a way for a wire
 uv run agent3d stack --project examples/warm-box                 # do the deviations of the parts add up

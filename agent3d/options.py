@@ -9,6 +9,14 @@ OPTIONS = {
     "format": dict(choices=["3mf", "mujoco", "step"], metavar="FORMAT",
                    help="what to write for: 3mf (printed bodies for a slicer), "
                         "mujoco (MJCF and meshes), step (exact solids for another CAD)"),
+    "--pcb": dict(required=True, metavar="FILE",
+                  help="a KiCad board (.kicad_pcb), KiCad 6 or newer"),
+    "--models": dict(REPEATED, metavar="FOLDER",
+                     help="a folder with 3D models of the components, searched by file name; "
+                          "may be repeated"),
+    "--library": dict(action="store_true",
+                      help="download the models of KiCad's own library that are nowhere here "
+                           "into kicad-library/ of the project"),
     "--project": dict(default=".", metavar="FOLDER", help="folder with model3d.py, or a .py file "
                                         "(default: the current folder)"),
     "--model": dict(metavar="NAME", help="one model of a project with MODELS"),

@@ -6,6 +6,19 @@ from agent3d.scene import Pair
 
 from fault_base import (BOUGHT, Case, PRINTED, Step, UP, box, cad, hit, move, product,
                         solid)
+from kicad_fixture import housed
+
+
+def kicad_board(moved):
+    """A board of a KiCad file in a housing: (cut-out, post) moved, mm."""
+    main, tray, lid, plug = housed(*moved)
+    parts = (*main.instances, solid("tray", tray), solid("lid", lid),
+             solid("plug", plug, Body(material="bought_generic", made="bought", source="x")))
+    pairs = (*main.pairs, Pair("main", "tray", "slides", "on the pins"),
+             Pair("main", "tray", "held", "the lid, not drawn"),
+             Pair("lid", "tray", "held", "screws, not drawn"),
+             Pair("plug", "main.J1", "held", "its latch"))
+    return product(parts, move("out", ("plug",), Step("-X", 15)), mated=main.mated, pairs=pairs)
 
 
 def lipped(gap, lip=3.0):
@@ -384,4 +397,8 @@ CASES = [
     Case("lid_in_no_state", "check", lid_left_out, (), ("lid",), ("never_installed", "lid")),
     Case("board_from_memory", "check", board_from, "https://example.com/board.pdf", None,
          ("no_source", "board")),
+    Case("kicad_cutout_beside_its_connector", "check", kicad_board, (0, 0), (5, 0),
+         hit("out", "blocked", "plug", "lid")),
+    Case("kicad_post_beside_its_hole", "check", kicad_board, (0, 0), (0, 2),
+         hit("assembled:closed", "blocked", "main", "tray")),
 ]

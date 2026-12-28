@@ -1,6 +1,6 @@
 ---
 name: agent3d
-description: Checks a product from its 3D model before it is made, with one command instead of scripts and hand calculations. Use when designing or changing an enclosure, a robot or any assembly of parts modelled in build123d or loaded from STEP, and whenever the question is whether parts fit and go together, collide, can be taken apart or reached with a screwdriver, whether wires have room or where to run them, tolerances add up, a sensor or camera sees past the housing, a part holds its load, electronics overheat, the thing tips over or survives a fall, or a part will print; also for pictures, dimensioned drawings, a 3MF for the slicer, a parts list or a MuJoCo model of it.
+description: Checks a product from its 3D model before it is made, with one command instead of scripts and hand calculations. Use when designing or changing an enclosure, a robot or any assembly of parts modelled in build123d or loaded from STEP, with a KiCad board (.kicad_pcb file) inside or alone, and whenever the question is whether parts fit and go together, collide, can be taken apart or reached with a screwdriver, whether wires have room or where to run them, tolerances add up, a sensor or camera sees past the housing, a part holds its load, electronics overheat, the thing tips over or survives a fall, or a part will print; also for pictures, dimensioned drawings, a 3MF for the slicer, a parts list or a MuJoCo model of it.
 ---
 
 # agent3d
@@ -36,12 +36,24 @@ Do not write a script or calculate by hand what a command below answers. It meas
 | Can it be printed, which side down | `printing` |
 | Files and lists: slicer, another CAD, simulator, what to buy | `export 3mf`, `export step`, `export mujoco`, `parts` |
 | Look at it: PNG, a turnable HTML page, a dimensioned drawing | `picture`, `view`, `drawings` |
+| What is on a KiCad board, which models it lacks, what can heat on it | `board --pcb FILE` |
+| Does a KiCad board fit the housing, meet its cut-outs and posts, how warm does it get | `kicad.read_board` in `model3d.py`, then `check`, `heat` |
 | Where could a wire run, and what holes would it need (a proposal, not a check) | `route` |
 | Is a `clear` really clear | `challenge` |
 
 While the design is young, `check --stage look` or `layout` checks less and says what it left out; before printing always the full `check`: its last key, `checks`, names what has not been run for the model as it is.
 
 `uv run agent3d COMMAND --help` lists the options. `--json` gives JSON in a terminal too; to a pipe it is JSON anyway.
+
+## A board from KiCad
+
+`guide/kicad.md` has the fields, formulas and limits: read it first. In this order:
+
+1. List the board: `uv run agent3d board --pcb FILE.kicad_pcb` (`--models FOLDER` for its 3D models, `--json` for places and nets). Refused as older: ask the person to open and save it in a current KiCad.
+2. `no model`: look for the folder of models in the project; add `--library` to download KiCad's standard ones; for the rest ask the person for the height or to measure it. Never guess one.
+3. In `model3d.py`: `from agent3d import kicad`, `main = kicad.read_board("main", "FILE.kicad_pcb", models=["FOLDER"], heights={"REF": mm}, own=("J*",))` (`library=True` for KiCad's); put `main.instances`, `main.ids`, `main.pairs`, `main.mated` where the guide shows. `own`: the parts that meet the housing and are not large.
+4. Heat: from the list pick what can heat, read its datasheets, ask the person for the currents and the mode of work, one question at a time with your guess, compute `power_w` by the formulas and write it in `bodies={"REF": {"power_w": …, "max_c": …}}` with the source and the assumption in a comment. Unknown stays unknown, not zero.
+5. `uv run agent3d check`, then `uv run agent3d heat` (it needs an `Enclosure`). Tell the person what was not clear, what has no model or no power, and which currents you assumed.
 
 ## Reading the answer
 

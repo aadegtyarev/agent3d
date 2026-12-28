@@ -3,6 +3,7 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import re
+import sys
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
@@ -48,6 +49,18 @@ def _cases(scene):
              "bodies": list(scene.limits[case][1]) if case in scene.limits else [],
              "loaded": sorted({load.on for load in scene.loads if load.case == case})}
             for case in sorted({*scene.limits, *(load.case for load in scene.loads)})]
+
+
+def board(args):
+    """What is on a KiCad board; it needs no model3d.py."""
+    from agent3d.kicad.listing import brief, describe
+    path, here = Path(args.pcb), Path(args.project).resolve()
+    if not path.is_file():
+        raise Refusal(NOT_FOUND, f"there is no file {path}")
+    record = describe(path.resolve(), [Path(one).resolve() for one in args.models],
+                      args.library, here.parent if here.is_file() else here)
+    readable = args.text or not args.json and sys.stdout.isatty()
+    return brief(record) if readable else record
 
 
 def safe(name):
@@ -341,7 +354,7 @@ def _orders(args, scene, states, requests, name):
     asked = {key: one for key, one in requests.items() if key.startswith(project.APART)}
     if name and project.APART + name not in asked:  # a state that holds less
         groups = next((one["apart"] for one in asked.values()), [])
-        asked = {project.APART + name: dict(state=name, apart=groups, kept=None,
+        asked = {project.APART + name: dict(state=name, apart=groups, kept=None, whole=False,
                                            paths_of=project.declared(requests))}
     elif name:
         asked = {project.APART + name: asked[project.APART + name]}

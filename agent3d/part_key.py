@@ -40,7 +40,7 @@ _UNSEEN = {"getattr", "getattr_static", "__doc__", "getdoc", "eval", "exec", "gl
            "check_output", "Popen", "system", "popen", "import_step",
            "import_stl", "import_brep", "import_svg", "load", "loadtxt",
            "genfromtxt", "fromfile", "read_csv", "environ", "getenv", "argv",
-           "random", "time", "now", "today", "utcnow"}
+           "random", "time", "now", "today", "utcnow", "read_board"}
 _TOOL = Path(__file__).resolve().parent
 _STDLIB = Path(sysconfig.get_path("stdlib")).resolve()
 

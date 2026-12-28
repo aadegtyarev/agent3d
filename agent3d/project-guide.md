@@ -26,7 +26,7 @@ flowchart TD
 Write down in two or three lines what the thing is, how big it is and what must be inside. Turn what you do not know into a question. Then there are two entries, and the owner chooses:
 
 - **From the look.** Draw the shell: shape, proportions, colour. Then place the bought parts inside.
-- **From the inside.** Place the bought parts as boxes of their sizes, then draw the shape around them.
+- **From the inside.** Place the bought parts as boxes of their sizes (a [KiCad board](guide/kicad.md) comes whole), then draw the shape around them.
 
 Both lead here:
 
@@ -129,6 +129,7 @@ uv run agent3d check --request plug      # one request, the whole answer
 | Command | The question it answers | Page |
 |---|---|---|
 | `agent3d list` | What does the project hold? | [model3d](guide/model3d.md) |
+| `agent3d board` | What is on a KiCad board? | [kicad](guide/kicad.md) |
 | `agent3d picture` | What does the model look like, cut, or where is the problem? | [picture](guide/picture.md) |
 | `agent3d view` | A page where a person turns, cuts and takes the model apart, with stress maps and findings | [picture](guide/picture.md#view-in-3d) |
 | `agent3d check` | Can it be assembled and serviced? | [check](guide/check.md) |
@@ -148,7 +149,7 @@ uv run agent3d check --request plug      # one request, the whole answer
 | `agent3d export 3mf` | The file for PrusaSlicer, the only supported slicer | [printing](guide/printing.md#export-3mf) |
 | `agent3d parts` | What to print and what to buy? | [printing](guide/printing.md#parts) |
 
-`agent3d` alone prints where to start, `agent3d COMMAND --help` gives examples. The options shared by the commands: [command line](guide/cli.md). The file the commands read: [model3d.py](guide/model3d.md), [parts and the cache](guide/parts.md), [wires](guide/wires.md).
+`agent3d` alone prints where to start, `agent3d COMMAND --help` gives examples. The options shared by the commands: [command line](guide/cli.md). The file the commands read: [model3d.py](guide/model3d.md), [parts and the cache](guide/parts.md), [wires](guide/wires.md), [a KiCad board](guide/kicad.md).
 
 ## Reading an answer
 

@@ -20,6 +20,7 @@ from agent3d.operation import Step
 from agent3d.part_key import installed_hash
 from agent3d.scene import TOUCH
 from .disassemble import _depth, _mated, _stroke
+from .knots import units
 from .engine import (FREE, RISK, UNRESOLVED, WITNESS, _far, _judge, _leaving, _mates,
                      _needs, _pair, unscrews)
 
@@ -67,10 +68,18 @@ class Pairs:
         self.snaps = {frozenset((p.part, p.to)) for p in scene.pairs if p.kind == "snaps"}
         mated = set(map(frozenset, state.mated))
         always = _mates(scene, state, ())  # those that no thread holds
-        self._ask((kind, one, other, axis)
-                  for one, other in combinations(order, 2) for axis in AXES
-                  for kind in (("mated",) if frozenset((one, other)) in mated else ())
-                  + (() if frozenset((one, other)) in always else ("overlap",)))
+        self.mated, self.always = mated, always
+        # What is glued moves as one: of such a pair nothing is asked, unless a
+        # group of the project parts them (_way asks then).
+        unit = units(order, scene.pairs)
+        self._ask(self._ways(pair for pair in combinations(order, 2)
+                             if pair[1] not in unit[pair[0]]))
+
+    def _ways(self, pairs):
+        """What is asked of every pair: (kind, one, other, axis)."""
+        return ((kind, one, other, axis) for one, other in pairs for axis in AXES
+                for kind in (("mated",) if frozenset((one, other)) in self.mated else ())
+                + (() if frozenset((one, other)) in self.always else ("overlap",)))
 
     def judge_gaps(self, wanted):
         """The gaps of these (moving, obstacle, axis): judged as `check` judges a
@@ -91,6 +100,8 @@ class Pairs:
     def _way(self, group, axis):
         open_mates = _mates(self.scene, self.state, group)  # a thread holds as in `check`
         blocked, risked = {}, {}
+        self._ask(self._ways((one, other) for one in group for other in self.order
+                             if other not in group))
         for one in group:
             for other in self.order:
                 if other in group:

@@ -4,6 +4,13 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 28.12.2026: a KiCad board
+
+- [`kicad.read_board`](kicad.md) puts a `.kicad_pcb` (KiCad 6 or newer) into the model: if the project draws a board by hand as boxes and has its KiCad file, take the file.
+- `view --state` of a state that holds fewer bodies than the states `check` takes apart no longer fails with `KeyError: 'whole'`.
+- New command [`agent3d board`](kicad.md#what-is-on-the-board): the components of a board with their fields and nets, for the [heat](kicad.md#heat-of-a-board).
+- `Pair(…, "glued")`: what is glued together is no longer asked about each other when the product is taken apart, so `check` of a large glued assembly is faster. No answer changes.
+
 ## 28.12.2026: heat through a strip, and docstrings
 
 - A command says on stderr when the model takes over 3 s to draw and the project does not use [`build()`](parts.md): two lines in `model3d.py` make every later run shorter by that time. The [block for `AGENTS.md`](../project-guide.md#the-block-for-a-projects-agentsmd) has it too.
