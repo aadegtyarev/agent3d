@@ -96,6 +96,22 @@ One page with no network or server: turn, zoom (mouse or fingers), cut by three 
 
 The page opens with the model alone and two buttons at the bottom; each opens its panel, one at a time.
 
+### The buttons of views
+
+A row over the two panel buttons shows a group of bodies in one tap. A button that would change nothing is not there.
+
+| Button | What is shown |
+|---|---|
+| **All** | every body of the page, those switched off in the list too |
+| **See-through** | every body, the housing faded: a tap takes what is behind it, and the faded body only where nothing is behind |
+| **No housing** | without the housing |
+| **Electronics** | only the electronics |
+
+- **Housing** is every `printed` and `machined` body.
+- **Electronics** is what `Body(electronics=True)` says; without that field: the wires of [`cad.wire`](wires.md) and, of the bodies not printed or machined, those of a [KiCad board](kicad.md), of `material="pcb_fr4"` and those with `power_w` above 0. So a part that takes no power or has none given (a camera, a connector, a button) needs `electronics=True`, and a heater that is not electronics `electronics=False`. The page says how many `bought` bodies it leaves out without being told what they are; `electronics=False` on screws and bearings takes them out of that count. Nothing is guessed from names.
+
+The buttons set the eyes of the list, so taking apart never brings a hidden body back. Marks of findings stay.
+
 **Take apart** is one slider over the order in which the state comes apart, as [`check`](check.md#does-it-come-apart) found it (its title says whether it is good to print; without kept answers the first page takes as long as that part of `check`). The line under the slider names the move (no directions: the tool does not know which side of a product is its front), a part that is out goes on past its checked way until it is clear of the rest, and the view backs off to show it all unless you have turned or zoomed it. A group that comes off as one is taken apart once it is out: tap a part of it and the group goes out first, then the part. "Back" and "Forward" go by one move, "Assemble all" puts everything back.
 
 - **A tap on a body**, while this panel is open (else it only names the body), selects it, and the same slider now takes out this body: first only what it waits for, then the body. What is out stays out. A tap beside the model gives the slider back to the whole: to the right the rest comes apart, to the left what is out goes back.

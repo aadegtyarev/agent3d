@@ -122,6 +122,9 @@ class Body:
     print_down: object = field(default=None, repr=False, compare=False)
     """the side of a printed body that goes on the bed: "-Z", "+X"… or three
     numbers, in the axes of the scene; None: the tool proposes one"""
+    electronics: bool = field(default=None, repr=False, compare=False)
+    """is it one of the electronics that the page of `view` can show alone; None:
+    told by wires, board material and power_w. No answer depends on it"""
     power_w: object = field(default=None, repr=False, compare=False)
     """the heat the body gives off, W: a number or (typical, peak); read by
     `heat` only, as max_c"""
@@ -145,6 +148,8 @@ class Body:
         return (self.print_color or self.color or "").lower() or None
 
     def __post_init__(self):
+        if self.electronics not in (None, True, False):
+            raise ValueError(f"Body.electronics is not True or False: {self.electronics!r}")
         if not isinstance(self.base_mm, (dict, type(None))):
             raise ValueError(f"Body.base_mm is not {{ID: (mm, why)}}: {self.base_mm!r}")
         for other, base in (self.base_mm or {}).items():

@@ -92,7 +92,7 @@ function free(panel) {
 function extent(camera) {
   const all = boxes(), seen = [];
   for (const [id, group] of Object.entries(bodies())) {
-    if (!group.visible) continue;
+    if (!group.visible || !group.front.material.visible) continue;  // a step, the tree
     const corners = shifted(all[id], group.position.toArray());
     for (let i = 0; i < 8; i++) {
       seen.push(viewer.vector3(...[0, 1, 2].map((a) => corners[(i >> a) & 1][a])).project(camera));
@@ -113,6 +113,7 @@ function fit(panel) {
   }
   const camera = viewer.rendered.camera.getCamera();
   const seen = extent(camera), room = free(panel);
+  if (!Number.isFinite(seen[0][0])) return;  // nothing is seen
   const middle = (range) => (range[0] + range[1]) / 2, length = (range) => range[1] - range[0];
   const scale = Math.min(length(room[0]) / length(seen[0]), length(room[1]) / length(seen[1]),
     home.zoom / viewer.getCameraZoom());

@@ -1,0 +1,103 @@
+"""The views of the page of `view`: which bodies each button shows
+(visual/page.py) and how a tap goes through a see-through body (visual/views.js,
+run by node with a stand-in viewer)."""
+# Copyright (C) 2026 the agent3d authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import json
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+from agent3d import Body, Instance, cad
+from agent3d.visual import page
+
+VIEWS = Path(__file__).parents[1] / "agent3d" / "visual" / "views.js"
+BOX = (0, 1, 0, 1, 0, 1)
+
+
+def parts(**bodies):
+    return [Instance(name, BOX, body=body) for name, body in bodies.items()]
+
+
+def views(shown):
+    return {view["title"]: view for view in page.views(shown)}
+
+
+BOUGHT = dict(material="bought_generic", made="bought")
+
+
+class Views(unittest.TestCase):
+    def test_housing_is_what_is_made_for_the_product(self):
+        found = views(parts(lid=Body("petg", "printed"), plate=Body("al", "machined"),
+                            nut=Body(**BOUGHT), room=None))
+        self.assertEqual(list(found), ["All", "See-through", "No housing"])
+        self.assertEqual(found["See-through"]["ghost"], ["lid", "plate"])
+        self.assertEqual(found["No housing"]["off"], ["lid", "plate"])
+
+    def test_no_button_that_would_change_nothing(self):
+        self.assertEqual(page.views(parts(a=Body("petg", "printed"), b=Body("petg", "printed"))), [])
+        self.assertEqual(page.views(parts(nut=Body(**BOUGHT), ball=Body(**BOUGHT))), [])
+        self.assertEqual(page.views(parts(board=Body("pcb_fr4", "bought"))), [])
+
+    def test_electronics_is_told_by_what_is_declared(self):
+        wire = cad.wire("lead", [(0, 0, 0), (20, 0, 0)], ("a", "b"), 1.0)
+        found = views([wire, *parts(
+            board=Body("pcb_fr4", "bought"), kicad=Body(source="x.kicad_pcb", **BOUGHT),
+            motor=Body(power_w=(0, 2), **BOUGHT), led=Body(power_w=0.1, **BOUGHT),
+            camera=Body(electronics=True, power_w=0, **BOUGHT),
+            nut=Body(power_w=0, **BOUGHT), bearing=Body(**BOUGHT),
+            shim=Body(electronics=False, power_w=1, **BOUGHT),
+            tank=Body("petg", "printed", power_w=5), clip=Body("petg", "printed", electronics=True),
+            room=None)])["Electronics"]
+        self.assertEqual(found["off"], ["bearing", "nut", "room", "shim", "tank"])
+        # the nut and the bearing: nothing says what they are
+        self.assertEqual(found["note"], "Not shown, unmarked bought bodies: 2")
+
+    def test_the_mark_is_no_part_of_a_version(self):
+        marked = Body(electronics=True, **BOUGHT)
+        self.assertEqual((repr(marked), marked), (repr(Body(**BOUGHT)), Body(**BOUGHT)))
+        with self.assertRaises(ValueError):
+            Body(electronics="no")
+
+
+# The viewer: two bodies with their eyes; a pick takes the first whose is open.
+STUB = """
+const seen = { "/m/lid": true, "/m/board": true };
+const groups = Object.fromEntries(Object.keys(seen).map((path) => [path, { front: { material: {
+  get visible() { return seen[path]; } } }, edgeMaterial: {} }]));
+const viewer = { rendered: { nestedGroup: { groups } }, update() {},
+  setState(path, [face]) { seen[path] = !!face; } };
+const DATA = { views: [] };
+let picked;
+const pick = () => { picked = Object.keys(seen).find((path) => seen[path]); };
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class Tap(unittest.TestCase):
+    def js(self, code):
+        done = subprocess.run(["node", "-e", STUB + VIEWS.read_text(encoding="utf-8") + code
+                               + "console.log(JSON.stringify([picked, seen]));"],
+                              capture_output=True, text=True, check=True)
+        return json.loads(done.stdout)
+
+    def test_a_tap_takes_what_is_behind_a_see_through_body(self):
+        picked, seen = self.js('show({ ghost: ["lid"] }); pickThrough(pick);')
+        self.assertEqual((picked, seen), ("/m/board", {"/m/lid": True, "/m/board": True}))
+
+    def test_with_nothing_behind_it_takes_the_see_through_body(self):
+        picked, _ = self.js('show({ ghost: ["lid"] }); viewer.setState("/m/board", [0, 0]);'
+                            'pickThrough(pick);')
+        self.assertEqual(picked, "/m/lid")
+
+    def test_a_tap_opens_no_eye_that_was_closed(self):
+        _, seen = self.js('show({ ghost: ["lid"] }); viewer.setState("/m/lid", [0, 0]);'
+                          'pickThrough(pick);')
+        self.assertFalse(seen["/m/lid"])
+        _, seen = self.js('show({ off: ["lid"] }); pickThrough(pick); show({});')
+        self.assertTrue(seen["/m/lid"], "All opens every eye")
+
+
+if __name__ == "__main__":
+    unittest.main()

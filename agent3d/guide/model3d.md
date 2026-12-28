@@ -25,6 +25,7 @@
 | `thread` | `True` for a thread |
 | `print_down` | the side of a printed body that goes on the bed: `"-Z"`, `"+X"`… or three numbers; see [printing](printing.md) |
 | `power_w`, `max_c`, `sink`, `surface_cm2` | heat given off, the highest temperature allowed, where the heat goes by touching, the area of fins, for [`heat`](heat.md) only; changing them recalculates nothing else |
+| `electronics` | `True` or `False`: is it one of the electronics that [the page](picture.md#the-buttons-of-views) can show alone; without it the page tells by wires, board material and `power_w`. Changing it recalculates nothing |
 | `color` | `"#c8403c"`, the colour in [picture and view](picture.md); without it a palette colour that tells neighbours apart. Changing it recalculates nothing |
 | `print_color` | `"#f4f4f2"`, the colour of the plastic where `color` only tells bodies apart in pictures; without it `color`. [Plates](printing.md#export-3mf) and `parts` go by it |
 | `base_mm` | `{ID: (mm, why)}`: [a shorter length for shrinkage in one pair](check.md#a-base-for-one-pair) |

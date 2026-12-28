@@ -14,6 +14,7 @@ from . import layers, model
 
 _HERE = Path(__file__).parent
 _STILL = [[0, 0, 0], [0, 0, 0, 1]]
+_HOUSING = ("printed", "machined")  # made for this product
 
 
 def _numbers(array):
@@ -65,6 +66,39 @@ def _tree(title, parts, colours):
     return dict(version=3, name=root[1:], id=root, parts=leaves, loc=_STILL, bb=box)
 
 
+def _electric(part):
+    """What the project says (Body.electronics), else what it declared: a wire
+    of cad.wire and, unless printed or machined, a body of a KiCad board, of
+    board material or one that takes power."""
+    body = part.body
+    if body and body.electronics is not None:
+        return body.electronics
+    if part.wire or not body or body.made in _HOUSING:
+        return bool(part.wire)
+    power = body.power_w if isinstance(body.power_w, (tuple, list)) else (body.power_w or 0,)
+    return (body.material == "pcb_fr4" or str(body.source).endswith(".kicad_pcb")
+            or max(power) > 0)
+
+
+def views(parts):
+    """The buttons of the page that show a group of bodies: {title, off: keys
+    not shown, ghost: keys see-through, note}; none that would change nothing."""
+    every = {layers.key(part.id) for part in parts}
+    housing = {layers.key(part.id) for part in parts
+               if part.body and part.body.made in _HOUSING}
+    electric = {layers.key(part.id) for part in parts if _electric(part)}
+    found = []
+    if housing and housing < every:
+        found += [dict(title="See-through", ghost=sorted(housing)),
+                  dict(title="No housing", off=sorted(housing))]
+    if electric and electric < every:
+        unsaid = sum(1 for part in parts if part.body and part.body.made == "bought"
+                     and part.body.electronics is None and not _electric(part))
+        found.append(dict(title="Electronics", off=sorted(every - electric),
+                          note=f"Not shown, unmarked bought bodies: {unsaid}" if unsaid else ""))
+    return [dict(title="All"), *found] if found else []
+
+
 def _inline(value):
     return json.dumps(value).replace("<", "\\u003c")
 
@@ -80,9 +114,9 @@ def write(path, title, parts, colours, data):
             ("CSS", (vendor / "three-cad-viewer.css").read_text(encoding="utf-8")),
             ("JS", (vendor / "three-cad-viewer.min.js").read_text(encoding="utf-8")),
             *((name.upper(), (_HERE / f"{name}.js").read_text(encoding="utf-8"))
-              for name in ("steps", "apart", "layers")),
+              for name in ("steps", "apart", "layers", "views")),
             # No "<": a name must not end or open anything inside the script.
-            ("DATA", _inline(data)), ("SHAPES", _inline(_tree(title, parts, colours)))):
+            ("DATA", _inline(dict(data, views=views(parts)))), ("SHAPES", _inline(_tree(title, parts, colours)))):
         text = text.replace(f"@{key}@", value)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(text, encoding="utf-8")

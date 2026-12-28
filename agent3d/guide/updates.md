@@ -4,6 +4,11 @@
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
+## 28.12.2026: views in one tap
+
+- The page of [`view`](picture.md#the-buttons-of-views) has the buttons All, See-through, No housing and Electronics.
+- New optional `Body(electronics=True/False)`: tap Electronics on the page and mark what is missing there (a camera, a connector, a button) or does not belong. It recalculates nothing.
+
 ## 28.12.2026: a KiCad board
 
 - [`kicad.read_board`](kicad.md) puts a `.kicad_pcb` (KiCad 6 or newer) into the model: if the project draws a board by hand as boxes and has its KiCad file, take the file.
