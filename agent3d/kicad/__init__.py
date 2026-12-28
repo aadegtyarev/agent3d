@@ -30,6 +30,8 @@ LARGE = (3.0, 8.0)
 """a component this high above its side, or this long, is a body of its own"""
 THROUGH = 0.1
 """mm a model reaches past the other face before it counts as leads"""
+SIDES = ("board", "top", "bottom")
+PARTLY = "one of its models is not drawn: "
 
 
 @dataclass(frozen=True)
@@ -49,11 +51,13 @@ class Board:
     merged: dict
     """ID of a merged body -> the references in it"""
     missing: dict
-    """reference -> why it has no body: nothing is drawn for it"""
+    """reference -> why nothing is drawn for it, or for one of its models"""
     misplaced: dict
     """reference -> mm between its model and its footprint"""
     not_fitted: tuple
     """the references marked "do not populate" """
+    skipped: tuple = ()
+    """the footprints with no pad to solder and no model: logos, mounting holes"""
     large: tuple = LARGE
     """(height, side) from which a component is a body of its own"""
 
@@ -72,10 +76,11 @@ def _placed(model):
                                       ("rotate", (0, 0, 0))))
 
 
-def _on_board(shape, footprint, model, thickness):
-    """The model where the footprint holds it, as KiCad's STEP export does."""
+def _on_board(shape, footprint, model, thickness, stand_in):
+    """The model where the footprint holds it, as KiCad's STEP export does;
+    stand_in: a STEP read for a VRML, whose scale is then not applied."""
     offset, scale, rotation = _placed(model)
-    if scale != (1, 1, 1):
+    if scale != (1, 1, 1) and not stand_in:
         shape = bd.scale(shape, by=scale)
     x, y, *angle = pcb.values(footprint, "at")
     bottom = pcb.is_bottom(footprint)
@@ -117,7 +122,7 @@ def component(footprint, height, thickness, finder, cache):
             return None, None if not height else "no courtyard and no pads to stand on"
         z = (-height, 0) if pcb.is_bottom(footprint) else (thickness, thickness + height)
         return cad.box(*yard, *z), None
-    shapes, why = [], "the footprint has no 3D model"
+    shapes, lost = [], []
     for model in pcb.every(footprint, "model"):
         if "hide" in model or pcb.values(model, "hide") == ["yes"]:
             continue
@@ -125,12 +130,15 @@ def component(footprint, height, thickness, finder, cache):
         path = finder.find(written)
         shape = path and shape_of(path, cache)
         if shape is None:
-            why = f"model not readable: {path.name}" if path else finder.why(written)
+            lost.append(f"model not readable: {path.name}" if path else finder.why(written))
             continue
-        shapes.append(_on_board(shape, footprint, model, thickness))
-    if len(shapes) < 2:
-        return (shapes[0], None) if shapes else (None, why)
-    return bd.Compound([solid for one in shapes for solid in one.solids()]), None
+        stand_in = written.lower().endswith(".wrl") and path.suffix.lower() != ".wrl"
+        shapes.append(_on_board(shape, footprint, model, thickness, stand_in))
+    if not shapes:
+        return None, "; ".join(lost) or "the footprint has no 3D model"
+    shape = shapes[0] if len(shapes) == 1 else bd.Compound(
+        [solid for one in shapes for solid in one.solids()])
+    return shape, PARTLY + "; ".join(lost) if lost else None
 
 
 def _away(shape, yard):
@@ -146,19 +154,33 @@ def extent(shape, bottom, thickness):
     return -z0 if bottom else z1 - thickness, max(x1 - x0, y1 - y0)
 
 
+def _sunk(shape, bottom, thickness):
+    """Does it reach from its face into the board's thickness or beyond?"""
+    z0, z1 = cad.bounds(shape)[4:]
+    return z1 > THROUGH if bottom else z0 < thickness - THROUGH
+
+
 def _fitted(shape, bottom, own, large, slab, thickness):
-    """(the solid to draw, whether it is a body of its own): leads stay, what
-    sinks into the board goes; a small part on one side is its box."""
+    """(the solid to draw, whether it is a body of its own): what the board's
+    material takes is cut away; a small part that stays on its side is its box.
+    A small part that hangs beside the board or in a hole of it keeps its solid
+    and is a body of its own: a box from the face would lose what hangs."""
     x0, x1, y0, y1, z0, z1 = cad.bounds(shape)
     height, side = extent(shape, bottom, thickness)
     past = z1 - thickness if bottom else -z0
     own = own or height >= large[0] or side >= large[1]
     low, high = (z0, min(z1, 0.0)) if bottom else (max(z0, thickness), z1)
-    if not own and past <= THROUGH and high - low > 1e-3:
-        return cad.box(x0, x1, y0, y1, low, high), False
+    boxed = not own and past <= THROUGH and high - low > 1e-3
+    box = cad.box(x0, x1, y0, y1, low, high) if boxed else None
+    if boxed and not _sunk(shape, bottom, thickness):
+        return box, False
     if z0 < thickness - 1e-3 and z1 > 1e-3:
         solids = (shape - slab).solids()
         shape = bd.Compound(solids) if solids else None
+    if boxed:
+        if shape is None or not _sunk(shape, bottom, thickness):
+            return box, False
+        own = True
     return shape, own
 
 
@@ -180,12 +202,28 @@ def _weighed(parts, mass_g):
 
 def _refuse(footprints, own, heights, bodies, name):
     """A reference that the board does not have is a mistake, not nothing."""
-    for pattern in (*own, *heights, *(k for k in bodies if k not in ("board", "top", "bottom"))):
+    for pattern in (*own, *heights, *(k for k in bodies if k not in SIDES)):
         if not any(fnmatchcase(reference, pattern) for reference in footprints):
             raise ValueError(f"{name}: the board has no component {pattern!r}")
     unknown = {key for changed in bodies.values() for key in changed} - {f.name for f in fields(Body)}
     if unknown:
         raise ValueError(f"{name}: bodies= names what a Body does not have: {sorted(unknown)}")
+
+
+def _idle(name, argument, patterns, footprints, gone):
+    """An entry that would change nothing is refused; gone: {reference: why}."""
+    for pattern in patterns:
+        matched = [reference for reference in footprints if fnmatchcase(reference, pattern)]
+        if all(reference in gone for reference in matched):
+            raise ValueError(f"{name}: {argument}= names {pattern!r}, which has no body: "
+                             f"{gone[matched[0]]}")
+
+
+def _changed(reference, bodies):
+    """The fields of Body that bodies= gives this component."""
+    return {key: value for pattern, changed in bodies.items()
+            if pattern not in SIDES and fnmatchcase(reference, pattern)
+            for key, value in changed.items()}
 
 
 def _made(name, source, tree, finder, cache, at, own, large, heights, bodies, mass_g, min_hole):
@@ -200,10 +238,12 @@ def _made(name, source, tree, finder, cache, at, own, large, heights, bodies, ma
     def solid(id, shape, body):
         return cad.solid(id, shape.moved(place), body)
 
-    sides, merged, missing, misplaced, unfitted, own_parts = {}, {}, {}, {}, [], []
+    sides, merged, missing, partly, misplaced, own_parts = {}, {}, {}, {}, {}, []
+    unfitted, skipped, zero = [], [], []
     for reference, footprint in footprints.items():
         height = _given(reference, heights)
         if height is None and not pcb.is_component(footprint):
+            skipped.append(reference)
             continue
         if pcb.not_fitted(footprint):
             unfitted.append(reference)
@@ -212,27 +252,41 @@ def _made(name, source, tree, finder, cache, at, own, large, heights, bodies, ma
         if shape is None:
             if why:
                 missing[reference] = why
+            else:
+                zero.append(reference)
             continue
+        if why:
+            partly[reference] = why
         yard = courtyard(footprint)
         if yard and (away := _away(shape, yard)) > 1:
             misplaced[reference] = round(away, 1)
         bottom = pcb.is_bottom(footprint)
-        chosen = reference in bodies or any(fnmatchcase(reference, p) for p in own)
+        changed = _changed(reference, bodies)
+        chosen = any(fnmatchcase(reference, p)
+                     for p in (*own, *(key for key in bodies if key not in SIDES)))
         shape, alone = _fitted(shape, bottom, chosen, large, slab, thickness)
         if shape is None:
             missing[reference] = "its model lies wholly inside the board"
         elif alone:
-            own_parts.append(solid(f"{name}.{reference}", shape,
-                                   replace(base, **bodies.get(reference, {}))))
+            own_parts.append(solid(f"{name}.{reference}", shape, replace(base, **changed)))
         else:
             side = "bottom" if bottom else "top"
             sides.setdefault(side, []).extend(shape.solids())
             merged.setdefault(f"{name}.{side}", []).append(reference)
-    for reference in set(bodies) & {*missing, *unfitted}:
-        raise ValueError(f"{name}: bodies= names {reference}, which has no body: "
-                         f"{missing.get(reference, 'it is not populated')}")
+    dnp = dict.fromkeys(unfitted, "it is not populated")
+    gone = {**missing, **dnp, **dict.fromkeys(zero, "its height is 0"),
+            **dict.fromkeys(skipped, "it has no pads to solder and no 3D model")}
+    _idle(name, "heights", heights, footprints, dnp)
+    # A lost model does not refuse own=: it is named in `missing`, and a broken
+    # download must not stop the board. bodies= would lose its power, so it does.
+    _idle(name, "own", own, footprints,
+          {reference: why for reference, why in gone.items() if reference not in missing})
+    _idle(name, "bodies", [key for key in bodies if key not in SIDES], footprints, gone)
+    for side in set(bodies) & {"top", "bottom"} - set(sides):
+        raise ValueError(f"{name}: bodies= names {side!r}, and no small components are merged "
+                         "on that side")
     # What is not drawn is still on the board: `heat` names it with the board.
-    board = replace(base, material="pcb_fr4", color="#2e7d4f", components=tuple(missing) or None)
+    board = replace(base, material="pcb_fr4", color="#2e7d4f", undrawn=tuple(missing) or None)
     parts = [solid(name, slab, replace(board, **bodies.get("board", {}))), *own_parts]
     parts += [solid(f"{name}.{side}", bd.Compound(solids), replace(
         base, **{"components": tuple(merged[f"{name}.{side}"]), **bodies.get(side, {})}))
@@ -245,8 +299,9 @@ def _made(name, source, tree, finder, cache, at, own, large, heights, bodies, ma
         instances=tuple(parts),
         pairs=tuple(Pair(part.id, name, "glued", "soldered on the board") for part in parts[1:]),
         mated=_overlapping(parts), size=(corner[1] - corner[0], corner[3] - corner[2], thickness),
-        holes=holes, merged={id: tuple(refs) for id, refs in merged.items()}, missing=missing,
-        misplaced=misplaced, not_fitted=tuple(unfitted), large=tuple(large))
+        holes=holes, merged={id: tuple(refs) for id, refs in merged.items()},
+        missing={**missing, **partly}, misplaced=misplaced, not_fitted=tuple(unfitted),
+        skipped=tuple(skipped), large=tuple(large))
 
 
 def _files(footprints, finder):
@@ -256,7 +311,8 @@ def _files(footprints, finder):
     for written in sorted({str(model[1]) for footprint in footprints
                            for model in pcb.every(footprint, "model")}):
         path = finder.find(written)
-        found.append((written, str(path), path and sha256(path.read_bytes()).hexdigest()))
+        found.append((written, str(path), sha256(path.read_bytes()).hexdigest() if path
+                      else finder.why(written)))
     return found
 
 
@@ -276,8 +332,12 @@ def _say(name, found):
           f"their own (higher than {height:g} mm or longer than {side:g} mm, or asked for), "
           f"{count} are merged by side", file=sys.stderr)
     for reference, why in found.missing.items():
-        print(f"[kicad] {name}: {reference} is NOT in the model: {why}; or give heights="
-              f'{{"{reference}": mm}}', file=sys.stderr)
+        said = (f"is PARTLY in the model: {why}" if why.startswith(PARTLY) else
+                f'is NOT in the model: {why}; or give heights={{"{reference}": mm}}')
+        print(f"[kicad] {name}: {reference} {said}", file=sys.stderr)
+    if found.skipped:
+        print(f"[kicad] {name}: no pads to solder and no model, not drawn: "
+              f"{', '.join(found.skipped)}", file=sys.stderr)
     for reference, away in found.misplaced.items():
         print(f"[kicad] {name}: the model of {reference} lies {away:g} mm outside its footprint",
               file=sys.stderr)
@@ -302,7 +362,8 @@ def read_board(name, board, *, models=(), library=False, at=None, own=(), large=
     which any component is one. heights: {reference: mm} above the board, over
     its courtyard, instead of a model; 0: nothing there. bodies: {reference,
     "board", "top" or "bottom": fields of Body}, as power_w and max_c; a
-    reference named here is a body of its own. mass_g: the weighed board with
+    component named here, by reference or pattern, is a body of its own. An
+    entry that could never change anything is refused (guide/kicad.md). mass_g: the weighed board with
     its parts, shared by volume. min_hole_mm: a plated hole this wide is drilled
     into the board, unplated ones always.
     """

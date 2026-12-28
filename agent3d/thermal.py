@@ -651,6 +651,20 @@ def _notes(spec, bodies, load, over_built, doubtful_hull):
     return [note for note in notes if note]
 
 
+def _within(bodies, no_power):
+    """{body: its components that have no power}: what a board does not draw,
+    and what is merged into a body that got none."""
+    found = {}
+    for one in bodies:
+        body = one["part"].body
+        if body is None:
+            continue
+        merged = body.components if one["id"] in no_power else None
+        if refs := [*(body.undrawn or ()), *(merged or ())]:
+            found[one["id"]] = refs
+    return found
+
+
 def answer(scene, state):
     """The whole answer about the enclosure of the scene in one state."""
     scene = in_state(scene, state)
@@ -663,8 +677,7 @@ def answer(scene, state):
     no_power = [one["id"] for one in bodies
                 if one["power"] is None and not one["wall"] and one["part"].body is not None
                 and one["part"].body.made == "bought" and not one["part"].body.thread]
-    within = {one["id"]: list(one["part"].body.components) for one in bodies
-              if one["id"] in no_power and one["part"].body.components}
+    within = _within(bodies, no_power)
     unpowered = dict(no_power=no_power, **({"no_power_within": within} if within else {}))
     if not any(one["power"] for one in bodies):
         return dict(result="unknown", **unpowered,

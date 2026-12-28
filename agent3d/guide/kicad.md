@@ -23,11 +23,13 @@ The lower left corner of the outline's box, seen from above as in KiCad, is x = 
 
 | Body | What it is |
 |---|---|
-| `main` | the board: outline with cut-outs, unplated holes and plated ones from `min_hole_mm` (2 mm); vias are ignored |
+| `main` | the board: outline with cut-outs and islands in them, unplated holes and plated ones from `min_hole_mm` (2 mm); vias are ignored |
 | `main.J1` | a component of its own: from 3 mm above its side or 8 mm long (`large=(height, side)`), or named in `own` or `bodies`; its real solids, leads through the board too |
-| `main.top`, `main.bottom` | the other components of a side, each as a box |
+| `main.top`, `main.bottom` | the other components of a side: each a box of its model from the board's face; one with leads past the other face keeps its real solids |
 
-`main.merged` says which references are in the merged bodies. Components marked "do not populate" are left out (`main.not_fitted`).
+A small component that hangs below its face beside the board or in a hole of it (a mid-mount socket) is a body of its own.
+
+`main.merged` says which references are in the merged bodies. Components marked "do not populate" are left out (`main.not_fitted`), and so are footprints with no pad to solder and no model: logos, mounting holes (`main.skipped`).
 
 | Argument | |
 |---|---|
@@ -38,7 +40,7 @@ The lower left corner of the outline's box, seen from above as in KiCad, is x = 
 | `bodies={"U1": {"power_w": 1, "max_c": 85}}` | fields of [`Body`](model3d.md#bodies); also `"board"`, `"top"`, `"bottom"` |
 | `mass_g=25` | the weighed board with its parts, shared by volume: [`rest`](rest.md) needs masses |
 
-**A component without a model is not in the model at all:** stderr and `main.missing` name it with the reason; give its height in `heights` from the datasheet. `main.misplaced` names a model that lies over 1 mm outside its footprint: look at it.
+**A component without a model is not in the model at all:** stderr and `main.missing` name it with the reason (not found, not readable, a download that failed); give its height in `heights` from the datasheet. A component of which one of several models is lost is drawn by the others and named there too. Refused by name: an entry of `own`, `heights` or `bodies` for a part that is not populated; of `own` or `bodies` for one of height 0 or with nothing to solder and no model; of `bodies` for one without a model (its power would be lost). `main.misplaced` names a model that lies over 1 mm outside its footprint: look at it.
 
 **Clearances.** A board's sizes are drawings, not measurements (`measured=False`, `source` the file): 1 mm is added to every required clearance. A post in a hole touches by design: `Pair("main", "tray", "slides", "on the posts")`. The overlaps among the board's own bodies are in `main.mated`: put it into every state.
 
@@ -51,7 +53,7 @@ uv run agent3d board --pcb board.kicad_pcb --models 3d          # a line per com
 uv run agent3d board --pcb board.kicad_pcb --models 3d --json   # everything, with places and nets
 ```
 
-No `model3d.py` is needed. Each component: reference, value, its other fields as they are (projects name the part number differently), footprint, side, place, size and height or why there is no model, the net of every pad. Text only counts the small resistors and capacitors.
+No `model3d.py` is needed. Each component: reference, value, its other fields as they are (projects name the part number differently), footprint, side, place, size and height or why there is no model, the net of every pad. Text only counts the small resistors and capacitors that have their models.
 
 ## Heat of a board
 
@@ -60,11 +62,11 @@ agent3d computes no power and looks nothing up: the mode of work and the current
 1. Take the list of `agent3d board`; find what can heat: regulators, chargers, power switches, radio modules, motor drivers, diodes and resistors in the power path.
 2. Read their datasheets. Ask the person for the currents and the mode.
 3. A linear regulator: (Vin − Vout) · I. A switching one: Pout · (1 / efficiency − 1). A switch or a resistor: I² · R.
-4. Write `bodies={"U1": {"power_w": …, "max_c": …}}` with the source and the assumed current in a comment. What is not known stays unknown, not zero: [`heat`](heat.md) lists it in `no_power`, with the references in `no_power_within`.
+4. Write `bodies={"U1": {"power_w": …, "max_c": …}}` with the source and the assumed current in a comment. What is not known stays unknown, not zero: [`heat`](heat.md) lists it in `no_power`, with the references in `no_power_within`; `power_w` on `"board"` does not cover the components that are not drawn.
 
 ## KiCad's library
 
-A model path under `${KICAD8_3DMODEL_DIR}` and the like is looked for in `models`, then in an installed KiCad, then, only with `library=True` (`--library`), in [kicad-packages3D](https://gitlab.com/kicad/libraries/kicad-packages3D) on the net. Downloads are kept in `kicad-library/` beside model3d.py and not asked for again; a file the library does not have leaves a `.absent` mark there. Commit the folder and the check needs no net. The models are [CC-BY-SA 4.0 with an exception](https://www.kicad.org/libraries/license/) for designs that use them: passing the folder on is under that licence.
+A model path under `${KICAD8_3DMODEL_DIR}` and the like is looked for in `models`, then in an installed KiCad, then, only with `library=True` (`--library`), in [kicad-packages3D](https://gitlab.com/kicad/libraries/kicad-packages3D) on the net. Downloads are kept in `kicad-library/` beside model3d.py and not asked for again; a file the library does not have leaves a `.absent` mark there; any other failed download is tried again by the next run. Commit the folder and the check needs no net. The models are [CC-BY-SA 4.0 with an exception](https://www.kicad.org/libraries/license/) for designs that use them: passing the folder on is under that licence.
 
 ## What it does not do
 

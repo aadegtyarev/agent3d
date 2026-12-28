@@ -135,6 +135,9 @@ class Body:
     components: tuple = field(default=None, repr=False, compare=False)
     """the names of the parts that one body stands for, as the small parts of a
     board's side: `heat` lists them where the body has no power_w"""
+    undrawn: tuple = field(default=None, repr=False, compare=False)
+    """the components on it that are not drawn and have no power of their own:
+    `heat` lists them whatever power the body has"""
 
     @property
     def plastic(self):

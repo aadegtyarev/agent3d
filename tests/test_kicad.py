@@ -1,6 +1,7 @@
 """A KiCad board as bodies (R-KICAD-*): small boards written by hand, so that
 every place is known without the code."""
 import contextlib
+import http.client
 import io
 import json
 import math
@@ -74,6 +75,17 @@ class Outline(Folder):
         area = 40 * 30 - 2 * (25 - math.pi * 25 / 4) - math.pi * 16 - 100
         self.assertAlmostEqual(cad.volume(found.instances[0].shape), area * 1.6, 3)
 
+    def test_an_island_in_a_cut_out_is_board(self):
+        outline = (rectangle(100, 100, 140, 130) + rectangle(105, 105, 135, 125)
+                   + rectangle(110, 110, 120, 120))
+        found = self.read(board(outline=outline))
+        self.assertAlmostEqual(cad.volume(found.instances[0].shape), (1200 - 600 + 100) * 1.6, 3)
+
+    def test_an_oval_drill_of_one_size_is_round(self):
+        found = self.read(board(footprint("H1", (110, 120, 0),
+                                          pads=pad("np_thru_hole", drill="oval 3"))))
+        self.assertEqual([d for _, d in found.holes], [3])
+
     def test_an_open_outline_is_refused(self):
         with self.assertRaisesRegex(ValueError, "open at"):
             self.read(board(outline=line((100, 100), (140, 100)) + line((140, 100), (140, 130))))
@@ -142,10 +154,68 @@ class Components(Folder):
         self.assertIn("gone.step", found.missing["C5"])
         self.assertEqual(found.not_fitted, ("C4",))
         self.assertIn("C3 is NOT in the model", self.said)
-        self.assertEqual(found.instances[0].body.components, ("C3", "C5"))
+        self.assertEqual(found.instances[0].body.undrawn, ("C3", "C5"))
         closed = self.read(parts, heights={"C3": 11, "C5": 0})
         self.assertEqual(closed.missing, {})
         self.assertBox(self.part(closed, "main.C3").bounds, (9, 11, 19, 21, 1.6, 12.6))
+
+    def test_a_small_part_beside_the_board_keeps_what_hangs(self):
+        bd.export_step(cad.box(-2, 2, -1, 1, -1, 1.5), self.folder / "3d" / "mid.step")
+        found = self.read(board(footprint("J1", (100, 110, 0), models=[("mid.step", *PLAIN)])))
+        self.assertBox(self.part(found, "main.J1").bounds, (-2, 2, 19, 21, 0.6, 3.1))
+        self.assertAlmostEqual(cad.volume(self.part(found, "main.J1").shape), 4 * 2 * 2.5 - 2 * 2 * 1)  # less the board
+
+    def test_one_lost_model_of_several_is_named(self):
+        parts = board(footprint("U1", (110, 110, 0),
+                                models=[(BRICK, *PLAIN), ("gone.step", *PLAIN)]))
+        found = self.read(parts)
+        self.assertEqual(found.merged, {"main.top": ("U1",)})
+        self.assertIn("gone.step", found.missing["U1"])
+        self.assertIn("U1 is PARTLY in the model", self.said)
+        self.assertIsNone(found.instances[0].body.undrawn)
+
+    def test_a_broken_model_is_missing_and_the_rest_is_read(self):
+        step = (self.folder / "3d" / BRICK).read_bytes()
+        (self.folder / "3d" / "half.step").write_bytes(step[:len(step) // 2])
+        (self.folder / "3d" / "odd.wrl").write_text("point [ 0 0 e ]")
+        found = self.read(board(
+            footprint("U1", (110, 110, 0), models=[("half.step", *PLAIN)]),
+            footprint("U2", (115, 110, 0), models=[("odd.wrl", *PLAIN)]),
+            footprint("U3", (120, 110, 0), models=[("", *PLAIN)]),
+            footprint("U4", (125, 110, 0), models=[("${KIPRJMOD}/", *PLAIN)]),
+            footprint("U5", (130, 110, 0), models=[(BRICK, *PLAIN)])))
+        self.assertEqual(sorted(found.missing), ["U1", "U2", "U3", "U4"])
+        self.assertIn("not readable: half.step", found.missing["U1"])
+        self.assertEqual(found.merged, {"main.top": ("U5",)})
+
+    def test_a_comment_in_vrml_is_not_read(self):
+        (self.folder / "3d" / "led.wrl").write_text("# scale each\npoint [ 0 0 0, 1 1 1 ]")
+        found = self.read(board(footprint("D1", (110, 110, 0), models=[("led.wrl", *PLAIN)])),
+                          own=("D1",))
+        self.assertBox(self.part(found, "main.D1").bounds, (10, 12.54, 20, 22.54, 1.6, 4.14))
+
+    def test_the_scale_of_a_vrml_is_not_put_on_the_step_beside_it(self):
+        model = ("brick.wrl", "0 0 0", ".3937 .3937 .3937", "0 0 0")
+        found = self.read(board(footprint("U1", (110, 110, 0), models=[model])), own=("U1",))
+        self.assertBox(self.part(found, "main.U1").bounds, (10, 14, 20, 21, 1.6, 3.6))
+
+    def test_every_entry_works_or_is_refused(self):
+        parts = board(footprint("U1", (110, 110, 0), models=[(BRICK, *PLAIN)]),
+                      footprint("C2", (120, 110, 0), attr="smd dnp"),
+                      footprint("H1", (130, 110, 0), pads=pad("np_thru_hole", drill=1)))
+        found = self.read(parts, bodies={"U*": {"power_w": 2}})
+        self.assertEqual(self.part(found, "main.U1").body.power_w, 2)
+        self.assertEqual(found.skipped, ("H1",))
+        self.assertIn("not drawn: H1", self.said)
+        for wrong, why in (
+                (dict(bodies={"U1": {"power_w": 1}}, heights={"U1": 0}), "height is 0"),
+                (dict(bodies={"H1": {"power_w": 1}}), "no pads to solder"),
+                (dict(own=("H1",)), "no pads to solder"),
+                (dict(own=("C*",)), "not populated"),
+                (dict(heights={"C2": 3}), "not populated"),
+                (dict(bodies={"bottom": {"power_w": 1}}), "no small components")):
+            with self.subTest(wrong), self.assertRaisesRegex(ValueError, why):
+                self.read(parts, **wrong)
 
     def test_a_model_far_from_its_footprint_is_said(self):
         found = self.read(board(footprint("U1", (110, 110, 0),
@@ -251,6 +321,31 @@ class Library(Folder):
         found, calls = self.library(self.step, library=True)  # after the 404: not asked again
         self.assertEqual(calls, [])
 
+    def test_a_failed_download_says_why_and_is_asked_once(self):
+        two = board(*(footprint(f"U{n}", (105 + 5 * n, 110, 0), models=[(self.PATH, *PLAIN)])
+                      for n in (1, 2)))
+        for answer, why in (
+                (urllib.error.HTTPError("u", 429, "no", {}, None), "HTTP 429"),
+                (urllib.error.HTTPError("u", 500, "no", {}, None), "HTTP 500"),
+                (http.client.IncompleteRead(b"x"), "cut short"),
+                (TimeoutError(), "not reached"),
+                (self.step[:len(self.step) // 2], "not a STEP model"),
+                (urllib.error.HTTPError("u", 404, "no", {}, None), "not in KiCad's library")):
+            with self.subTest(why):
+                calls = []
+
+                def urlopen(url, timeout):
+                    calls.append(url)
+                    if isinstance(answer, Exception):
+                        raise answer
+                    return io.BytesIO(answer)
+                with mock.patch("urllib.request.urlopen", urlopen):
+                    found = self.read(two, library=True)
+                self.assertEqual(len(calls), 1)
+                self.assertTrue(all(why in found.missing[r] for r in ("U1", "U2")), found.missing)
+                self.assertEqual([p.name for p in self.folder.rglob("a.step*")
+                                  if not p.name.endswith(".absent")], [])
+
     def test_only_paths_of_a_kicad_variable_without_dots(self):
         for path in ("${HOME}/a.step", "lib/a.step", "${KICAD8_3DMODEL_DIR}/../../a.step",
                      "${KICAD8_3DMODEL_DIR}//etc/a.step"):
@@ -277,9 +372,10 @@ class Listing(Folder):
         self.assertEqual((rows["R1"]["size_mm"], rows["R1"]["height_mm"]), ([4, 1], 0.5))
         self.assertTrue(rows["C9"]["not_fitted"])
         short = brief(record)
-        self.assertEqual(short["small_passives"], {"C": 1, "R": 1})
+        self.assertEqual(short["small_passives"], {"R": 1})
         self.assertEqual(short["components"],
-                         ["U1 | TPS62 | U1_case | top | no model | MPN=TPS62A02"])
+                         ["U1 | TPS62 | U1_case | top | no model | MPN=TPS62A02",
+                          "C9 | NA(0R) | C9_case | top | no model | NOT FITTED"])
 
     def test_the_command_needs_no_model3d(self):
         path = self.folder / "board.kicad_pcb"
@@ -303,11 +399,19 @@ class Example(unittest.TestCase):
 
 class Heat(unittest.TestCase):
     def test_heat_names_the_components_without_power(self):
+        self.assertEqual(self.heat("")["no_power_within"], {"main": ["Q1"], "main.top": ["R1"]})
+
+    def test_power_of_the_board_does_not_cover_what_it_does_not_draw(self):
+        answer = self.heat(', "board": {"power_w": 1}')
+        self.assertEqual(answer["no_power"], ["main.top"])
+        self.assertEqual(answer["no_power_within"], {"main": ["Q1"], "main.top": ["R1"]})
+
+    def heat(self, more):
         model = '''
 from agent3d import Body, Enclosure, Scene, State, cad, kicad
 
 MAIN = kicad.read_board("main", "board.kicad_pcb", heights={"R*": 1, "U1": 1},
-                        bodies={"U1": {"power_w": 1, "max_c": 85}})
+                        bodies={"U1": {"power_w": 1, "max_c": 85}MORE})
 
 def load():
     wall = cad.box(-5, 45, -5, 35, -8, 14) - cad.box(-3, 43, -3, 33, -6, 12)
@@ -316,7 +420,7 @@ def load():
     return scene, {"s": State("s", (*MAIN.ids, "box"))}, {}
 '''
         with tempfile.TemporaryDirectory() as folder:
-            Path(folder, "model3d.py").write_text(model)
+            Path(folder, "model3d.py").write_text(model.replace("MORE", more))
             Path(folder, "board.kicad_pcb").write_text(board(
                 footprint("U1", (110, 110, 0)), footprint("R1", (120, 110, 0)),
                 footprint("Q1", (130, 110, 0))))
@@ -324,8 +428,7 @@ def load():
                                  capture_output=True, encoding="utf-8", cwd=ROOT)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             answer = json.loads(run.stdout)
-            self.assertEqual(sorted(answer["no_power"]), ["main", "main.top"])
-            self.assertEqual(answer["no_power_within"], {"main": ["Q1"], "main.top": ["R1"]})
+            return answer
 
 
 if __name__ == "__main__":

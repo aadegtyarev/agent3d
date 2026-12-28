@@ -174,14 +174,14 @@ def _faces(edges, name):
             point = wire.position_at(0)
             raise ValueError(f"{name}: the outline on Edge.Cuts is open at x {point.X:.2f}, "
                              f"y {-point.Y:.2f} (KiCad's coordinates)")
-    outers = []  # [face, its holes]
-    for face, wire in sorted(((bd.Face(w), w) for w in wires), key=lambda one: -one[0].area):
-        around = next((o for o in outers if o[0].distance_to(wire.position_at(0)) < 1e-6), None)
-        if around:
-            around[1].append(wire)
-        else:
-            outers.append((face, []))
-    return [bd.Face(face.outer_wire(), holes) for face, holes in outers]
+    rings = []  # (face, how many are round it, its holes), the biggest first
+    for face in sorted((bd.Face(w) for w in wires), key=lambda one: -one.area):
+        point = face.outer_wire().position_at(0)
+        around = [one for one in rings if one[0].distance_to(point) < 1e-6]
+        if len(around) % 2:  # a cut-out of the smallest round it; else material
+            around[-1][2].append(face.outer_wire())
+        rings.append((face, len(around), []))
+    return [bd.Face(face.outer_wire(), holes) for face, depth, holes in rings if not depth % 2]
 
 
 # --- the board itself -------------------------------------------------------
@@ -196,7 +196,7 @@ def _drills(footprints, min_hole):
                 continue
             x, y, *angle = values(pad, "at")
             width = sizes[0]
-            length = sizes[1] if "oval" in values(pad, "drill") else width
+            length = sizes[1] if "oval" in values(pad, "drill") and len(sizes) > 1 else width
             yield to(x, y), width, length, (angle or [0])[0]
 
 

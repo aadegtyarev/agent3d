@@ -2,6 +2,7 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import ctypes
+import http.client
 import os
 import pickle
 import re
@@ -24,6 +25,7 @@ INSTALLED = Path("/usr/share/kicad/3dmodels")
 KEPT = "kicad-library"
 """the folder of the project where models of the library are kept: not the cache,
 so that a project can commit it and be checked without the net"""
+_ABSENT = "; not in KiCad's library"
 _VARIABLE = re.compile(r"\$[{(](KICAD\d*_3DMODEL_DIR|KISYS3DMOD)[})]/(.+)")
 
 
@@ -43,7 +45,7 @@ class Finder:
         """home: the folder of the board; folders: the developer's; project: where
         KEPT lies; library: may it be asked on the net."""
         self.home, self.project, self.library = home, project, library
-        self.index, self.offline, self.in_library = {}, False, set()
+        self.index, self.offline, self.notes = {}, "", {}
         for folder in folders:
             if not folder.is_dir():
                 raise ValueError(f"models: there is no folder {folder}")
@@ -60,6 +62,8 @@ class Finder:
         of_kicad = _VARIABLE.fullmatch(written)
         expanded = os.path.expandvars(written.replace("${KIPRJMOD}", str(self.home)))
         name = expanded.rsplit("/", 1)[-1]
+        if name in ("", ".", ".."):
+            return None
         stem, _, suffix = name.rpartition(".")
         names = [f"{stem}.step", f"{stem}.stp", name] if suffix.lower() == "wrl" else [name]
         places = [(self.home / expanded).with_name(one) for one in names]
@@ -71,45 +75,55 @@ class Finder:
 
     def _library(self, path):
         """The STEP of KiCad's library, kept in the project, or None."""
-        path = Path(path).with_suffix(".step")
+        key, path = path.rsplit(".", 1)[0], Path(path).with_suffix(".step")
         if path.is_absolute() or ".." in path.parts:
             return None
         kept = self.project / KEPT / path
-        if kept.is_file():
-            return kept
-        self.in_library.add(path.name)
+        if not kept.is_file():
+            if not self.library:
+                self.notes[key] = "; KiCad's library has a place for it: library=True downloads it"
+            elif key not in self.notes:  # asked once, whatever came of it
+                self.notes[key] = self._download(path, kept)
+        return kept if kept.is_file() else None
+
+    def _download(self, path, kept):
+        """Keeps the file of the library; "" or why there is none."""
         absent = kept.with_name(kept.name + ".absent")
-        if not self.library or self.offline or absent.exists():
-            return None
+        if absent.exists() or self.offline:
+            return _ABSENT if absent.exists() else self.offline
         try:
             url = LIBRARY + urllib.parse.quote(path.as_posix())
             with urllib.request.urlopen(url, timeout=30) as answer:
                 data = answer.read()
         except urllib.error.HTTPError as error:
-            if error.code == 404:  # renamed or removed: not asked again
-                absent.parent.mkdir(parents=True, exist_ok=True)
-                absent.touch()
-            return None
+            if error.code != 404:
+                return f"; the download failed: HTTP {error.code}, run again later"
+            absent.parent.mkdir(parents=True, exist_ok=True)  # renamed or removed
+            absent.touch()
+            return _ABSENT
+        except http.client.HTTPException:
+            return "; the download was cut short, run again"
         except OSError as error:
-            self.offline = True
+            self.offline = f"; KiCad's library was not reached: {error}"
             print(f"[kicad] KiCad's library is not reached: {error}", file=sys.stderr)
-            return None
-        if not data.startswith(b"ISO-10303-21"):  # an HTML page is no model
-            return None
+            return self.offline
         kept.parent.mkdir(parents=True, exist_ok=True)
         part = kept.with_name(kept.name + ".part")
         part.write_bytes(data)
+        # an HTML page or half a file is no model, and is not kept
+        if not data.startswith(b"ISO-10303-21") or _loaded(part) is None:
+            part.unlink()
+            return "; what came from KiCad's library is not a STEP model"
         os.replace(part, kept)
-        return kept
+        return ""
 
     def why(self, written):
         """Why this path gave no file."""
         if written.startswith("kicad-embed:"):
             return "its model is embedded in the board file, which is not read"
-        name = Path(written.replace("\\", "/")).with_suffix(".step").name
-        hint = ("; KiCad's library has a place for it: library=True downloads it"
-                if name in self.in_library and not self.library else "")
-        return f"model file not found: {written}{hint}"
+        of_kicad = _VARIABLE.fullmatch(written.replace("\\", "/"))
+        note = self.notes.get(of_kicad[2].rsplit(".", 1)[0], "") if of_kicad else ""
+        return f"model file not found: {written}{note}"
 
 
 def shape_of(path, cache):
@@ -120,21 +134,22 @@ def shape_of(path, cache):
 
 
 def _loaded(path):
-    if path.suffix.lower() == ".wrl":
-        return _vrml(path)
+    """The solids of a model file, or None: it says little, the component is named."""
     sys.stdout.flush()
     answer = os.dup(1)
     os.dup2(2, 1)  # the kernel complains on stdout, which is for the answer
     try:
+        if path.suffix.lower() == ".wrl":
+            return _vrml(path)
         shape = bd.import_step(path)
-    except Exception:  # it says little: the component is named
+        solids = shape.solids() or _sewn(shape.faces())
+        return bd.Compound(solids) if solids else None
+    except Exception:  # a broken file fails anywhere in here
         return None
     finally:
         ctypes.CDLL(None).fflush(None)  # or it comes out later, after the answer
         os.dup2(answer, 1)
         os.close(answer)
-    solids = shape.solids() or _sewn(shape.faces())
-    return bd.Compound(solids) if solids else None
 
 
 def _sewn(faces):
@@ -164,7 +179,7 @@ def _moves(name, numbers):
 
 def _vrml(path):
     """The box of a VRML model, in its units of 0.1 inch; None if it moves its own parts."""
-    text = path.read_text(errors="replace")
+    text = re.sub(r"#[^\n]*", "", path.read_text(errors="replace"))  # comments
     if any(_moves(name, list(map(float, numbers.split()))) for name, numbers
            in re.findall(r"\b(translation|scale|rotation)\s+([-+.\deE \t]+)", text)):
         return None

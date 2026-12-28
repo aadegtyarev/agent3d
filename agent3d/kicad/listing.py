@@ -30,6 +30,8 @@ def _row(reference, footprint, corner, thickness, finder, cache):
     shape, why = component(footprint, None, thickness, finder, cache)
     if shape is None:
         return {**row, "no_model": why}
+    if why:
+        row["not_drawn"] = why
     x0, x1, y0, y1 = cad.bounds(shape)[:4]
     height, _ = extent(shape, pcb.is_bottom(footprint), thickness)
     return {**row, "size_mm": [round(x1 - x0, 2), round(y1 - y0, 2)], "height_mm": round(height, 2)}
@@ -68,6 +70,8 @@ def describe(path, models, library, project):
                             diameter_mm=round(min(width, length), 3))
                        for (x, y, _), width, length, _ in drills],
                 components=rows,
+                no_pads_no_model=[reference for reference, one in footprints.items()
+                                  if not pcb.is_component(one)],
                 limitation="What the file and the 3D models say: no power, no current and no "
                            "mode of work; sizes are drawings, not measurements.")
 
@@ -76,16 +80,18 @@ def _line(row):
     """One component on one line: reference, value, footprint, side, height, fields."""
     height = f"{row['height_mm']:g} mm" if "height_mm" in row else "no model"
     said = [row["reference"], row["value"] or "-", row["footprint"].split(":")[-1], row["side"],
-            height, *(["NOT FITTED"] if row.get("not_fitted") else []),
+            height, *([row["not_drawn"]] if "not_drawn" in row else []),
+            *(["NOT FITTED"] if row.get("not_fitted") else []),
             *(f"{key}={value}" for key, value in row["fields"].items()
               if not key.startswith(("Sheet", "ki_")))]
     return " | ".join(said)
 
 
 def brief(record):
-    """The record as a person reads it: the small resistors and capacitors counted,
-    a line for every other component, no nets."""
-    small = [row for row in record["components"] if _prefix(row) in PASSIVE and not _large(row)]
+    """The record as a person reads it: the small resistors and capacitors that
+    have their models counted, a line for every other component, no nets."""
+    small = [row for row in record["components"] if _prefix(row) in PASSIVE and not _large(row)
+             and "height_mm" in row and "not_drawn" not in row]
     count = {}
     for row in small:
         count[_prefix(row)] = count.get(_prefix(row), 0) + 1
