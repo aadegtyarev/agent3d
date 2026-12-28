@@ -141,7 +141,12 @@ max_print_height = 100
 nozzle_diameter = 0.4
 printer_settings_id = Mine
 print_settings_id = normal
+gcode_flavor = marlin2
+start_gcode = G28 ; mine
+temperature = 235
 """
+FILAMENT = EXPORTED.replace('"PETG old"', '"PLA own"').replace("= 0.4", "= 0.6").replace(
+    "G28 ; mine", "G29 ; another printer").replace("235", "215")
 
 
 class Prusa(Sliced.__base__):
@@ -205,6 +210,70 @@ class Prusa(Sliced.__base__):
             self.assertEqual((code, out.get("slicer")), (0, name), out)
 
 
+    def used(self, **env):
+        """The settings in the G-code of the printer of the exported file."""
+        code, out = self.run_slice("--printer", "file", **env)
+        self.assertEqual(code, 0, out)
+        return out, sliced.settings((self.folder / "out/petg-1.gcode").read_text(encoding="utf-8"))
+
+    def change(self, old, new, file="model3d.py"):
+        path = self.folder / file
+        path.write_text(path.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+
+    def test_only_the_filament_is_taken_of_a_filament_file(self):
+        self.printers()
+        (self.folder / "pla.ini").write_text(FILAMENT, encoding="utf-8-sig")
+        self.change('{"petg": "PETG old"}', '{"petg": "pla.ini"}')
+        _, says = self.used()
+        self.assertEqual((says["filament_settings_id"], says["temperature"]), ("PLA own", "215"))
+        self.assertEqual((says["nozzle_diameter"], says["start_gcode"]), ("0.4", "G28 ; mine"))
+
+    def test_one_part_at_a_time_is_off_and_said(self):
+        self.printers()
+        self.change("print_settings_id", "complete_objects = 1\nprint_settings_id", "old.ini")
+        out, says = self.used()
+        self.assertEqual(says["complete_objects"], "0")
+        self.assertIn("complete_objects", out["note"])
+        self.assertEqual((out["printer"], out["profile"]), ("file", "old.ini"))
+
+    def test_a_lone_body_without_settings_keeps_its_name(self):
+        self.printers()
+        self.change(", print_settings=PrintSettings()", "")
+        self.change('enumerate(("крышка", "base"))', 'enumerate(("крышка",))')
+        self.change('installed=("крышка", "base")', 'installed=("крышка",)')
+        self.assertEqual(self.run_slice()[0], 0)
+        with zipfile.ZipFile(self.folder / "out/plates/petg-1.3mf") as plate:
+            self.assertIn("крышка", plate.read("Metadata/Slic3r_PE_model.config").decode())
+            self.assertEqual(plate.read("3D/3dmodel.model").count(b"<object "), 1)  # lone
+
+    def test_what_a_file_or_the_bed_does_not_allow(self):
+        self.printers()
+        self.used()
+        for env, said in ((dict(FAKE_AT="101 Y10"), "outside the bed"),
+                          (dict(FAKE_SAYS='{"start_gcode": "G29"}'), "start_gcode is 'G29'")):
+            code, out = self.run_slice("--printer", "file", **env)
+            self.assertEqual(code, 2, out)
+            self.assertIn(said, out["reason"])
+            self.assertEqual(self.made(), [])
+        for old, new, said in (
+                ("print_settings_id", "post_process = /x.sh\nprint_settings_id", "never runs"),
+                ("bed_shape", "no_shape", "has no ['bed_shape']"),
+                ("bed_shape", "[print:a]\nbed_shape", "config bundle")):
+            with self.subTest(said):
+                (self.folder / "old.ini").write_text(EXPORTED.replace(old, new), encoding="utf-8")
+                code, out = self.run_slice("--printer", "file")
+                self.assertEqual(code, 2, out)
+                self.assertIn(said, out["reason"])
+
+    def test_a_refusal_leaves_no_old_file_of_this_printer(self):
+        self.printers()
+        self.used()
+        self.assertEqual(self.run_slice("--printer", "no")[0], 2)
+        self.assertEqual(self.made(), ["agent3d-sliced.txt", "petg-1.gcode"])
+        self.assertNotEqual(self.run_slice("--body", "nothing")[0], 0)
+        self.assertEqual(self.made(), [])
+
+
 @unittest.skipUnless(shutil.which(os.environ.get(prusaslice.ENV) or "prusa-slicer"),
                      "PrusaSlicer is not installed")
 class InstalledPrusa(unittest.TestCase):
@@ -229,6 +298,40 @@ class InstalledPrusa(unittest.TestCase):
             gcode = made.read_text(encoding="utf-8")
         self.assertEqual(done["layers"], 19)  # the first of 0.2, then b by 0.1
         self.assertIn("; start_gcode = ", gcode)
+
+    def test_a_lone_body_a_filament_file_and_the_edge_of_the_bed(self):
+        from agent3d import Printer, cad
+        from agent3d.printing import orient, threemf
+        by_name = Printer(bed_mm=(225, 225, 250), profile="Creality Ender-3 (0.4 mm nozzle)",
+                          filaments={"petg": "Generic PETG @CREALITY"})
+        if by_name.profile not in prusaslice.printers():
+            self.skipTest(f"no profile {by_name.profile}")
+        configs = prusaslice._from_vendor(by_name, {"petg"}, prusaslice.find())
+        mesh = orient.mesh(cad.solid("крышка", cad.box(0, 10, 0, 10, 0, 1)))[0].to_mesh64()
+        item = dict(name="крышка", vertices=mesh.vert_properties[:, :3], faces=mesh.tri_verts,
+                    material="petg", color="#808080", count=1, settings=None)
+
+        def write(plate, count, places):
+            threemf.write(plate, [dict(item, count=count)], (225, 225, 250), places, plate=True,
+                          named=True)
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            for name, more in (("old.ini", {}), ("pla.ini", {"nozzle_diameter": "0.6",
+                                                             "filament_settings_id": "own"})):
+                (home / name).write_text("".join(
+                    f"{k} = {v}\n" for k, v in {**configs["petg"], **more}.items()), "utf-8-sig")
+            printer = Printer(bed_mm=(225, 225, 250), profile="old.ini",
+                              filaments={"petg": "pla.ini"})
+            ready = prusaslice.prepare(printer, {"petg"}, home)
+            plate, made = home / "petg-1.3mf", home / "a.gcode"
+            write(plate, 1, [(20, 20)])
+            ready["slice"](plate, "petg", {"крышка": 1}, made, ("крышка", 1.0))
+            self.assertIn("; nozzle_diameter = 0.4", made.read_text(encoding="utf-8"))
+            write(plate, 3, [(20, 20), (40, 20), (60, 20)])
+            ready["slice"](plate, "petg", {"крышка": 3}, made, ("крышка", 1.0))
+            write(plate, 1, [(4, 20)])
+            with self.assertRaisesRegex(Refusal, "outside the bed"):
+                ready["slice"](plate, "petg", {"крышка": 1}, made, ("крышка", 1.0))
 
 
 @unittest.skipUnless(shutil.which(os.environ.get(bambuslice.ENV) or "bambu-studio"),

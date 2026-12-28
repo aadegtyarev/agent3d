@@ -3,7 +3,6 @@ a profile is here: the project gives them or an exported .ini, the installed
 program its vendors' profiles. It reaches no network and no printer."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
-import configparser
 import json
 import os
 import re
@@ -19,6 +18,17 @@ NAME, KEY, ENV = "PrusaSlicer", "prusaslicer", "AGENT3D_PRUSA_SLICER"
 _PROFILES = ("usr/share/PrusaSlicer/profiles", "../share/PrusaSlicer/profiles",
              "resources/profiles", "../resources/profiles")
 """the vendors' profiles, from the folder of the program"""
+_FILAMENT = re.compile(
+    r"filament_|(first_layer_)?(bed_)?temperature$|(min|max|bridge)_fan_speed$|"
+    r"(start|end)_filament_gcode$|overhang_fan_speed|chamber_(minimal_)?temperature$|"
+    r"(cooling|cooling_slowdown_logic|cooling_perimeter_transition_distance|fan_always_on|"
+    r"fan_below_layer_time|slowdown_below_layer_time|min_print_speed|disable_fan_first_layers|"
+    r"full_fan_speed_layer|extrusion_multiplier|enable_dynamic_fan_speeds|idle_temperature)$")
+"""the settings of a filament; all others are of the printer and the process"""
+_CHECKED = ("printer_settings_id", "print_settings_id", "filament_settings_id", "bed_shape",
+            "max_print_height", "nozzle_diameter", "gcode_flavor", "start_gcode", "end_gcode",
+            "complete_objects")
+_EXPORT = "export one configuration from PrusaSlicer (File, Export, Export Config)"
 
 
 def find():
@@ -43,53 +53,45 @@ def printers():
     return list(_vendors())
 
 
-def _ini(text):
-    parsed = configparser.RawConfigParser(strict=False, delimiters=("=",))
-    parsed.optionxform = str
-    parsed.read_string(text)
-    return parsed
-
-
-def _whole(vendor, section):
-    """A section of a vendor's file with all it inherits."""
-    own, out = dict(vendor[section]), {}
-    for base in filter(None, map(str.strip, own.get("inherits", "").split(";"))):
-        out.update(_whole(vendor, f"{section.split(':')[0]}:{base}"))
-    return {**out, **own}
-
-
-def _exported(home, name):
-    """The settings of an .ini that the person exported, relative to the project."""
-    path = home / name
+def _read(path):
+    """{key: value} of one configuration, as PrusaSlicer writes it."""
     if not path.is_file():
-        raise Refusal(BAD_REQUEST, f"no file {path}: export the configuration from PrusaSlicer "
-                                   "(File, Export, Export config)")
-    return path, dict(_ini("[all]\n" + path.read_text(encoding="utf-8"))["all"])
+        raise Refusal(BAD_REQUEST, f"no file {path}: {_EXPORT}")
+    text = path.read_text(encoding="utf-8-sig", errors="replace")
+    if re.search(r"^\[", text, re.M):
+        raise Refusal(BAD_REQUEST, f"{path.name} is a config bundle: {_EXPORT}")
+    config = dict(re.findall(r"^(\w+) =[ \t]*(.*?)[ \t\r]*$", text, re.M))
+    if config.get("post_process"):
+        raise Refusal(BAD_REQUEST, f"{path.name} runs a script of its own after slicing "
+                                   f"(post_process = {config['post_process']}): agent3d never runs "
+                                   "one; clear it and export again")
+    return config
 
 
 def _from_files(printer, materials, home):
-    """(the printer's settings, {material: (arguments, the names the file
-    of G-code must say)}) of an exported .ini. A filament is the name the
-    .ini has, or an .ini of its own, loaded over it."""
-    path, machine = _exported(home, printer.profile)
-    if printer.process and printer.process != machine.get("print_settings_id"):
-        raise sliced.unknown(f"process: {path.name} has not the process {printer.process!r}",
-                             printer.process, [machine.get("print_settings_id")])
-    uses = {}
+    """{material: the configuration} of exported .ini files: all of the
+    printer's, and of a filament's own file the filament's settings only, as
+    that file carries a whole printer too."""
+    base = _read(home / printer.profile)
+    missing = [key for key in ("bed_shape", "max_print_height", "nozzle_diameter")
+               if not base.get(key)]
+    if missing:
+        raise Refusal(BAD_REQUEST, f"{printer.profile} has no {missing}: {_EXPORT}")
+    if printer.process and printer.process != base.get("print_settings_id"):
+        raise sliced.unknown(f"process: {printer.profile} has not the process {printer.process!r}",
+                             printer.process, [base.get("print_settings_id")])
+    out, own = {}, base.get("filament_settings_id", "").strip('"')
     for material in materials:
-        said, arguments = printer.filaments[material], ["--load", path]
-        given = machine
+        said = printer.filaments[material]
         if said.endswith(".ini"):
-            over, given = _exported(home, said)
-            arguments += ["--load", over]
-        names = {key: given.get(key, "").strip('"') for key in ("filament_settings_id",)}
-        if not said.endswith(".ini") and said != names["filament_settings_id"]:
-            raise sliced.unknown(f"filaments[{material!r}]: {path.name} has not the filament "
-                                 f"{said!r}", said, [names["filament_settings_id"]])
-        names.update({key: machine.get(key) for key in ("printer_settings_id",
-                                                        "print_settings_id")})
-        uses[material] = arguments, {k: v for k, v in names.items() if v}
-    return machine, uses
+            over = _read(home / said)
+            out[material] = {**base, **{k: v for k, v in over.items() if _FILAMENT.match(k)}}
+        elif said == own:
+            out[material] = base
+        else:
+            raise sliced.unknown(f"filaments[{material!r}]: {printer.profile} has not the "
+                                 f"filament {said!r}", said, [own])
+    return out
 
 
 def _datadir(folder, vendor):
@@ -97,78 +99,96 @@ def _datadir(folder, vendor):
     installed: the program then finds its profiles by name."""
     (folder / "vendor").mkdir(parents=True)
     shutil.copy(vendor, folder / "vendor")
-    models = [f"model:{section.split(':', 1)[1]} = {data['variants'].replace(' ', '')}"
-              for section, data in _ini(vendor.read_text(encoding="utf-8")).items()
-              if section.startswith("printer_model:")]
+    found = re.findall(r"^\[printer_model:([^\]]+)\](?:\n(?!\[).*)*?\nvariants *=(.*)",
+                       vendor.read_text(encoding="utf-8"), re.M)
+    models = [f"model:{model} = {variants.replace(' ', '')}" for model, variants in found]
     (folder / "PrusaSlicer.ini").write_text("\n".join([f"[vendor:{vendor.stem}]", *models]),
                                            encoding="utf-8")
     return ["--datadir", folder]
 
 
 def _from_vendor(printer, materials, program):
-    """The same of profiles by name, and the vendor's file."""
+    """{material: the configuration} of profiles by name, resolved by
+    PrusaSlicer itself."""
     vendors = _vendors()
     if printer.profile not in vendors:
         raise sliced.unknown(f"profile: PrusaSlicer has no printer profile {printer.profile!r}",
                              printer.profile, list(vendors))
-    vendor = vendors[printer.profile]
-    machine = _whole(_ini(vendor.read_text(encoding="utf-8")), f"printer:{printer.profile}")
     with tempfile.TemporaryDirectory() as folder:
-        listed = Path(folder, "list.json")
-        # It ends with exit code 1 on success too: the file tells.
-        _, said = sliced.run([program, *_datadir(Path(folder, "data"), vendor),
-                              "--printer-profile", printer.profile,
-                              "--query-print-filament-profiles", "-o", listed], folder)
-        if not listed.is_file():
-            raise Refusal(BAD_REQUEST, f"PrusaSlicer did not list its profiles: {sliced.last(said)}")
-        profiles = json.loads(listed.read_text(encoding="utf-8"))["print_profiles"]
-    fit = {one["name"]: one["filament_profiles"] for one in profiles}
-    process = printer.process or machine.get("default_print_profile", "").strip('"')
-    if process not in fit:
-        raise sliced.unknown(f"process: {process!r} is no process for {printer.profile!r}",
-                             process, list(fit))
-    uses = {}
-    for material in materials:
-        filament = printer.filaments[material]
-        if filament not in fit[process]:
-            raise sliced.unknown(f"filaments[{material!r}]: {filament!r} is no filament for "
-                                 f"{process!r}", filament, fit[process])
-        uses[material] = (["--printer-profile", printer.profile, "--print-profile", process,
-                           "--material-profile", filament],
-                          dict(printer_settings_id=printer.profile, print_settings_id=process,
-                               filament_settings_id=filament))
-    return machine, uses, vendor
+        base = [program, *_datadir(Path(folder, "data"), vendors[printer.profile]),
+                "--printer-profile", printer.profile]
+
+        def written(name, *arguments):
+            # It may end with exit code 1 on success: the file tells.
+            _, said = sliced.run([*base, *arguments, Path(folder, name)], folder)
+            if not Path(folder, name).is_file():
+                raise Refusal(BAD_REQUEST, f"PrusaSlicer did not write the profiles of "
+                                           f"{printer.profile!r}: {sliced.last(said)}")
+            return Path(folder, name)
+
+        listed = written("list.json", "--query-print-filament-profiles", "-o")
+        fit = {one["name"]: one["filament_profiles"]
+               for one in json.loads(listed.read_text(encoding="utf-8"))["print_profiles"]}
+
+        def saved(process, filament):
+            return _read(written("all.ini", "--print-profile", process, "--material-profile",
+                                 filament, "--save"))
+
+        process = printer.process
+        if not process:  # the printer's own default: any saved set names it
+            any_one = next(iter(fit))
+            process = saved(any_one, fit[any_one][0]).get("default_print_profile", "").strip('"')
+        if process not in fit:
+            raise sliced.unknown(f"process: {process!r} is no process for {printer.profile!r}",
+                                 process, list(fit))
+        out = {}
+        for material in materials:
+            filament = printer.filaments[material]
+            if filament not in fit[process]:
+                raise sliced.unknown(f"filaments[{material!r}]: {filament!r} is no filament for "
+                                     f"{process!r}", filament, fit[process])
+            out[material] = saved(process, filament)
+            (Path(folder) / "all.ini").unlink()
+    return out
 
 
 def prepare(printer, materials, home):
-    """As `bambuslice.prepare`."""
+    """As `bambuslice.prepare`, and note: what of the profile was not taken."""
     program = find()
-    if printer.profile.endswith(".ini"):
-        (machine, uses), vendor = _from_files(printer, materials, home), None
-    else:
-        machine, uses, vendor = _from_vendor(printer, materials, program)
+    configs = (_from_files(printer, materials, home) if printer.profile.endswith(".ini")
+               else _from_vendor(printer, materials, program))
+    machine = next(iter(configs.values()))
     corners = [tuple(map(float, one.split("x"))) for one in machine["bed_shape"].split(",")]
-    area = sliced.differences(printer, corners, machine["max_print_height"],
-                              machine["nozzle_diameter"].split(",")[0])
+    x0, y0, x1, y1 = sliced.differences(printer, corners, machine["max_print_height"],
+                                        machine["nozzle_diameter"].split(",")[0])
     if len(set(corners)) != 4:
         raise Refusal(BAD_REQUEST, f"{printer.profile!r}: only a rectangular bed is packed")
+    note = None
+    if any(one.get("complete_objects") == "1" for one in configs.values()):
+        note = ("complete_objects of the profile is off: parts a few mm apart, printed one by one, "
+                "are hit by the head")
+    # A brim and a skirt go around the parts: room for them beyond the gap of a plate.
+    round_it = float(machine.get("brim_width") or 0) + (
+        float(machine.get("skirt_distance") or 0) if int(machine.get("skirts") or 0) else 0)
     binary = machine.get("binary_gcode") == "1"
-    wanted = dict(bed_shape=machine["bed_shape"], max_print_height=machine["max_print_height"])
 
     def cut(plate, material, names, out, tallest):
-        arguments, ids = uses[material]
-        return slice_one(program, vendor, arguments, {**wanted, **ids}, binary, plate, names,
-                         out, tallest)
-    return dict(area=area, ext=".bgcode" if binary else ".gcode", slice=cut)
+        return slice_one(program, {**configs[material], "complete_objects": "0"}, corners, binary,
+                         plate, names, out, tallest)
+    return dict(area=(x0 + round_it, y0 + round_it, x1 - round_it, y1 - round_it), note=note,
+                ext=".bgcode" if binary else ".gcode", slice=cut)
 
 
-def slice_one(program, vendor, arguments, wanted, binary, plate, names, out, tallest):
+def slice_one(program, config, corners, binary, plate, names, out, tallest):
     """Slice one plate file into out, check what was made and give what
     `bambuslice.slice_one` gives."""
     with tempfile.TemporaryDirectory() as folder:
-        data = _datadir(Path(folder, "data"), vendor) if vendor else ["--datadir", folder]
-        command = [program, *data, *arguments, "--dont-arrange",
+        whole = Path(folder, "all.ini")
+        whole.write_text("".join(f"{key} = {value}\n" for key, value in config.items()),
+                         encoding="utf-8")
+        command = [program, "--datadir", folder, "--load", whole, "--dont-arrange",
                    "--gcode-label-objects=octoprint", "--export-gcode", "-o"]
+        wanted = {key: config[key].strip().strip('"') for key in _CHECKED if config.get(key)}
 
         def export(name, *extra):
             made = Path(folder, name)
@@ -182,7 +202,8 @@ def slice_one(program, vendor, arguments, wanted, binary, plate, names, out, tal
         made, said = export("text.gcode", "--binary-gcode=0")
         gcode = made.read_text(encoding="utf-8", errors="replace")
         labels = set(re.findall(r"^; printing object (.*) id:(\d+) copy (\d+)", gcode, re.M))
-        sliced.verify(gcode, wanted, Counter(name for name, _, _ in labels), names, ";Z:", tallest)
+        sliced.verify(gcode, wanted, Counter(name for name, _, _ in labels), names, tallest,
+                      corners, (";Z:", ";TYPE:"))
         if binary:
             made, _ = export("binary.bgcode")
         part = Path(f"{out}.part")  # a whole file or none

@@ -35,6 +35,18 @@ class SlicedFile(unittest.TestCase):
                 self.assertEqual(code, 2, out)
                 self.assertIn(said, out["reason"])
 
+    def test_extrusion_off_the_bed(self):
+        for make, options in ((Sliced, ()), (Prusa, ("--printer", "file"))):
+            case = make()
+            case.setUp()
+            self.addCleanup(case.doCleanups)
+            if make is Prusa:
+                case.printers()
+            self.assertEqual(case.run_slice(*options, FAKE_AT="99 Y10")[0], 0)
+            code, out = case.run_slice(*options, FAKE_AT="101 Y10")
+            self.assertEqual(code, 2, out)
+            self.assertIn("outside the bed", out["reason"])
+
 
 if __name__ == "__main__":
     unittest.main()

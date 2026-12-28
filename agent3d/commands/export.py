@@ -88,7 +88,7 @@ def _old(folder):
     return found
 
 
-def _plates(out, old, items, printer, declared, area=None):
+def _plates(out, old, items, printer, declared, area=None, named=False):
     """Write a file per plate in place of those of the earlier export; what the
     answer says of them. area: (x0, y0, x1, y1) of the bed that is printed on."""
     from agent3d.printing import plates, threemf as writer
@@ -103,7 +103,8 @@ def _plates(out, old, items, printer, declared, area=None):
         numbers[stem] += 1
         path = Path(out) / f"{stem}-{numbers[stem]}.3mf"
         writer.write(path, [item for item, _ in placed], printer.bed_mm,
-                     [(x + x0, y + y0) for _, places in placed for x, y in places], plate=True)
+                     [(x + x0, y + y0) for _, places in placed for x, y in places], plate=True,
+                     named=named)
         found.append(dict(file=str(path), material=material, color=colour,
                           parts={item["name"]: item["count"] for item, _ in placed}))
     return {"plates": len(found), "files": found,

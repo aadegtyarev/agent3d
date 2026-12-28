@@ -59,11 +59,12 @@ def _through_nozzle(bodies, printer, declared):
                              f"{printer.nozzle_mm}, line_mm {one.line_mm} within 0.8 to 2 of it")
 
 
-def chosen(args, command):
+def chosen(args, command, built=lambda module, scene: None):
     """(module, scene, states, [part to print], note): the bodies of --body,
     else all made="printed"; of --state, else of all states."""
     module = project.open_project(args.project)
     scene, states, _ = build(module, args)
+    built(module, scene)
     ids = [part.id for part in scene.instances]
     named = set(select(ids, args.body, "body")) if args.body else {
         part.id for part in scene.instances

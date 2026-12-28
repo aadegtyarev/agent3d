@@ -37,7 +37,8 @@ names = names[int(os.environ.get("FAKE_DROPS", "0")):]
 out = Path(given("--outputdir"))
 with zipfile.ZipFile(out / "out.gcode.3mf", "w") as made:
     made.writestr("Metadata/plate_1.gcode", "; total layer number: 7\\n; Z_HEIGHT: " +
-                  os.environ.get("FAKE_TOP", "5") + "\\n" +
+                  os.environ.get("FAKE_TOP", "5") + "\\n; FEATURE: Outer wall\\nG1 X" +
+                  os.environ.get("FAKE_AT", "10 Y10") + " E1\\n" +
                   "".join("; %s = %s\\n" % one for one in said.items()))
     made.writestr("Metadata/plate_1.json", json.dumps(
         {{"bbox_objects": [{{"name": name}} for name in names]}}))
@@ -99,7 +100,7 @@ binary_gcode = 1
 """
 
 PRUSA = """#!{python}
-import configparser, json, os, sys, zipfile
+import json, os, sys, zipfile
 from pathlib import Path
 args = sys.argv[1:]
 given = lambda name: args[args.index(name) + 1]
@@ -107,19 +108,22 @@ if "--query-print-filament-profiles" in args:
     Path(given("-o")).write_text(json.dumps({{"print_profiles": [
         {{"name": "fine", "filament_profiles": ["PETG toy"]}}]}}))
     sys.exit(1)
-said = {{"binary_gcode": "0"}}
 if "--load" in args:
-    for at, word in enumerate(args):
-        if word == "--load":
-            said.update(line.split(" = ", 1) for line in Path(args[at + 1]).read_text().splitlines() if not line.startswith("#"))
+    said = dict(line.split(" = ", 1) for line in Path(given("--load")).read_text().splitlines())
 else:
-    said.update(printer_settings_id=given("--printer-profile"),
+    said = dict(printer_settings_id=given("--printer-profile"),
                 print_settings_id=given("--print-profile"),
                 filament_settings_id='"%s"' % given("--material-profile"),
-                bed_shape="3x3,103x3,103x103,3x103", max_print_height="100",
+                default_print_profile="fine", bed_shape="3x3,103x3,103x103,3x103",
+                max_print_height="100", nozzle_diameter="0.4", gcode_flavor="marlin",
+                start_gcode="G28", end_gcode="M84",
                 binary_gcode=str(int("Binary" in given("--printer-profile"))))
+    said.update(json.loads(os.environ.get("FAKE_PROFILE", "{{}}")))
+if "--save" in args:
+    Path(given("--save")).write_text("".join("%s = %s\\n" % one for one in said.items()))
+    sys.exit(0)
 said.update(json.loads(os.environ.get("FAKE_SAYS", "{{}}")))
-if said["binary_gcode"] == "1" and "--binary-gcode=0" not in args:
+if said.get("binary_gcode") == "1" and "--binary-gcode=0" not in args:
     Path(given("-o")).write_bytes(b"GCDE")
 else:
     with zipfile.ZipFile(args[-1]) as plate:
@@ -127,7 +131,9 @@ else:
     names = [part.split('name="')[1].split('"')[0] for part in model.split("<object ")[1:]]
     names = names[int(os.environ.get("FAKE_DROPS", "0")):]
     Path(given("-o")).write_text("".join(
-        [";LAYER_CHANGE\\n;Z:%s\\n" % os.environ.get("FAKE_TOP", "5")] +
+        [";TYPE:Custom\\nG1 X-5 Y-5 E5\\n",
+         ";LAYER_CHANGE\\n;Z:%s\\n;TYPE:Perimeter\\n" % os.environ.get("FAKE_TOP", "5"),
+         "G1 X%s E1\\n" % os.environ.get("FAKE_AT", "10 Y10")] +
         ["; printing object %s id:%d copy 0\\n" % (name, at) for at, name in enumerate(names)] +
         ["; total filament used [g] = 4.20\\n",
          "; estimated printing time (normal mode) = 1h 0m 30s\\n"] +

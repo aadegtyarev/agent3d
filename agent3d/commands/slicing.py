@@ -19,25 +19,38 @@ MADE = "agent3d-sliced.txt"
 
 
 def slice_plates(args):
-    module, scene, _, jobs, note = chosen(args, "slice")
-    out = Path(args.out or "-".join(filter(None, (safe(scene.model), "sliced", args.printer))))
-    _forget(out)  # first: a refused run leaves nothing that looks sliced
+    found = {}
+
+    def forget(module, scene):
+        """Before any refusal: nothing that looks sliced stays. A mistyped
+        --printer is refused first, so that no other printer's files go."""
+        printer_of(module, args.printer)
+        name = args.printer or next(iter(getattr(module, "PRINTERS", None) or ()), None)
+        found["name"] = name
+        found["out"] = Path(args.out or "-".join(filter(None, (safe(scene.model), "sliced",
+                                                             name and safe(name)))))
+        _forget(found["out"])
+
+    module, scene, _, jobs, note = chosen(args, "slice", built=forget)
+    name, out = found["name"], found["out"]
     printer, declared = printer_of(module, args.printer)
     slicer, ready = _declared(printer, jobs, Path(module.__file__).parent)
     plates = _old(out / "plates")  # refused before the long part
     say("printed bodies judged for the printer", f": {len(jobs)}")
     items, judged, risky, _ = _items(scene, jobs, printer)
     heights = _heights(judged, printer, ready["area"])
-    laid = _plates(out / "plates", plates, items, printer, declared, ready["area"])
+    laid = _plates(out / "plates", plates, items, printer, declared, ready["area"], named=True)
     rows = [_plate(ready, one, jobs, heights, risky, out) for one in laid["files"]]
     problems = [found for row in rows for found in _problems(row, risky)]
     for row in rows:
         del row["warned"]
-    return {**project.head(args, scene), "slicer": slicer.NAME, "out": str(out),
+    return {**project.head(args, scene), "slicer": slicer.NAME,
+            **({"printer": name} if name else {}), "profile": printer.profile, "out": str(out),
             "plates": len(rows),
             "summary": {key: sum(row["result"] == key for row in rows)
                         for key in sorted({row["result"] for row in rows})},
-            "problems": problems, "files": rows, "at_risk": list(risky), "note": note,
+            "problems": problems, "files": rows, "at_risk": list(risky),
+            "note": "; ".join(filter(None, (note, ready["note"]))) or None,
             "limitation": LIMITS.format(slicer.NAME)}
 
 

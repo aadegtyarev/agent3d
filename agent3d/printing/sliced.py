@@ -18,7 +18,8 @@ a line"""
 def run(command, folder):
     """(exit code, all it said)."""
     try:
-        done = subprocess.run(command, cwd=folder, capture_output=True, timeout=TIMEOUT)
+        done = subprocess.run(command, cwd=folder, capture_output=True, timeout=TIMEOUT,
+                              stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         raise Refusal(BAD_REQUEST, f"the slicer did not end in {TIMEOUT} s: {command[0]}") from None
     return done.returncode, (done.stdout + done.stderr).decode(errors="replace").strip()
@@ -55,11 +56,32 @@ def settings(gcode):
             for key, value in re.findall(r"^; (\w+) = (.*)$", gcode, re.M)}
 
 
-def verify(gcode, wanted, found, names, top_line, tallest):
+def _outside(gcode, corners, mark):
+    """(x, y) the farthest of what is extruded outside the bed, or None. The
+    program's own start and end G-code, marked Custom, may purge there."""
+    xs, ys = zip(*corners)
+    low, high = (min(xs), min(ys)), (max(xs), max(ys))
+    x, y, custom, worst, far = 0.0, 0.0, True, None, 0.0
+    for row in gcode.splitlines():
+        if row.startswith(mark):
+            custom = "Custom" in row
+        elif row[:3] in ("G0 ", "G1 ", "G2 ", "G3 "):
+            words = {word[0]: word[1:] for word in row.split(";")[0].split()[1:]}
+            x, y = float(words.get("X", x)), float(words.get("Y", y))
+            if custom or "E" not in words or float(words["E"]) <= 0 or not {"X", "Y"} & set(words):
+                continue
+            beyond = max(low[0] - x, x - high[0], low[1] - y, y - high[1])
+            if beyond > far:
+                worst, far = (x, y), beyond
+    return worst
+
+
+def verify(gcode, wanted, found, names, tallest, corners, marks):
     """Refuse a G-code that is not for the declared printer and plastic, lacks a
-    body (found, names: {body name: copies}), or ends below the tallest one, as
-    walls too thin are left out in silence. top_line: the program's mark of the
-    height of a layer."""
+    body (found, names: {body name: copies}), ends below the tallest one, as
+    walls too thin are left out in silence, or extrudes outside the bed.
+    marks: the program's marks of the height of a layer and of what follows."""
+    top_line, kind_line = marks
     says = settings(gcode)
     wrong = [f"{key} is {says.get(key)!r}, not {value!r}"
              for key, value in wanted.items() if says.get(key) != value]
@@ -68,6 +90,9 @@ def verify(gcode, wanted, found, names, top_line, tallest):
     if height - top > TIP_MM:
         wrong.append(f"it ends at {top:g} mm of the {height:g} mm of {name!r}: what is above is "
                      "left out, most likely walls narrower than a line (agent3d printing)")
+    if at := _outside(gcode, corners, kind_line):
+        wrong.append(f"it prints outside the bed, at x {at[0]:g} y {at[1]:g}: a brim, skirt, raft "
+                     "or support does not fit beside the parts")
     if dict(found) != dict(names):
         wrong.append(f"bodies {dict(found)}, not {names}")
     if wrong:

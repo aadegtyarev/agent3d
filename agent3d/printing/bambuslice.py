@@ -132,7 +132,7 @@ def prepare(printer, materials, home):
     def cut(plate, material, names, out, tallest):
         return slice_one(program, profiles[material], model.get("default_bed_type"),
                          model.get("model_id"), plate, names, out, tallest)
-    return dict(area=(excluded(machine), *area[1:]), ext=".gcode.3mf", slice=cut)
+    return dict(area=(excluded(machine), *area[1:]), note=None, ext=".gcode.3mf", slice=cut)
 
 
 def slice_one(program, profiles, bed_type, model_id, plate, names, out, tallest):
@@ -177,8 +177,9 @@ def _checked(made, profiles, names, tallest):
                   filament_settings_id=profiles["filament"]["name"],
                   printable_area=",".join(machine["printable_area"]),
                   printable_height=machine["printable_height"])
-    sliced.verify(gcode, wanted, Counter(one["name"] for one in objects), names,
-                  "; Z_HEIGHT: ", tallest)
+    corners = [tuple(map(float, one.split("x"))) for one in machine["printable_area"]]
+    sliced.verify(gcode, wanted, Counter(one["name"] for one in objects), names, tallest, corners,
+                  ("; Z_HEIGHT: ", "; FEATURE: "))
     return int(re.search(r"total layer number: (\d+)", gcode)[1])
 
 

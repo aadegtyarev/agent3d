@@ -56,13 +56,26 @@ def _note(args, out, module, scene, states, requests):
     if args.command == "check" and not part:
         out["checks"] = _standing(kept, now, scene, states, requests,
                                   getattr(module, "NOT_NEEDED", {}),
-                                  _printer(module))
+                                  _printer(module),
+                                  list(getattr(module, "PRINTERS", None) or ())[1:])
 
 
 def _printer(module):
     """The default printer of the project."""
     printers = getattr(module, "PRINTERS", None)
     return next(iter(printers.values()), None) if printers else getattr(module, "PRINTER", None)
+
+
+def _exported(module):
+    """{name of an .ini that a printer names: the hash of what it says}."""
+    printers = getattr(module, "PRINTERS", None)
+    named = {name for one in (printers.values() if printers else
+                              [getattr(module, "PRINTER", None)]) if one
+             for name in (one.profile, *(one.filaments or {}).values())
+             if str(name).endswith(".ini")}
+    files = {name: Path(module.__file__).parent / name for name in named}
+    return {name: sha256(file.read_bytes()).hexdigest() for name, file in files.items()
+            if file.is_file()}
 
 
 def _result(command, out):
@@ -101,7 +114,7 @@ def _fingerprint(module, scene, states, requests):
     asked = {name: {key: value for key, value in one.items() if key != "kept"}
              for name, one in requests.items()}
     said = _plain((sys.version_info[:2], installed(), getattr(module, "PRINTER", None),
-                   getattr(module, "PRINTERS", None), scene, states, asked))
+                   getattr(module, "PRINTERS", None), _exported(module), scene, states, asked))
     return sha256(repr(said).encode()).hexdigest()[:20]
 
 
@@ -187,7 +200,7 @@ def last_check(args):
     return result if print_ == _fingerprint(module, scene, states, requests) else "outdated"
 
 
-def _standing(kept, now, scene, states, requests, not_needed, printer):
+def _standing(kept, now, scene, states, requests, not_needed, printer, others):
     """{what to do about it: the checks}, of this model as it is."""
     out = {key: [] for key in ("passed", "look_at", "run", "nothing_declared", "not_needed")}
     undeclared = _undeclared(scene, states, requests, printer)
@@ -201,6 +214,11 @@ def _standing(kept, now, scene, states, requests, not_needed, printer):
         missing = [name for name in needed if f"--state {name}" not in current]
         bad = [f"{command} {part} {result}" for part, result in current.items()
                if result not in _GOOD]
+        unsliced = [f"--printer {one}" for one in others if f"--printer {one}" not in current]
+        if command == "slice" and unsliced and (full or current):
+            out["run"].append(f"slice (not run for {' '.join(unsliced)})")
+            out["look_at"] += [f"slice {full}"] if full not in (None, *_GOOD) else bad
+            continue
         if full in _GOOD if full else needed and not missing and not bad:
             out["passed"].append(f"{command} (read it)" if command == "rest" else command)
         out["look_at"] += [f"{command} {full}"] if full not in (None, *_GOOD) else bad

@@ -31,17 +31,19 @@ def row_of(sizes, bed):
     return places
 
 
-def write(path, items, bed, places=None, plate=False):
+def write(path, items, bed, places=None, plate=False, named=False):
     """items: [{name, vertices, faces (of a body on z = 0 at x, y = 0),
     material, color, count, settings}]. Copies are one mesh placed several
-    times, at places [(x, y)] in the order of the copies, or in one row."""
+    times, at places [(x, y)] in the order of the copies, or in one row. named:
+    the names of the bodies go into the files of the slicers also without
+    settings, else a slicer names a lone body after the file."""
     wrapper = Lib3MF.Wrapper()
     model = wrapper.CreateModel()
     model.SetUnit(Lib3MF.ModelUnit.MilliMeter)
     materials = model.AddBaseMaterialGroup()
     places = iter(places or row_of([np.ptp(i["vertices"], axis=0)[:2]
                                     for i in items for _ in range(i["count"])], bed))
-    filled = any(item["settings"] for item in items)
+    filled = named or any(item["settings"] for item in items)
     objects = []
     for item in items:
         # A plate is one plastic: a slicer asks for a filament per colour, so

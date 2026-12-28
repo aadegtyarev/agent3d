@@ -7,6 +7,7 @@ After every update do a full run with `--report`: `changes` shows which answers 
 ## 29.12.2026: slice with PrusaSlicer, two printers
 
 - [`slice`](printing.md#slice-from-a-console) also runs PrusaSlicer, by a vendor's profile or an exported `.ini`; `Printer` has `slicer=` for a profile name that both programs have. The section was renamed, the old link to it is gone.
+- `slice` refuses a file that prints outside the bed (both programs), and a refused run leaves no earlier sliced file; the plates carry the names and an object per copy.
 - `PRINTERS = {name: Printer}` and `--printer NAME` for a project with several printers; a project with `PRINTER` changes nothing.
 
 ## 28.12.2026: Bambu Studio
