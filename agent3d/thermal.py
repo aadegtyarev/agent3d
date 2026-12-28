@@ -54,6 +54,8 @@ class Load(NamedTuple):
     nodes: tuple = ()
     """nodes[end][K/W][level]: their heat.Node list; a second K/W only when a
     path is declared as a range"""
+    walls_kg: float = None
+    """of the walls alone, what a short peak warms; None: not known"""
 
 
 def powers(body, key, state_w=None):
@@ -372,29 +374,15 @@ def _air_rise(load, kw, level, room, end, cooling):
                          lambda rise: _solved(load, kw, level, rise, room, end, cooling)[1])
 
 
-def _rate_w_k(load, kw, t0_k, cooling):
-    """W/K at which the housing closes on its peak: the faster kind end. With
-    declared paths the heat past the air depends on the air itself, and the
-    joined bodies are taken as having no heat capacity, which is never slower."""
-    room = t0_k - heat.ZERO_C
-    rise = _air_rise(load, kw, 1, room, heat.KIND, cooling)[0]
-    if not load.ids or not rise:
-        return load.total[1] / rise if rise else math.inf
-    return heat.fastest_w_k(
-        lambda x: heat.gain(load.box, x, load.total[1], room, heat.KIND, cooling,
-                            lambda r: _solved(load, kw, 1, r, room, heat.KIND, cooling)[1]), rise)
-
-
 def _peak_rise(load, kw, typical, peak, t0_k, end, cooling):
     """The air rise a peak of limited time reaches from the typical one: the
-    drop from the air to the wall comes at once, the walls warm with their
-    time constant (the shorter of the range)."""
-    if load.peak_s is None or load.mass_kg is None or peak <= typical:
+    walls warm, the air and what is inside follow them (heat.peak_rise)."""
+    if load.peak_s is None or load.walls_kg is None or peak <= typical:
         return peak
-    at_once = 1 - heat.surface_rise(load.box, peak, t0_k, end, cooling) / peak
-    tau = load.mass_kg * MASS_J_PER_KG_K[0] / _rate_w_k(load, kw, t0_k, cooling)
-    share = at_once + (1 - at_once) * -math.expm1(-load.peak_s / tau) if tau else 1.0
-    return typical + (peak - typical) * share
+    room = t0_k - heat.ZERO_C
+    return heat.peak_rise(load.box, load.total[1], (typical, peak), room, end, cooling,
+                          lambda rise: _solved(load, kw, 1, rise, room, end, cooling)[1],
+                          load.walls_kg * MASS_J_PER_KG_K[0], load.peak_s)
 
 
 def _with_fan(load, cooling):
@@ -598,7 +586,7 @@ def _needed(load, bodies, limits, spec):
 
 def _mass(bodies, joined):
     """(kg of the walls and what is inside, None) or (None, why not known). The
-    bodies of the declared paths are left out: see _rate_w_k."""
+    bodies of the declared paths are left out: how warm they are is not known."""
     masses = {one["id"]: mass_of(one["part"]) for one in bodies
               if one["inside"] and one["id"] not in joined}
     unknown = [f"{key}: {why}" for key, why in masses.items() if isinstance(why, str)]
@@ -625,8 +613,9 @@ def _peak_note(load):
     if load.peak_s is None:
         return ("the peak is taken as lasting for good; Enclosure.peak_min says how long "
                 "it lasts")
-    if load.mass_kg is None:
-        return "peak_min is not used, the peak is taken as lasting: see time_constant"
+    if load.walls_kg is None:
+        return ("peak_min is not used, the peak is taken as lasting: the walls have no "
+                "mass, see time_constant")
     return (f"air_peak_c: what a peak of {load.peak_s / 60:g} min reaches from the typical "
             "state; a body's own rise over the air is taken in full")
 
@@ -703,7 +692,8 @@ def answer(scene, state):
     ids, nodes = _network(bodies, spec, sum(box.area.values()))
     mass, why = _mass(bodies, ids)
     peak_s = None if spec.peak_min is None else spec.peak_min * 60
-    load = Load(box, total, peak_s, mass, ids, nodes)
+    walls_kg = _mass([one for one in bodies if one["wall"]], ())[0]
+    load = Load(box, total, peak_s, mass, ids, nodes, walls_kg)
     return _answer(spec, load, bodies, why, doubtful,
                    dict(enclosure=facts, **unpowered,
                         **fill.note([one["part"] for one in bodies if one["inside"]])))

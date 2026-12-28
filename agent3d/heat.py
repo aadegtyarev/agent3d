@@ -198,11 +198,48 @@ def gain(box, rise, power, t0_c, end, cooling, leak):
 
 
 def fastest_w_k(gain_w, rise):
-    """G such that gain_w(x) <= G·(rise − x) on the way up to `rise`, the steady
-    rise at which gain_w is 0. A lump of C J/K is then never further on after t
-    seconds than rise − (rise − start)·exp(−G·t/C). Sampled: gain_w is nearly
-    straight or bends down, so the point next to `rise` sets it."""
+    """G such that gain_w(x) <= G·(rise − x) on the way up to `rise`, at which
+    gain_w is 0. A lump of C J/K is then never further on after t seconds than
+    rise − (rise − start)·exp(−G·t/C). Sampled: gain_w is nearly straight or
+    bends down, so the point next to `rise` sets it."""
     return max(gain_w(rise * (1 - part)) / (rise * part) for part in (0.01, 0.3, 0.7))
+
+
+def peak_rise(box, power, rises, t0_c, end, cooling, leak, capacity, seconds):
+    """The rise of the air `seconds` after the power steps up to `power`, from
+    the steady rises[0] towards the steady rises[1] of that power.
+
+    Only the walls, capacity J/K, take time: the air and all inside follow them
+    at once. So what stays inside at once is felt at once, and the walls warm
+    against what takes their heat on. No capacity of a body makes it quicker."""
+    typical, steady = rises
+    t0 = t0_c + ZERO_C
+    start, full = (surface_rise(box, rise, t0, end, cooling) if rise > 1e-3 else 0.0
+                   for rise in rises)
+    area = sum(box.area.values())
+
+    def into_wall(air, wall):
+        inner = air - wall
+        return area * inner / (1 / _inside(box, inner, t0 + wall, end, cooling)
+                               + box.wall / box.k)
+
+    def air_at(wall):
+        """The rise of the air when the outer surface of the walls is at `wall`."""
+        def spare(air):
+            return power - air_w(box, air, t0, end, cooling) - leak(air) - into_wall(air, wall)
+
+        low = wall + 1e-4
+        return brentq(spare, low, steady + 1, xtol=1e-5) if spare(low) > 0 else low
+
+    def gain(warmed):
+        wall = start + warmed
+        return into_wall(air_at(wall), wall) - _outside(box, wall, t0, end)
+
+    if full - start < 1e-3:
+        return steady
+    rate = fastest_w_k(gain, full - start)
+    wall = full - (full - start) * math.exp(-rate * seconds / capacity)
+    return min(max(air_at(wall), typical), steady)
 
 
 def air_rise(box, power, t0_c, end, cooling, leak=lambda rise: 0.0):

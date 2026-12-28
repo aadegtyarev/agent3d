@@ -13,9 +13,10 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 - `apart:` and [`disassemble`](disassemble.md#a-tilted-product) move bodies that stand tilted along their own axes too, so a product leaning on its station is no longer falsely `blocked`. Remove service paths written only for the tilted copy. A product with a quarter of its bodies or more at one tilt may see `blocked` or `at_risk` turn `clear`, with a vector as `axis`.
 
-## 28.12.2026: a short peak with `Body.sink`
+## 28.12.2026: a short peak, with and without `Body.sink`
 
-- [`heat`](heat.md#reading-the-answer) no longer takes a peak as lasting for good because a body has `sink`: `peak_min` works, so `air_peak_c`, `as_built_peak` and statuses may come out cooler. Answers without `sink` are the same. The bodies joined by `sink` need no mass.
+- [`heat`](heat.md#reading-the-answer) no longer takes a peak as lasting for good because a body has `sink`: `peak_min` works.
+- **Answers with `peak_min` without `sink` are now warmer**: `air_peak_c`, `as_built_peak`, statuses and `needed`. The old rule let the mass of everything inside slow the peak, though a heavy part may hardly take heat, and could be several kelvin too cool. Now only the walls take time, so check statuses again. Only the walls need a mass for a short peak.
 
 ## 28.12.2026: a KiCad board
 
