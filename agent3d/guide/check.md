@@ -21,7 +21,7 @@ After every edit of the model run `check` again; before publishing and printing 
 
 Beside them, only when there is something to say:
 
-- `declared_overlaps`: the pairs you declare meant (`glued`, `slides`, `snaps`, [`mated`](declare.md#overlaps-as-assembled-and-mated); not screw threads) that overlap where they stand, with `depth_mm` (the narrowest side of what they share: how far one must give) and `overlap_mm3`. **A declaration does not make a depth right.** `ask` (the `why` gives no length in mm): find out with the person or by measuring whether it is meant; then write the length in `why`, or move the part.
+- `declared_overlaps`: the pairs you declare meant (`glued`, `slides`, `snaps`, [`mated`](declare.md#overlaps-as-assembled-and-mated); not screw threads) that overlap where they stand, with `depth_mm` (the thickness of what they share across its largest face: how far one must give; null if it cannot be told) and `overlap_mm3`. **A declaration does not make a depth right.** `ask` (the `why` gives no length in mm as large as the depth): find out with the person or by measuring whether it is meant; then write the length in `why`, or move the part.
 - `snapped`: the snaps the order of disassembly takes by hand, with `depth_mm`; the same question.
 - [`not_held`](#is-every-part-held), `accepted`, `left_out`, `not_good_to_print`, `never_installed` (bodies no state holds: nothing was checked against them), [`declared_bases`](declare.md#a-base-for-one-pair), [`measure_first`](#what-to-measure-first), [`no_source`](#sizes-without-a-source).
 - `checked`, `carried_over`, `changes`, `results` (name → verdict), `limitation`, `next`.
@@ -76,7 +76,7 @@ A part, or declared `group`, that leaves the finished product by a straight way 
 
 ### The moves it tries
 
-- A straight move along each axis (and tilted screws and [frames](disassemble.md#a-tilted-product)).
+- A straight move along each axis, of a tilted [frame](disassemble.md#a-tilted-product), and along the axis of a tilted screw that holds it (`disassemble` tries every such axis for every body). A tilted face without a tilted screw gives no direction.
 - A path of your requests with several straight moves (`sweep`, no turn), judged again against what stands then; the step names it in `request`.
 - In `disassemble`, the page of `view` and `picture --assembly` only: for a held body, a shift of up to 20 mm past what is in the way, then out.
 
@@ -122,6 +122,6 @@ What two bodies meet, shifts and paths are kept in `.cache/` beside `model3d.py`
 - **Movement:** declared steps of one rigid group; not several hinges at once or the flexing of [wires](wires.md); of tools only a screwdriver's straight access.
 - **Completeness:** only what `model3d.py` declares.
 - **Accuracy:** clearances are typical, not your printer's; the accuracy of the CAD kernel is not established.
-- **Curved surfaces:** gaps are understated by the accuracy of the triangles (about 0.1 mm per pair to 50 mm, up to 0.7 for splines, 5 mm for bodies of a metre): check an extra `at_risk` in CAD. Gaps are measured up to 20 mm.
+- **Curved surfaces:** gaps are understated by the accuracy of the triangles (about 0.1 mm per pair to 50 mm, up to 0.7 for splines, 5 mm for bodies of a metre): check an extra `at_risk` in CAD. Gaps are measured up to 20 mm: `gap_mm` 20 means "20 or more".
 - **Touching on the way:** an overlap thinner than that accuracy, between the poses where exact solids decide, may go unnoticed and reads `gap_mm` 0; give the bodies a `body`, so a clearance applies.
 - **A body must be closed:** otherwise `unknown`.

@@ -344,8 +344,9 @@ def assembled(scene, state, *, limit=0.0):
             meant = (pair.kind, pair.why) if pair else (
                 ("mated", reason) if reason not in (None, THREAD) else None)
             if meant and "overlap_mm3" in evidence:  # a declaration never hides a depth
+                from .probe import rest_depth
                 row.update(declared=meant[0], why=meant[1],
-                           depth_mm=_rest_depth(first, second))
+                           depth_mm=rest_depth(first, second))
             if reason is not None:
                 found["mated"].append(dict(row, why=reason))
             else:
@@ -353,19 +354,6 @@ def assembled(scene, state, *, limit=0.0):
     result = BLOCKED if found[WITNESS] else UNKNOWN if found[UNRESOLVED] else CLEAR
     return dict(model=scene.model, state=state.name, limit_mm3=limit, result=result,
                 bodies=len(parts), **found, excluded=dict(state.excluded))
-
-
-def _rest_depth(first, second):
-    """mm one of the two must give where they stand: the narrowest side of what
-    they share, of the worst piece of it."""
-    if first.shape is None and second.shape is None:
-        boxes = [[max(first.bounds[i], second.bounds[i]) for i in (0, 2, 4)]
-                 + [min(first.bounds[i + 1], second.bounds[i + 1]) for i in (0, 2, 4)]]
-    else:
-        from .probe import NOISE_MM3, _mesh
-        boxes = [piece.bounding_box() for piece in (_mesh(first)[0] ^ _mesh(second)[0]).decompose()
-                 if piece.volume() > NOISE_MM3]
-    return round(max((min(box[i + 3] - box[i] for i in range(3)) for box in boxes), default=0.0), 2)
 
 
 def overlap_at_rest(first, second, limit):

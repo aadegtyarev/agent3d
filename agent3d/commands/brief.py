@@ -2,120 +2,112 @@
 request that meets it, the most harmful first. --json keeps every row."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
-import re
-from collections import Counter
-
 from agent3d.checks.apart import NOT_SEARCHED
 from agent3d.render import scalar
 
-GAPS = 4
-"""thin gaps are many and do the least harm: the narrowest are named, the rest counted"""
-SAME_MM3 = 0.02
-"""of an overlap met on a way, to be the one that is there at rest: the part of it"""
+GAPS = 4  # thin gaps are many and do the least harm: the narrowest are named
+SAME_MM3 = 0.02  # of an overlap: one this near, of the same pair, is the same fault
 
 
 def brief(record):
-    """The record with `problems` and the declared overlaps as lines."""
+    """The record with its long lists as lines."""
     out = dict(record)
-    if record.get("problems"):
-        out["problems"] = _lines(record["problems"])
-    if record.get("measure_first"):
-        out["measure_first"] = [_measure(record["measure_first"])]
-    if record.get("not_held"):
-        parts = ", ".join("+".join(row["bodies"]) for row in record["not_held"])
-        out["not_held"] = [f"{len(record['not_held'])} with a free way and nothing declared "
-                           f"holding them: {parts}"]
-    declared = _declared(out.pop("declared_overlaps", []), out.pop("snapped", []))
-    if declared:  # before the faults: it reads as innocent, and may be one of them
-        out = {**{key: out[key] for key in ("project", "model", "summary") if key in out},
+    if out.get("problems"):
+        out["problems"] = _lines(out["problems"])
+    if rows := out.get("measure_first"):  # the most useful first
+        said = ", ".join(row["body"] + (f" ({scalar(row['gap_mm'])} to {row['towards_body']})"
+                                        if "gap_mm" in row else "") for row in rows)
+        out["measure_first"] = [f"{len(rows)} bodies: {said}. --json says what each helps"]
+    if rows := out.get("not_held"):
+        parts = ", ".join(_model(row) + "+".join(row["bodies"]) for row in rows)
+        out["not_held"] = [f"{len(rows)} with a free way and nothing declared holding "
+                           f"them: {parts}"]
+    if declared := _declared(out.pop("declared_overlaps", []), out.pop("snapped", [])):
+        head = ("project", "model", "model_name", "summary")  # before the faults
+        out = {**{key: out[key] for key in head if key in out},
                "declared_overlaps": declared, **out}
     return out
 
 
-def _measure(rows):
-    """The bodies to measure, the most useful first, in one line."""
-    said = ", ".join(row["body"] + (f" ({scalar(row['gap_mm'])} to {row['towards_body']})"
-                                    if "gap_mm" in row else "") for row in rows)
-    return f"{len(rows)} bodies, the most useful first: {said}. --json says what each helps"
+def _model(row):
+    return f"{row['model']} " if row.get("model") else ""
 
 
 def _declared(standing, parted):
-    """A line per declaration: the pairs, how deep, and the question."""
-    seen = [set(row["bodies"]) for row in standing]
+    """A line per declaration: the pairs, how deep, and the question. A snap is
+    said again only when the way out takes it deeper than it stands."""
+    pair = lambda row: (_model(row), frozenset(row["bodies"]))
+    stands = {pair(row): row.get("depth_mm") or 0 for row in standing}
+    parted = [dict(row, declared="snaps") for row in parted
+              if (row.get("depth_mm") or 0) > stands.get(pair(row), -1)]
     lines = {}
-    for row, where in [*((row, "where they stand") for row in standing),
-                       *((row, "parted by hand on the way out") for row in parted
-                         if set(row["bodies"]) not in seen)]:
+    for row in [*standing, *parted]:
         mm = "" if row.get("depth_mm") is None else f"{scalar(row['depth_mm'])} mm deep "
-        volume = f"{scalar(row['overlap_mm3'])} mm3 " if "overlap_mm3" in row else ""
-        ask = f": {row['ask']}" if row.get("ask") else ""
-        said = (f"{mm}{volume}{where}, declared {row.get('declared', 'snaps')} "
-                f"({row['why']}){ask}")
-        lines.setdefault(said, []).append(row["bodies"])
-    return [f"{_names(pairs)}: {said}" for said, pairs in lines.items()]
-
-
-def _names(pairs):
-    """The two sides of several pairs, the shared body last."""
-    often = Counter(body for pair in pairs for body in pair)
-    sides = [sorted(pair, key=often.get) for pair in pairs]
-    return " / ".join(", ".join(dict.fromkeys(side)) for side in zip(*sides))
+        where = (f"{scalar(row['overlap_mm3'])} mm3 where they stand" if "overlap_mm3" in row
+                 else "parted by hand on the way out")
+        said = (f"{mm}{where}, declared {row['declared']} ({row['why']})"
+                + (f": {row['ask']}" if row.get("ask") else ""))
+        lines.setdefault(said, []).append(_model(row) + " / ".join(row["bodies"]))
+    return [f"{', '.join(pairs)}: {said}" for said, pairs in lines.items()]
 
 
 def _lines(problems):
-    """What harms most first: overlaps at rest, ways, screws, what stays held,
-    and thin gaps last."""
-    knots, rows = [], []
-    for row in problems:
-        (knots if "knot" in row["what"] else rows).append(row)
-    standing = _faults(row for row in rows if row["request"].startswith("assembled:")
-                       and "overlap_mm3" in row["what"])
-    rest = {key: fault[0]["what"]["overlap_mm3"] for key, fault in standing.items()}
-    ways, screws, gaps = [], [], []
+    """What harms most first: overlaps at rest, declared ways, screws, what
+    stays held, and thin gaps last."""
+    failed = [f"failed {_model(row)}{row['what']['reason']}" for row in problems
+              if row["request"] is None]
+    knots = [row for row in problems if "knot" in row["what"]]
+    # the order decides which request a fault is listed under
+    rows = sorted((row for row in problems if row["request"] and "knot" not in row["what"]), key=lambda row: (
+        _rank(row), -row["what"].get("overlap_mm3", 0), row["what"].get("gap_mm", 0),
+        row["request"]))
+    faults, shown = [], {}
     for row in rows:
-        volume, at_rest = row["what"].get("overlap_mm3"), rest.get(_pair(row))
-        if at_rest is not None and volume is not None and abs(volume - at_rest) <= SAME_MM3 * at_rest:
-            if not row["request"].startswith("assembled:"):
-                standing[_pair(row)].append(row)
-        elif row["request"].startswith("screw:"):
-            screws.append(row)
+        same = next((fault for fault in shown.get(_pair(row), ()) if _same(fault[0], row)), None)
+        if not same:
+            faults.append(same := [])
+            shown.setdefault(_pair(row), []).append(same)
+        same.append(row)
+    ways, gaps = {}, {}
+    for fault in faults:
+        row, rank = fault[0], _rank(fault[0])
+        if rank == 3:
+            gaps.setdefault(_model(row), []).append(fault)
+        elif rank == 2:  # the screws with one trouble with one body
+            screw = row["request"].removeprefix("screw:")
+            tool = "in the way of the screwdriver: " * (f"tool:{screw}" in row["bodies"])
+            other = " and ".join(sorted(_pair(row)[1] - {screw}))
+            ways.setdefault((2, _model(row), other, tool + _cause(row)), []).append(fault)
         else:
-            (gaps if volume is None and "gap_mm" in row["what"] else ways).append(row)
-    ways, gaps = _faults(ways), _faults(gaps)
-    known = {*standing, *ways, *map(_pair, screws), *gaps}
-    return [*_standing(standing), *_ways(ways), *_screws(screws), *_held(knots, known),
-            *_gaps(gaps)]
+            ways.setdefault((rank, _model(row), row["request"] if rank else id(fault)),
+                            []).append(fault)
+    return (failed + [_line(key, found) for key, found in ways.items()]
+            + _held(knots, shown) + [_gaps(model, found) for model, found in gaps.items()])
+
+
+def _rank(row):
+    """0: at rest; 1: on a declared way; 2: of a screw; 3: a thin gap."""
+    name, what = row["request"], row["what"]
+    if name.startswith("assembled:"):
+        return 0
+    if name.startswith("screw:"):
+        return 2
+    return 3 if "gap_mm" in what and "overlap_mm3" not in what else 1
 
 
 def _pair(row):
     """The model and the two bodies of a row, the tool of a screw as the screw."""
-    bodies = frozenset(body.removeprefix("tool:") for body in row["bodies"])
-    return row.get("model"), bodies or frozenset([row["request"]])
+    return _model(row), frozenset(body.removeprefix("tool:") for body in row["bodies"]) or row["request"]
 
 
-def _faults(rows):
-    """{pair: its rows, the worst first}, the pairs from the worst."""
-    found = {}
-    for row in sorted(rows, key=lambda row: (-row["what"].get("overlap_mm3", 0),
-                                             row["what"].get("gap_mm", 0))):
-        found.setdefault(_pair(row), []).append(row)
-    return found
-
-
-def _start(row, result=None):
-    return f"{result or row['result']} " + (f"{row['model']} " if row.get("model") else "")
-
-
-def _source(rows, request=None):
-    """The request to ask about, and how many more meet the same."""
-    names = list(dict.fromkeys(row["request"] for row in rows))
-    first = request or names[0]
-    others = len([name for name in names if name != first])
-    return f"[{first}{f' +{others}' if others else ''}]"
-
-
-def _point(what):
-    return f" at {' '.join(scalar(value, 3) for value in what['at'])}" if "at" in what else ""
+def _same(first, row):
+    """Is it the fault of the first row again?"""
+    one, other = first["what"], row["what"]
+    if "overlap_mm3" in one and "overlap_mm3" in other:
+        return abs(one["overlap_mm3"] - other["overlap_mm3"]) <= SAME_MM3 * one["overlap_mm3"]
+    if "gap_mm" in one and "gap_mm" in other:
+        return True
+    return "reason" in one and one["reason"] == other.get("reason")
 
 
 def _cause(row):
@@ -125,96 +117,75 @@ def _cause(row):
     return what.get("reason") or row.get("at") or "not clear"
 
 
-def _standing(faults):
-    """Pairs that differ in one last digit and overlap alike are one line."""
-    lines = {}
-    for rows in faults.values():
-        row = rows[0]
-        family = tuple(sorted(re.sub(r"(?<!\d)\d$", "#", body) for body in row["bodies"]))
-        lines.setdefault((row.get("model"), family, _cause(row)), []).append(rows)
-    for (_, _, cause), group in lines.items():
-        rows = [row for one in group for row in one]
-        names = _names([one[0]["bodies"] for one in group]) if rows[0]["bodies"] else rows[0]["request"]
-        yield f"{_start(rows[0])}{names}: at rest {cause}{_point(rows[0]['what'])} {_source(rows)}"
+def _point(row):
+    at = row["what"].get("at")
+    return f" at {' '.join(scalar(value, 3) for value in at)}" if at else ""
 
 
-def _ways(faults):
-    """A line per request, that of the most pairs first: what is in its way."""
-    left = dict(faults)
-    while left:
-        counts = Counter((row["model"] if "model" in row else None, row["request"])
-                         for rows in left.values() for row in {r["request"]: r for r in rows}.values())
-        model, request = min(counts, key=lambda key: (-counts[key], key[1].startswith("apart:"), key[1]))
-        here = {pair: rows for pair, rows in left.items() if pair[0] == model
-                and any(row["request"] == request for row in rows)}
-        for pair in here:
-            del left[pair]
-        rows = [row for one in here.values() for row in one]
-        often = Counter(body for one in here.values() for body in one[0]["bodies"])
-        hubs = {}
-        for one in here.values():
-            *others, hub = sorted(one[0]["bodies"], key=often.get) or [request]
-            hubs.setdefault(hub, []).append(" ".join([*others, _cause(one[0]).removesuffix(" mm3")]))
-        said = "; ".join(f"{hub} / {', '.join(items)}" for hub, items in hubs.items())
-        worst = next(iter(here.values()))[0]
-        where = f", {worst['at']}{_point(worst['what'])}" if worst.get("at") else ""
-        unit = " (mm3)" if "overlap_mm3" in worst["what"] else ""
-        yield f"{_start(worst)}{request}{unit}: {said}{where} {_source(rows, request)}"
+def _source(rows, first):
+    """The request to ask about, and how many more meet the same."""
+    others = len({row["request"] for row in rows} - {first})
+    return f" [{first}{f' +{others}' if others else ''}]"
 
 
-def _screws(rows):
-    """A line per what is wrong and with what: the screws it is wrong with."""
-    lines = {}
+def _line(key, faults):
+    """The line of what stands at rest, of a declared way or of screws."""
+    rank, model = key[:2]
+    rows, row = [one for fault in faults for one in fault], faults[0][0]
+    name = row["request"]
+    start = f"{row['result']} {model}"
+    if rank == 2:
+        screws = dict.fromkeys(fault[0]["request"].removeprefix("screw:") for fault in faults)
+        said = f"screw {', '.join(screws)} / {key[2]}: {key[3]}{_point(row)}"
+    elif not row["bodies"]:  # a request that says why it is not decided
+        said = f"{name}: {_cause(row).removeprefix(f'{name} / ')}"
+    elif rank == 0:
+        said = f"{' / '.join(row['bodies'])}: at rest {_cause(row)}{_point(row)}"
+    else:
+        way = f", {row['at']}" if row.get("at") else ""
+        said = f"{name}{way}: " + "; ".join(
+            f"{' / '.join(one['bodies'])} {_cause(one)}{_point(one)}" for one, *_ in faults)
+    return start + said + _source(rows, name)
+
+
+def _held(rows, shown):
+    """A line per body that is in the way of knots, naming them all. A knot whose
+    pair is listed above with no less overlap is only counted."""
+    def above(row):
+        volume = row["what"].get("overlap_mm3")
+        return any(volume <= one[0]["what"].get("overlap_mm3", -1) * (1 + SAME_MM3)
+                   if volume is not None else _same(one[0], row)
+                   for one in shown.get(_pair(row), ()))
+
+    told, followed = {}, {}
     for row in rows:
-        screw = row["request"].removeprefix("screw:")
-        others = [body for body in row["bodies"] if body not in (screw, f"tool:{screw}")]
-        in_tool = f"tool:{screw}" in row["bodies"]
-        said = "in the way of the screwdriver" if in_tool else row["what"].get("reason", "in the way")
-        key = row.get("model"), " and ".join(others), said
-        lines.setdefault(key, []).append((screw, row))
-    for (_, other, said), found in lines.items():
-        worst = max((row for _, row in found), key=lambda row: row["what"].get("overlap_mm3", 0))
-        volume = f" {_cause(worst)}{_point(worst['what'])}" if "overlap_mm3" in worst["what"] else ""
-        names = ", ".join(dict.fromkeys(screw for screw, _ in found))
-        yield (f"{_start(worst)}screw {names} / {other}: {said}{volume} "
-               f"{_source([row for _, row in found], worst['request'])}")
+        if above(row):
+            followed.setdefault(_model(row), []).append(row)
+        else:
+            told.setdefault((_model(row), row["bodies"][1]), []).append(row)
+    lines = []
+    for (model, blocker), found in told.items():
+        worst = max(found, key=lambda row: row["what"].get("overlap_mm3", 0))
+        held = ", ".join(dict.fromkeys(row["bodies"][0] for row in found))
+        lines.append(f"{worst['result']} {model}{held}: no straight way out, in the way: "
+                     f"{blocker} {_cause(worst)}{_point(worst)}{_source(found, worst['request'])}")
+    for model, found in followed.items():
+        lines.append(f"{found[0]['result']} {model}{len(found)} more knots do not leave straight, "
+                     f"their pairs are listed above{_source(found, found[0]['request'])}")
+    if any(NOT_SEARCHED in row["what"]["knot"] for row in rows):
+        lines.append(f"unknown: of what does not leave straight, {NOT_SEARCHED}")
+    return lines
 
 
-def _held(rows, known):
-    """A line per knot that says more than the faults above."""
-    knots, followed = {}, []
-    for row in rows:
-        knots.setdefault((row.get("model"), row["what"]["knot"]), []).append(row)
-    searched = not any(NOT_SEARCHED in text for _, text in knots)
-    for (_, text), found in knots.items():
-        new = [row for row in found if _pair(row) not in known]
-        if not new:
-            followed.append(found[0])
-            continue
-        names = text.partition(":")[0].split(" and ")
-        if len(names) > 4:
-            names = [*names[:3], f"{len(names) - 3} more"]
-        worst = max(new, key=lambda row: row["what"].get("overlap_mm3", 0))
-        blockers = ", ".join(dict.fromkeys(row["bodies"][1] for row in new))
-        yield (f"{_start(worst)}{' and '.join(names)}: no straight way out, in the way: "
-               f"{blockers} {_cause(worst)}{_point(worst['what'])} {_source(new)}")
-    if followed:
-        yield (f"{_start(followed[0])}{len(followed)} more knots do not leave straight, only "
-               f"what is listed above is in their way {_source(followed)}")
-    if knots and not searched:
-        yield f"unknown: of what does not leave straight, {NOT_SEARCHED}"
-
-
-def _gaps(faults):
-    """One line: the narrowest named, the rest counted."""
-    if not faults:
-        return
-    named = []
-    for rows in list(faults.values())[:GAPS]:
-        what = rows[0]["what"]
-        named.append(f"{' / '.join(rows[0]['bodies'])} {scalar(what['gap_mm'])} of "
-                     f"{scalar(what.get('required_mm'))} [{rows[0]['request']}]")
-    rows = [row for one in faults.values() for row in one]
+def _gaps(model, faults):
+    """One line: the narrowest named, the rest counted, with the other
+    neighbours of their moves."""
+    faults = sorted(faults, key=lambda fault: fault[0]["what"]["gap_mm"])
+    named = [f"{' / '.join(row['bodies'])} {scalar(row['what']['gap_mm'])} of "
+             f"{scalar(row['what'].get('required_mm'))}"
+             + (f", also {', '.join(row['what']['also'])}" if "also" in row["what"] else "")
+             + f" [{row['request']}]" for row, *_ in faults[:GAPS]]
+    also = sum(len(fault[0]["what"].get("also", ())) for fault in faults)
     more = f"; and {len(faults) - GAPS} more: --json" if len(faults) > GAPS else ""
-    yield (f"{_start(rows[0], 'at_risk')}{len(faults)} pairs short of their clearance (gap of "
-           f"required, mm): {'; '.join(named)}{more}")
+    return (f"at_risk {model}{len(faults) + also} pairs short of their clearance (gap of "
+            f"required, mm): {'; '.join(named)}{more}")

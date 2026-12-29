@@ -64,16 +64,18 @@ def _mated(one, other, axis, stroke, start=(0.0, 0.0, 0.0), screw=None):
 
 
 def _depth(one, other, axis, stroke, start=(0.0, 0.0, 0.0)):
-    """mm one of the two must give for the other to pass: the narrowest width,
-    across the move, of what they would share."""
-    from .probe import NOISE_MM3, _mesh
+    """mm one of the two must give for the other to pass: the thickness, across
+    the move, of what they would share beyond what they share where they stand.
+    0 when the move only takes them apart."""
+    from .probe import _mesh, thickness
     one, other, axis, start = frame.straight(one, other, axis, start)
-    common = _passed_from(one, axis, stroke, start) ^ _mesh(other)[0]
-    along_it = parse_axis(axis)[0] // 2
-    widths = [min(box[i + 3] - box[i] for i in range(3) if i != along_it)
-              for box in (piece.bounding_box() for piece in common.decompose()
-                          if piece.volume() > NOISE_MM3)]
-    return round(max(widths, default=0.0), 2)
+    fixed = _mesh(other)[0]
+    new = (_passed_from(one, axis, stroke, start) ^ fixed) - (_mesh(one)[0] ^ fixed)
+    low, _ = parse_axis(axis)
+    way = [0.0, 0.0, 0.0]
+    way[low // 2] = 1.0
+    return thickness(new, way) or 0.0
+
 
 def _passed_from(part, axis, mm, start):
     """The space a body passes on a move that begins `start` off its place."""

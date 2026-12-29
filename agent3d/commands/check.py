@@ -211,27 +211,32 @@ def _snapped(records):
         for step in record.get("steps", ()):
             for row in step.get("snapped", ()):
                 found.setdefault(tuple(sorted(row["bodies"])),
-                                 dict(request=name, **row, **_ask(row["why"])))
+                                 dict(request=name, **row, **_ask(row["why"], row.get("depth_mm"))))
     return {"snapped": list(found.values())} if found else {}
 
 
 def _declared_overlaps(records):
     """The pairs that the project declares meant and that overlap where they
-    stand, one row per pair: a declaration hides no depth."""
+    stand, one row per pair, of the state where it is deepest: a declaration
+    hides no depth."""
     found = {}
+    deep = lambda row: (row["depth_mm"] or 0, row["overlap_mm3"])
     for name, record in records.items():
         for row in (*record.get("witnesses", ()), *record.get("mated", ())):
-            if "declared" in row:
-                found.setdefault(tuple(sorted(row["bodies"])), dict(
+            pair = tuple(sorted(row.get("bodies", ())))
+            if "declared" in row and (pair not in found or deep(row) > deep(found[pair])):
+                found[pair] = dict(
                     request=name, bodies=row["bodies"], declared=row["declared"],
                     why=row["why"], depth_mm=row["depth_mm"],
-                    overlap_mm3=round(row["overlap_mm3"], 3), **_ask(row["why"])))
+                    overlap_mm3=round(row["overlap_mm3"], 3), **_ask(row["why"], row["depth_mm"]))
     return {"declared_overlaps": list(found.values())} if found else {}
 
 
-def _ask(why):
-    """What to ask about an overlap whose why gives no length."""
-    return {} if re.search(r"\d ?mm\b", why) else {"ask": "is it meant? measure or confirm"}
+def _ask(why, depth):
+    """What to ask about an overlap deeper than every length its why gives."""
+    said = [float(length) for length in re.findall(r"(\d+(?:\.\d+)?) ?mm\b", why)]
+    meant = said and depth is not None and depth <= max(said) + SHOWN_MM
+    return {} if meant else {"ask": "is it meant? measure or confirm"}
 
 
 def _not_held(records):
@@ -349,6 +354,9 @@ def _show(args, problems):
         ready.append(command_line(args, "picture", ("--problem", shown["request"] + of)))
     if problems and not args.request:
         ready.append(command_line(args, "check", ("--request", problems[0]["request"])))
+    if held := next((row for row in problems if "knot" in row["what"]), None):
+        state = held["request"].removeprefix(project.APART)
+        ready.append(command_line(args, "disassemble", ("--state", state)))
     return ready
 
 

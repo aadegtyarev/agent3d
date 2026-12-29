@@ -67,10 +67,13 @@ def each_model(module, args, run, verdicts, failed_row, why):
                for row in one["out"].get("changes", {}).get("changed", ())]
     notes = {name: one["note"] for name, one in done.items() if one["note"]}
     checks = {name: one["out"]["checks"] for name, one in answers.items() if "checks" in one["out"]}
+    listed = {key: [{"model": name, **row} for name, one in answers.items()
+                    for row in one["out"].get(key, ())] for key in _LISTED}
     record = {"project": args.project,
               **({"report": str(args.report)} if args.report else {}),
               "summary": {verdict: count for verdict, count in total.items() if count},
               "problems": problems, "failed": failed, "models": rows,
+              **{key: value for key, value in listed.items() if value},
               **({"changes": changed} if args.since or args.report else {}),
               **({"notes": notes} if notes else {}),
               **({"checks": checks} if checks else {})}
@@ -122,6 +125,8 @@ def _model_row(name, one, verdicts):
                 **{verdict: one["out"]["summary"].get(verdict, 0) for verdict in verdicts})
 
 
+_LISTED = ("declared_overlaps", "snapped", "not_held")
+"""the rows of a model that the answer about all of them keeps, beside problems"""
 _NOTES = ("journal", "stage", "not_checked", "note", "never_installed", "no_source", "declared_bases", "not_judged",
           "recalculated_all",
           "compared_with_params", "compared_with_variant")

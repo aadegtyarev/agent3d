@@ -60,7 +60,7 @@ To update: `uv lock --upgrade-package agent3d && uv sync`, then read [Updates](g
 
 ## A minimal model3d.py
 
-The product exists as one STEP file per body, all in the coordinates of the assembly, in `bodies/`. For a new design make the solids by build123d functions through [`build()`](guide/parts.md) instead. Declare: **bodies** (what each is made of; `measured=False` if not from a sample), **screws** (`Screw` records, `at` and `axis` from the holes of the CAD), **states** (each body installed or absent), **ways** (a request per part that goes in or out), and what holds what without screws (`Pair`).
+The product exists as one STEP file per body, all in the coordinates of the assembly, in `bodies/`. One STEP file of the whole assembly: take its solids by the names they have there, `named = {solid.label: solid for solid in import_step(path).leaves}`, and `cad.solid("lid", named["Lid"], body)`; copies share a name: tell them apart by place. For a new design make the solids by build123d functions through [`build()`](guide/parts.md) instead. Declare: **bodies** (what each is made of; `measured=False` if not from a sample), **screws** (`Screw` records, `at` and `axis` from the holes of the CAD), **states** (each body installed or absent), **ways** (a request per part that goes in or out), and what holds what without screws (`Pair`).
 
 ```python
 """Assembly checks of this project: uv run agent3d check"""

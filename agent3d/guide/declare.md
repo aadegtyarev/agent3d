@@ -14,7 +14,7 @@ Said once, in the scene: `Scene(…, pairs=(Pair("ski", "body", "glued", "PTFE t
 | `held` | something not drawn keeps them together; ways and gaps are judged as without it |
 | `accepted` | a gap below the required one that you keep: `Pair("lid", "rail", "accepted", "tried on a print", gap_mm=0.2)` |
 
-- `glued` and `slides` mean **touch**: no clearance is asked, but an overlap, at rest or growing on a move, is a finding unless the pair is also in `State.mated`.
+- `glued` and `slides` mean **touch**: no clearance is asked, but an overlap, at rest or growing on a move, is a finding unless the pair is also in `State.mated`. Their touch is accepted anywhere between the two, not only where it was meant.
 - `snaps` counts only for the order of disassembly, which may then drive one into the other; requests judge the pair as before. Name only the pair meant.
 - `accepted` moves a gap of the two no smaller than `gap_mm` (to two places) from `problems` to `accepted`. A smaller gap, an overlap or an unknown stays a finding. Do not accept in a comment of the model: the tool cannot read it.
 - `State.mated` is for what is so in one state only. A screw and its `through` are asked no gap ([`screw:`](#screws) looks at the hole).
@@ -69,8 +69,8 @@ The record makes: **a body** with the ID (your `shape`: axis Z, seat plane at z 
 
 `screw:ID` checks access (a cylinder from the seat outwards: the larger of head and tool across, head plus the larger of `tool_mm[1]` and `length_mm` long, no clearance added; what is in it is named beside `tool:ID`) and seating. `blocked` with a reason when the head does not rest on the first of `through`, the thicknesses disagree with the model, the thread does not reach `into` (farther than 0.1 mm from the shank) or `into`/`through` has no hole (0.75 of the thread across, over the whole length). A hole too narrow in `through` is found by `assembled:`. It looks at one state only.
 
-- **Countersunk:** pass `shape`; in bd_warehouse z = 0 is the top of the head and the length includes it, so count `at` and `through` from there, `head_mm` height being the cone's.
-- **Moving:** the thread holds, so a screwed part, or a lid moved with its screws, is `blocked`; only a screw moving alone leaves its thread, along its axis, and its head still locks what is under it. To take a part off, name its screws in `absent`.
+- **Countersunk:** pass `shape`; in bd_warehouse z = 0 is the top of the head and the length includes it, so count `at` and `through` from there, `head_mm` height being the cone's. Your `shape` must not go beyond `head_mm`, `thread_mm` and `length_mm`.
+- **Moving:** the thread holds, so a screwed part, or a lid moved with its screws, is `blocked`; only a screw moving alone leaves its thread, along its axis, and its head still locks what is under it. The same holds for a threaded body of your own (`Body(thread=True)`) named in `mated`. To take a part off, name its screws in `absent`.
 - A variant may not edit the screw; when a variant or own `scene` moves parts the screw stays. `screws` belong to the main scene only.
 
 ## A base for one pair
@@ -81,5 +81,5 @@ Shrinkage and expansion are counted over a body's largest dimension. When someth
 Body("petg", "printed", base_mm={"cup_strip": (32, "the strip holds the rear in place, 32 mm long")})
 ```
 
-It holds for every gap between the two, in every state and along the whole way, also after the part has left what held it: if that is not true, do not declare it. It is your claim, nothing proves it, so `check` and `disassemble` repeat it in `declared_bases`.
+It holds for every gap between the two, in every state and along the whole way, also after the part has left what held it: if that is not true, do not declare it. It is your claim, nothing proves it, so `check` and `disassemble` repeat it in `declared_bases`. Copies need their own names in `base_mm`; a name the scene does not have is an error.
 

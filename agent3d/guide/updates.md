@@ -8,6 +8,8 @@
 
 - `check` **no longer searches a way of two moves** (a short shift, then straight out). A part that does not leave straight is a knot with `result` `unknown` (was `blocked`), saying so. If `agent3d disassemble --state NAME` finds the way, declare it as a path of a request: `check` takes declared paths. Without that an order that was `good_to_print` may be no longer. `disassemble`, the page of `view` and `picture --assembly` search as before.
 - The **text** of `check` is one line per fault ([the answer](check.md#the-answer)); JSON keeps every row. A script must read JSON, not the text.
+- `check` tries the axis of a tilted screw only for what that screw is or holds (`disassemble` for every body): much faster, and a part that leaves a tilted face without a screw of its own is now `unknown` there.
+- `depth_mm` of `snapped` is the thickness of what the move adds to the overlap where the two stand (was the narrowest side of a box): a round or turned pair reads far less.
 - New key `declared_overlaps` (and `ask` in it and in `snapped`): pairs declared `glued`, `slides`, `snaps` or `mated` that overlap where they stand, with `depth_mm`. Look at each; write the meant length, such as `0.8 mm`, in `why`.
 - Screws, turns, pairs, `mated` and `base_mm` moved from `check.md` to [declare.md](declare.md).
 

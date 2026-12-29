@@ -73,19 +73,23 @@ class Paths:
                          for name, group, operation in asked}
         return self.ways
 
-    def slants(self):
+    def slants(self, group=None):
         """The directions of the screws that go in along none of the axes, both
-        ways: a part of a tilted face leaves along them too."""
+        ways: a part of a tilted face leaves along them too. Of a group: of the
+        screws it is or that hold a body of it."""
         ways = [tuple(round(value, 6) + 0.0 for value in unit(screw.axis))
-                for screw in self.scene.screws if screw.axis not in AXES]
+                for screw in self.scene.screws if screw.axis not in AXES
+                and (group is None or set(group) & {screw.id, *screw.through})]
         return tuple(dict.fromkeys(way for one in ways for way in (opposite(one), one)))
 
     def slanted(self, groups):
         """{(group, direction): way} of the groups along the axes of the frames
         they stand tilted in, then along the slants."""
         found = self.tilted.ways(groups)
-        asked = [(group, way) for group in groups for way in self.slants()
-                 if (group, way) not in found]
+        # Without a search (`check`) only the groups that a tilted screw holds are
+        # tried along it: the others take minutes and `disassemble` tries them all.
+        asked = [(group, way) for group in groups
+                 for way in self.slants(None if self.search else group) if (group, way) not in found]
         return {**found, **self.straight(asked)}
 
     def straight(self, asked):

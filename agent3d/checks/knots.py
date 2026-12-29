@@ -59,12 +59,16 @@ class _World:
         frames = self.tilted.get(group, ())
         straight = not frames or all(map(self.paths.tilted.straight, group))
         ways = (*AXES, *frames) if straight else (*frames, *AXES)
-        return (*self.more.get(group, ()), *ways, *self.slants)
+        return (*self.more.get(group, ()), *ways, *self._slanted(group))
 
     def straight(self, group):
         """The directions of one straight move, a knot is named along one: of a
         tilted group its own axes first."""
-        return (*self.tilted.get(group, ()), *AXES, *self.slants)
+        return (*self.tilted.get(group, ()), *AXES, *self._slanted(group))
+
+    def _slanted(self, group):
+        """The slants that were judged of this group (paths.slanted)."""
+        return [way for way in self.slants if (group, way) in self.ways]
 
     def biggest(self, left):
         """The bodies of the one unit bigger than every other left, the one the

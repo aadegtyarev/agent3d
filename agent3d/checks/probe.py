@@ -91,6 +91,44 @@ def overlap(first, second, limit):
                 triangles_overlap_mm3=common.volume())
 
 
+def rest_depth(first, second):
+    """mm one of the two must give where they stand."""
+    return thickness(_mesh(first)[0] ^ _mesh(second)[0])
+
+
+def thickness(solid, along_it=None):
+    """The thickness, mm, of a solid across its largest face, by rays inwards
+    from the faces parallel to that one, of the worst piece: a ring says its
+    wall, a turned layer its thickness, a box its narrowest side. along_it: a
+    direction whose own faces do not count. None when no ray tells."""
+    found = []
+    for piece in solid.decompose():
+        if piece.volume() <= NOISE_MM3:
+            continue
+        mesh = piece.to_mesh()
+        corners = np.asarray(mesh.vert_properties, float)[:, :3][np.asarray(mesh.tri_verts)]
+        base, u, v = corners[:, 0], corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]
+        normals = np.cross(u, v)
+        areas = np.linalg.norm(normals, axis=1)
+        units = normals / np.maximum(areas, 1e-12)[:, None]
+        counted = areas if along_it is None else areas * (np.abs(units @ along_it) < 0.9)
+        largest = units[np.argmax(counted)]
+        for index in np.flatnonzero((np.abs(units @ largest) > 0.999) & (counted > 1e-6)):
+            way = -units[index]
+            start = corners[index].mean(axis=0) - base
+            # Moller-Trumbore of one ray with every triangle it leaves through
+            side, turned = np.cross(way, v), np.cross(start, u)
+            det = (u * side).sum(axis=1)
+            leaves = det < -1e-3 * areas
+            with np.errstate(divide="ignore", invalid="ignore"):
+                a, b = (start * side).sum(axis=1) / det, turned @ way / det
+                far = (v * turned).sum(axis=1) / det
+                met = far[leaves & (a >= -1e-6) & (b >= -1e-6) & (a + b <= 1 + 1e-6) & (far > 1e-3)]
+            if met.size:
+                found.append(float(met.min()))
+    return round(max(found), 2) if found else None
+
+
 def passed(placed, moving, fixed, axis, stroke, offset):
     """(volume the two share where they stand, volume of the fixed body in the
     space the moving one passes beyond that, what the triangles may add to the
