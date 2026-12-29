@@ -18,7 +18,7 @@ uv add --dev "agent3d @ git+https://github.com/aadegtyarev/agent3d"
 
 ### The skill for agents
 
-It tells an agent when to call agent3d instead of writing its own script; the rules stay in the guide of the installed version. Once per computer:
+It tells an agent which command of agent3d answers its question; the rules stay in the guide of the installed version. Once per computer:
 
 ```sh
 # Claude Code

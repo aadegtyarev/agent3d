@@ -161,7 +161,7 @@ uv run agent3d check --request "lid off" --json  # one request, the whole eviden
 
 ```markdown
 ## Assembly checks
-- All 3D is checked with agent3d; rules and limits are in its guide, whose path `uv run agent3d check --help` prints. Read it, and the page of a command, before the first edit of `model3d.py`.
+- The 3D model lives in `model3d.py`, and agent3d answers about it; rules and limits are in its guide, whose path `uv run agent3d check --help` prints. Read it, and the page of a command, before the first edit of `model3d.py`.
 - Add every new body, state or service operation to `model3d.py` at once: a stable ID, material, `measured`, the real section. A screw is a `Screw` record, not a body and joints by hand.
 - The solids are made through `build({name: function})`: unchanged parts are then not drawn again by every command. `is built every time` on stderr says what stops it.
 - Names of module-level functions and constants are unique across the project: `LID_WALL`, not `WALL` in every file.
@@ -173,7 +173,7 @@ uv run agent3d check --request "lid off" --json  # one request, the whole eviden
 - If the project declares loads: after an edit `uv run agent3d strength --since strength.json`; before publishing and printing `uv run agent3d strength --report strength.json`.
 - Take names of models, states, bodies and requests from `uv run agent3d list`, and a command's options from its `--help`.
 - Offer the next step yourself, in plain words, and say exactly what is needed from the person: `guide/initiative.md`.
-- Do not write your own scripts for these tasks (assembly, disassembly, strength, resting positions, dimensioned sheets, pictures and viewing, the model for a simulator). If something is missing, open an issue in [the tool's repository](https://github.com/aadegtyarev/agent3d/issues).
+- Use a command where one answers the question; a short script of your own is fine where none does or where it is quicker. If something is missing, open an issue in [the tool's repository](https://github.com/aadegtyarev/agent3d/issues).
 - To show the model: `uv run agent3d picture --out view.png` (a section with `--cut`, a finding with `--problem REQUEST`), for a person `uv run agent3d view --out model.html`. Judge overlaps and gaps by `check`, not by a picture.
 - After updating the tool, read "Updates" in its guide, do in `model3d.py` what it asks, and do a full run.
 - `blocked`, `unknown` and `exceeded` are not a pass; write down each accepted `at_risk` with its reason.

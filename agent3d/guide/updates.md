@@ -6,6 +6,7 @@
 
 ## 29.12.2026: check is faster and shorter
 
+- **Own scripts are allowed** where no command answers the question or where they are quicker; the model stays in `model3d.py`. Renew the project's block in `AGENTS.md` ([the block](../project-guide.md#the-block-for-a-projects-agentsmd)).
 - `check` **no longer searches a way of two moves** (a short shift, then straight out). A part that does not leave straight is a knot with `result` `unknown` (was `blocked`), saying so. If `agent3d disassemble --state NAME` finds the way, declare it as a path of a request: `check` takes declared paths. Without that an order that was `good_to_print` may be no longer. `disassemble`, the page of `view` and `picture --assembly` search as before.
 - The **text** of `check` is one line per fault ([the answer](check.md#the-answer)); JSON keeps every row. A script must read JSON, not the text.
 - `check` tries the axis of a tilted screw only for what that screw is or holds (`disassemble` for every body): much faster, and a part that leaves a tilted face without a screw of its own is now `unknown` there.
