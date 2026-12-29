@@ -19,6 +19,7 @@ import numpy as np
 from agent3d import cad
 from agent3d.boxes import box_gap, shifted, unit
 from . import engine, probe
+from .memo import kept
 
 FINE_MM = 0.01
 """a part of a step that moves the near points less than this is decided by one pose"""
@@ -67,6 +68,10 @@ class Motion:
         self.axis = np.array(unit(step.turn_axis)) if self.angle else np.array((0.0, 0.0, 1.0))
         self.about = np.array(step.about if self.angle else (0, 0, 0), float)
         self.ranges = {}  # body ID -> _ranges of it, asked by every pair
+
+    def __repr__(self):
+        """All that decides an answer, as a key of the memo: the step and where it begins."""
+        return f"Motion({self.step!r}, {self.start.tolist()!r})"
 
     def at(self, t):
         """The pose at t: turned about the axis, then shifted."""
@@ -335,6 +340,16 @@ def _turned(part, fixed, motion, limit, pair):
     if gap >= max(pair["need"] or 0.0, LISTED_MM):
         return engine.FREE, row
     try:
+        return _decided(part, fixed, motion, limit, pair, row)
+    except Exception as error:  # not kept: it may be gone at the next run
+        return engine.UNRESOLVED, dict(row, gap_mm=0.0, reason="CAD error", detail=str(error))
+
+
+@kept
+def _decided(part, fixed, motion, limit, pair, row):
+    """What the search of one pair says; kept between runs, with the motion, the
+    limit and the pair's needs and flags in its key."""
+    try:
         walked = Pair(part, fixed, motion, limit)
         parts, overlap = search(walked)
         if overlap:
@@ -347,8 +362,6 @@ def _turned(part, fixed, motion, limit, pair):
         found = dict(reason=SLIDES)
     except Disagreement as error:
         found = dict(reason=str(error), **_place(motion, error.t))
-    except Exception as error:
-        found = dict(reason="CAD error", detail=str(error))
     return engine.UNRESOLVED, dict(row, gap_mm=0.0, **found)
 
 

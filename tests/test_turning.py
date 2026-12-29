@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
 import math
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -15,7 +17,7 @@ from agent3d.project import read
 
 import build123d as bd
 from agent3d import cad
-from agent3d.checks import challenge, turning
+from agent3d.checks import challenge, memo, turning
 import numpy as np
 
 PETG = Body(material="petg", made="printed", hole=False, measured=True)
@@ -210,6 +212,39 @@ class Reports(unittest.TestCase):
         out = challenge.challenge(Scene("m", parts), {"s": State("s", ("m", "f"))},
                                   {"r": request})
         self.assertIn("turning step", out["not_challenged"]["r"])
+
+
+class Kept(unittest.TestCase):
+    """The answer of a pair in a turning step is kept between runs of `check`."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.file = Path(folder.name) / "meets.sqlite"
+
+    def ask(self, radius=53, deg=180, store=True):
+        """(the answer, how many pairs were computed)"""
+        with patch.object(turning, "Pair", wraps=turning.Pair) as pair, \
+                memo.store(self.file if store else None):
+            return answer(bar(), post(radius), turn(deg)), pair.call_count
+
+    def test_a_repeat_run_computes_no_pair_and_says_the_same(self):
+        first, computed = self.ask()
+        again, recomputed = self.ask()
+        self.assertEqual((computed, recomputed), (1, 0))
+        self.assertEqual(json.dumps(first), json.dumps(again))
+
+    def test_a_body_moved_half_a_millimetre_or_another_angle_is_computed(self):
+        first, _ = self.ask()
+        for options in ({"radius": 53.5}, {"deg": 80}):
+            with self.subTest(options):
+                out, computed = self.ask(**options)
+                self.assertEqual(computed, 1)
+                self.assertNotEqual(out["gaps"][0]["gap_mm"], first["gaps"][0]["gap_mm"])
+
+    def test_without_a_store_as_in_challenge_everything_is_computed(self):
+        self.ask()
+        self.assertEqual([self.ask(store=False)[1], self.ask(store=False)[1]], [1, 1])
 
 
 class Refused(unittest.TestCase):
