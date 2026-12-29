@@ -24,7 +24,7 @@ One meaning, one name in every command.
 - **The project.** `model3d.py` is looked for in the current folder; otherwise `--project folder` or `--project file.py`.
 - **No selection means everything:** `check`, `challenge`, `strength`, `drawings` take all requests, pairs and printed bodies, as do `printing` and `export`.
 - **A name beats a pattern:** a value equal to a name takes only that; otherwise it is a pattern. One that finds nothing is refused (code 1).
-- **Output.** Text in a terminal, JSON in a pipe or a file; `--text` and `--json` set it. The text is drawn from the same JSON, so it has the same keys; long lists are cut, `--json` has them whole. A refusal in text goes to stderr. `NO_COLOR` turns colour off.
+- **Output.** Text, also to a pipe; `--json` gives JSON (`--report FILE` always writes JSON). The text is drawn from the same JSON, so it has the same keys; long lists are cut, `--json` has them whole. A refusal in text goes to stderr. `NO_COLOR` turns colour off.
 - **`next`** in an answer or a refusal holds one to three ready commands for the next step. They are written as `agent3d …`: in a uv project type `uv run` before them.
 - **Options are written whole:** a shortened one is refused.
 - **Progress** of a long calculation goes to stderr: a counter in a terminal, else one line per stage (`agent3d: pairs judged: 45`). Silence for minutes does not mean that it hangs, stdout holds the answer only.

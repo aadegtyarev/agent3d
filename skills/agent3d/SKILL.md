@@ -44,7 +44,7 @@ Keep the product in `model3d.py`: pictures, the turnable page, drawings and the 
 
 While the design is young, `check --stage look` or `layout` checks less and says what it left out; before printing follow the rule in the block for a project's AGENTS.md (project-guide). The last key of `check`, `checks`, names what has not been run for the model as it is.
 
-`uv run agent3d COMMAND --help` lists the options. `--json` gives JSON in a terminal too; to a pipe it is JSON anyway.
+`uv run agent3d COMMAND --help` lists the options. Every command answers in text; `--json` gives JSON.
 
 ## A board from KiCad
 

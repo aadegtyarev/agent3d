@@ -97,8 +97,8 @@ OPTIONS = {
                         help="a mm through a printed wall counts as N mm of free way "
                              "(default 20); 0: no holes"),
     "--name": dict(default="lead", help="the ID of the new wire (default: lead)"),
-    "--json": dict(action="store_true", help="print JSON (the default outside a terminal)"),
-    "--text": dict(action="store_true", help="print text (the default in a terminal)"),
+    "--json": dict(action="store_true", help="print JSON, not text"),
+    "--text": dict(action="store_true", help="print text (the default)"),
 }
 WHICH_BUILD = ("--project", "--model", "--params", "--variant")
 RUNNING = ("--workers", "--timeout")

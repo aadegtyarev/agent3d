@@ -3,7 +3,6 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import re
-import sys
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
@@ -59,8 +58,7 @@ def board(args):
         raise Refusal(NOT_FOUND, f"there is no file {path}")
     record = describe(path.resolve(), [Path(one).resolve() for one in args.models],
                       args.library, here.parent if here.is_file() else here)
-    readable = args.text or not args.json and sys.stdout.isatty()
-    return brief(record) if readable else record
+    return record if args.json else brief(record)
 
 
 def safe(name):

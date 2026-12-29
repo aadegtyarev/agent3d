@@ -11,7 +11,7 @@ After every edit of the model run `check` again; before publishing run it withou
 
 ## The answer
 
-`summary`, then `problems`, the worst first. **The text** is for reading: one line per fault, not per request that meets it, `[request +N]` being the request to ask about and how many more meet it. A line of a way lists the pairs in the way of that request, `body / obstacle mm3, …`; `screw s1, s2 / tray` names the screws with the same trouble. Then knots not said above, and last the narrowest short gaps with the rest counted. **JSON** (`--json`, a pipe, `--report`) keeps one row per pair and request:
+`summary`, then `problems`, the worst first. **The text** is for reading: one line per fault, not per request that meets it, `[request +N]` being the request to ask about and how many more meet it. A line of a way lists the pairs in the way of that request, `body / obstacle mm3, …`; `screw s1, s2 / tray` names the screws with the same trouble. Then knots not said above, and last the narrowest short gaps with the rest counted. **JSON** (`--json`, `--report`) keeps one row per pair and request:
 
 | Field | Meaning |
 |---|---|

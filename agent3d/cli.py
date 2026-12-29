@@ -163,7 +163,7 @@ def main(argv=None):
         print(start(), end="")
         return 0
     # Before parsing: a wrong command line is answered in the same way.
-    _Parser.readable = "--text" in argv or "--json" not in argv and sys.stdout.isatty()
+    _Parser.readable = "--json" not in argv
     if argv[0] in GONE_COMMANDS:
         new = GONE_COMMANDS[argv[0]]
         _Parser(prog="agent3d").error(f"{argv[0]} is now {new}: write "
