@@ -229,13 +229,11 @@ def meshed(geo, job, path):
 
 # --- the surfaces ------------------------------------------------------------
 
-NODES = [(1, 0), (0, 1), (0, 0), (.5, .5), (0, .5), (.5, 0)]
-
-
 def _surface(mesh, names, U=None):
     """The boundary faces of these names as six-node triangles: (points, their
     displacement or zeros)."""
-    points = mesh.MapToAllElements(ng.IntegrationRule(NODES, [0] * 6),
+    nodes = [(1, 0), (0, 1), (0, 0), (.5, .5), (0, .5), (.5, 0)]
+    points = mesh.MapToAllElements(ng.IntegrationRule(nodes, [0] * 6),
                                    mesh.Boundaries("|".join(names)))
     at = np.array(P(points)).reshape(-1, 6, 3)
     return at, np.zeros_like(at) if U is None else np.array(U(points)).reshape(-1, 6, 3)
@@ -273,11 +271,8 @@ def overlap_mm(mesh, one, other, U=None):
 def _near(mesh, names, centre, U):
     """Where, as drawn, the surface node of a body is that is nearest this point
     once the body is deformed."""
-    mapped = mesh.MapToAllElements(ng.IntegrationRule(NODES, [0] * 6),
-                                   mesh.Boundaries("|".join(names)))
-    drawn = np.array(P(mapped)).reshape(-1, 3)
-    return drawn[np.argmin(np.linalg.norm(drawn + np.array(U(mapped)).reshape(-1, 3) - centre,
-                                          axis=1))]
+    drawn, moved = (a.reshape(-1, 3) for a in _surface(mesh, names, U))
+    return drawn[np.argmin(np.linalg.norm(drawn + moved - centre, axis=1))]
 
 
 def missed_place(mesh, one, other, U):
