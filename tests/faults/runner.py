@@ -29,6 +29,8 @@ ASKED = {
     "screws": lambda rows: {("tip_in_solid", r["screw"]) for r in rows
                             if r["tip_mm"] is not None and r["tip_mm"] < 0},
     "thin": lambda rows: {("thin", r["body"]) for r in rows},
+    "ready": lambda found: {(r["source"],) for r in found},
+    "run": lambda found: {("found",)} if found else set(),
 }
 """command -> what the rows of a question command hold against the product"""
 
@@ -75,6 +77,8 @@ def findings(command, answer):
         return {(r["pair"], r["status"]) for r in problems}
     if command == "printing":
         return {(r["body"], r["kind"]) for r in problems if r["kind"] != "small_overhangs"}
+    if command in ("ready", "run"):
+        return ASKED[command](answer["findings"])
     if command in ASKED:
         return ASKED[command](answer["rows"])
     raise ValueError(command)
@@ -134,7 +138,8 @@ def ask(case, side, *more):
             command += ["--out", os.path.join(drawn, "a.pdf")]
         run = subprocess.run(command, capture_output=True, text=True, timeout=300,
                              env={**os.environ, "OMP_NUM_THREADS": "1"})
-    if run.returncode and (case.command, run.returncode) not in (("picture", 2), ("check", 2)):
+    if run.returncode and (case.command, run.returncode) not in (
+            ("picture", 2), ("check", 2), ("ready", 3), ("run", 3)):
         raise AssertionError(f"exit {run.returncode}: {run.stdout[-2000:]}{run.stderr[-2000:]}")
     if case.command == "route":
         return confirmed(case, side, json.loads(run.stdout))

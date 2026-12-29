@@ -257,3 +257,70 @@ class Init(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+CHECKS = {"width.py": '''"""A body is at least LIMIT wide in x."""
+def check(model, limit="11"):
+    return [{"what": f"{name} is {part.bounds[1] - part.bounds[0]:g} wide", "at": [1, 2, 3]}
+            for name, part in model.bodies.items() if part.bounds[1] - part.bounds[0] < float(limit)]
+''', "clean.py": "def check(model):\n    return []\n",
+          "broken.py": "def check(model):\n    return model.nothing\n"}
+
+
+def with_checks(test, parts, *names):
+    folder = project(test, parts)
+    (folder / "checks").mkdir()
+    for name in names:
+        (folder / "checks" / name).write_text(CHECKS[name])
+    return folder
+
+
+class Run(unittest.TestCase):
+    def test_the_checks_are_listed_and_one_runs_with_its_arguments(self):
+        folder = with_checks(self, APART, "width.py", "clean.py")
+        code, text = say("run", "--project", str(folder))
+        self.assertEqual(code, 0)
+        self.assertIn("width", text)
+        self.assertIn("A body is at least LIMIT wide in x.", text)
+        self.assertEqual(say("run", "clean", "--project", str(folder))[0], 0)
+        code, text = say("run", "width", "9", "--project", str(folder))
+        self.assertEqual((code, text.strip()), (0, "width: nothing found"))
+        code, text = say("run", "width", "10.5", "--project", str(folder))
+        self.assertEqual(code, 3)
+        self.assertIn("a is 10 wide at 1, 2, 3", text)
+
+    def test_an_error_in_a_check_is_one_line_with_its_file(self):
+        folder = with_checks(self, APART, "broken.py")
+        code, text = say("run", "broken", "--project", str(folder))
+        self.assertEqual((code, text.count("\n")), (3, 1))
+        self.assertIn("broken.py line 2: AttributeError", text)
+
+    def test_no_check_and_a_wrong_name(self):
+        folder = project(self, APART)
+        self.assertIn("no checks: write checks/NAME.py", say("run", "--project", str(folder))[1])
+        self.assertEqual(say("run", "nope", "--project", str(folder), "--json")[0], 1)
+
+
+class Ready(unittest.TestCase):
+    def test_it_prints_findings_by_source_and_what_it_did_not_check(self):
+        folder = with_checks(self, SNAP, "width.py", "clean.py")
+        code, text = say("ready", "--project", str(folder))
+        lines = text.strip().splitlines()
+        self.assertEqual(code, 3)
+        self.assertTrue(lines[0].startswith("overlaps: a / b: "), lines)
+        self.assertEqual([line for line in lines if line.startswith("width: ")],
+                         ["width: a is 10 wide at 1, 2, 3", "width: b is 10 wide at 1, 2, 3"])
+        self.assertIn("ways (no ways declared)", lines[-1])
+        self.assertIn("screws (none declared)", lines[-1])
+        self.assertIn("printing (no body is made", lines[-1])
+
+    def test_nothing_found_is_exit_0(self):
+        code, text = say("ready", "--project", str(with_checks(self, APART, "clean.py")))
+        self.assertEqual(code, 0)
+        self.assertTrue(text.startswith("nothing found"), text)
+
+    def test_a_check_of_the_project_is_run_and_its_error_is_a_finding(self):
+        folder = with_checks(self, APART, "width.py", "broken.py")
+        text = say("ready", "--project", str(folder))[1]
+        self.assertIn("width: a is 10 wide at 1, 2, 3", text)
+        self.assertIn("broken: broken.py line 2: AttributeError", text)

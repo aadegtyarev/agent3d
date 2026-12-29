@@ -40,6 +40,11 @@ def wall(thickness):
     return product([solid("wall", cad.box(0, 30, 0, 30, 0, thickness))])
 
 
+def plate_of(width):
+    """A plate of this width in x; the check of the project, checks/plate_width.py, wants 10."""
+    return product([solid("plate", cad.box(0, width, 0, 20, 0, 10))])
+
+
 def opening(height):
     """A wall 3 mm thick with an opening of this height (z 1.5 up) for a plug 6.5 high."""
     return product([solid("wall", cad.box(0, 20, 0, 3, 0, 10) - cad.box(5, 15, -1, 4, 1.5, 1.5 + height))])
@@ -56,6 +61,9 @@ CASES = [
          args=("plate", "--near", "10,10,5")),
     Case("screw_too_long", "screws", screw_of, 8, 11, ("tip_in_solid", "s")),
     Case("wall_too_thin", "thin", wall, 1.0, 0.5, ("thin", "wall"), args=("--under", "0.8")),
+    Case("ready_screw", "ready", screw_of, 8, 11, ("screws",)),
+    Case("ready_project_check", "ready", plate_of, 12, 8, ("plate_width",)),
+    Case("run_project_check", "run", plate_of, 12, 8, ("found",), args=("plate_width",)),
     Case("plug_against_opening", "fit", opening, 7, 6, ("meets", "wall"),
          args=("10x6.5x5", "--at", "10,-20,5", "--along", "+Y", "--mm", "40")),
 ]
