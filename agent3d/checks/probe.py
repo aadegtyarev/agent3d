@@ -11,7 +11,7 @@ import numpy as np
 
 from dataclasses import replace
 
-from agent3d.boxes import along, shifted, swept_box, unit
+from agent3d.boxes import along, parse_axis, shifted, swept_box, unit
 from agent3d.cad import bounds, box, volume
 from . import sweep, triangles
 from .memo import kept
@@ -51,22 +51,32 @@ def probe(moving, fixed, axis, stroke, limit, offset=(0.0, 0.0, 0.0), upto=FAR_M
         return dict(reason="no_overlap", gap_mm=gap - slack)
     common = space ^ obstacle
     touch = _only_touch(common, slack)
+    upper = common.volume() + slack * common.surface_area()
     if slack or not touch:  # flat triangles are the solid itself
         least = max(limit, NOISE_MM3)
-        for distance, sure in _met(moving, obstacle, slack, axis, offset, least,
-                                   _poses(moving, fixed, axis, stroke, common, offset)):
-            if sure and not upto:
-                return dict(method="triangles", offset_mm=distance,
-                            overlap_mm3=sure.volume(), at=point_in(sure))
-            shared = _pose(moving, axis, distance, offset) & _solid(fixed)
-            overlap = volume(shared)
-            if overlap > least:
-                return dict(method="CAD_pose", offset_mm=distance, overlap_mm3=overlap,
-                            at=point_in(shared))
-    upper = common.volume() + slack * common.surface_area()
+        found = _witness(moving, fixed, slack, axis, offset, least, upto, obstacle,
+                         _poses(moving, fixed, axis, stroke, common, offset))
+        if not found and upper > limit and not touch:  # a thin meeting between the grid poses
+            found = _witness(moving, fixed, slack, axis, offset, least, upto, obstacle,
+                             _piece_poses(moving, axis, stroke, common, offset))
+        if found:
+            return found
     if upper > limit and not touch:
         return dict(reason="no_pose_witness", passed_overlap_mm3=upper, gap_mm=0.0)
     return dict(reason="no_overlap", gap_mm=0.0)
+
+
+def _witness(moving, fixed, slack, axis, offset, least, upto, obstacle, poses):
+    """The first pose of these where the solids share more than least, or None."""
+    for distance, sure in _met(moving, obstacle, slack, axis, offset, least, poses):
+        if sure and not upto:
+            return dict(method="triangles", offset_mm=distance,
+                        overlap_mm3=sure.volume(), at=point_in(sure))
+        shared = _pose(moving, axis, distance, offset) & _solid(fixed)
+        overlap = volume(shared)
+        if overlap > least:
+            return dict(method="CAD_pose", offset_mm=distance, overlap_mm3=overlap,
+                        at=point_in(shared))
 
 
 @kept
@@ -366,3 +376,25 @@ def _poses(moving, fixed, axis, stroke, common, offset):
     window = sweep.contact_window(sweep.extent_along(extent, axis),
                                   sweep.extent_along(meeting, axis), axis, stroke)
     return sweep.pose_offsets(stroke, window)
+
+
+def _piece_poses(moving, axis, stroke, common, offset):
+    """The distances where a contact is possible, found for each piece of the
+    common part with only the part of the moving body that can reach it: a thin
+    wall meets a thin rib in a window far narrower than the body is long."""
+    if moving.shape is None:
+        return []
+    index, _ = parse_axis(axis)
+    body, poses = _mesh(moving)[0].translate(offset), []
+    for piece in common.decompose():
+        low, high = np.array(piece.bounding_box()).reshape(2, 3)
+        low[index // 2], high[index // 2] = -1e4, 1e4
+        reach = body ^ triangles.box(np.column_stack((low, high)).ravel())
+        if reach.is_empty():
+            continue
+        here = np.array(piece.bounding_box())[[0, 3, 1, 4, 2, 5]]
+        there = np.array(reach.bounding_box())[[0, 3, 1, 4, 2, 5]]
+        window = sweep.contact_window(sweep.extent_along(there, axis),
+                                      sweep.extent_along(here, axis), axis, stroke)
+        poses += sweep.pose_offsets(stroke, window)
+    return list(dict.fromkeys(poses))

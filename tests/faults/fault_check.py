@@ -62,6 +62,15 @@ def sliding_pair(bump):
                    pairs=(Pair("slider", "rail", "slides", "on the rail"),))
 
 
+def post_by_rib(depth):
+    """A slab with a thin post, drawn out 100 mm along +Y past a rib that stands
+    `depth` mm into the way of the post; the post is met for only 3 mm of the
+    travel, between the poses of an even grid."""
+    slab = cad.box(0, 20, 0, 80, 0, 3) + cad.box(8, 12, 60, 61, 3, 10)
+    rib = cad.box(12 - depth, 20, 105, 107, 6, 12) + cad.box(-5, 25, 0, 200, 12, 14)
+    return product([solid("slab", slab), solid("wall", rib)], move("out", ("slab",), Step("+Y", 100)))
+
+
 def glued_sunk(sink):
     """A tape glued to its base, drawn `sink` into it."""
     return product([box("base", 0, 20, 0, 20, 0, 5), box("tape", 0, 20, 0, 20, 5 - sink, 6)],
@@ -358,6 +367,10 @@ CASES = [
                      "it; the nearest: main.REL1")),
     Case("caught_in_shell", "check", caught_in_shell, 0, 2,
          hit("apart:closed", "unknown", "cup", "shell")),
+    Case("thin_rib_on_the_way", "check", post_by_rib, -5, 0.3,
+         hit("out", "blocked", "slab", "wall")),
+    Case("deep_rib_on_the_way", "check", post_by_rib, -5, 3,
+         hit("out", "blocked", "slab", "wall")),
     Case("glued_sunk_into_base", "check", glued_sunk, 0, 0.5,
          hit("assembled:closed", "blocked", "tape", "base")),
     Case("walled_in_group", "check", walled_in_group, 40, 33,
