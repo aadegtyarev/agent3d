@@ -10,6 +10,7 @@
 - The **text** of `check` is one line per fault ([the answer](check.md#the-answer)); JSON keeps every row. A script must read JSON, not the text.
 - `check` tries the axis of a tilted screw only for what that screw is or holds (`disassemble` for every body): much faster, and a part that leaves a tilted face without a screw of its own is now `unknown` there.
 - `depth_mm` of `snapped` is the thickness of what the move adds to the overlap where the two stand (was the narrowest side of a box): a round or turned pair reads far less.
+- A straight `Step` takes a vector as `axis` (was refused): declare the way `disassemble` found along a tilted axis and `check` confirms it. The text of `check` never cuts its lists.
 - New key `declared_overlaps` (and `ask` in it and in `snapped`): pairs declared `glued`, `slides`, `snaps` or `mated` that overlap where they stand, with `depth_mm`. Look at each; write the meant length, such as `0.8 mm`, in `why`.
 - Screws, turns, pairs, `mated` and `base_mm` moved from `check.md` to [declare.md](declare.md).
 - Before printing: `check` and `printing`, and every `unknown` part gets a way out confirmed by `check`; none is a fault of the design. Renew the project's block in `AGENTS.md` ([the block](../project-guide.md#the-block-for-a-projects-agentsmd)).

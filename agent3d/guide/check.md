@@ -7,11 +7,11 @@ uv run agent3d check --report checks.json   # a full run
 uv run agent3d check --since checks.json    # after an edit: only the requests it touched
 ```
 
-After every edit of the model run `check` again; before publishing and printing run it without `--stage`, with `--report` (differences from an earlier report are in `changes`). Before an expensive print add [challenge](challenge.md). `--workers` sets the number of processes (default: cores, at most 8). After an update of the tool `--since` runs everything and says `recalculated_all`.
+After every edit of the model run `check` again; before publishing run it without `--stage`, with `--report` (differences from an earlier report are in `changes`). Before printing: [the rule](../project-guide.md#the-block-for-a-projects-agentsmd). `--workers` sets the number of processes (default: cores, at most 8). After an update of the tool `--since` runs everything and says `recalculated_all`.
 
 ## The answer
 
-`summary`, then `problems`, the worst first. **The text** is for reading: one line per fault, not per request that meets it, `[request +N]` being the request to ask about and how many more meet it. A line of a way lists the pairs in the way of that request, `obstacle / body mm3, …`; `screw s1, s2 / tray` names the screws with the same trouble. Then knots not said above, and last the narrowest short gaps with the rest counted. **JSON** (`--json`, a pipe, `--report`) keeps one row per pair and request:
+`summary`, then `problems`, the worst first. **The text** is for reading: one line per fault, not per request that meets it, `[request +N]` being the request to ask about and how many more meet it. A line of a way lists the pairs in the way of that request, `body / obstacle mm3, …`; `screw s1, s2 / tray` names the screws with the same trouble. Then knots not said above, and last the narrowest short gaps with the rest counted. **JSON** (`--json`, a pipe, `--report`) keeps one row per pair and request:
 
 | Field | Meaning |
 |---|---|
@@ -123,5 +123,6 @@ What two bodies meet, shifts and paths are kept in `.cache/` beside `model3d.py`
 - **Completeness:** only what `model3d.py` declares.
 - **Accuracy:** clearances are typical, not your printer's; the accuracy of the CAD kernel is not established.
 - **Curved surfaces:** gaps are understated by the accuracy of the triangles (about 0.1 mm per pair to 50 mm, up to 0.7 for splines, 5 mm for bodies of a metre): check an extra `at_risk` in CAD. Gaps are measured up to 20 mm: `gap_mm` 20 means "20 or more".
+- **A narrow barb:** one narrower than it sticks out reports its width as the depth, not how far it sticks out.
 - **Touching on the way:** an overlap thinner than that accuracy, between the poses where exact solids decide, may go unnoticed and reads `gap_mm` 0; give the bodies a `body`, so a clearance applies.
 - **A body must be closed:** otherwise `unknown`.

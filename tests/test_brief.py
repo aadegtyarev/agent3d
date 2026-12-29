@@ -6,7 +6,7 @@ import unittest
 
 from agent3d.checks.apart import NOT_SEARCHED
 from agent3d.commands.brief import brief
-from agent3d.commands.check import _declared_overlaps
+from agent3d.commands.check import _ask, _declared_overlaps, _snapped
 
 
 def row(request, bodies, result="blocked", **what):
@@ -26,7 +26,7 @@ class Brief(unittest.TestCase):
                          knot=f"tray and switch hold each other; {NOT_SEARCHED}"))["problems"]
         self.assertEqual(len(said), 3, said)
         self.assertIn("at rest 10 mm3 at 1 2 3 [assembled:a +2]", said[0])
-        self.assertIn("1 more knots", said[1])
+        self.assertIn("switch: no straight way out, in the way: tray 10 mm3", said[1])
         self.assertIn(NOT_SEARCHED, said[2])
 
     def test_the_worst_first_and_the_thin_gaps_counted(self):
@@ -62,15 +62,6 @@ class Brief(unittest.TestCase):
         self.assertTrue(any("bat / tray 70 mm3" in line and "[out]" in line for line in said), said)
         self.assertTrue(any("tray / bat 365 mm3" in line and "[on]" in line for line in said), said)
 
-    def test_a_knot_is_folded_only_under_no_less_overlap(self):
-        knot = row("apart:a", ["core", "shell"], "unknown", overlap_mm3=300.0, knot="core: held")
-        for above in (row("shift", ["core", "shell"], "at_risk", gap_mm=0.1, required_mm=1),
-                      row("assembled:a", ["shell", "core"], overlap_mm3=0.2)):
-            said = lines(above, knot)["problems"]
-            self.assertTrue(any("in the way: shell 300 mm3" in line for line in said), said)
-        said = lines(row("assembled:a", ["shell", "core"], overlap_mm3=300.0), knot)["problems"]
-        self.assertIn("1 more knots", said[1])
-
     def test_knots_of_one_body_are_one_line(self):
         said = lines(*(row("apart:a", [name, "tray"], "unknown", overlap_mm3=volume, knot=name)
                        for name, volume in (("s1", 3.0), ("s2", 5.0))))["problems"]
@@ -100,7 +91,10 @@ class Depth(unittest.TestCase):
                 (turn * cad.box(-20, 20, -20, 20, 0, 10), turn * cad.box(19.8, 25, -20, 20, 0, 10),
                  0.2),
                 (cad.box(0, 10, 0, 10, 0, 10), cad.box(9.2, 20, 2, 8, 1, 7), 0.8),
-                (socket, Cylinder(8, 3), 0.4)):
+                (socket, Cylinder(8, 3), 0.4),
+                # an L of 0.3 mm walls: an end cap sends no ray down the other leg
+                (cad.box(0, 40, 0, 30, 0, 10) - cad.box(2, 38, 2, 28, 2, 11),
+                 cad.box(1.7, 37.7, 1.7, 27.7, 2, 10), 0.3)):
             self.assertEqual(rest_depth(solid("a", first), solid("b", second)), mm)
 
     def test_the_way_of_a_snap_is_measured_beyond_what_stands(self):
@@ -123,6 +117,34 @@ class States(unittest.TestCase):
         rows = _declared_overlaps({"assembled:up": record(0.1), "assembled:down": record(3.0)})
         row, = rows["declared_overlaps"]
         self.assertEqual((row["request"], row["depth_mm"], "ask" in row), ("assembled:down", 3.0, True))
+
+
+    def test_the_deepest_snap_speaks_for_the_pair(self):
+        def record(depth):
+            return dict(steps=[dict(snapped=[dict(bodies=["a", "b"], why="click 1 mm",
+                                                  depth_mm=depth)])])
+        row, = _snapped({"first": record(0.2), "second": record(1.5)})["snapped"]
+        self.assertEqual((row["request"], row["depth_mm"], "ask" in row), ("second", 1.5, True))
+
+    def test_a_decimal_comma_is_a_length(self):
+        self.assertEqual(_ask("press 0,3 mm", 0.3), {})
+        self.assertIn("ask", _ask("press 0,3 mm", 2.0))
+
+
+class Shown(unittest.TestCase):
+    def test_no_line_of_the_text_is_cut(self):
+        import contextlib
+        import io
+
+        from agent3d.answer import emit
+        record = dict(declared_overlaps=[
+            dict(bodies=[f"m{i}", "plate"], declared="glued", why="glue", depth_mm=0.1 + i,
+                 overlap_mm3=1.0 + i) for i in range(30)])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            emit(record, readable=True, brief=brief)
+        self.assertNotIn("more, --json", out.getvalue())
+        self.assertIn("m29 / plate", out.getvalue())
 
 
 class Traced(unittest.TestCase):
@@ -148,7 +170,7 @@ def untraced(rows, said):
         near = [line for line in said if all(re.search(rf"(?<![\w]){re.escape(name)}(?![\w])", line)
                                              for name in names)]
         if "knot" in what:
-            return bool(near) or any("more knots" in line for line in said)
+            return bool(near)
         if "gap_mm" in what and "overlap_mm3" not in what:
             return any("pairs short" in line for line in said)
         if row["request"].startswith("screw:"):

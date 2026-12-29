@@ -1,7 +1,8 @@
 """check: lids, ribs, turning, what stands assembled, connectors, state shapes."""
+import math
 from dataclasses import replace
 
-from build123d import Pos
+from build123d import Pos, Rotation
 
 from agent3d import Body
 from agent3d.scene import Pair
@@ -334,7 +335,21 @@ def lipped_cup(lip):
                    pairs=(Pair("cup", "case", "held", "its weight"),))
 
 
+def lipped_cup_tilted(declared):
+    """The same cup turned 37 degrees about X: the way `disassemble` finds (a
+    short shift, then straight out along the tilted axis) declared by a vector."""
+    turn = Rotation(37, 0, 0)
+    case = cad.box(0, 30, 0, 20, 0, 12) - cad.box(2, 28, 2, 18, -1, 10) + cad.box(2, 4, 2, 18, 0, 1)
+    cup = cad.box(4, 24, 4, 16, 2, 7) + cad.box(3, 25, 4, 16, 2, 3)
+    out = (0.0, math.sin(math.radians(37)), -math.cos(math.radians(37)))
+    return product([solid("case", case.moved(turn)), solid("cup", cup.moved(turn))],
+                   move("cup out", ("cup",), [Step("+X", 1.6), Step(out, 7)]) if declared else None,
+                   pairs=(Pair("cup", "case", "held", "its weight"),))
+
+
 CASES = [
+    Case("tilted_way_not_declared", "check", lipped_cup_tilted, True, False,
+         ("apart:closed", "unknown", frozenset({"cup", "case"}))),
     Case("declared_overlap_named", "check", declared_switch, -2, 0.8, ("declared", "switch")),
     Case("off_by_two_moves_only", "check", lipped_cup, 0, 2,
          ("apart:closed", "unknown", frozenset({"cup", "case"}))),

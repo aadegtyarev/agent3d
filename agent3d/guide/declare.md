@@ -44,7 +44,7 @@ Step(angle_deg=60, about=(0, 0, 12), turn_axis="+Y")           # a turn only
 Step("-X", 15, angle_deg=2.6, about=(0, 0, 0), turn_axis="+Y")  # a move and a turn together
 ```
 
-- The axis goes through `about` along `turn_axis` (signed or a vector), right-hand rule. `about` is in model coordinates **where the axis is at the start of this step**: give a hinge inside a part that has moved its new place. With a turn `axis` may be a vector.
+- The axis goes through `about` along `turn_axis` (signed or a vector), right-hand rule. `about` is in model coordinates **where the axis is at the start of this step**: give a hinge inside a part that has moved its new place. `axis` may be a vector, with a turn or in a straight step: declare as it is the way that `disassemble` found for a tilted product, such as `Step((0, 0.6018, -0.7986), 7)`.
 - The whole arc is checked. An overlap deeper than 0.01 mm is not missed; below 0.000001 mm³ it is not counted. `witnesses` give `angle_deg`, `offset_mm` where an overlap begins (its volume there is small).
 - `gaps` lists pairs closer than 5 mm, `gap_mm` a lower bound over the arc, usually within 0.05 mm (`note` if the limit of poses was hit; curved bodies sliding together: about 0.1 mm lower); for boxes that do not meet on a straight step of such a path it is the distance of the boxes. Touching is `at_risk` with a `body`.
 - `unknown` "the triangles overlap and the solids do not": not `clear`, check in CAD. `unknown` "more than 4000 poses" (a wheel rolling on a floor): draw what slides as its own body and `excluded` only it (excluding removes a whole body from all checks), or two requests, one with the floor excluded, one with the wheel absent.

@@ -98,7 +98,7 @@ def rest_depth(first, second):
 
 def thickness(solid, along_it=None):
     """The thickness, mm, of a solid across its largest face, by rays inwards
-    from the faces parallel to that one, of the worst piece: a ring says its
+    from the faces in the plane of that one, of the worst piece: a ring says its
     wall, a turned layer its thickness, a box its narrowest side. along_it: a
     direction whose own faces do not count. None when no ray tells."""
     found = []
@@ -113,7 +113,9 @@ def thickness(solid, along_it=None):
         units = normals / np.maximum(areas, 1e-12)[:, None]
         counted = areas if along_it is None else areas * (np.abs(units @ along_it) < 0.9)
         largest = units[np.argmax(counted)]
-        for index in np.flatnonzero((np.abs(units @ largest) > 0.999) & (counted > 1e-6)):
+        plane = corners.mean(axis=1) @ largest - corners[np.argmax(counted)].mean(axis=0) @ largest
+        for index in np.flatnonzero((np.abs(units @ largest) > 0.999) & (counted > 1e-6)
+                                    & (np.abs(plane) < 1e-3)):
             way = -units[index]
             start = corners[index].mean(axis=0) - base
             # Moller-Trumbore of one ray with every triangle it leaves through

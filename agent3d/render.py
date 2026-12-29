@@ -74,9 +74,8 @@ def _wrap(first, rest, width):
 def _cut(items, style):
     """(the items to show, the line that says how many more there are). Records
     of something that did not pass are all shown."""
-    words = [one.get("result", one.get("status")) if isinstance(one, dict)
-             else str(one).split(" ")[0].rstrip(":") for one in items]
-    failed = any(str(word) in COLOURS.keys() - set(PASSED) for word in words)
+    failed = any(isinstance(one, dict) and str(one.get("result", one.get("status")))
+                 in COLOURS.keys() - set(PASSED) for one in items)
     if failed or style.limit is None or len(items) <= style.limit:
         return items, []
     return items[:style.limit], [f"... {len(items) - style.limit} more, --json shows all"]
@@ -114,11 +113,9 @@ def _mapping(record, width, style):
     lines = []
     for key, value in shown:
         if isinstance(value, list) and any(isinstance(one, str) and " " in one for one in value):
-            shown_values, rest = _cut(value, style)  # commands and sentences: a line each
-            lines.append(f"{key}:")
-            for one in shown_values:
+            lines.append(f"{key}:")  # commands and sentences: a line each, none left out
+            for one in value:
                 lines += _wrap("  ", _inline(one, style), width)
-            lines += ["  " + line for line in rest]
         elif _verdicts(value) and style.limit is not None:
             lines.append(f"{key}: {len(value)} entries, --json lists them")
         elif isinstance(value, str) and value in COLOURS:

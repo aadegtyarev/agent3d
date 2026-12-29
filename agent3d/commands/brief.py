@@ -82,7 +82,7 @@ def _lines(problems):
             ways.setdefault((rank, _model(row), row["request"] if rank else id(fault)),
                             []).append(fault)
     return (failed + [_line(key, found) for key, found in ways.items()]
-            + _held(knots, shown) + [_gaps(model, found) for model, found in gaps.items()])
+            + _held(knots) + [_gaps(model, found) for model, found in gaps.items()])
 
 
 def _rank(row):
@@ -111,15 +111,11 @@ def _same(first, row):
 
 
 def _cause(row):
+    """The size or the reason of a row, and where."""
     what = row["what"]
-    if "overlap_mm3" in what:
-        return f"{scalar(what['overlap_mm3'])} mm3"
-    return what.get("reason") or row.get("at") or "not clear"
-
-
-def _point(row):
-    at = row["what"].get("at")
-    return f" at {' '.join(scalar(value, 3) for value in at)}" if at else ""
+    said = (f"{scalar(what['overlap_mm3'])} mm3" if "overlap_mm3" in what
+            else what.get("reason") or row.get("at") or "not clear")
+    return said + (f" at {' '.join(scalar(value, 3) for value in what['at'])}" if what.get("at") else "")
 
 
 def _source(rows, first):
@@ -136,42 +132,29 @@ def _line(key, faults):
     start = f"{row['result']} {model}"
     if rank == 2:
         screws = dict.fromkeys(fault[0]["request"].removeprefix("screw:") for fault in faults)
-        said = f"screw {', '.join(screws)} / {key[2]}: {key[3]}{_point(row)}"
+        said = f"screw {', '.join(screws)} / {key[2]}: {key[3]}"
     elif not row["bodies"]:  # a request that says why it is not decided
         said = f"{name}: {_cause(row).removeprefix(f'{name} / ')}"
     elif rank == 0:
-        said = f"{' / '.join(row['bodies'])}: at rest {_cause(row)}{_point(row)}"
+        said = f"{' / '.join(row['bodies'])}: at rest {_cause(row)}"
     else:
         way = f", {row['at']}" if row.get("at") else ""
         said = f"{name}{way}: " + "; ".join(
-            f"{' / '.join(one['bodies'])} {_cause(one)}{_point(one)}" for one, *_ in faults)
+            f"{' / '.join(one['bodies'])} {_cause(one)}" for one, *_ in faults)
     return start + said + _source(rows, name)
 
 
-def _held(rows, shown):
-    """A line per body that is in the way of knots, naming them all. A knot whose
-    pair is listed above with no less overlap is only counted."""
-    def above(row):
-        volume = row["what"].get("overlap_mm3")
-        return any(volume <= one[0]["what"].get("overlap_mm3", -1) * (1 + SAME_MM3)
-                   if volume is not None else _same(one[0], row)
-                   for one in shown.get(_pair(row), ()))
-
-    told, followed = {}, {}
+def _held(rows):
+    """A line per body that is in the way of knots, naming them all."""
+    told = {}
     for row in rows:
-        if above(row):
-            followed.setdefault(_model(row), []).append(row)
-        else:
-            told.setdefault((_model(row), row["bodies"][1]), []).append(row)
+        told.setdefault((_model(row), row["bodies"][1]), []).append(row)
     lines = []
     for (model, blocker), found in told.items():
         worst = max(found, key=lambda row: row["what"].get("overlap_mm3", 0))
         held = ", ".join(dict.fromkeys(row["bodies"][0] for row in found))
         lines.append(f"{worst['result']} {model}{held}: no straight way out, in the way: "
-                     f"{blocker} {_cause(worst)}{_point(worst)}{_source(found, worst['request'])}")
-    for model, found in followed.items():
-        lines.append(f"{found[0]['result']} {model}{len(found)} more knots do not leave straight, "
-                     f"their pairs are listed above{_source(found, found[0]['request'])}")
+                     f"{blocker} {_cause(worst)}{_source(found, worst['request'])}")
     if any(NOT_SEARCHED in row["what"]["knot"] for row in rows):
         lines.append(f"unknown: of what does not leave straight, {NOT_SEARCHED}")
     return lines

@@ -218,7 +218,7 @@ class Refused(unittest.TestCase):
         for step, words in ((Step("+X", 5, about=(0, 0, 0)), "add angle_deg"),
                             (Step(turn_axis="+Z"), "add angle_deg"),
                             (Step("Z", 5), "write one of +Z"),
-                            (Step((1, 1, 0), 5), "a vector needs angle_deg")):
+                            (Step((0, 0, 0), 5), "invalid axis")):
             request = dict(state="s", group=("a",), limit_mm3=0.0,
                            paths=[Operation("swing", (Step("+X", 1), step))])
             module = SimpleNamespace(load=lambda: (

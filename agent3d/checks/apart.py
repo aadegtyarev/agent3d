@@ -23,7 +23,8 @@ from .pairs import STILL, Kept, Pairs
 from .paths import Paths
 
 NO_WAY = "no straight way out along the axes found"
-NOT_SEARCHED = "a way of two moves is not searched here: agent3d disassemble"
+NOT_SEARCHED = ("a way of two moves, or a straight one along a tilted axis, is not searched here: "
+                "agent3d disassemble")
 HOLDS = ("snaps", "held")
 """the Pairs that keep a part on; what is glued moves as one with it"""
 WIRE_LEFT = "a wire"

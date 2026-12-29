@@ -204,14 +204,16 @@ def _verdicts(records):
 
 
 def _snapped(records):
-    """The snaps that the order takes by hand, one row per pair: how far one of
-    the two must give is for the developer to judge."""
+    """The snaps that the order takes by hand, one row per pair, of the state
+    where it is deepest: how far one of the two must give is for the developer
+    to judge."""
     found = {}
     for name, record in records.items():
         for step in record.get("steps", ()):
             for row in step.get("snapped", ()):
-                found.setdefault(tuple(sorted(row["bodies"])),
-                                 dict(request=name, **row, **_ask(row["why"], row.get("depth_mm"))))
+                pair = tuple(sorted(row["bodies"]))
+                if pair not in found or (row.get("depth_mm") or 0) > (found[pair]["depth_mm"] or 0):
+                    found[pair] = dict(request=name, **row, **_ask(row["why"], row.get("depth_mm")))
     return {"snapped": list(found.values())} if found else {}
 
 
@@ -234,7 +236,7 @@ def _declared_overlaps(records):
 
 def _ask(why, depth):
     """What to ask about an overlap deeper than every length its why gives."""
-    said = [float(length) for length in re.findall(r"(\d+(?:\.\d+)?) ?mm\b", why)]
+    said = [float(length.replace(",", ".")) for length in re.findall(r"(\d+(?:[.,]\d+)?) ?mm\b", why)]
     meant = said and depth is not None and depth <= max(said) + SHOWN_MM
     return {} if meant else {"ask": "is it meant? measure or confirm"}
 
