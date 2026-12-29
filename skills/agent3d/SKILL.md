@@ -42,7 +42,7 @@ Do not write a script or calculate by hand what a command below answers. It meas
 | Where could a wire run, and what holes would it need (a proposal, not a check) | `route` |
 | Is a `clear` really clear | `challenge` |
 
-While the design is young, `check --stage look` or `layout` checks less and says what it left out; before printing always the full `check`: its last key, `checks`, names what has not been run for the model as it is.
+While the design is young, `check --stage look` or `layout` checks less and says what it left out; before printing always the full `check` and `printing`: nothing `blocked`, and every `unknown` part has a way out, declared in the project and confirmed by `check`, or found by `disassemble` and then declared. No way out is a fault of the design: do not print it. The last key of `check`, `checks`, names what has not been run for the model as it is.
 
 `uv run agent3d COMMAND --help` lists the options. `--json` gives JSON in a terminal too; to a pipe it is JSON anyway.
 

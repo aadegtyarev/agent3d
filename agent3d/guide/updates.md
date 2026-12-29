@@ -12,6 +12,7 @@
 - `depth_mm` of `snapped` is the thickness of what the move adds to the overlap where the two stand (was the narrowest side of a box): a round or turned pair reads far less.
 - New key `declared_overlaps` (and `ask` in it and in `snapped`): pairs declared `glued`, `slides`, `snaps` or `mated` that overlap where they stand, with `depth_mm`. Look at each; write the meant length, such as `0.8 mm`, in `why`.
 - Screws, turns, pairs, `mated` and `base_mm` moved from `check.md` to [declare.md](declare.md).
+- Before printing: `check` and `printing`, and every `unknown` part gets a way out confirmed by `check`; none is a fault of the design. Renew the project's block in `AGENTS.md` ([the block](../project-guide.md#the-block-for-a-projects-agentsmd)).
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 

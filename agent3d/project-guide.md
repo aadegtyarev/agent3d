@@ -175,5 +175,5 @@ uv run agent3d check --request "lid off"  # one request, the whole answer
 - Do not write your own scripts for these tasks (assembly, disassembly, strength, resting positions, dimensioned sheets, pictures and viewing, the model for a simulator). If something is missing, open an issue in [the tool's repository](https://github.com/aadegtyarev/agent3d/issues).
 - To show the model: `uv run agent3d picture --out view.png` (a section with `--cut`, a finding with `--problem REQUEST`), for a person `uv run agent3d view --out model.html`. Judge overlaps and gaps by `check`, not by a picture.
 - After updating the tool, read "Updates" in its guide, do in `model3d.py` what it asks, and do a full run.
-- `blocked`, `unknown` and `exceeded` are not a pass; write down each accepted `at_risk` with its reason.
+- `blocked`, `unknown` and `exceeded` are not a pass; write down each accepted `at_risk` with its reason. Before printing every part that does not leave straight has a way out confirmed by `check` (found by `agent3d disassemble`, then declared); with none it is a fault of the design, not to be printed.
 ```
