@@ -209,18 +209,26 @@ def holes(args):
 
 
 def screws(args):
-    """Answers: how each screw the model declares (Screw in model3d.py, see the guide page
-    declare.md, "Screws") sits in its hole.
+    """Answers: how each screw the model declares sits in its hole. Declare it in model3d.py
+    (guide/declare.md, "Screws"); options:
+      Screw("s1", thread_mm=3, length_mm=6, head_mm=(6, 1.7), at=(10.8, 30, 0), axis="+Z",
+            through={"body": 2.8}, into="ins_s1", tool_mm=(6, 60), state="all",
+            shape=COUNTERSUNK)
+      shape   an own screw, for a countersunk head (z = 0 the top of the head, shank down)
+      into    a body with the thread: a plate, or a heat-set insert drawn as a tube body
+              of its own (Body(thread=True), put it in the state)
 
-    One line per screw:
+    One line per screw, those with faults first:
       screw       its ID
       into        the body that holds the thread
       engaged_mm  the thread in the hole of that body
       tip_mm      the free depth under the tip; negative: how far the tip is in solid
                   material, past the bottom of the hole; none: no material under it
-      head        sits, or floats (does not rest on its seat)
-      faults      what else is wrong: a hole too small, the declared thickness off
-    The same as agent3d.ask.screws(model) (agent3d.screws is the module of the screws)."""
+      faults      what is wrong, with what was measured: "hole 6 mm deep; the tip goes 3 mm
+                  past it", "nearest hole 1.3 mm off, at X, Y, Z", "hole 4.0 mm for M3:
+                  clearance or insert", "head floats: no seat within 0.2 mm", "hole 1.5 mm,
+                  narrow for M3", the declared thickness off. No faults: it is fine
+    The same as agent3d.screws(model)."""
     model = ask.load(args.project, args.model)
     none = ["no screw is declared: add Screw(...) to SCREWS in model3d.py "
             "(guide/declare.md, Screws)"] if not model.scene.screws else []
@@ -228,14 +236,17 @@ def screws(args):
 
 
 def thin(args):
-    """Answers: where a body is thinner than --under mm (default 0.8), walls round holes
-    included. BODY: only that body. It cuts each body every 0.5 mm along x, y and z and takes
-    out what a slicer would call a thin wall; a spot that lasts under 1 mm is left out.
+    """Answers: the walls of a body thinner than --under mm (default 0.8), including a wall
+    between a hole and a slot. BODY: only that body. A ray goes into the material from points
+    over the surface (0.5 mm apart); a place counts where the far face is near and parallel,
+    and the thin spot is about 1 mm2 or more; the sharp edge of a chamfer or taper does not.
 
-    One line per place, the thinnest first:
-      body   the body
-      mm     the thickness there
-      at     x, y, z of a point of it
+    One line per region, the thinnest first:
+      body       the body
+      mm         the thinnest the wall is there
+      area_mm2   how much surface is that thin (both faces of the wall count)
+      size_mm    the extents of the region along x, y, z
+      at         x, y, z of the middle of the wall at its thinnest
     The same as agent3d.thin(model, body, under)."""
     return _answer(args, ask.thin(ask.load(args.project, args.model), args.any_body,
                                   0.8 if args.under is None else args.under))

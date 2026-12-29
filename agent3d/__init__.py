@@ -19,7 +19,7 @@ def __getattr__(name):
     """load, the questions (overlaps, sweep, ...), Model and Part: imported when asked for, they
     are heavy."""
     if name in ("Model", "Part", "load", "overlaps", "sweep", "near", "section", "holes",
-                "thin", "fit", "without"):
+                "screws", "thin", "fit", "without"):
         from . import ask
         return getattr(ask, name)
     raise AttributeError(f"module 'agent3d' has no attribute {name!r}")

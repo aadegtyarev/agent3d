@@ -4,7 +4,7 @@
 from collections import Counter
 from dataclasses import replace
 
-from agent3d import project, screws, wires
+from agent3d import fastening, project, wires
 from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.boxes import is_number, unit
 from agent3d.checks.clearance import declared_bases
@@ -28,7 +28,7 @@ def state_of(args, command, scene, states, own=None):
         raise Refusal(BAD_REQUEST, f"--state {args.state}: what is asked names the state "
                                    f"{own!r} itself; leave --state out")
     name = own or args.state
-    own_states = screws.declared(states)
+    own_states = fastening.declared(states)
     if name is None and len(own_states) == 1:
         name, = own_states
     if name is None:

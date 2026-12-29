@@ -4,7 +4,7 @@ row of a short gap, a point in the middle of its narrowest place."""
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import unittest
 
-from agent3d import Body, Operation, Scene, Screw, State, Step, cad, screws
+from agent3d import Body, Operation, Scene, Screw, State, Step, cad, fastening
 from agent3d.boxes import along
 from agent3d.checks import apart, engine
 from agent3d.checks.disassemble import _mated
@@ -86,7 +86,7 @@ class Where(unittest.TestCase):
         steel = Body(material="bought_generic", made="bought", thread=True, hole=True)
         screw = Screw("bolt", at=(0, 0, 4), axis="-Z", thread_mm=4, length_mm=10, head_mm=(7, 3),
                       tool_mm=(8, 20), through={"plate": 4}, into="nut", state="s")
-        scene, states, _ = screws.expand(
+        scene, states, _ = fastening.expand(
             Scene("m", (cad.solid("plate", plate), cad.solid("nut", nut, steel)), screws=(screw,)),
             {"s": State("s", installed=("plate", "nut"))}, {})
         answer = apart.answer(scene, states["s"], [], workers=1)
@@ -103,7 +103,7 @@ class Where(unittest.TestCase):
         for hole in (5, 6.4):  # a roof over the whole head, over its rim
             frame = (cad.box(-8, 8, -8, 8, -14, 31) - cad.box(-5, 5, -5, 5, 0, 30)
                      - cad.cylinder(3.3, -12, 0) - cad.cylinder(hole, 29, 32))
-            scene, states, _ = screws.expand(
+            scene, states, _ = fastening.expand(
                 Scene("m", (cad.solid("nut", frame, steel),), screws=(screw,)),
                 {"s": State("s", installed=("nut",))}, {})
             self.assertNotEqual(apart.answer(scene, states["s"], [], workers=1)["result"], "clear")

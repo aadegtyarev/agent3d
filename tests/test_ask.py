@@ -175,8 +175,8 @@ class Holes(unittest.TestCase):
 
 
 class Screws(unittest.TestCase):
-    def screws(self, length):
-        folder = project(self, SCREW)
+    def screws(self, length, *change):
+        folder = project(self, SCREW.replace(*change) if change else SCREW)
         text = (folder / "model3d.py").read_text().replace(
             'Scene("t", parts,', 'Scene("t", parts, screws=SCREWS,')
         (folder / "model3d.py").write_text("from agent3d import Screw\n" + text
@@ -188,6 +188,14 @@ class Screws(unittest.TestCase):
         self.assertEqual((row["engaged_mm"], row["tip_mm"]), (5.0, 1.0))
         row, = self.screws(11)
         self.assertEqual((row["engaged_mm"], row["tip_mm"]), (6.0, -2.0))
+
+    def test_a_fault_says_what_was_measured(self):
+        row, = self.screws(11)
+        self.assertEqual(row["faults"], ["hole 6 mm deep; the tip goes 2 mm past it"])
+        row, = self.screws(8, "Pos(10, 10, 0) * cad.cylinder(2.5", "Pos(11.3, 10, 0) * cad.cylinder(2.5")
+        self.assertEqual(row["faults"], ["nearest hole 1.3 mm off, at 11.3, 10, 0"])
+        row, = self.screws(8, "cad.cylinder(2.5, -6, 1)", "cad.cylinder(4.0, -6, 1)")
+        self.assertEqual(row["faults"], ["hole 4.0 mm for M3: clearance or insert"])
 
     def test_no_screw_says_how_to_declare_one(self):
         code, text = say("screws", "--project", str(project(self, SCREW)))
@@ -203,6 +211,24 @@ class Thin(unittest.TestCase):
                 '- Pos(1.9, 10, 0) * cad.cylinder(3, -1, 11)),)')
         rows = agent3d.thin(agent3d.load(project(self, neck)), "b")
         self.assertTrue(any(abs(row["mm"] - 0.4) < 0.02 for row in rows), rows)
+
+
+    def test_a_sound_box_and_a_knife_edge_have_no_thin_wall(self):
+        sound = ('import build123d as b\n'
+                 '    shell = b.Box(40, 40, 20) - b.Pos(0, 0, 2) * b.Box(36, 36, 20)\n'
+                 '    shell = b.fillet(shell.edges().filter_by(b.Axis.Z), 1.0)\n'
+                 '    block = b.Box(20, 20, 10)\n'
+                 '    block = b.chamfer(block.edges().filter_by(b.Plane.XY).group_by(b.Axis.Z)[-1], 1.0)\n'
+                 '    parts = (cad.solid("shell", shell), cad.solid("block", b.Pos(50, 0, 0) * block))')
+        self.assertEqual(agent3d.thin(agent3d.load(project(self, sound))), [])
+        wedge = ('import build123d as b\n'
+                 '    parts = (cad.solid("w", b.extrude(b.Polygon((0, 0), (10, 0), (10, 10), align=None), 30)),)')
+        self.assertEqual(agent3d.thin(agent3d.load(project(self, wedge))), [])
+
+    def test_a_small_nick_is_not_a_wall(self):
+        nick = ('parts = (cad.solid("p", cad.box(0, 30, 0, 30, 0, 10) '
+                '- Pos(15, 15, 0) * cad.cylinder(0.6, 0.3, 11)),)')
+        self.assertEqual(agent3d.thin(agent3d.load(project(self, nick))), [])
 
 
 class Fit(unittest.TestCase):

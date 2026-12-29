@@ -14,7 +14,7 @@
 - `--hide A,B` on `overlaps`, `sweep` and `near` (and `agent3d.without(model, names)`): bodies left out of the model first, such as a cover taken off. `sweep` ends with a line naming the bodies met within the first 1 mm: they usually ride in the moving body, name them with it. The text of these commands has no `rows:` line.
 - `agent3d section Y=75 --bodies a,b --png cut.png` (and `agent3d.section(model, plane, bodies)`): the closed loops of the cut per body, outer or hole, with extents, range, diameter if round, and area; the widest first.
 - `agent3d holes body --near 10,5,3 --under-mm 4` (and `agent3d.holes`): the round holes of a body from its exact faces: axis, diameter, depth, through or blind.
-- `agent3d screws` (and `agent3d.ask.screws(model)`; `agent3d.screws` is the module): each declared `Screw`, the thread in the hole, how far the tip is from the bottom or in solid material, whether the head sits. `init` names `Screw` only in a comment: import it.
+- `agent3d screws` (and `agent3d.screws(model)`): each declared `Screw`, the thread in the hole, how far the tip is from the bottom or in solid material, whether the head sits. `init` names `Screw` only in a comment: import it.
 - `agent3d thin body --under 0.8` (the default; and `agent3d.thin`): places thinner than that, walls round holes included, with the body, thickness and point.
 - `agent3d fit 12.4x6.5x10 --at 52,96,10 --along=-Y --mm 25` (and `agent3d.fit`): does a box (a plug) pass; what it meets, at which mm, how much. Built on `sweep`.
 

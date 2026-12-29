@@ -10,7 +10,7 @@ from tests.test_strength import (PLASTIC, bar, core, end_load,
                                  face, scene)
 
 if core:
-    from agent3d.screws import expand
+    from agent3d.fastening import expand
 
 
 def down(on, at, force, radius=4.0):

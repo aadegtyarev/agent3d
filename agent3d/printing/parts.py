@@ -5,7 +5,7 @@ import csv
 
 from build123d import Location
 
-from agent3d import cad, rest, screws, wires
+from agent3d import cad, fastening, rest, wires
 from agent3d.printing import fill
 
 NOT_RECOGNISED = ("Identical means the same solid moved, or turned by a move of the CAD "
@@ -39,7 +39,7 @@ def counted(group, states):
     the number is the most that one state holds; a copy that no state holds
     counts too."""
     held = {name: [p for p in group if p.id in state.installed]
-            for name, state in screws.declared(states).items()}
+            for name, state in fastening.declared(states).items()}
     anywhere = {p.id for copies in held.values() for p in copies}
     name, most = max(held.items(), key=lambda one: len(one[1]), default=(None, []))
     made = [p for p in group if p in most or p.id not in anywhere]
