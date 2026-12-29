@@ -31,7 +31,8 @@ OPTIONS = {
     "--printer": dict(metavar="NAME",
                       help="which of PRINTERS in model3d.py; default: the first"),
     "--hide": dict(REPEATED, metavar="PATTERN",
-                   help="body ID or pattern not to draw; may be repeated"),
+                   help="body ID or pattern left out (not drawn, not asked about); may be "
+                        "repeated, a,b also goes"),
     "--request": dict(REPEATED, metavar="PATTERN",
                       help="request name or pattern such as 'service:*'; may be repeated"),
     "--chain": dict(REPEATED, metavar="PATTERN",
@@ -104,12 +105,22 @@ OPTIONS = {
     "--step": dict(metavar="FOLDER", help="init: the folder of the STEP files (default: bodies/)"),
     "--along": dict(required=True, metavar="WAY", help="+X, -Y ... or a vector x,y,z; "
                                                        "--along=-Y also goes"),
-    "--mm": dict(type=float, required=True, metavar="MM", help="how far to move"),
+    "--mm": dict(type=float, metavar="MM", help="how far to move (sweep: required; fit: 60)"),
     "--from-mm": dict(type=float, default=0.0, metavar="MM",
                       help="start this far back against the way (a body pulled out), "
                            "the mm of the answer count from there"),
-    "--under": dict(type=float, default=5.0, metavar="MM", help="the gap to answer for "
-                                                                  "(default 5)"),
+    "--under": dict(type=float, metavar="MM", help="the gap (near, default 5) or the "
+                                                   "thickness (thin, default 0.8) to answer for"),
+    "the_body": dict(metavar="BODY", help="a body ID"),
+    "any_body": dict(nargs="?", metavar="BODY", help="a body ID; left out: all"),
+    "plane": dict(metavar="PLANE", help="the cut, like Y=75"),
+    "--bodies": dict(metavar="A[,B]", help="only these bodies (patterns also go)"),
+    "--png": dict(metavar="FILE", help="also draw the cut into this PNG"),
+    "--near": dict(metavar="X,Y,Z", help="a point: the nearest holes first"),
+    "--under-mm": dict(type=float, metavar="D", help="only holes narrower than D mm"),
+    "size": dict(metavar="WxHxD", help="the box: W and H across the way (in the order x, y, z), "
+                                       "D along it, mm"),
+    "--at": dict(required=True, metavar="X,Y,Z", help="the centre of the box"),
     "--json": dict(action="store_true", help="print JSON, not text"),
     "--text": dict(action="store_true", help="print text (the default)"),
 }

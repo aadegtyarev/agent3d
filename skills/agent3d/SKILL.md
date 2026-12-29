@@ -28,6 +28,11 @@ Keep the product in `model3d.py`: pictures, the turnable page, drawings and the 
 | Which bodies overlap where they stand, what frees them | `overlaps` |
 | What a body meets when pulled out or pushed in along a way | `sweep` |
 | What lies closer than a few mm | `near` |
+| The loops of a cut by a plane, with sizes and diameters (a bore against a shaft) | `section` |
+| Where the holes of a body are, their diameter and depth | `holes` |
+| Does each declared screw reach its hole, how deep is the thread | `screws` |
+| Where a body is too thin, a wall round a hole | `thin` |
+| Does a plug or a card pass through an opening from a point | `fit` |
 | Is every part held, or was a fastening forgotten (`not_held`) | `check` |
 | In what order does it come apart | `disassemble`, the page of `view` |
 | Assembly instructions in pictures, to print | `check`, then `picture --assembly` |

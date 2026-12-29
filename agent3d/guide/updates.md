@@ -11,6 +11,12 @@
 - `agent3d overlaps` (and `agent3d.overlaps(model, *names)`): the pairs that overlap where they stand, one line each: `mm3`, `depth_mm`, `at`, `clears` (the shift that frees them), `declared` for a `Pair` or `mated` pair.
 - `agent3d sweep tray --along +Y --mm 60` (and `agent3d.sweep(model, names, way, mm, from_mm)`): move the bodies together from where they stand and name what they meet first, at which mm (to 0.25), the overlap there and at the end, and the place. `--from-mm 10` starts 10 mm back. A turn is not there yet.
 - `agent3d near scd41 boost` (and `agent3d.near(model, a, b, under)`): the pairs closer than `--under` mm (default 5) with the nearest point of each; touching pairs are left to `overlaps`; a named pair is answered at any gap.
+- `--hide A,B` on `overlaps`, `sweep` and `near` (and `agent3d.without(model, names)`): bodies left out of the model first, such as a cover taken off. `sweep` ends with a line naming the bodies met within the first 1 mm: they usually ride in the moving body, name them with it. The text of these commands has no `rows:` line.
+- `agent3d section Y=75 [--bodies a,b] [--png FILE]` (and `agent3d.section(model, plane, bodies)`): the closed loops of the cut per body, outer or hole, with extents, range, diameter if round, and area; the widest first.
+- `agent3d holes BODY [--near X,Y,Z] [--under-mm D]` (and `agent3d.holes`): the round holes of a body from its exact faces: axis, diameter, depth, through or blind.
+- `agent3d screws` (and `agent3d.ask.screws(model)`; `agent3d.screws` is the module): each declared `Screw`, the thread in the hole, how far the tip is from the bottom or in solid material, whether the head sits. `init` names `Screw` only in a comment: import it.
+- `agent3d thin [BODY] [--under MM]` (default 0.8; and `agent3d.thin`): places thinner than that, walls round holes included, with the body, thickness and point.
+- `agent3d fit 12.4x6.5x10 --at X,Y,Z --along -Y [--mm N]` (and `agent3d.fit`): does a box (a plug) pass; what it meets, at which mm, how much. Built on `sweep`.
 
 ## 29.12.2026: check is faster and shorter
 

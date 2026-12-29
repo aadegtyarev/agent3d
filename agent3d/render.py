@@ -54,8 +54,11 @@ class Style(NamedTuple):
 
 def text(record, width=80, colour=False, limit=LIMIT):
     """The record as lines of at most width, unless one word is longer. Empty
-    values are left out."""
-    return "\n".join(_mapping(record, width, Style(colour, limit)))
+    values are left out. A string is already text; a list of records is a table."""
+    if isinstance(record, str):
+        return record
+    lines = _sequence if isinstance(record, list) else _mapping
+    return "\n".join(lines(record, width, Style(colour, limit)))
 
 
 def _painted(word, style):

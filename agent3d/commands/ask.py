@@ -1,13 +1,14 @@
-"""`agent3d init`, `overlaps`, `sweep` and `near`: short questions, each also a function of
-agent3d (the same name and arguments, see ask.py)."""
+"""`agent3d init` and the questions (`overlaps`, `sweep`, `near`, `section`, `holes`, `screws`,
+`thin`, `fit`): each also a function of agent3d (the same name and arguments, see ask.py)."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
 import os
 from pathlib import Path
 
-from agent3d import ask, project
+from agent3d import ask, project, render
 from agent3d.answer import BAD_REQUEST, Refusal
+from agent3d.common import select
 from agent3d.operation import is_axis
 
 ROWS = 14
@@ -60,21 +61,35 @@ def init(args):
             "next": ["agent3d overlaps", "agent3d near", "agent3d --help"]}
 
 
-def _short(record):
-    """The text of a list: a few rows and how many more."""
-    rows = record["rows"]
-    more = {"more": f"{len(rows) - ROWS} more, --json shows all"} if len(rows) > ROWS else {}
-    return {**record, "rows": rows[:ROWS], **more}
+def _model(args):
+    """The model of the project without the bodies of --hide."""
+    model = ask.load(args.project, args.model)
+    return ask.without(model, [name for one in args.hide for name in one.split(",")])
 
 
-def _answer(args, record):
-    args.brief = _short
-    return record
+def _answer(args, rows, *lines, **more):
+    """The rows as a table of at most ROWS, then the lines; --json has every row and `more`."""
+    def brief(record):
+        left = len(rows) - ROWS
+        return "\n".join([*([render.text(rows[:ROWS], limit=None)] if rows else []),
+                          *([f"... {left} more, --json shows all"] if left > 0 else []), *lines])
+    args.brief = brief
+    return {"rows": rows, **more}
+
+
+def _point(text, what):
+    """x,y,z as a tuple."""
+    try:
+        point = tuple(float(one) for one in text.split(","))
+        assert len(point) == 3
+        return point
+    except (ValueError, AssertionError):
+        raise Refusal(BAD_REQUEST, f"{what} {text!r}: write x,y,z") from None
 
 
 def overlaps(args):
     """Answers: which bodies overlap where they stand. BODY... narrows it to the pairs of
-    those bodies (names or patterns); left out: all.
+    those bodies (names or patterns); left out: all. --hide A[,B]: leave bodies out first.
 
     One line per pair, the undeclared first, the largest first:
       a, b       the two bodies
@@ -85,8 +100,7 @@ def overlaps(args):
                  there is one up to twice the depth (a fit that holds both sides has none)
       declared   the Pair or mated pair that says it is meant (glued, slides, snaps, mated)
     The same as agent3d.overlaps(agent3d.load(), *names)."""
-    model = ask.load(args.project, args.model)
-    return _answer(args, {"rows": ask.overlaps(model, *args.bodies)})
+    return _answer(args, ask.overlaps(_model(args), *args.bodies))
 
 
 def _way(text):
@@ -100,9 +114,9 @@ def _way(text):
 def sweep(args):
     """Answers: what the bodies meet first when they move together along a way from where
     they stand (a tray pulled out, a battery lifted). BODY[,BODY]: the bodies that move; every
-    other body stays. --along: +X, -Y ... or a vector x,y,z (write --along=-Y or --along -Y).
-    --mm: how far. --from-mm: start that far back against the way, the answer counts from
-    there. A turn (--turn) is not there yet.
+    other body stays (--hide A[,B] leaves bodies out: a cover taken off first). --along: +X,
+    -Y ... or a vector x,y,z (write --along=-Y or --along -Y). --mm: how far. --from-mm: start
+    that far back against the way, the answer counts from there. A turn is not there yet.
 
     One line per body met, the nearest first:
       body        the moving body that touches it
@@ -111,23 +125,143 @@ def sweep(args):
       mm3         the volume they share at that mm
       mm3_at_end  the volume they share after the full --mm
       at          x, y, z of a point of the contact
-    No lines: "free", nothing was touched. Overlap the bodies already have where they stand
-    is not counted. The same as agent3d.sweep(model, names, way, mm, from_mm)."""
-    model = ask.load(args.project, args.model)
+    No lines: "free", nothing was touched. Bodies met within the first 1 mm usually ride in
+    the moving body (the contents of a tray): the last line names them, and the same command
+    with them after the moving body moves them along. Overlap the bodies already have where
+    they stand is not counted. The same as agent3d.sweep(model, names, way, mm, from_mm)."""
+    if args.mm is None:
+        raise Refusal(BAD_REQUEST, "sweep needs --mm: how far to move")
     names = [name for one in args.sweepers for name in one.split(",")]
-    rows = ask.sweep(model, names, _way(args.along), args.mm, args.from_mm)
-    return _answer(args, {"rows": rows, "free": None if rows else f"no contact in {args.mm} mm"})
+    rows = ask.sweep(_model(args), names, _way(args.along), args.mm, args.from_mm)
+    return _passage(args, rows, names, args.mm)
+
+
+def _passage(args, rows, names, mm):
+    """The answer of sweep and fit (fit has no moving body to name)."""
+    early = [row["meets"] for row in rows if row["mm"] <= 1.0] if names else []
+    notes = [f"met at once: {', '.join(early)}; if they ride in the moving body, name them "
+             f"with it: sweep {','.join([*names, *early])} ..."] if early else []
+    free = {} if rows else {"free": f"no contact in {mm} mm"}
+    return _answer(args, rows, *(f"{key}: {text}" for key, text in free.items()), *notes,
+                   **free, **({"met_at_once": early} if early else {}))
 
 
 def near(args):
     """Answers: which bodies lie closer than --under mm (default 5). A and B: only that pair,
     at any gap; A alone: the neighbours of A; none: every pair. Bodies that touch or overlap
-    are left to overlaps.
+    are left to overlaps. --hide A[,B]: leave bodies out first.
 
     One line per pair, the closest first:
       a, b          the two bodies
       gap_mm        the shortest distance between the solids
       a_at, b_at    x, y, z of the nearest point on each
     The same as agent3d.near(model, a, b, under)."""
+    return _answer(args, ask.near(_model(args), args.first, args.second, args.under or 5.0))
+
+
+def section(args):
+    """Answers: what the bodies look like cut by a plane, such as Y=75 (x, y or z = a number).
+    --bodies A[,B]: only these (patterns also go). --png FILE: draw the cut, seen from the side
+    that is kept.
+
+    One line per closed loop of the cut, the widest first:
+      body       the body
+      loop       outer (material inside) or hole
+      w_mm, h_mm the extents of the loop along the two axes, in the order x, y, z
+      range      where the loop lies on those two axes
+      d_mm       the diameter, when the loop is round
+      area_mm2   the area inside the loop
+    The same as agent3d.section(model, plane, bodies)."""
+    names = [one for one in (args.bodies or "").split(",") if one]
+    rows = ask.section(ask.load(args.project, args.model), args.plane, names)
+    if args.png and rows:
+        _drawn(args, {row["body"] for row in rows})
+    return _answer(args, rows, *([f"drawn: {args.png}"] if args.png and rows else
+                                 ["nothing is cut by this plane"] if not rows else []))
+
+
+def _drawn(args, names):
+    """The cut as a PNG: what `picture --cut` draws, of the bodies of the cut."""
+    from agent3d.commands.look import apart
+    from agent3d.visual import model as seen, picture as draw
+    scene = ask.load(args.project, args.model).scene
+    parts = [one for one in scene.instances if one.id in names]
+    view = ("right", "front", "top")[draw.plane(args.plane)[0]]
+    apart(draw.write, args.png, parts, seen.colours(scene.instances), view=view, cut=args.plane)
+
+
+def holes(args):
+    """Answers: the round holes of a body, from its exact faces; coaxial ones (a counterbore)
+    are one. --near X,Y,Z: the holes nearest to a point first. --under-mm D: only holes
+    narrower than D.
+
+    One line per hole:
+      at         x, y, z of the axis at the open end
+      axis       the direction into the hole
+      d_mm       the diameter (the narrowest step); wider_mm the widest, if stepped
+      depth_mm   how far the hole goes along its axis
+      kind       through, blind (one end closed) or closed
+      dist_mm    with --near: the distance from the point to the hole's axis
+    The same as agent3d.holes(model, body, near, under_mm)."""
+    near = _point(args.near, "--near") if args.near else None
+    return _answer(args, ask.holes(ask.load(args.project, args.model), args.the_body, near,
+                                   args.under_mm))
+
+
+def screws(args):
+    """Answers: how each screw the model declares (Screw in model3d.py, see the guide page
+    declare.md, "Screws") sits in its hole.
+
+    One line per screw:
+      screw       its ID
+      into        the body that holds the thread
+      engaged_mm  the thread in the hole of that body
+      tip_mm      the free depth under the tip; negative: how far the tip is in solid
+                  material, past the bottom of the hole; none: no material under it
+      head        sits, or floats (does not rest on its seat)
+      faults      what else is wrong: a hole too small, the declared thickness off
+    The same as agent3d.ask.screws(model) (agent3d.screws is the module of the screws)."""
     model = ask.load(args.project, args.model)
-    return _answer(args, {"rows": ask.near(model, args.first, args.second, args.under)})
+    none = ["no screw is declared: add Screw(...) to SCREWS in model3d.py "
+            "(guide/declare.md, Screws)"] if not model.scene.screws else []
+    return _answer(args, ask.screws(model), *none)
+
+
+def thin(args):
+    """Answers: where a body is thinner than --under mm (default 0.8), walls round holes
+    included. BODY: only that body. It cuts each body every 0.5 mm along x, y and z and takes
+    out what a slicer would call a thin wall; a spot that lasts under 1 mm is left out.
+
+    One line per place, the thinnest first:
+      body   the body
+      mm     the thickness there
+      at     x, y, z of a point of it
+    The same as agent3d.thin(model, body, under)."""
+    return _answer(args, ask.thin(ask.load(args.project, args.model), args.any_body,
+                                  0.8 if args.under is None else args.under))
+
+
+def fit(args):
+    """Answers: does a box of WxHxD mm, centred at --at, go along --along (+X..-Z, an axis) for
+    --mm (default 60): what it meets, at which mm, and how much. W and H lie across the way,
+    in the order x, y, z (along +Y: W is x, H is z), D lies along it. The box is a body that
+    moves (see sweep).
+
+    One line per body met, the nearest first:
+      mm          how far it went when the overlap began (to 0.25 mm)
+      meets       the body it touches
+      mm3         the volume they share at that mm
+      mm3_at_end  the volume they share after the full --mm
+      at          x, y, z of a point of the contact
+    No lines: "free", it passes. The same as agent3d.fit(model, size, at, way, mm)."""
+    try:
+        size = tuple(float(one) for one in args.size.lower().split("x"))
+        assert len(size) == 3
+    except (ValueError, AssertionError):
+        raise Refusal(BAD_REQUEST, f"size {args.size!r}: write WxHxD, such as 12.4x6.5x10") from None
+    way = _way(args.along)
+    if isinstance(way, tuple):
+        raise Refusal(BAD_REQUEST, "--along of fit is an axis: +X, -Y ...")
+    mm = args.mm or 60.0
+    rows = ask.fit(ask.load(args.project, args.model), size, _point(args.at, "--at"), way, mm)
+    return _passage(args, rows, None, mm)

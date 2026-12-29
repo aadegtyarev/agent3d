@@ -17,6 +17,22 @@ FOLDER = Path(__file__).parent
 sys.path.insert(0, str(FOLDER))
 
 
+ASKED = {
+    "overlaps": lambda rows: {("overlap", r["a"], r["b"]) for r in rows if not r["declared"]},
+    "sweep": lambda rows: {("meets", r["meets"]) for r in rows},
+    "fit": lambda rows: {("meets", r["meets"]) for r in rows},
+    "near": lambda rows: {("near", r["a"], r["b"]) for r in rows},
+    "section": lambda rows: {("too_tight",)} if any(
+        r["loop"] == "hole" and r["d_mm"] < o["d_mm"] for r in rows for o in rows
+        if o["loop"] == "outer" and o["d_mm"]) else set(),
+    "holes": lambda rows: {("off",)} if rows and rows[0]["dist_mm"] > 0.5 else set(),
+    "screws": lambda rows: {("tip_in_solid", r["screw"]) for r in rows
+                            if r["tip_mm"] is not None and r["tip_mm"] < 0},
+    "thin": lambda rows: {("thin", r["body"]) for r in rows},
+}
+"""command -> what the rows of a question command hold against the product"""
+
+
 def findings(command, answer):
     """What the answer holds against the product."""
     problems = answer.get("problems", [])
@@ -59,6 +75,8 @@ def findings(command, answer):
         return {(r["pair"], r["status"]) for r in problems}
     if command == "printing":
         return {(r["body"], r["kind"]) for r in problems if r["kind"] != "small_overhangs"}
+    if command in ASKED:
+        return ASKED[command](answer["rows"])
     raise ValueError(command)
 
 

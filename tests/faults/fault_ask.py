@@ -1,0 +1,61 @@
+"""The question commands: overlaps, sweep, near, section, holes, screws, thin, fit."""
+from agent3d import Screw
+
+from fault_base import Case, box, cad, product, solid
+
+
+def two_boxes(second_x):
+    """b stands from x = second_x; a ends at 10: overlap of 10 - second_x mm."""
+    return product([box("a", 0, 10, 0, 10, 0, 10), box("b", second_x, second_x + 10, 0, 10, 0, 10)])
+
+
+def rib_ahead(rib_y):
+    """A tray pushed along +Y meets a rib standing at rib_y (it reaches 30 mm)."""
+    return product([box("tray", 0, 20, 0, 40, 0, 5), box("rib", 5, 10, rib_y, rib_y + 2, 0, 8)])
+
+
+def pin_in_hole(hole):
+    """A pin of 6 mm in a hole of this diameter."""
+    plate = cad.box(0, 20, 0, 20, 0, 10) - cad.cylinder(hole, -1, 11).moved(cad.cad.Location((10, 10, 0)))
+    return product([solid("plate", plate),
+                    solid("pin", cad.cylinder(6, 0, 10).moved(cad.cad.Location((10, 10, 0))))])
+
+
+def hole_at(x):
+    """A hole at x, the board hole it has to meet is at x = 10."""
+    plate = cad.box(0, 30, 0, 20, 0, 10) - cad.cylinder(3, -1, 11).moved(cad.cad.Location((x, 10, 0)))
+    return product([solid("plate", plate)])
+
+
+def screw_of(length):
+    """A plate of 3 mm over a block with a blind hole of 6 mm: the screw is 8 mm and fits."""
+    plate = cad.box(0, 20, 0, 20, 0, 3) - cad.cylinder(3.4, -1, 4).moved(cad.cad.Location((10, 10, 0)))
+    block = cad.box(0, 20, 0, 20, -12, 0) - cad.cylinder(2.5, -6, 1).moved(cad.cad.Location((10, 10, 0)))
+    screw = Screw("s", thread_mm=3, length_mm=length, head_mm=(5.5, 2), at=(10, 10, 3), axis="-Z",
+                  through={"plate": 3}, into="block", tool_mm=(6, 60), state="closed")
+    return product([solid("plate", plate), solid("block", block)], screws=(screw,))
+
+
+def wall(thickness):
+    return product([solid("wall", cad.box(0, 30, 0, 30, 0, thickness))])
+
+
+def opening(height):
+    """A wall 3 mm thick with an opening of this height (z 1.5 up) for a plug 6.5 high."""
+    return product([solid("wall", cad.box(0, 20, 0, 3, 0, 10) - cad.box(5, 15, -1, 4, 1.5, 1.5 + height))])
+
+
+CASES = [
+    Case("overlap_of_two", "overlaps", two_boxes, 10.5, 9, ("overlap", "a", "b")),
+    Case("rib_on_the_way", "sweep", rib_ahead, 80, 45, ("meets", "rib"),
+         args=("tray", "--along", "+Y", "--mm", "30")),
+    Case("neighbours_close", "near", two_boxes, 18, 12, ("near", "a", "b")),
+    Case("pin_tight_in_hole", "section", pin_in_hole, 6.2, 5.8, ("too_tight",),
+         args=("Z=5",)),
+    Case("hole_off_its_mate", "holes", hole_at, 10, 11.3, ("off",),
+         args=("plate", "--near", "10,10,5")),
+    Case("screw_too_long", "screws", screw_of, 8, 11, ("tip_in_solid", "s")),
+    Case("wall_too_thin", "thin", wall, 1.0, 0.5, ("thin", "wall"), args=("--under", "0.8")),
+    Case("plug_against_opening", "fit", opening, 7, 6, ("meets", "wall"),
+         args=("10x6.5x5", "--at", "10,-20,5", "--along", "+Y", "--mm", "40")),
+]

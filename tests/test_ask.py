@@ -1,4 +1,5 @@
-"""The questions an agent asks (R-ASK-001 to 005): init, load, overlaps, sweep, near."""
+"""The questions an agent asks (R-ASK-001 to 005, 009): init, load, overlaps, sweep, near,
+section, holes, screws, thin, fit."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import contextlib
@@ -9,7 +10,7 @@ import unittest
 from pathlib import Path
 
 import agent3d
-from agent3d import cli
+from agent3d import ask, cli
 
 MODEL = """
 from agent3d import *
@@ -79,7 +80,7 @@ class Overlaps(unittest.TestCase):
         folder = project(self, SNAP)
         code, text = say("overlaps", "--project", str(folder))
         self.assertEqual(code, 0)
-        self.assertTrue(text.startswith("rows:"), text)
+        self.assertTrue(text.startswith("a "), text)
         self.assertLessEqual(len(text.splitlines()), 20)
         self.assertEqual(json.loads(say("overlaps", "--project", str(folder), "--json")[1])
                          ["rows"][0]["mm3"], 100)
@@ -127,6 +128,90 @@ class Near(unittest.TestCase):
     def test_a_named_pair_is_answered_at_any_distance(self):
         row, = agent3d.near(agent3d.load(project(self, APART)), "a", "c")
         self.assertEqual(row["gap_mm"], 90)
+
+
+# A plate 3 mm thick on a block with a blind hole of 6 mm, the screw through both.
+SCREW = """plate = cad.box(0, 20, 0, 20, 0, 3) - Pos(10, 10, 0) * cad.cylinder(3.4, -1, 4)
+    block = cad.box(0, 20, 0, 20, -12, 0) - Pos(10, 10, 0) * cad.cylinder(2.5, -6, 1)
+    parts = (cad.solid("plate", plate), cad.solid("block", block))"""
+SCREWS = """
+SCREWS = (Screw("s", thread_mm=3, length_mm={length}, head_mm=(5.5, 2), at=(10, 10, 3), axis="-Z",
+                through={{"plate": 3}}, into="block", tool_mm=(6, 60), state="s"),)
+"""
+
+
+class Hide(unittest.TestCase):
+    def test_a_hidden_body_is_not_there_and_a_body_met_at_once_is_named(self):
+        folder = project(self, SNAP)
+        self.assertEqual(agent3d.overlaps(agent3d.without(agent3d.load(folder), ["b"])), [])
+        self.assertEqual(say("overlaps", "--hide", "b", "--project", str(folder))[0], 0)
+        code, text = say("sweep", "a", "--along", "+X", "--mm", "5", "--project", str(folder))
+        self.assertIn("met at once: b; if they ride in the moving body, name them with it: "
+                      "sweep a,b", text)
+
+
+class Section(unittest.TestCase):
+    def test_a_pin_in_its_hole_gives_a_hole_and_an_outer_loop_with_diameters(self):
+        rows = agent3d.section(agent3d.load(project(self, PIN)), "Z=5", ["plate", "pin"])
+        hole, = [row for row in rows if row["loop"] == "hole"]
+        pin, = [row for row in rows if row["body"] == "pin"]
+        plate, = [row for row in rows if row["body"] == "plate" and row["loop"] == "outer"]
+        self.assertEqual((hole["d_mm"], pin["d_mm"], plate["d_mm"]), (6.0, 5.8, None))
+        self.assertTrue(hole["range"].startswith("x 7.00..13.00"))
+
+    def test_a_plane_that_cuts_nothing_says_so(self):
+        code, text = say("section", "Z=50", "--project", str(project(self, PIN)))
+        self.assertEqual((code, text.strip()), (0, "nothing is cut by this plane"))
+
+
+class Holes(unittest.TestCase):
+    def test_a_blind_hole_has_its_axis_diameter_and_depth_and_near_sorts(self):
+        model = agent3d.load(project(self, SCREW))
+        row, = agent3d.holes(model, "block", near=(10, 10, 0))
+        self.assertEqual((row["d_mm"], row["depth_mm"], row["kind"], row["dist_mm"]),
+                         (2.5, 6.0, "blind", 0.0))
+        self.assertEqual(agent3d.holes(model, "plate")[0]["kind"], "through")
+        self.assertEqual(agent3d.holes(model, "plate", under_mm=3), [])
+
+
+class Screws(unittest.TestCase):
+    def screws(self, length):
+        folder = project(self, SCREW)
+        text = (folder / "model3d.py").read_text().replace(
+            'Scene("t", parts,', 'Scene("t", parts, screws=SCREWS,')
+        (folder / "model3d.py").write_text("from agent3d import Screw\n" + text
+                                           + SCREWS.format(length=length))
+        return ask.screws(agent3d.load(folder))
+
+    def test_a_screw_that_fits_and_one_that_is_too_long(self):
+        row, = self.screws(8)
+        self.assertEqual((row["engaged_mm"], row["tip_mm"]), (5.0, 1.0))
+        row, = self.screws(11)
+        self.assertEqual((row["engaged_mm"], row["tip_mm"]), (6.0, -2.0))
+
+    def test_no_screw_says_how_to_declare_one(self):
+        code, text = say("screws", "--project", str(project(self, SCREW)))
+        self.assertIn("add Screw(...) to SCREWS", text)
+
+
+class Thin(unittest.TestCase):
+    def test_a_wall_under_the_limit_and_a_wall_round_a_hole(self):
+        slab = 'parts = (cad.solid("slab", cad.box(0, 30, 0, 30, 0, 0.5)),)'
+        row, = agent3d.thin(agent3d.load(project(self, slab)))
+        self.assertEqual((row["body"], row["mm"]), ("slab", 0.5))
+        neck = ('parts = (cad.solid("b", cad.box(0, 20, 0, 20, 0, 10) '
+                '- Pos(1.9, 10, 0) * cad.cylinder(3, -1, 11)),)')
+        rows = agent3d.thin(agent3d.load(project(self, neck)), "b")
+        self.assertTrue(any(abs(row["mm"] - 0.4) < 0.02 for row in rows), rows)
+
+
+class Fit(unittest.TestCase):
+    def test_a_plug_meets_the_wall_where_the_opening_is_too_low(self):
+        wall = ('parts = (cad.solid("wall", cad.box(0, 20, 0, 3, 0, 10) '
+                '- cad.box(5, 15, -1, 4, 1.5, 7.5)),)')
+        model = agent3d.load(project(self, wall))
+        self.assertEqual(agent3d.fit(model, (10, 6.5, 5), (10, -20, 5), "+Y", 40)[0]["meets"], "wall")
+        self.assertEqual(agent3d.fit(model, (10, 4.5, 5), (10, -20, 5), "+Y", 40), [])
 
 
 class Init(unittest.TestCase):
