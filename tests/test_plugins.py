@@ -4,6 +4,7 @@ their origin (R-ASK-006)."""
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import math
 import re
+import tempfile
 import unittest
 
 import numpy as np
@@ -167,13 +168,61 @@ class Fem(unittest.TestCase):
                       "--mm", "0.7", "--away", "0.5")
         self.assertAlmostEqual(number(text.split("first principal strain")[1], "0.5 mm away"), 0.1667, delta=0.0167, msg=text)
 
-    def test_a_region_that_holds_no_surface_and_a_move_without_a_to_are_refused(self):
-        text = solved(self, BEAM, "beam", "--fix", "Z=0", "--load", "Z=500", "--force", "0,10,0")
-        self.assertIn("holds no part of the surface", text)
-        self.assertIn("give a --to", solved(self, BEAM, "beam", "--fix", "Z=0", "--move", "Z=100"))
+    def test_the_stress_along_the_beam_away_from_the_clamp_is_M_over_W_and_the_compression_is_printed(self):
+        text = solved(self, BEAM, "beam", "--fix", "Z=0", "--load", "Z=100", "--force", "0,10,0",
+                      "--across", "Z", "--away", "40")
+        line = text.split("stress along Z")[1]
+        z = float(re.search(r"mm away [\d.]+ at \[[\d.]+, [\d.]+, ([\d.]+)\]", line).group(1))
+        self.assertAlmostEqual(number(line, "mm away"), 10 * (100 - z) / 120, delta=0.05 * 10 * (100 - z) / 120)
+        tension = number(text.split("first principal stress")[1], "40 mm away")
+        self.assertAlmostEqual(number(text.split("largest compression")[1], "40 mm away"), tension, delta=0.5)
+
+    def test_a_snap_arm_pushed_by_a_strip_on_a_sloped_face_reads_between_the_free_and_the_guided_end(self):
+        # t 2, L 30 with a 45 degree chamfer 1 mm at the tip, a strip of it moved 0.5 mm in y: the free
+        # end gives 1.5 t delta / L2 = 0.17 %, an end that cannot turn twice that
+        arm = """edge = cad.box(0, 3, 0, 2, 0, 30)
+    root = edge.edges().filter_by(cad.cad.Axis.X).filter_by_position(cad.cad.Axis.Z, 29.9, 30.1)
+    parts = (cad.solid("arm", cad.cad.chamfer(root.filter_by_position(cad.cad.Axis.Y, 1.9, 2.1), 1)),)"""
+        text = solved(self, arm, "arm", "--fix", "Z=0", "--move", "Z>29.3,Y>1.2", "--to", "Y=0.5",
+                      "--mm", "1", "--away", "0.5")
+        self.assertAlmostEqual(number(text, "largest displacement, mm: peak"), 0.5, delta=0.02, msg=text)
+        self.assertTrue(0.16 < number(text.split("first principal strain")[1], "0.5 mm away") < 0.35, text)
+
+    def test_the_load_total_is_the_force_on_a_region_that_cuts_triangles(self):
+        shape = Box(20, 6, 100, align=Align.MIN)
+        pins = [("Z=0", dict.fromkeys(range(3), 0.0), None), ("Z>99.2,X<1.1", {}, (0, 10, 0))]
+        mesh = fem._mesh(shape, 3, 4)
+        _, _, areas, masks = fem._surface(mesh, pins, 3)
+        on = fem.ng.GridFunction(fem.ng.SurfaceL2(mesh, order=0))
+        on.vec.FV().NumPy()[:] = masks[1]
+        self.assertAlmostEqual(fem.ng.Integrate(on, mesh, fem.ng.BND), areas[masks[1]].sum(), delta=1e-6)
+        self.assertGreater(areas[masks[1]].sum(), 0)
+
+    def test_regions_that_hold_nothing_a_line_a_load_in_a_fixed_one_and_an_unheld_body_are_refused(self):
+        load = ("--load", "Z=100", "--force", "0,10,0")
+        for words, said in [(("--fix", "Z=7", *load), "holds 0 mm2"),
+                            (("--fix", "Z=0", "--move", "X=0,Y=0", "--to", "Y=1"), "a line or a point"),
+                            (("--fix", "Z=100", *load), "a load lies inside"),
+                            (load, "not held"),
+                            (("--fix", "Z>=0", *load), "condition"),
+                            (("--fix", "Z=0", "--move", "Z=100", "--to", "Y:1"), "--to"),
+                            (("--fix", "Z=0", *load, "--across", "W"), "axis"),
+                            (("--fix", "Z=0", "--move", "Z=100"), "give a --to"),
+                            (("--fix", "Z>-1"), "cover the whole body")]:
+            with self.subTest(words=words):
+                self.assertIn(said, solved(self, BEAM, "beam", *words))
 
 
 class Origin(unittest.TestCase):
+    def test_run_lists_the_plugins_and_shows_their_help_in_a_folder_without_a_model(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(folder, ignore_errors=True))
+        code, text = say("run", "--project", folder)
+        self.assertEqual(code, 0)
+        self.assertRegex(text, r"fem\s+agent3d, tested")
+        self.assertIn("does not prove", say("run", "--project", folder, "fem", "--help")[1])
+
+
     def test_run_lists_the_origin_and_a_project_plugin_shadows_a_shipped_one(self):
         folder = project(self, PEG)
         code, text = say("run", "--project", str(folder))

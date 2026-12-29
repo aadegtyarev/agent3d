@@ -657,6 +657,14 @@ class Riders(unittest.TestCase):
         self.assertEqual(text.count("ride in tray?"), 1)
         self.assertNotIn("... ", text)
 
+    def test_a_long_list_of_riders_wraps_over_three_lines_and_names_those_that_fit(self):
+        # 15 names of 26 characters do not fit in 3 lines of 100: the text ends with an ellipsis, --json has all
+        text = say("sweep", "tray", "--along", "+Y", "--mm", "60", "--project",
+                   str(model_file(self, CROWD)))[1]
+        for n in range(7):
+            self.assertIn(f"chip_with_a_long_name_{n}", text)
+        self.assertIn("…", text)
+
     def test_a_container_that_is_met_at_once_is_not_called_a_rider(self):
         code, text = say("sweep", "battery", "--along", "+Y", "--mm", "10", "--project",
                          str(model_file(self, CROWD)))

@@ -191,8 +191,8 @@ def _overlap(model, found):
 
 def _meets(one, other, way, mm, from_mm):
     """[mm of the first new contact (0: they overlap from the start, and meet nothing else),
-    mm3 shared ONWARD_MM further on, mm3 at the end, the place], or None. The poses are PRECISION_MM apart,
-    so that an obstacle 0.3 mm thick is met. What the bodies share at the start is the rub:
+    mm3 shared ONWARD_MM further on, mm3 at the end, the place], or None. The poses are
+    PRECISION_MM apart, so that an obstacle 0.3 mm thick is met. What the bodies share at the start is the rub:
     the pieces of the obstacle that the strip it sweeps along the way cuts, and that touch
     it, are taken off, and the first pose that meets the rest is the contact. A rub that
     grows in the first step is a contact at once."""
