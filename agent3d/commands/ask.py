@@ -77,13 +77,15 @@ def _cut(row):
             for key, one in row.items()}
 
 
-def _answer(args, rows, *lines, **more):
-    """The rows as a table, as many as fit LINES with the lines after it; --json has every
-    row and `more`."""
+def _answer(args, rows, *lines, table=None, **more):
+    """The rows (or TABLE, a part of them) as a table, as many as fit LINES with the lines
+    after it; --json has every row and `more`."""
+    shown = rows if table is None else table
+
     def brief(record):
-        for count in range(len(rows), -1, -1):
-            left = len(rows) - count
-            text = "\n".join([*([render.text([_cut(row) for row in rows[:count]], WIDTH, limit=None)]
+        for count in range(len(shown), -1, -1):
+            left = len(shown) - count
+            text = "\n".join([*([render.text([_cut(row) for row in shown[:count]], WIDTH, limit=None)]
                                 if count else []),
                               *([f"... {left} more, --json shows all"] if left else []), *lines])
             if len(text.splitlines()) <= LINES:
@@ -160,8 +162,11 @@ def _passage(args, rows, names, mm):
     notes = [f"met at once: {', '.join(early)}; if they ride in the moving body, name them "
              f"with it: sweep {','.join([*names, *early])} ..."] if early else []
     free = {} if rows else {"free": f"no contact in {mm} mm"}
-    return _answer(args, rows, *(f"{key}: {text}" for key, text in free.items()), *notes,
-                   **free, **({"met_at_once": early} if early else {}))
+    old = [row for row in rows if names and row["mm"] == 0]
+    folded = [f"overlap from the start, nothing new: {', '.join(row['meets'] for row in old)} "
+              f"({sum(row['mm3'] for row in old):.2g} mm3 in all)"] if old else []
+    return _answer(args, rows, *(f"{key}: {text}" for key, text in free.items()), *folded, *notes,
+                   table=[row for row in rows if row not in old], **free, **({"met_at_once": early} if early else {}))
 
 
 def near(args):
@@ -246,7 +251,7 @@ def screws(args):
                   clearance or insert", "head floats: no seat within 0.2 mm", "hole 1.5 mm,
                   narrow for M3", the declared thickness off. No faults: it is fine
     The same as agent3d.screws(model)."""
-    model = ask.load(args.project, args.model)
+    model = _load(args)
     none = ["no screw is declared: add Screw(...) to SCREWS in model3d.py "
             "(guide/declare.md, Screws)"] if not model.scene.screws else []
     return _answer(args, ask.screws(model), *none)
@@ -265,7 +270,7 @@ def thin(args):
       size_mm    the extents of the region along x, y, z
       at         x, y, z of the middle of the wall at its thinnest
     The same as agent3d.thin(model, body, under)."""
-    return _answer(args, ask.thin(ask.load(args.project, args.model), args.any_body,
+    return _answer(args, ask.thin(_load(args), args.any_body,
                                   0.8 if args.under is None else args.under))
 
 

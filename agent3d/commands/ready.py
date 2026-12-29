@@ -9,7 +9,7 @@ from pathlib import Path
 from agent3d import ask, project
 from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.commands import brief as lines_of, check, printing
-from agent3d.commands.ask import _answer
+from agent3d.commands.ask import _answer, _load
 
 FOUND = 3
 """the exit code of a run that found something"""
@@ -52,7 +52,7 @@ def run(args):
     Without NAME: the checks of the project and what each is for (the first line of its
     docstring). With NAME [ARG ...]: runs that check, ARG as strings (put -- before one that
     begins with a dash), one line per finding; exit 3 when there are findings, 0 when none."""
-    model = ask.load(args.project, args.model)
+    model = _load(args)
     files = {file.stem: file for file in _files(model)}
     if not args.task:
         rows = [dict(check=name, about=_about(file)) for name, file in files.items()]
@@ -108,13 +108,13 @@ def _ways(args, model):
 
 
 def _printing(args):
-    """What `printing` finds; a short overhang is not one."""
-    own = Namespace(**{**vars(args), "state": None, "body": [], "printer": None})
+    """What `printing` finds; a short overhang is not one, and `thin` has the thin walls."""
+    own = Namespace(**{**vars(args), "state": args.state, "body": [], "printer": None})
     rows = printing.printing(own)["problems"]
     return [f"{row['body']}: {row['kind']} {row.get('value_mm', row.get('value_mm2'))}"
             + (f" x{row['count']}" if row["count"] > 1 else "")
             + (f" at {', '.join(f'{v:g}' for v in row['at'])}" if row.get("at") else "")
-            for row in rows if row["kind"] != "small_overhangs"]
+            for row in rows if row["kind"] not in ("small_overhangs", "thin_wall")]
 
 
 def ready(args):
@@ -124,7 +124,7 @@ def ready(args):
     (`run`). It prints only findings, a line each, `source: finding`; the last line says what
     was not checked (nothing declared to check). Exit 3 when something is found, 0 when not.
     It takes a minute or more on a large model; one question at a time is quicker."""
-    model = ask.load(args.project, args.model)
+    model = _load(args)
     sources = {"overlaps": lambda: _overlaps(model), "ways": lambda: _ways(args, model),
                "screws": lambda: _screws(model), "thin": lambda: _thin(model),
                "printing": lambda: _printing(args)}
