@@ -361,20 +361,32 @@ def _turned(part, axis):
     return order, part.mesh.transform(matrix)
 
 
+def cut_plane(text):
+    """(the axis number, the height) of a plane written like "Y=75"."""
+    name, _, value = text.lower().partition("=")
+    try:
+        return "xyz".index(name.strip()), float(value)
+    except ValueError:
+        raise Refusal(BAD_REQUEST, f'a plane is written like "Y=75", not {text!r}') from None
+
+
+def rings(part, axis, height):
+    """(the axes of the columns, the closed rings of the cut of a body at the height on the
+    axis): the first two axes are the columns of a ring; a hole runs the other way."""
+    order, flat = _turned(part, axis)
+    return order, flat.slice(height).to_polygons()
+
+
 def section(model, plane, bodies=()):
     """The closed loops of the cut by a plane such as "Y=75": rows with body, loop (outer or
     hole), w_mm, h_mm, range (the two axes), d_mm (if round) and area_mm2; the widest first."""
-    name, _, value = plane.lower().partition("=")
-    try:
-        axis, height = "xyz".index(name.strip()), float(value)
-    except ValueError:
-        raise Refusal(BAD_REQUEST, f'a plane is written like "Y=75", not {plane!r}') from None
+    axis, height = cut_plane(plane)
     rows = []
     for part in (model.bodies[one] for one in select(model.bodies, bodies, "body")):
         if not part.bounds[2 * axis] <= height <= part.bounds[2 * axis + 1]:
             continue
-        order, flat = _turned(part, axis)
-        rows += [_loop(part.id, order, ring) for ring in flat.slice(height).to_polygons()]
+        order, found = rings(part, axis, height)
+        rows += [_loop(part.id, order, ring) for ring in found]
     return sorted(rows, key=lambda row: -max(row["w_mm"], row["h_mm"]))
 
 

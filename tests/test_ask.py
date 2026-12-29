@@ -70,7 +70,7 @@ def say(*words):
     """(exit code, stdout) of a command."""
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-        code = cli.main([*words, "--text"] if "--json" not in words else list(words))
+        code = cli.main(list(words) if "--json" in words else [words[0], "--text", *words[1:]])
     return code, out.getvalue()
 
 
@@ -196,6 +196,12 @@ class Sweep(unittest.TestCase):
         self.assertAlmostEqual(rows["frame"]["mm"], 20, delta=0.25)
         rows = {row["meets"]: row for row in agent3d.sweep(model, ["tray"], "+Y", 50, 10)}
         self.assertAlmostEqual(rows["frame"]["mm"], 30, delta=0.25)
+
+    def test_the_met_at_once_line_leaves_out_what_overlapped_from_the_start(self):
+        text = say("sweep", "tray", "--along", "+Y", "--mm", "50", "--project",
+                   str(project(self, RUBBED)))[1]
+        self.assertIn("overlap from the start, nothing new: bar", text)
+        self.assertNotIn("met at once", text)
 
     def test_nothing_in_the_way_says_so(self):
         folder = project(self, RIB)
@@ -371,9 +377,9 @@ def check(model, limit="11"):
 
 def with_checks(test, parts, *names):
     folder = project(test, parts)
-    (folder / "checks").mkdir()
+    (folder / "plugins").mkdir()
     for name in names:
-        (folder / "checks" / name).write_text(CHECKS[name])
+        (folder / "plugins" / name).write_text(CHECKS[name])
     return folder
 
 
@@ -384,23 +390,23 @@ class Run(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("width", text)
         self.assertIn("A body is at least LIMIT wide in x.", text)
-        self.assertEqual(say("run", "clean", "--project", str(folder))[0], 0)
-        code, text = say("run", "width", "9", "--project", str(folder))
+        self.assertEqual(say("run", "--project", str(folder), "clean")[0], 0)
+        code, text = say("run", "--project", str(folder), "width", "9")
         self.assertEqual((code, text.strip()), (0, "width: nothing found"))
-        code, text = say("run", "width", "10.5", "--project", str(folder))
+        code, text = say("run", "--project", str(folder), "width", "10.5")
         self.assertEqual(code, 3)
         self.assertIn("a is 10 wide at 1, 2, 3", text)
 
     def test_an_error_in_a_check_is_one_line_with_its_file(self):
         folder = with_checks(self, APART, "broken.py")
-        code, text = say("run", "broken", "--project", str(folder))
+        code, text = say("run", "--project", str(folder), "broken")
         self.assertEqual((code, text.count("\n")), (3, 1))
         self.assertIn("broken.py line 2: AttributeError", text)
 
-    def test_no_check_and_a_wrong_name(self):
+    def test_a_wrong_name_and_the_tools_plugins_without_a_project_one(self):
         folder = project(self, APART)
-        self.assertIn("no checks: write checks/NAME.py", say("run", "--project", str(folder))[1])
-        self.assertEqual(say("run", "nope", "--project", str(folder), "--json")[0], 1)
+        self.assertIn("stress", say("run", "--project", str(folder))[1])
+        self.assertEqual(say("run", "--project", str(folder), "nope", "--json")[0], 1)
 
 
 class Ready(unittest.TestCase):

@@ -158,11 +158,11 @@ def sweep(args):
 
 def _passage(args, rows, names, mm):
     """The answer of sweep and fit (fit has no moving body to name)."""
-    early = [row["meets"] for row in rows if row["mm"] <= 1.0] if names else []
+    old = [row for row in rows if names and row["mm"] == 0]
+    early = [row["meets"] for row in rows if 0 < row["mm"] <= 1.0] if names else []
     notes = [f"met at once: {', '.join(early)}; if they ride in the moving body, name them "
              f"with it: sweep {','.join([*names, *early])} ..."] if early else []
     free = {} if rows else {"free": f"no contact in {mm} mm"}
-    old = [row for row in rows if names and row["mm"] == 0]
     folded = [f"overlap from the start, nothing new: {', '.join(row['meets'] for row in old)} "
               f"({sum(row['mm3'] for row in old):.2g} mm3 in all)"] if old else []
     return _answer(args, rows, *(f"{key}: {text}" for key, text in free.items()), *folded, *notes,

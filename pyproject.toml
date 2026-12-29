@@ -42,6 +42,8 @@ dev = ["pyyaml>=6",
 [project.scripts]
 agent3d = "agent3d.cli:main"
 
+# The plugins of agent3d (agent3d/plugins/*.py) are a package: they use numpy (BSD-3-Clause)
+# and manifold3d (Apache-2.0), nothing new.
 [tool.setuptools.packages.find]
 include = ["agent3d*"]
 

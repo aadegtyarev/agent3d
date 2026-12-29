@@ -119,7 +119,7 @@ uv run agent3d check --request "lid off" --json  # one request, the whole eviden
 | `agent3d view` | A page where a person turns, cuts and takes the model apart, with stress maps and findings | [picture](guide/picture.md#view-in-3d) |
 | `agent3d check` | Can it be assembled and serviced? | [check](guide/check.md), [screws, turns, pairs](guide/declare.md) |
 | `agent3d ready` | Is it fit to print? Only the findings, and what was not checked | `agent3d ready --help` |
-| `agent3d run` | The project's own checks (`checks/NAME.py`, `check(model, *args)`) | `agent3d run --help` |
+| `agent3d run` | Plugins: the tool's (`stress`, `skin_heat`, tested) and the project's (`plugins/NAME.py`, `check(model, *args)`) | `agent3d run --help` |
 | `agent3d sight` | Is a field of view free, and where does its spot lie on the floor? | [sight](guide/sight.md) |
 | `agent3d drop` | Is there enough soft travel before anything hard, whichever way it falls? | [drop](guide/drop.md) |
 | `agent3d stack` | Do the deviations of a named loop of parts add up to a jam or a rattle? | [stack](guide/stack.md) |
@@ -165,7 +165,7 @@ uv run agent3d check --request "lid off" --json  # one request, the whole eviden
 ## Assembly checks
 - The 3D model lives in `model3d.py` (`uv run agent3d init` writes it from STEP files): add every new body, state or screw to it at once. Rules and limits: the guide, whose path `uv run agent3d --help` prints.
 - Ask with commands: `uv run agent3d --help` lists them, `uv run agent3d COMMAND --help` explains one. Your own scripts use `agent3d.load()`.
-- A check that pays off goes in `checks/NAME.py` (`uv run agent3d run`).
+- A script that pays off goes in `plugins/NAME.py` (a docstring, `check(model, *args)` that prints numbers and returns problems; `uv run agent3d run`).
 - Before printing: `uv run agent3d ready`, and a second agent that does not see its answers reviews the model (`uv run agent3d challenge`).
 - `blocked`, `unknown` and `exceeded` are not a pass; write down each accepted `at_risk` with its reason.
 - Something missing or wrong: an issue at https://github.com/aadegtyarev/agent3d/issues, not a silent workaround.

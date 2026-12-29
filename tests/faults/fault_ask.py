@@ -41,13 +41,24 @@ def wall(thickness):
 
 
 def plate_of(width):
-    """A plate of this width in x; the check of the project, checks/plate_width.py, wants 10."""
+    """A plate of this width in x; the check of the project, plugins/plate_width.py, wants 10."""
     return product([solid("plate", cad.box(0, width, 0, 20, 0, 10))])
 
 
 def opening(height):
     """A wall 3 mm thick with an opening of this height (z 1.5 up) for a plug 6.5 high."""
     return product([solid("wall", cad.box(0, 20, 0, 3, 0, 10) - cad.box(5, 15, -1, 4, 1.5, 1.5 + height))])
+
+
+def peg(diameter):
+    """A round peg of this diameter standing in z, root at z = 0."""
+    return product([solid("peg", cad.cylinder(diameter, 0, 40))])
+
+
+def case_of(side):
+    """A closed case of this side in mm, a plate it stands on at its bottom."""
+    return product([solid("case", cad.box(0, side, 0, side, 0, side)),
+                    solid("plate", cad.box(-10, side + 10, -10, side + 10, -5, 0))])
 
 
 CASES = [
@@ -66,4 +77,10 @@ CASES = [
     Case("run_project_check", "run", plate_of, 12, 8, ("found",), args=("plate_width",)),
     Case("plug_against_opening", "fit", opening, 7, 6, ("meets", "wall"),
          args=("10x6.5x5", "--at", "10,-20,5", "--along", "+Y", "--mm", "40")),
+    Case("peg_under_load", "run", peg, 12, 8, ("found",),
+         args=("stress", "peg", "--at", "Z=5", "--force", "100", "--arm", "50", "--dir", "X",
+               "--allowed", "40")),
+    Case("case_wall_hot", "run", case_of, 80, 40, ("found",),
+         args=("skin_heat", "case", "--power", "5", "--ambient", "30", "--h", "5..10",
+               "--except", "Z=0", "--limit", "70")),
 ]

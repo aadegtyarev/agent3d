@@ -1,7 +1,9 @@
-"""`agent3d run` (the checks of a project) and `agent3d ready` (the run before printing)."""
+"""`agent3d run` (the plugins of the tool and of a project) and `agent3d ready` (the run before printing)."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import contextlib
 import importlib.util
+import io
 import inspect
 from argparse import Namespace
 from pathlib import Path
@@ -13,12 +15,23 @@ from agent3d.commands.ask import _answer, _load
 
 FOUND = 3
 """the exit code of a run that found something"""
-FOLDER = "checks"
+FOLDER = "plugins"
 """next to model3d.py: a file NAME.py with check(model, *args) -> findings"""
+SHIPPED = Path(__file__).parent.parent / "plugins"
+"""the plugins of agent3d, the same contract, each with a test"""
+TOOL, PROJECT = "agent3d, tested", "project, not tested"
 
 
 def _files(model):
-    return sorted((model.cache.parent / FOLDER).glob("*.py"))
+    """The plugins of the project: name -> file."""
+    return {file.stem: file for file in sorted((model.cache.parent / FOLDER).glob("[!_]*.py"))}
+
+
+def _plugins(model):
+    """name -> (file, origin); a plugin of the project shadows the one of the tool."""
+    found = {file.stem: (file, TOOL) for file in sorted(SHIPPED.glob("[!_]*.py"))}
+    return found | {name: (file, PROJECT + (", shadows agent3d's" if name in found else ""))
+                    for name, file in _files(model).items()}
 
 
 def _finding(one):
@@ -31,49 +44,60 @@ def _finding(one):
     return f"{one['what']}" + (f" at {where}" if where else "")
 
 
+def _module(file):
+    spec = importlib.util.spec_from_file_location(f"agent3d_plugin_{file.stem}", file)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _checked(model, file, *args):
-    """The findings of one check as lines; an error of the check is one line."""
+    """(what the plugin printed, its findings as lines); an error of it is one line."""
+    printed = io.StringIO()
     try:
-        spec = importlib.util.spec_from_file_location(f"agent3d_check_{file.stem}", file)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return [_finding(one) for one in module.check(model, *args)]
-    except Exception as error:  # the project's code: whatever it does, one line
+        with contextlib.redirect_stdout(printed):
+            found = [_finding(one) for one in _module(file).check(model, *args)]
+    except (Exception, SystemExit) as error:  # the plugin's code: whatever it does, one line
         line = getattr(error.__traceback__.tb_next, "tb_lineno", None) if error.__traceback__ else None
-        return [f"{file.name}{f' line {line}' if line else ''}: {type(error).__name__}: {error}"]
+        found = [f"{file.name}{f' line {line}' if line else ''}: {type(error).__name__}: {error}"]
+    return printed.getvalue().splitlines(), found
 
 
 def run(args):
-    """Answers: what the project's own checks find. They are files checks/NAME.py next to
-    model3d.py, each with check(model, *args) that returns a list of findings: a string, or a
-    dict with `what` and `at` (a point). model is what agent3d.load() returns. A check that
-    pays off for any project belongs in agent3d: report it as an issue.
+    """Answers: what a plugin finds. A plugin is a file NAME.py with a docstring (what it
+    answers, the arguments, what it does not prove) and check(model, *args): it prints numbers
+    and returns the problems, each a string or a dict with `what` and `at` (a point). model is
+    what agent3d.load() returns. The project's own are in plugins/ next to model3d.py; the
+    tool brings its own, tested ones. A plugin of the project with the name of one of the tool
+    shadows it. A plugin that pays off for any project belongs in agent3d/plugins/ (a PR with
+    a test on a model with a known answer).
 
-    Without NAME: the checks of the project and what each is for (the first line of its
-    docstring). With NAME [ARG ...]: runs that check, ARG as strings (put -- before one that
-    begins with a dash), one line per finding; exit 3 when there are findings, 0 when none."""
+    Without NAME: the plugins and their origin. NAME --help: what it answers. NAME [ARG ...]:
+    runs it, ARG as strings (the options of agent3d go before NAME); what it prints, then one
+    line per problem; exit 3 when there are problems, 0 when none."""
     model = _load(args)
-    files = {file.stem: file for file in _files(model)}
+    plugins = _plugins(model)
     if not args.task:
-        rows = [dict(check=name, about=_about(file)) for name, file in files.items()]
-        return _answer(args, rows, *([] if rows else [
-            f"no checks: write {FOLDER}/NAME.py next to model3d.py with check(model, *args) "
-            "returning a list of findings"]))
+        rows = [dict(plugin=name, origin=origin, about=_about(file))
+                for name, (file, origin) in plugins.items()]
+        return _answer(args, rows)
     name, *more = args.task
-    if name not in files:
-        raise Refusal(NOT_FOUND, f"no check {name!r}", checks=sorted(files))
-    found = _checked(model, files[name], *more)
-    args.brief = lambda record: "\n".join(record["findings"] or [f"{name}: nothing found"])
-    return {"findings": found}, FOUND if found else 0
+    if name not in plugins:
+        raise Refusal(NOT_FOUND, f"no plugin {name!r}", plugins=sorted(plugins))
+    file, origin = plugins[name]
+    if "--help" in more or "-h" in more:
+        args.brief = lambda record: record["help"]
+        return {"help": f"{name} ({origin})\n\n{inspect.getdoc(_module(file))}"}
+    printed, found = _checked(model, file, *more)
+    args.brief = lambda record: "\n".join(
+        record["printed"] + (record["findings"] or [f"{name}: nothing found"]))
+    return {"printed": printed, "findings": found}, FOUND if found else 0
 
 
 def _about(file):
-    """The first line of the docstring of the check, or of the file."""
-    spec = importlib.util.spec_from_file_location(f"agent3d_about_{file.stem}", file)
+    """The first line of the docstring of the plugin."""
     try:
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return (inspect.getdoc(module.check) or inspect.getdoc(module) or "").split("\n")[0]
+        return (inspect.getdoc(_module(file)) or "").split("\n")[0]
     except Exception as error:
         return f"does not load: {type(error).__name__}: {error}"
 
@@ -120,7 +144,7 @@ def _printing(args):
 def ready(args):
     """Answers: is the product fit to print. The run before printing: bodies that overlap and
     are not declared to, the ways the project declares (what `check` says of them), screws,
-    thin walls, what the printer will not print (`printing`) and every check of the project
+    thin walls, what the printer will not print (`printing`) and every plugin of the project
     (`run`). It prints only findings, a line each, `source: finding`; the last line says what
     was not checked (nothing declared to check). Exit 3 when something is found, 0 when not.
     It takes a minute or more on a large model; one question at a time is quicker."""
@@ -128,7 +152,7 @@ def ready(args):
     sources = {"overlaps": lambda: _overlaps(model), "ways": lambda: _ways(args, model),
                "screws": lambda: _screws(model), "thin": lambda: _thin(model),
                "printing": lambda: _printing(args)}
-    sources |= {file.stem: lambda file=file: _checked(model, file) for file in _files(model)}
+    sources |= {name: lambda file=file: _checked(model, file)[1] for name, file in _files(model).items()}
     found, skipped = [], []
     if not model.scene.screws:
         sources.pop("screws"), skipped.append("screws (none declared)")
