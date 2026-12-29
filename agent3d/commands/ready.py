@@ -22,16 +22,16 @@ SHIPPED = Path(__file__).parent.parent / "plugins"
 TOOL, PROJECT = "agent3d, tested", "project, not tested"
 
 
-def _files(model):
-    """The plugins of the project: name -> file."""
-    return {file.stem: file for file in sorted((model.cache.parent / FOLDER).glob("[!_]*.py"))}
+def _files(folder):
+    """The plugins of the project in this folder: name -> file."""
+    return {file.stem: file for file in sorted((Path(folder) / FOLDER).glob("[!_]*.py"))}
 
 
-def _plugins(model):
+def _plugins(folder):
     """name -> (file, origin); a plugin of the project shadows the one of the tool."""
     found = {file.stem: (file, TOOL) for file in sorted(SHIPPED.glob("[!_]*.py"))}
     return found | {name: (file, PROJECT + (", shadows agent3d's" if name in found else ""))
-                    for name, file in _files(model).items()}
+                    for name, file in _files(folder).items()}
 
 
 def _finding(one):
@@ -78,8 +78,8 @@ def run(args):
     runs it, ARG as strings (the options of agent3d go before NAME); what it prints, then one
     line per problem; exit 3 when there are problems, 0 when none, 4 when the plugin itself
     failed (its error is the one line)."""
-    model = _load(args)
-    plugins = _plugins(model)
+    folder = Path(args.project or ".")
+    plugins = _plugins(folder.parent if folder.suffix == ".py" else folder)  # no model needed
     if not args.task:
         rows = [dict(plugin=name, origin=origin, about=_about(file))
                 for name, (file, origin) in plugins.items()]
@@ -91,7 +91,7 @@ def run(args):
     if "--help" in more or "-h" in more:
         args.brief = lambda record: record["help"]
         return {"help": f"{name} ({origin})\n\n{inspect.getdoc(_module(file))}"}
-    printed, found, failed = _checked(model, file, *more)
+    printed, found, failed = _checked(_load(args), file, *more)
     args.brief = lambda record: "\n".join(
         record["printed"] + (record["findings"] or [f"{name}: nothing found"]))
     return {"printed": printed, "findings": found, "failed": failed}, \
@@ -159,7 +159,7 @@ def _sources(args, model):
     sources = {"overlaps": lambda: _overlaps(model), "ways": lambda: _ways(args, model),
                "screws": lambda: _screws(model), "thin": lambda: _thin(model),
                "printing": lambda: _printing(args)}
-    sources |= {name: lambda file=file: _checked(model, file)[1] for name, file in _files(model).items()}
+    sources |= {name: lambda file=file: _checked(model, file)[1] for name, file in _files(model.cache.parent).items()}
     return sources
 
 
