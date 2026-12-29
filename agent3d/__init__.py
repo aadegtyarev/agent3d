@@ -7,9 +7,10 @@ on their own, because they are heavier.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+from .ask import Model, Part, load, near, overlaps, sweep
 from .operation import Operation, Step
 from .pictures import Label, Panel, Segment, Sheet
 from .scene import Body, Chain, Cooling, Drop, Enclosure, Hinge, Instance, Joint, Load, Pair, PrintSettings, Printer, Scene, Screw, Sight, Soft, State, conduction
 
-__all__ = ["Body", "Chain", "Cooling", "Drop", "Enclosure", "Hinge", "Instance", "Joint", "Label", "Load", "Operation", "Pair", "Panel", "PrintSettings", "Printer", "Scene", "Screw", "Sight", "Soft",
-           "Segment", "Sheet", "State", "Step", "conduction"]
+__all__ = ["Body", "Chain", "Cooling", "Drop", "Enclosure", "Hinge", "Instance", "Joint", "Label", "Load", "Model", "Operation", "Pair", "Panel", "Part", "PrintSettings", "Printer", "Scene", "Screw", "Sight", "Soft",
+           "Segment", "Sheet", "State", "Step", "conduction", "load", "near", "overlaps", "sweep"]

@@ -347,6 +347,18 @@ def _met(moving, obstacle, slack, axis, offset, least, distances):
     return doubted
 
 
+def remember(shape, mesh):
+    """The triangles of a shape, made earlier: (the mesh, its deflection)."""
+    _MESHES[id(shape)] = mesh, shape
+
+
+@kept
+def nearest(first, second):
+    """[the distance of the solids, the nearest point of each]."""
+    gap, one, other = _solid(first).distance_to_with_closest_points(_solid(second))
+    return [gap, [round(c, 2) for c in one], [round(c, 2) for c in other]]
+
+
 def _solid(part):
     return part.shape if part.shape is not None else box(*part.bounds)
 

@@ -169,6 +169,13 @@ def _twice(build):
         return build()
 
 
+def built(module, model=None):
+    """(scene, states) as the project draws them, without the checks of read()."""
+    with redirect_stdout(sys.stderr):
+        scene, states, _ = _twice(_builder(module, None, model))
+    return scene, states
+
+
 def refuse_params(params):
     if params:
         raise Refusal(BAD_REQUEST, "a project with MODELS takes no --params: "

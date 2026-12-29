@@ -97,6 +97,19 @@ OPTIONS = {
                         help="a mm through a printed wall counts as N mm of free way "
                              "(default 20); 0: no holes"),
     "--name": dict(default="lead", help="the ID of the new wire (default: lead)"),
+    "bodies": dict(nargs="*", metavar="BODY", help="body IDs or patterns; left out: all"),
+    "sweepers": dict(nargs="+", metavar="BODY[,BODY]", help="the bodies to move together"),
+    "first": dict(nargs="?", metavar="A", help="a body; with B, only that pair is answered"),
+    "second": dict(nargs="?", metavar="B", help="the second body of the pair"),
+    "--step": dict(metavar="FOLDER", help="init: the folder of the STEP files (default: bodies/)"),
+    "--along": dict(required=True, metavar="WAY", help="+X, -Y ... or a vector x,y,z; "
+                                                       "--along=-Y also goes"),
+    "--mm": dict(type=float, required=True, metavar="MM", help="how far to move"),
+    "--from-mm": dict(type=float, default=0.0, metavar="MM",
+                      help="start this far back against the way (a body pulled out), "
+                           "the mm of the answer count from there"),
+    "--under": dict(type=float, default=5.0, metavar="MM", help="the gap to answer for "
+                                                                  "(default 5)"),
     "--json": dict(action="store_true", help="print JSON, not text"),
     "--text": dict(action="store_true", help="print text (the default)"),
 }

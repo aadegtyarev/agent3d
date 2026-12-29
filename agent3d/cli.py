@@ -2,17 +2,19 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import argparse
+import inspect
 import json
 import sys
 
 from agent3d import journal, project
 from agent3d.answer import BAD_REQUEST, PLATFORM, Refusal, emit, run_command
-from agent3d.commands import check, export, look, moves, printing, route, slicing
+from agent3d.commands import ask, check, export, look, moves, printing, route, slicing
 from agent3d.options import GONE_COMMANDS, add, add_common, former
 from agent3d.strength import cli as strength
 
 ABOUT = "agent3d answers questions about a product from its 3D model (model3d.py)."
-GROUPS = {"Look": ("list", "picture", "view", "board"),
+GROUPS = {"Ask": ("init", "overlaps", "sweep", "near"),
+          "Look": ("list", "picture", "view", "board"),
           "Check": ("check", "sight", "stack", "disassemble", "rest", "drop"),
           "Calculate": ("strength", "heat", "route"),
           "Before printing": ("challenge", "drawings", "printing", "parts", "slice"),
@@ -21,6 +23,16 @@ EXITS = "Exit codes: 0 answered, 1 no such name in the project, 2 invalid comman
 
 # name: (function, what for, the options of its own, an example project, examples)
 COMMANDS = {
+    "init": (ask.init, "write model3d.py for a folder of STEP files, one body each",
+             ("--step",), "cassette", ("", "--step cad/step")),
+    "overlaps": (ask.overlaps, "which bodies overlap where they stand, and what fixes it",
+                 ("bodies",), "cassette", ("", "body", "--json")),
+    "sweep": (ask.sweep, "what bodies pushed along a way meet first",
+              ("sweepers", "--along", "--mm", "--from-mm"), "cassette",
+              ("tab --along +X --mm 10", "tab,body --along +Z --mm 10",
+               "tab --along=-X --mm 10 --from-mm 5")),
+    "near": (ask.near, "which bodies lie closer than a gap, with the nearest points",
+             ("first", "second", "--under"), "cassette", ("", "tab stop", "--under 3")),
     "list": (look.listing, "what the project holds: models, states, bodies, requests, cases",
              (), "cassette", ("", "--params '{\"tab_mm\": 8}'")),
     "picture": (look.picture, "draw a PNG of the model, a section or a found problem",
@@ -84,7 +96,7 @@ def start():
     for group, names in GROUPS.items():
         lines.append(f"{group}:")
         lines += [f"  {name:12} {COMMANDS[name][1]}" for name in names]
-    lines += ["", "Begin with:", "  agent3d list", "  agent3d picture", "  agent3d check", "",
+    lines += ["", "Begin with:", "  agent3d init", "  agent3d list", "  agent3d picture", "  agent3d check", "",
               "Help of a command: agent3d COMMAND --help", project.GUIDE]
     return "\n".join(lines) + "\n"
 
@@ -117,10 +129,11 @@ PAGES = {"board": "kicad", "list": "model3d", "view": "picture", "parts": "print
 def _epilog(name):
     _, _, _, example, lines = COMMANDS[name]
     exits = EXITS + (", 3 not confirmed." if name == "challenge" else ".")
+    page = project.PAGES / (PAGES.get(name, name) + ".md")
     return "\n".join([f"examples (in examples/{example} of the repository):",
                       *(f"  agent3d {name} {line}".rstrip() for line in lines),
                       "", exits,
-                      f"Page of this command: {project.PAGES / (PAGES.get(name, name) + '.md')}",
+                      *([f"Page of this command: {page}"] if page.exists() else []),
                       project.GUIDE])
 
 
@@ -129,7 +142,9 @@ def parser():
     commands = top.add_subparsers(metavar="command", dest="command", required=True,
                                   parser_class=_Parser)
     for name, (run, about, own, _, _) in COMMANDS.items():
-        one = commands.add_parser(name, description=about, epilog=_epilog(name),
+        doc = inspect.getdoc(run) or ""
+        one = commands.add_parser(name, description=f"{about}\n\n{doc}" if "\n" in doc else about,
+                                  epilog=_epilog(name),
                                   formatter_class=argparse.RawDescriptionHelpFormatter)
         one.set_defaults(run=run, full=name in ("list", "board"))
         add(one, *own)
@@ -157,12 +172,21 @@ def _command(args):
     return out
 
 
+def _attached(argv):
+    """`--along -Y`: a value that begins with a dash is attached to its option."""
+    out = []
+    for word in argv:
+        out.append(f"{out.pop()}={word}" if out and out[-1] == "--along" else word)
+    return out
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if not argv:
         print(start(), end="")
         return 0
     # Before parsing: a wrong command line is answered in the same way.
+    argv = _attached(argv)
     _Parser.readable = "--json" not in argv
     if argv[0] in GONE_COMMANDS:
         new = GONE_COMMANDS[argv[0]]
