@@ -142,8 +142,7 @@ class Examples(unittest.TestCase):
                     self.assertIn(done.returncode, (0, 3), done.stdout + done.stderr)
 
     def test_the_text_shows_every_scalar_of_the_json(self):
-        for example, line in (("cassette", "list"), ("cassette", "check --request '*'"),  # the whole answer: not said shorter
-                              ("cassette", "check --request 'drawer*' --variant longer_tab"),
+        for example, line in (("cassette", "list"),  # check is said shorter, --request too: its JSON is whole
                               ("cassette", "disassemble --state with_stop"),
                               ("cassette", "check --run-all"),
                               ("rounded", "rest"), ("rounded", "challenge"), ("rounded", "drawings"),
