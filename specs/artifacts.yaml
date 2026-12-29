@@ -41,3 +41,7 @@ artifacts:
   format: md
   section: 1 · Продукт и исследования
   title: 'Другие способы изготовления: исследование'
+- source: specs/product/agent-commands.md
+  format: md
+  section: '1 · Продукт и исследования'
+  title: 'Спецификация: команды-вопросы, проверки проекта и прогон перед печатью'
