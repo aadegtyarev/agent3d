@@ -172,7 +172,7 @@ class Sweep(unittest.TestCase):
         row, = agent3d.sweep(model, ["tray"], "+Y", 50)
         self.assertEqual((row["body"], row["meets"]), ("tray", "rib"))
         self.assertAlmostEqual(row["mm"], 20, delta=0.3)
-        self.assertGreater(row["mm3_at_end"], row["mm3"])
+        self.assertGreater(row["mm3_at_end"], row["mm3_1mm_on"])
         self.assertAlmostEqual(row["at"][1], 60, delta=0.5)
 
     def test_a_body_that_is_only_a_box_is_swept_too(self):
@@ -195,7 +195,7 @@ class Sweep(unittest.TestCase):
     def test_a_body_overlapping_from_the_start_is_at_0_and_one_that_then_meets_a_rib_is_that(self):
         model = agent3d.load(project(self, RUBBED))
         rows = {row["meets"]: row for row in agent3d.sweep(model, ["tray"], "+Y", 50)}
-        self.assertEqual((rows["bar"]["mm"], rows["bar"]["mm3"]), (0, 80))
+        self.assertEqual((rows["bar"]["mm"], rows["bar"]["mm3_1mm_on"]), (0, 80))
         self.assertAlmostEqual(rows["frame"]["mm"], 20, delta=0.25)
         rows = {row["meets"]: row for row in agent3d.sweep(model, ["tray"], "+Y", 50, 10)}
         self.assertAlmostEqual(rows["frame"]["mm"], 30, delta=0.25)

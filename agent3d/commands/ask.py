@@ -156,7 +156,8 @@ def sweep(args):
       mm          how far it went when the overlap began (to 0.03 mm); 0: the bodies
                   overlap from the start and meet nothing new
       meets       the body it touches
-      mm3         the volume they share at that mm
+      mm3_1mm_on  the volume they share 1 mm further on: a graze stays small, a wall in
+                  the way grows
       mm3_at_end  the volume they share after the full --mm
       at          x, y, z of a point of the contact
     No lines: "free", nothing was touched. The first new contact of any obstacle 0.3 mm
@@ -193,7 +194,7 @@ def _passage(args, rows, names, mm, model=None):
              f"{', '.join(early)}. To move them along: sweep {','.join(names)},NAME ..."] if early else []
     free = {} if rows else {"free": f"no contact in {mm} mm"}
     folded = [f"overlap from the start, nothing new: {', '.join(row['meets'] for row in old)} "
-              f"({sum(row['mm3'] for row in old):.2g} mm3 in all)"] if old else []
+              f"({sum(row['mm3_1mm_on'] for row in old):.2g} mm3 in all)"] if old else []
     return _answer(args, rows, *(f"{key}: {text}" for key, text in free.items()), *folded, *notes,
                    table=[row for row in rows if row not in old and row["meets"] not in early], **free, **({"met_at_once": early} if early else {}))
 
@@ -314,7 +315,8 @@ def fit(args):
     One line per body met, the nearest first:
       mm          how far it went when the overlap began (to 0.03 mm)
       meets       the body it touches
-      mm3         the volume they share at that mm
+      mm3_1mm_on  the volume they share 1 mm further on: a graze stays small, a wall in
+                  the way grows
       mm3_at_end  the volume they share after the full --mm
       at          x, y, z of a point of the contact
     No lines: "free", it passes. The same as agent3d.fit(model, size, at, way, mm)."""

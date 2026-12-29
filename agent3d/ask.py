@@ -7,6 +7,7 @@ same names (`agent3d overlaps`, `sweep`, `near`, `section`, `holes`, `screws`, `
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import contextlib
 import os
 import tempfile
 import time
@@ -42,6 +43,9 @@ NARROWING = 5
 """halvings of the step to a contact: the mm of the answer is within PRECISION_MM / 2 ** 5"""
 GROWTH = 0.05
 """a share at the start that is this much larger a step on is no rub but a contact"""
+ONWARD_MM = 1.0
+"""a contact is weighed by what the bodies share this much further on: a graze stays small,
+a wall in the way grows"""
 BLOCK = 16
 """poses tried together: the parts of the bodies that can meet in them are cut out once"""
 STALE_DAYS = 3
@@ -118,7 +122,8 @@ def _meshed(one, folder):
     except Exception:  # none, or a file that is not one: made again
         mesh = triangles.mesh(one.shape)
         if file:
-            _keep(file, mesh)
+            with contextlib.suppress(OSError):  # a parallel run renamed or removed a file
+                _keep(file, mesh)
     probe.remember(one.shape, mesh)
     return Part(**_fields(one), mesh=mesh[0], slack=mesh[1])
 
@@ -186,7 +191,7 @@ def _overlap(model, found):
 
 def _meets(one, other, way, mm, from_mm):
     """[mm of the first new contact (0: they overlap from the start, and meet nothing else),
-    mm3 shared there, mm3 at the end, the place], or None. The poses are PRECISION_MM apart,
+    mm3 shared ONWARD_MM further on, mm3 at the end, the place], or None. The poses are PRECISION_MM apart,
     so that an obstacle 0.3 mm thick is met. What the bodies share at the start is the rub:
     the pieces of the obstacle that the strip it sweeps along the way cuts, and that touch
     it, are taken off, and the first pose that meets the rest is the contact. A rub that
@@ -198,15 +203,15 @@ def _meets(one, other, way, mm, from_mm):
     if not rub.is_empty():
         grown, = _shares(one, other, way, vectors[1:2])
         if grown.volume() - rub.volume() > max(LEAST_MM3, GROWTH * rub.volume()):  # a contact at once
-            return _row(one, other, way, vectors, vectors[1], grown, _confirmed(grown - rub, one, other, vectors[1]))
+            return _row(one, other, other, way, vectors, vectors[1], _confirmed(grown - rub, one, other, vectors[1]))
         strip = triangles.swept(rub, vectors[-1] - vectors[0]) ^ other.mesh
         rubbed = triangles.joined([piece for piece in strip.decompose() if piece.min_gap(rub, 1e-3) < 1e-3])
         left = replace(other, mesh=other.mesh - rubbed)
     for number, shared in enumerate(_shares(one, left, way, vectors[1:]), 1):
         new = _confirmed(shared, one, other, vectors[number])
         if not new.is_empty():
-            return _earliest(one, other, left, way, vectors, number, shared, new)
-    return None if rub.is_empty() else _row(one, other, way, vectors, vectors[0], rub, rub)
+            return _earliest(one, other, left, way, vectors, number, new)
+    return None if rub.is_empty() else _row(one, other, other, way, vectors, vectors[0], rub)
 
 
 def _confirmed(shared, one, other, vector):
@@ -215,23 +220,26 @@ def _confirmed(shared, one, other, vector):
                              and _sure(piece, one, other, vector)])
 
 
-def _earliest(one, other, left, way, vectors, number, shared, new):
+def _earliest(one, other, left, way, vectors, number, new):
     """The contact found at a pose, narrowed down between it and the pose before."""
     low, high = vectors[number - 1:number + 1]
     for _ in range(NARROWING):
         vector = (low + high) / 2
         there, = _shares(one, left, way, vector[None])
         found = _confirmed(there, one, other, vector)
-        low, high, shared, new = (low, vector, there, found) if not found.is_empty() \
-            else (vector, high, shared, new)
-    return _row(one, other, way, vectors, high, shared, new)
+        low, high, new = (low, vector, found) if not found.is_empty() else (vector, high, new)
+    return _row(one, other, left, way, vectors, high, new)
 
 
-def _row(one, other, way, vectors, vector, shared, new):
-    """The answer of _meets: found at a pose, with the piece that is new."""
+def _row(one, other, obstacle, way, vectors, vector, new):
+    """The answer of _meets: found at a pose, with the piece that is new; what the moving body
+    shares with the obstacle (the rub taken off) ONWARD_MM further on, the end at most, and
+    with the whole other body at the end."""
+    gone, length = np.linalg.norm(vector - vectors[0]), np.linalg.norm(vectors[-1] - vectors[0])
+    onward = vectors[0] + (vectors[-1] - vectors[0]) * min(1.0, (gone + ONWARD_MM) / length)
+    on, = _shares(one, obstacle, way, onward[None])
     end, = _shares(one, other, way, vectors[-1:])
-    return [round(float(np.linalg.norm(vector - vectors[0])), 2), round(shared.volume(), 2),
-            round(end.volume(), 2), probe.point_in(new)]
+    return [round(float(gone), 2), round(on.volume(), 2), round(end.volume(), 2), probe.point_in(new)]
 
 
 def _shares(one, other, way, vectors):
@@ -284,7 +292,7 @@ def _sure(piece, one, other, where):
 def sweep(model, names, way, mm, from_mm=0.0):
     """What the bodies, moved together along a way (+X..-Z or a vector) from where they stand,
     meet first: rows with body, mm (of the first contact; 0: they overlap from the start),
-    meets, mm3 (shared there), mm3_at_end and at (the place), the nearest first. from_mm: start
+    meets, mm3_1mm_on (shared ONWARD_MM further on), mm3_at_end and at (the place), the nearest first. from_mm: start
     that far back against the way."""
     moving = select(model.bodies, names, "body")
     reach = {one: swept_box(shifted(model.bodies[one].bounds, along(way, -from_mm)), way, mm)
@@ -300,7 +308,7 @@ def sweep(model, names, way, mm, from_mm=0.0):
             met.setdefault(other, []).append((*found, one))
     rows = {other: min(found, key=lambda row: (row[0] == 0, row[0]))  # a contact, else the overlap
             for other, found in met.items()}  # at the start, of the nearest body that moves
-    return [dict(body=body, mm=first, meets=other, mm3=shared, mm3_at_end=end, at=place)
+    return [dict(body=body, mm=first, meets=other, mm3_1mm_on=shared, mm3_at_end=end, at=place)
             for other, (first, shared, end, place, body) in
             sorted(rows.items(), key=lambda row: row[1][0])]
 
