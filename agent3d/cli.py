@@ -52,7 +52,7 @@ COMMANDS = {
     "ready": (ready.ready, "the run before printing: only what is found, and what was not checked",
               (), "cassette", ("", "--json")),
     "run": (ready.run, "the checks of the project (checks/*.py): list them, or run one",
-            ("task",), "cassette", ("", "NAME", "NAME ARG")),
+            ("task",), "cassette", ("", "narrow", "narrow 2")),
     "list": (look.listing, "what the project holds: models, states, bodies, requests, cases",
              (), "cassette", ("", "--params '{\"tab_mm\": 8}'")),
     "picture": (look.picture, "draw a PNG of the model, a section or a found problem",
