@@ -126,7 +126,12 @@ def overlaps(args):
     A pair that could not be told (a CAD error, a body in no state) is a line with mm3 none
     and `unknown`: what is not known; take it as not checked, not as clear.
     The same as agent3d.overlaps(agent3d.load(), *names)."""
-    return _answer(args, ask.overlaps(_model(args), *args.bodies))
+    rows = ask.overlaps(_model(args), *args.bodies)
+    unknown = [f"not known: {row['a'] + ' / ' + row['b'] + ': ' if row['a'] else ''}{row['unknown']}"
+               for row in rows if row["mm3"] is None]
+    return _answer(args, rows, *unknown[:5], *([f"... {len(unknown) - 5} more not known"]
+                                              if len(unknown) > 5 else []),
+                   table=[row for row in rows if row["mm3"] is not None])
 
 
 def _way(text):
@@ -245,7 +250,8 @@ def holes(args):
       axis       the direction into the hole
       d_mm       the diameter (the narrowest step); wider_mm the widest, if stepped
       depth_mm   how far the hole goes along its axis
-      kind       through, blind (one end closed) or closed
+      kind       through, blind (one end closed) or closed; the depth counts the air
+                 between coaxial faces (a hole across a cavity is one)
       dist_mm    with --near: the distance from the point to the hole's axis
     The same as agent3d.holes(model, body, near, under_mm)."""
     near = _point(args.near, "--near") if args.near else None

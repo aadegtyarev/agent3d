@@ -20,6 +20,12 @@ def stop_on_rail(stop_y):
                     solid("stop", cad.box(0, 20, stop_y, stop_y + 2, 0.1, 3))])
 
 
+def chan_ceiling(height):
+    """A tray 0.1 mm into the floor of a channel of one body, its ceiling at this height."""
+    chan = cad.box(0, 20, 0, 100, -3, 0.1) + cad.box(0, 20, 0, 100, height, height + 3)
+    return product([solid("tray", cad.box(0, 20, 0, 40, 0, 5)), solid("chan", chan)])
+
+
 def angle_of(thickness):
     """An equal angle 20 x 20 of this thickness, 60 long in y."""
     return product([solid("angle", cad.box(0, 20, 0, 60, 0, thickness)
@@ -89,6 +95,8 @@ CASES = [
          args=("tray", "--along", "+Y", "--mm", "30")),
     Case("stop_on_a_rubbed_rail", "sweep", stop_on_rail, 95, 60, ("meets", "stop"),
          args=("tray", "--along", "+Y", "--mm", "50")),
+    Case("ceiling_of_the_rubbed_floor", "sweep", chan_ceiling, 40, 10, ("meets", "chan"),
+         args=("tray", "--along", "+Z", "--mm", "20")),
     Case("neighbours_close", "near", two_boxes, 18, 12, ("near", "a", "b")),
     Case("pin_tight_in_hole", "section", pin_in_hole, 6.2, 5.8, ("too_tight",),
          args=("Z=5",)),

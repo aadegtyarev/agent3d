@@ -598,6 +598,7 @@ class Several(unittest.TestCase):
         code, text = say("ready", "--project", folder)  # each state, none overlaps
         self.assertEqual(code, 0, text)
         self.assertIn("nothing found", text)
+        self.assertLessEqual(say("ready", "--project", folder)[1].count("printing"), 1)
 
 
 class Access(unittest.TestCase):
@@ -661,6 +662,63 @@ class Riders(unittest.TestCase):
                          str(model_file(self, CROWD)))
         self.assertRegex(text, r"battery\s+0\.\d+\s+shell")
         self.assertNotIn("ride in", text)
+
+
+# One body of a floor the tray sits 0.1 mm into and a ceiling 5 mm above it.
+CHAN = """
+def load():
+    chan = cad.box(0, 20, 0, 100, -3, 0.1) + cad.box(0, 20, 0, 100, 10, 13) + cad.box(-3, 0, 0, 100, -3, 13)
+    parts = (cad.solid("tray", cad.box(0, 20, 0, 40, 0, 5)), cad.solid("chan", chan))
+    return Scene("t", parts), {"s": State("s", tuple(p.id for p in parts))}, {}
+"""
+# A U channel of one body: the block sits 0.1 mm into the right wall, the left wall is 8 mm away.
+WALL = """
+def load():
+    u = cad.box(-10, 30.1, 0, 100, -3, 0) + cad.box(-10, -8, 0, 100, 0, 10) + cad.box(20, 22, 0, 100, 0, 10)
+    parts = (cad.solid("block", cad.box(0, 20.1, 0, 40, 0, 5)), cad.solid("u", u))
+    return Scene("t", parts), {"s": State("s", tuple(p.id for p in parts))}, {}
+"""
+# A tray 3 deg tilted, 0.3 mm into a rail and 0.1 mm into a guide, with a stop on each ahead.
+TWO = """
+def load():
+    tray = Pos(0, 0, 0.1) * Rot(0, -3, 0) * cad.box(0, 20, 0, 40, 0, 5)
+    rail = cad.box(0, 20, 0, 100, -3, 0.2) + cad.box(0, 20, 60, 62, 0, 3)
+    guide = cad.box(19.9, 23, 0, 100, 0, 6) + cad.box(14, 23, 70, 72, 0, 6)
+    parts = (cad.solid("tray", tray), cad.solid("rail", rail), cad.solid("guide", guide))
+    return Scene("t", parts), {"s": State("s", tuple(p.id for p in parts))}, {}
+"""
+# A tray 1 mm into a round pin that stands across its way: the overlap grows at once.
+GROWS = """
+def load():
+    parts = (cad.solid("tray", cad.box(0, 20, 0, 40, 0, 5)),
+             cad.solid("pin", Pos(10, 42, 0) * cad.cylinder(6, 0, 5)))
+    return Scene("t", parts), {"s": State("s", tuple(p.id for p in parts))}, {}
+"""
+
+
+class Away(unittest.TestCase):
+    def first(self, source, body, way, mm):
+        rows = agent3d.sweep(agent3d.load(model_file(self, source)), [body], way, mm)
+        return min((row for row in rows if row["mm"] > 0), key=lambda row: row["mm"], default=None)
+
+    def test_moving_away_from_a_rub_towards_another_part_of_the_same_body_meets_it(self):
+        row = self.first(CHAN, "tray", "+Z", 20)
+        self.assertEqual(row["meets"], "chan")
+        self.assertAlmostEqual(row["mm"], 5, delta=0.05)
+        row = self.first(WALL, "block", "-X", 40)
+        self.assertEqual(row["meets"], "u")
+        self.assertAlmostEqual(row["mm"], 8, delta=0.05)
+
+    def test_a_tilted_tray_meets_the_stop_of_the_rail_and_that_of_the_guide(self):
+        model = agent3d.load(model_file(self, TWO))
+        rows = {row["meets"]: row["mm"] for row in agent3d.sweep(model, ["tray"], "+Y", 100)}
+        self.assertAlmostEqual(rows["rail"], 20, delta=0.05)
+        self.assertAlmostEqual(rows["guide"], 30, delta=0.05)
+
+    def test_an_overlap_that_grows_in_the_first_step_is_a_contact_at_once(self):
+        row = self.first(GROWS, "tray", "+Y", 20)
+        self.assertEqual(row["meets"], "pin")
+        self.assertLessEqual(row["mm"], 0.3)
 
 
 if __name__ == "__main__":

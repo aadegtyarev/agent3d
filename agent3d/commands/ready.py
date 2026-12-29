@@ -8,7 +8,7 @@ import inspect
 from argparse import Namespace
 from pathlib import Path
 
-from agent3d import ask, project
+from agent3d import ask, fastening, project
 from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.commands import brief as lines_of, check, printing
 from agent3d.commands.ask import _answer, _load
@@ -128,7 +128,7 @@ def _thin(model):
 
 def _ways(args, model):
     """What `check` finds on the ways the project declares and the access of the screwdriver to
-    each screw (not the rest of it)."""
+    each screw (not the rest of it); a graze under the volume floor of `overlaps` is none."""
     module = project.open_project(args.project)
     _, _, requests = project.read(module, args.params, args.model)
     ways = [name for name in requests if not name.startswith((project.ASSEMBLED, project.APART))]
@@ -136,7 +136,11 @@ def _ways(args, model):
         raise Refusal(BAD_REQUEST, "no ways declared")
     own = Namespace(**{**vars(args), "request": ways, "stage": None, "report": None,
                        "since": None})
-    return lines_of.lines(check.run_model(module, own)[0]["problems"])
+    problems = [row for row in check.run_model(module, own)[0]["problems"] if not (
+        row["request"].startswith("screw:") and (
+            row["what"].get("reason") == fastening.NO_HOLE  # `screws` says that
+            or row["what"].get("overlap_mm3", ask.LEAST_MM3) < ask.LEAST_MM3))]
+    return lines_of.lines(problems)
 
 
 def _printing(args):
@@ -150,7 +154,8 @@ def _printing(args):
 
 
 def _sources(args, model):
-    """name -> the work that finds lines, for the model of one state."""
+    """name -> the work that finds lines, for the model of one state; args are those of the
+    command, whatever its state: the ways and the printing are of all states."""
     sources = {"overlaps": lambda: _overlaps(model), "ways": lambda: _ways(args, model),
                "screws": lambda: _screws(model), "thin": lambda: _thin(model),
                "printing": lambda: _printing(args)}
@@ -180,9 +185,11 @@ def ready(args):
     one question at a time is quicker."""
     runs = _models(args)
     found, skipped = [], []
-    for own, model in runs:
+    for number, (own, model) in enumerate(runs):
         label = f" [{model.state.name}]" if len(runs) > 1 else ""
-        sources = _sources(own, model)
+        sources = _sources(args, model)
+        if number:  # the ways and the printing do not depend on the state: once
+            sources.pop("ways"), sources.pop("printing")
         if not model.scene.screws:
             sources.pop("screws"), skipped.append("screws (none declared)")
         for source, work in sources.items():

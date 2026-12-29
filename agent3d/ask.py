@@ -40,6 +40,8 @@ PRECISION_MM = 0.25
 """how near the first contact of a sweep is named"""
 NARROWING = 5
 """halvings of the step to a contact: the mm of the answer is within PRECISION_MM / 2 ** 5"""
+GROWTH = 0.05
+"""a share at the start that is this much larger a step on is no rub but a contact"""
 BLOCK = 16
 """poses tried together: the parts of the bodies that can meet in them are cut out once"""
 STALE_DAYS = 3
@@ -186,13 +188,20 @@ def _meets(one, other, way, mm, from_mm):
     """[mm of the first new contact (0: they overlap from the start, and meet nothing else),
     mm3 shared there, mm3 at the end, the place], or None. The poses are PRECISION_MM apart,
     so that an obstacle 0.3 mm thick is met. What the bodies share at the start is the rub:
-    the strip it sweeps along the way is taken off the obstacle, and the first pose that
-    meets the rest is the contact."""
+    the pieces of the obstacle that the strip it sweeps along the way cuts, and that touch
+    it, are taken off, and the first pose that meets the rest is the contact. A rub that
+    grows in the first step is a contact at once."""
     travels = np.append(np.arange(0, mm, PRECISION_MM), mm)
     vectors = (travels - from_mm)[:, None] * np.array(along(way, 1.0))
     rub = _confirmed(next(_shares(one, other, way, vectors[:1])), one, other, vectors[0])
-    left = replace(other, mesh=other.mesh - triangles.swept(rub, vectors[-1] - vectors[0])) \
-        if not rub.is_empty() else other
+    left = other
+    if not rub.is_empty():
+        grown, = _shares(one, other, way, vectors[1:2])
+        if grown.volume() - rub.volume() > max(LEAST_MM3, GROWTH * rub.volume()):  # a contact at once
+            return _row(one, other, way, vectors, vectors[1], grown, _confirmed(grown - rub, one, other, vectors[1]))
+        strip = triangles.swept(rub, vectors[-1] - vectors[0]) ^ other.mesh
+        rubbed = triangles.joined([piece for piece in strip.decompose() if piece.min_gap(rub, 1e-3) < 1e-3])
+        left = replace(other, mesh=other.mesh - rubbed)
     for number, shared in enumerate(_shares(one, left, way, vectors[1:]), 1):
         new = _confirmed(shared, one, other, vectors[number])
         if not new.is_empty():
