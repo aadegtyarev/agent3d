@@ -61,7 +61,7 @@ class CommandLine(unittest.TestCase):
                           ("at_risk", ["body", "stop"],
                            {"gap_mm": 1.0, "required_mm": 1.666, "at": [4.5, 4.5, 2.0]})])
         self.assertEqual(list(out)[-4:], ["results", "limitation", "next", "checks"])
-        self.assertIn("agent3d check --project examples/cassette --request drawer+X_stop",
+        self.assertIn("agent3d check --project examples/cassette --request drawer+X_stop --json",
                       out["next"])
         self.assertIn("limitation", out)
 
