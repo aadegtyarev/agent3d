@@ -7,10 +7,10 @@
 ## 29.12.2026: short questions
 
 - **Every command answers in text, also to a pipe;** JSON only with `--json` (`--report FILE` still writes JSON). A script that read the JSON of a pipe adds `--json`.
-- `agent3d init [--step FOLDER]` writes a runnable `model3d.py`, one body per STEP file; it never overwrites one. `agent3d.load(project=".", model=None)` gives a script the model: `model.bodies[name]` has `.shape` (the exact solid), `.mesh` (triangles, kept in `.cache/`) and `.bounds`.
-- `agent3d overlaps [BODY...]` (and `agent3d.overlaps(model, *names)`): the pairs that overlap where they stand, one line each: `mm3`, `depth_mm`, `at`, `clears` (the shift that frees them), `declared` for a `Pair` or `mated` pair.
-- `agent3d sweep BODY[,BODY] --along WAY --mm N [--from-mm N]` (and `agent3d.sweep(model, names, way, mm, from_mm)`): move the bodies together from where they stand and name what they meet first, at which mm (to 0.25), the overlap there and at the end, and the place. `--turn` is not there yet.
-- `agent3d near [A B] [--under MM]` (and `agent3d.near(model, a, b, under)`): the pairs closer than `MM` (default 5) with the nearest point of each; touching pairs are left to `overlaps`; a named pair is answered at any gap.
+- `agent3d init` writes a runnable `model3d.py`, one body per STEP file of `bodies/` (`--step` names another folder); it never overwrites one. `agent3d.load(project=".", model=None)` gives a script the model: `model.bodies[name]` has `.shape` (the exact solid), `.mesh` (triangles, kept in `.cache/`) and `.bounds`.
+- `agent3d overlaps` (and `agent3d.overlaps(model, *names)`): the pairs that overlap where they stand, one line each: `mm3`, `depth_mm`, `at`, `clears` (the shift that frees them), `declared` for a `Pair` or `mated` pair.
+- `agent3d sweep tray --along +Y --mm 60` (and `agent3d.sweep(model, names, way, mm, from_mm)`): move the bodies together from where they stand and name what they meet first, at which mm (to 0.25), the overlap there and at the end, and the place. `--from-mm 10` starts 10 mm back. A turn is not there yet.
+- `agent3d near scd41 boost` (and `agent3d.near(model, a, b, under)`): the pairs closer than `--under` mm (default 5) with the nearest point of each; touching pairs are left to `overlaps`; a named pair is answered at any gap.
 
 ## 29.12.2026: check is faster and shorter
 

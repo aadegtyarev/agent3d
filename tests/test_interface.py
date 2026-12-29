@@ -86,7 +86,7 @@ class Options(unittest.TestCase):
                 self.assertLessEqual({*WHICH_BUILD, *RUNNING, *OUTPUT}, have)
                 # No value without a name; `export mujoco` is a command of two words.
                 self.assertEqual([one.dest for one in parser._actions if not one.option_strings],
-                                 ["format"] if name == "export" else [])
+                                 [one for one in cli.COMMANDS[name][2] if not one.startswith("-")])
 
     def test_a_name_means_the_same_everywhere(self):
         seen = {}
@@ -133,6 +133,8 @@ class Start(unittest.TestCase):
 class Examples(unittest.TestCase):
     def test_the_examples_of_every_help_work(self):
         for name, (_, _, _, example, lines) in cli.COMMANDS.items():
+            if name == "init":  # it refuses a folder with a model3d.py: tests/test_ask.py runs it
+                continue
             folder = copy_of(self, example)
             for line in lines:
                 with self.subTest(command=name, line=line):

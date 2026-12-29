@@ -197,7 +197,7 @@ class CommandLineTest(unittest.TestCase):
 
     def run_cli(self, *args):
         code = ("import sys; from agent3d.cli import main; "
-                "sys.exit(main(['strength', *sys.argv[1:]]))")
+                "sys.exit(main(['strength', *sys.argv[1:], '--json']))")
         done = subprocess.run([sys.executable, "-c", code, *args],
                               capture_output=True, text=True, cwd=ROOT)
         return done.returncode, json.loads(done.stdout or "null"), done.stderr

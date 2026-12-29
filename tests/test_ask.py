@@ -47,7 +47,7 @@ def say(*words):
     """(exit code, stdout) of a command."""
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-        code = cli.main(list(words))
+        code = cli.main([*words, "--text"] if "--json" not in words else list(words))
     return code, out.getvalue()
 
 

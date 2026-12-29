@@ -24,6 +24,10 @@ Keep the product in `model3d.py`: pictures, the turnable page, drawings and the 
 |---|---|
 | Does everything fit, go together, come out; can the screws be reached; have the wires room | `check` |
 | Does it come apart at all | `check` |
+| No `model3d.py` yet, only STEP files | `init` |
+| Which bodies overlap where they stand, what frees them | `overlaps` |
+| What a body meets when pulled out or pushed in along a way | `sweep` |
+| What lies closer than a few mm | `near` |
 | Is every part held, or was a fastening forgotten (`not_held`) | `check` |
 | In what order does it come apart | `disassemble`, the page of `view` |
 | Assembly instructions in pictures, to print | `check`, then `picture --assembly` |
