@@ -11,7 +11,7 @@ _TEXT = {"--json", "--text", "--help", "-h"}
 
 def _with_json(argv):
     argv = list(argv)
-    return argv if _TEXT & set(argv) else [*argv, "--json"]
+    return argv if _TEXT & set(argv) or argv[-1:] == ["agent3d.cli"] else [*argv, "--json"]
 
 
 _main, _run = cli.main, subprocess.run
