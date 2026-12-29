@@ -236,7 +236,7 @@ class Kept(unittest.TestCase):
 
     def test_a_body_moved_half_a_millimetre_or_another_angle_is_computed(self):
         first, _ = self.ask()
-        for options in ({"radius": 53.5}, {"deg": 80}):
+        for options in ({"radius": 53.5}, {"deg": 86}):
             with self.subTest(options):
                 out, computed = self.ask(**options)
                 self.assertEqual(computed, 1)
