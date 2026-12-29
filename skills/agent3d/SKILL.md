@@ -10,7 +10,7 @@ agent3d is a command-line tool that measures the solids of a product described i
 - The model lives in `model3d.py`; `uv run agent3d init` writes it from STEP files. Not installed: `uv add --dev "agent3d @ git+https://github.com/aadegtyarev/agent3d"`. The owner of a STEP file works in a CAD: do not redraw its shape in code.
 - Ask with commands: `uv run agent3d --help` lists them, `uv run agent3d COMMAND --help` explains one. What is not found is not a pass.
 - Your own scripts use `agent3d.load()`.
-- `uv run agent3d run` lists plugins (the tool's tested ones: stress, heat of a case; your own in `plugins/NAME.py`) and runs one; `run NAME --help` says what it proves.
+- Strength or heat of one part: `uv run agent3d run` lists the tool's tested plugins (stress, fem, skin_heat), with nothing to declare; `run NAME --help` says what it proves. Your own plugins go in `plugins/NAME.py`.
 - Before printing run `uv run agent3d ready`; fix what it finds or write down why the owner accepts it.
 - Something is missing or wrong: say so and report it as an issue at https://github.com/aadegtyarev/agent3d/issues; do not work around it silently.
 - The rules for writing `model3d.py` are in the file `uv run agent3d --help` names, for the project's `AGENTS.md` too.
