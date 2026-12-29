@@ -59,7 +59,7 @@ def write(scene, state, folder, cache=None, timeout=collision.TIMEOUT):
                 soft_as_rigid=sorted(p.id for p in parts if p.body.material == "tpu"),
                 start_overlaps=_overlaps(scene, state, groups, shapes),
                 excluded_contacts=_excluded(state, groups),
-                assumed_steel=[p.id for p in parts if p.body is rest.screws.BOUGHT],
+                assumed_steel=[p.id for p in parts if p.body is rest.fastening.BOUGHT],
                 **fill.note(parts), **_left_out(wires.installed(scene, state)))
 
 

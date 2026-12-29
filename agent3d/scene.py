@@ -321,7 +321,7 @@ class Load:
 
 @dataclass(frozen=True)
 class Screw:
-    """A screw, described once: screws.py turns it into its body, its place in
+    """A screw, described once: fastening.py turns it into its body, its place in
     the states, the access of the screwdriver and the joints."""
     id: str
     thread_mm: float

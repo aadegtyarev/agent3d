@@ -18,7 +18,7 @@ from agent3d import wires
 from agent3d.boxes import AXES, along, box_gap, middle, nearest_axis, opposite, peak_overlap, shifted, swept_box, unit
 from agent3d.project import state_problem
 from agent3d.scene import in_state, TOUCH
-from agent3d.screws import THREAD
+from agent3d.fastening import THREAD
 from . import clearance, frame, mated
 from .knots import units
 

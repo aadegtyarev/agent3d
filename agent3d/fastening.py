@@ -27,6 +27,8 @@ CORE = 0.75
 DRAWN_MM = 0.05
 """how much an own shape may stick out of the declared sizes"""
 NOISE_MM3 = 1e-3
+NO_HOLE = "no hole for the screw"
+NO_THREAD = "the thread does not reach it or holds nothing"
 
 
 def expand(scene, states, requests):
@@ -196,9 +198,9 @@ def faults(scene, screw, part):
     shank = disc(thread, -length, -depth)
     if common(shank, screw.into) <= NOISE_MM3 \
             and shank.distance_to(solids[screw.into]) > HOLDS_MM:
-        found.append((screw.into, "the thread does not reach it or holds nothing"))
+        found.append((screw.into, NO_THREAD))
     core = disc(CORE * thread, -length, 0)
-    found += [(body, "no hole for the screw") for body in names
+    found += [(body, NO_HOLE) for body in names
               if common(core, body) > NOISE_MM3]
     return found
 

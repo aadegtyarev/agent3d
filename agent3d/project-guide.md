@@ -34,7 +34,7 @@ Both lead here:
 2. **Lay out.** Shell and contents together, stage `layout`: [`agent3d check --stage layout`](guide/check.md) (does everything fit and go together). Lay the [wires](guide/wires.md) too ([`agent3d route`](guide/route.md) proposes a way), or nobody has left room for them.
 3. **It does not fit: find a compromise.** Show the owner a picture of the place that is in the way (`agent3d picture --problem REQUEST`) and two or three ways out, each with its price: move parts, take another one, enlarge the enclosure by so many millimetres, change the shape here. The owner chooses. Then step 1 again.
 4. **Detail.** Real walls, fixings, screws; from here on `check` without `--stage` after every edit: it also asks [whether it comes apart](guide/check.md#does-it-come-apart) and [whether every part is held](guide/check.md#is-every-part-held) ([`agent3d disassemble`](guide/disassemble.md) for another state). Loaded: [`agent3d strength`](guide/strength.md). A camera or sensors: [`agent3d sight`](guide/sight.md). Parts that stand one on another: [`agent3d stack`](guide/stack.md). Warm electronics: [`agent3d heat`](guide/heat.md). Can fall: [`agent3d rest`](guide/rest.md) and [`agent3d drop`](guide/drop.md).
-5. **Before printing**: the rule is in [the block](#the-block-for-a-projects-agentsmd); run the full `check`, and read [what has not been checked](guide/check.md#what-has-not-been-checked) at its end; [`agent3d challenge`](guide/challenge.md); measure the parts in [`measure_first`](guide/check.md#what-to-measure-first), find drawings for those in [`no_source`](guide/check.md#sizes-without-a-source), and let another agent compare the bought parts of the model with their drawings: the checks cannot; [`agent3d printing`](guide/printing.md) (which side down, what will not print), then `agent3d export 3mf` for the slicer and `agent3d parts` for what to buy; [`agent3d drawings`](guide/drawings.md) gives sheets to compare the print with.
+5. **Before printing**: the rule is in [the block](#the-block-for-a-projects-agentsmd); run `agent3d ready` (it prints only what it finds and what it did not check; `agent3d run` lists the project's own checks in `checks/`), the full `check` for the report, and read [what has not been checked](guide/check.md#what-has-not-been-checked) at its end; [`agent3d challenge`](guide/challenge.md); measure the parts in [`measure_first`](guide/check.md#what-to-measure-first), find drawings for those in [`no_source`](guide/check.md#sizes-without-a-source), and let another agent compare the bought parts of the model with their drawings: the checks cannot; [`agent3d printing`](guide/printing.md) (which side down, what will not print), then `agent3d export 3mf` for the slicer and `agent3d parts` for what to buy; [`agent3d drawings`](guide/drawings.md) gives sheets to compare the print with.
 6. **Hand over**, if an engineer finishes the model in a CAD: [`agent3d export step`](guide/export.md#after-the-hand-over). From then on the CAD file is the source of the shape and agent3d only checks it.
 
 The agent leads: it checks by itself, asks only what the person decides and offers the next step in time. What to offer when: [Take the initiative](guide/initiative.md).
@@ -118,6 +118,8 @@ uv run agent3d check --request "lid off" --json  # one request, the whole eviden
 | `agent3d picture` | What does the model look like, cut, or where is the problem? | [picture](guide/picture.md) |
 | `agent3d view` | A page where a person turns, cuts and takes the model apart, with stress maps and findings | [picture](guide/picture.md#view-in-3d) |
 | `agent3d check` | Can it be assembled and serviced? | [check](guide/check.md), [screws, turns, pairs](guide/declare.md) |
+| `agent3d ready` | Is it fit to print? Only the findings, and what was not checked | `agent3d ready --help` |
+| `agent3d run` | The project's own checks (`checks/NAME.py`, `check(model, *args)`) | `agent3d run --help` |
 | `agent3d sight` | Is a field of view free, and where does its spot lie on the floor? | [sight](guide/sight.md) |
 | `agent3d drop` | Is there enough soft travel before anything hard, whichever way it falls? | [drop](guide/drop.md) |
 | `agent3d stack` | Do the deviations of a named loop of parts add up to a jam or a rattle? | [stack](guide/stack.md) |
@@ -161,20 +163,10 @@ uv run agent3d check --request "lid off" --json  # one request, the whole eviden
 
 ```markdown
 ## Assembly checks
-- The 3D model lives in `model3d.py`, and agent3d answers about it; rules and limits are in its guide, whose path `uv run agent3d check --help` prints. Read it, and the page of a command, before the first edit of `model3d.py`.
-- Add every new body, state or service operation to `model3d.py` at once: a stable ID, material, `measured`, the real section. A screw is a `Screw` record, not a body and joints by hand.
-- The solids are made through `build({name: function})`: unchanged parts are then not drawn again by every command. `is built every time` on stderr says what stops it.
-- Names of module-level functions and constants are unique across the project: `LID_WALL`, not `WALL` in every file.
-- After an edit of the model: `uv run agent3d check --since checks.json`; before publishing and printing: `uv run agent3d check --report checks.json`.
-- Before printing: `check`, `printing` (and `challenge` + a second agent, as now); nothing `blocked`; every `unknown` part has a way out declared in `model3d.py` and confirmed by `check` (find it with `disassemble`); none is a fault of the design, not to be printed.
-- `uv run agent3d challenge`: code 3 (`verdict` `not_confirmed` or `nothing_challenged`) is not a pass; `without_faults` and `not_challenged` are what stayed unchallenged. A second agent that knows what the product is for and does not see the tool's answers reviews the model.
-- With `MODELS` in `model3d.py`, `check` and `strength` without `--model` take all models, and `--report` and `--since` are folders, not files: write `reports/checks` instead of `checks.json`, `reports/strength` instead of `strength.json`. `failed` and everything in `problems` is not a pass. The other commands except `list` need `--model NAME`.
-- `uv run agent3d printing`: show its `problems` and sides to the owner, write the chosen side as `print_down`.
-- If the project declares loads: after an edit `uv run agent3d strength --since strength.json`; before publishing and printing `uv run agent3d strength --report strength.json`.
-- Take names of models, states, bodies and requests from `uv run agent3d list`, and a command's options from its `--help`.
-- Offer the next step yourself, in plain words, and say exactly what is needed from the person: `guide/initiative.md`.
-- Use a command where one answers the question; a short script of your own is fine where none does or where it is quicker. If something is missing, open an issue in [the tool's repository](https://github.com/aadegtyarev/agent3d/issues).
-- To show the model: `uv run agent3d picture --out view.png` (a section with `--cut`, a finding with `--problem REQUEST`), for a person `uv run agent3d view --out model.html`. Judge overlaps and gaps by `check`, not by a picture.
-- After updating the tool, read "Updates" in its guide, do in `model3d.py` what it asks, and do a full run.
+- The 3D model lives in `model3d.py` (`uv run agent3d init` writes it from STEP files): add every new body, state or screw to it at once. Rules and limits: the guide, whose path `uv run agent3d --help` prints.
+- Ask with commands: `uv run agent3d --help` lists them, `uv run agent3d COMMAND --help` explains one. Your own scripts use `agent3d.load()`.
+- A check that pays off goes in `checks/NAME.py` (`uv run agent3d run`).
+- Before printing: `uv run agent3d ready`, and a second agent that does not see its answers reviews the model (`uv run agent3d challenge`).
 - `blocked`, `unknown` and `exceeded` are not a pass; write down each accepted `at_risk` with its reason.
+- Something missing or wrong: an issue at https://github.com/aadegtyarev/agent3d/issues, not a silent workaround.
 ```

@@ -17,7 +17,7 @@ from agent3d.checks.pairs import Kept, Pairs
 from agent3d.boxes import AXES
 from agent3d.operation import Operation, Step
 from agent3d.scene import Pair, Screw
-from agent3d.screws import expand
+from agent3d.fastening import expand
 
 from agent3d import cad
 

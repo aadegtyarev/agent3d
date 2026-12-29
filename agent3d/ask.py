@@ -18,8 +18,13 @@ from types import SimpleNamespace
 import build123d
 import manifold3d
 import numpy as np
+import pyvista as pv
+import vtk
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 
-from . import boxes, cad, common, project as project_, screws as screws_
+from . import boxes, cad, common, fastening, project as project_
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal
 from .boxes import along, box_gap, shifted, swept_box, unit
 from .checks import engine, memo, probe, triangles
@@ -39,6 +44,15 @@ BLOCK = 16
 """poses tried together: the parts of the bodies that can meet in them are cut out once"""
 STALE_DAYS = 3
 """a mesh file not used for this long is deleted"""
+SPACING_MM = 0.5
+"""how far apart the points are that `thin` feels the wall at"""
+MIN_PATCH_MM2 = 1.0
+"""a wall thinner than asked over less than this is a nick, not a wall"""
+NOISE_MM = 0.02
+MISSED_MM = 0.3
+"""a hole this far off the axis of a screw is not the hole of that screw"""
+PARALLEL = 0.9
+"""cos of the most the far face may lean: a wedge, taper or chamfer edge is not a wall"""
 
 
 @dataclass(frozen=True)
@@ -77,7 +91,7 @@ def load(project=".", model=None, params=None, variant=None, state=None):
 
 def _state(scene, states, name):
     """The state asked for; left out, the only one, else all bodies in one."""
-    own = screws_.declared(states)
+    own = fastening.declared(states)
     if name is None and len(own) == 1:
         name, = own
     if name is None:
@@ -449,18 +463,47 @@ def _hole(shape, group, near):
 def screws(model):
     """Every Screw the model declares: rows with screw, into, engaged_mm (thread in the hole),
     tip_mm (free depth left under the tip, negative: how far it is in solid material, None:
-    open through), head (sits or floats) and faults (what screws.faults says else)."""
+    open through) and faults (what is wrong, with what was measured: a hole that is too deep or
+    too narrow, a hole off the axis, a head that does not rest); the screws with faults first."""
     rows = []
     for screw in model.scene.screws:
-        part = screws_._part(cad, screw)
-        bad = [(body, why) for body, why in screws_.faults(model.scene, screw, part)]
+        bad = fastening.faults(model.scene, screw, fastening._part(cad, screw))
         engaged, tip = _engaged(model.bodies[screw.into], screw)
         rows.append(dict(screw=screw.id, into=screw.into, engaged_mm=engaged, tip_mm=tip,
-                         head="floats" if any(why.startswith("the head") for _, why in bad)
-                         else "sits",
-                         faults=[f"{body}: {why}" for body, why in bad
-                                 if not why.startswith("the head")]))
-    return rows
+                         faults=[_measured(model, screw, body, why) for body, why in bad]))
+    return sorted(rows, key=lambda row: not row["faults"])
+
+
+def _measured(model, screw, body, why):
+    """The fault of a body with what the nearest hole of it, along the screw, says."""
+    way = np.array(along(screw.axis, 1.0))
+    depth = dict(zip((*screw.through, screw.into),
+                     np.cumsum([0.0, *screw.through.values()])))[body]
+    seat = np.array(screw.at)
+    found = [one for one in holes(model, body, tuple(seat + way * (depth + 0.1)))
+             if abs(np.dot(one["axis"], way)) > 0.98]
+    who = "" if body == screw.into else f"{body}: "
+    if why.startswith("the head"):
+        return f"head floats: no seat within {fastening.SLAB_MM} mm"
+    if why not in (fastening.NO_HOLE, fastening.NO_THREAD):
+        return f"{body}: {why}"
+    if not found:
+        return f"{who}no hole along the axis"
+    hole = found[0]
+    gap = np.array(hole["at"]) - seat
+    off = np.linalg.norm(gap - way * np.dot(gap, way))
+    bottom = np.dot(gap, way) + hole["depth_mm"]
+    place = ", ".join(f"{value:g}" for value in hole["at"])
+    if off > MISSED_MM:
+        return f"{who}nearest hole {off:.1f} mm off, at {place}"
+    if hole["d_mm"] < fastening.CORE * screw.thread_mm:
+        return f"{who}hole {hole['d_mm']} mm, narrow for M{screw.thread_mm:g}"
+    if hole["kind"] != "through" and bottom < screw.length_mm - 0.05:
+        return (f"{who}hole {hole['depth_mm']:g} mm deep; "
+                f"the tip goes {round(screw.length_mm - bottom, 1):g} mm past it")
+    if why == fastening.NO_THREAD:
+        return f"{who}hole {hole['d_mm']} mm for M{screw.thread_mm:g}: clearance or insert"
+    return f"{who}{why}"
 
 
 def _engaged(body, screw):
@@ -480,77 +523,64 @@ def _engaged(body, screw):
     return round(max(0.0, min(screw.length_mm, bottom) - start), 2), round(bottom - screw.length_mm, 2)
 
 
-def thin(model, body=None, under=0.8, step=0.5):
-    """The places thinner than under mm, also the walls around holes: rows with body, mm (the
-    thickness there) and at, the thinnest first. Walls are looked for in cuts of step mm along
-    every axis; one that lasts under 1 mm along the cut is left out."""
-    jobs = [(name, axis) for name in select(model.bodies, [body] if body else [], "body")
-            for axis in range(4)]  # three cuts across the axes, and the holes
-    done = forked(lambda job: _thin(model, *job, under, step) if job[1] < 3
-                  else _round_holes(model, job[0], under), jobs, what="slicing")
-    rows = sorted((row for found in done.values() for row in found), key=lambda row: row["mm"])
-    return [row for number, row in enumerate(rows)
-            if not any(other["body"] == row["body"] and np.linalg.norm(
-                np.array(other["at"]) - row["at"]) < 1.5 for other in rows[:number])]
-
-
-def _thin(model, name, axis, under, step):
-    """The thin walls of a body found in its cuts across one axis."""
-    part = model.bodies[name]
-    order, flat = _turned(part, axis)
-    low, high = flat.bounding_box()[2], flat.bounding_box()[5]
-    heights = np.arange(step / 2, high - low, step)
-    flat = flat.translate((0, 0, -low))
+def thin(model, body=None, under=0.8):
+    """The walls thinner than under mm: rows with body, mm (the thinnest there), area_mm2 (of
+    surface that thin, on both faces), size_mm (extents of the region) and at (the middle
+    of the wall at its thinnest), the thinnest first. A ray goes into the material from
+    points spread over the surface; where the opposite face is near, parallel to this one
+    (not a knife edge) and the spot is at least MIN_PATCH_MM2 big, there is a wall."""
     rows = []
-    for one in layers.narrow((heights, step, [flat.slice(float(z)) for z in heights]),
-                             under, "thin_wall"):
-        at = np.zeros(3)
-        at[order] = (*one["at"][:2], one["at"][2] + low)
-        rows.append(dict(body=part.id, mm=one["value_mm"], at=[round(float(v), 2) for v in at]))
-    return rows
+    for name in select(model.bodies, [body] if body else [], "body"):
+        rows += _walls(model.bodies[name], under)
+    return sorted(rows, key=lambda row: row["mm"])
 
 
-def _round_holes(model, name, under):
-    """The walls round the holes of a body that are thinner than under: a short wall (the
-    neck between a hole and a slot) escapes the cuts above. Each straight hole is cut across
-    its axis at four depths; the wall is how far the hole must grow to touch other air."""
-    part, rows = model.bodies[name], []
-    for hole in holes(model, name):
-        axis = int(np.argmax(np.abs(hole["axis"])))
-        if abs(hole["axis"][axis]) < 0.999:
+def _walls(part, under):
+    """The regions of a body where the wall is thinner than under."""
+    mesh = part.mesh.to_mesh64()
+    corners = mesh.vert_properties[:, :3][mesh.tri_verts]
+    cross = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    area = np.linalg.norm(cross, axis=1) / 2
+    normals = cross / np.maximum(2 * area, 1e-12)[:, None]
+    chosen = np.repeat(np.arange(len(area)), np.random.default_rng(0).poisson(area / SPACING_MM**2))
+    weights = np.random.default_rng(1).dirichlet((1, 1, 1), len(chosen))
+    points = np.einsum("ij,ijk->ik", weights, corners[chosen])
+    inward = -normals[chosen]
+    seen = vtk.vtkStaticCellLocator()
+    seen.SetDataSet(pv.PolyData.from_regular_faces(mesh.vert_properties[:, :3], mesh.tri_verts))
+    seen.BuildLocator()
+    found, ends, widths = [], [], []
+    hit, at, ignore, cell = vtk.mutable(0.0), [0.0] * 3, [0.0] * 3, vtk.mutable(0)
+    for number, (point, way) in enumerate(zip(points, inward)):
+        start = point + way * 1e-3
+        if seen.IntersectWithLine(start, start + way * under, 1e-6, hit, at, ignore,
+                                  vtk.mutable(0), cell) and hit.get() * under > NOISE_MM \
+                and normals[cell.get()] @ way > PARALLEL:
+            found.append(number)
+            ends.append(at[:])
+            widths.append(np.linalg.norm(np.array(at) - point))
+    return _regions(part.id, points[found], np.array(ends), np.array(widths))
+
+
+def _regions(body, points, ends, widths):
+    """The patches of thin points that touch, as rows; the small ones are left out."""
+    if not len(points):
+        return []
+    pairs = cKDTree(points).query_pairs(1.6 * SPACING_MM, output_type="ndarray")
+    graph = coo_matrix((np.ones(len(pairs)), pairs.T), (len(points),) * 2)
+    count, label = connected_components(graph, directed=False)
+    rows = []
+    for one in range(count):
+        here = label == one
+        if here.sum() * SPACING_MM**2 < MIN_PATCH_MM2:
             continue
-        order, flat = _turned(part, axis)
-        for share in (0.12, 0.37, 0.62, 0.87):
-            level = hole["at"][axis] + share * hole["depth_mm"] * np.sign(hole["axis"][axis])
-            centre = [hole["at"][one] for one in order[:2]]
-            wall = _wall(flat.slice(float(level)), centre, under)
-            if wall is not None:
-                at = [hole["at"][one] for one in range(3)]
-                at[axis] = round(float(level), 2)
-                rows.append(dict(body=name, mm=wall, at=at))
+        thinnest = np.argmin(np.where(here, widths, np.inf))
+        size = points[here].max(0) - points[here].min(0)
+        rows.append(dict(body=body, mm=round(float(widths[thinnest]), 2),
+                         area_mm2=round(float(here.sum() * SPACING_MM**2), 1),
+                         size_mm="x".join(f"{value:.1f}" for value in size),
+                         at=[round(float(v), 2) for v in (points[thinnest] + ends[thinnest]) / 2]))
     return rows
-
-
-def _wall(section, centre, under):
-    """The thinnest wall between the hole round a point and other air, if under: found by
-    growing the hole until it meets the air."""
-    x0, y0, x1, y1 = section.bounds()
-    air = manifold3d.CrossSection.square((x1 - x0 + 4, y1 - y0 + 4)).translate((x0 - 2, y0 - 2)) - section
-    dot = manifold3d.CrossSection.square((0.02, 0.02), True).translate(centre)
-    pieces = air.decompose()
-    hole = [one for one in pieces if not (one ^ dot).is_empty()]
-    others = [one for one in pieces if (one ^ dot).is_empty()]
-    if not hole or not others:
-        return None
-    rest = others[0].area() and manifold3d.CrossSection.batch_boolean(others, manifold3d.OpType.Add)
-    grown = lambda mm: hole[0].offset(mm, manifold3d.JoinType.Round, 2.0, 32)
-    if (grown(under) ^ rest).is_empty():
-        return None
-    low, high = 0.0, under
-    for _ in range(8):
-        middle = (low + high) / 2
-        low, high = (middle, high) if (grown(middle) ^ rest).is_empty() else (low, middle)
-    return round(high, 2)
 
 
 def fit(model, size, at, way, mm=60.0):

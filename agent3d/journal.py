@@ -16,7 +16,7 @@ from pathlib import Path
 
 from .part_key import installed
 from .render import PASSED
-from .screws import declared
+from .fastening import declared
 
 CHECKS = ("printing", "slice", "strength", "heat", "drop", "rest", "sight", "stack", "challenge")
 _PARTS = ("request", "state", "body", "case", "chain", "sight", "mesh_mm", "variant", "params",

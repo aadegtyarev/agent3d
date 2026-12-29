@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial import cKDTree
 
-from agent3d import Body, Instance, Scene, Screw, State, cad, screws
+from agent3d import Body, Instance, Scene, Screw, State, cad, fastening
 from agent3d.answer import Refusal
 from agent3d.boxes import along
 from agent3d.cli import main
@@ -125,7 +125,7 @@ class Rests(unittest.TestCase):
         parts = (box("lid", (-10, 10, -10, 10, 0, 2)), box("tray", (-10, 10, -10, 10, -10, 0)))
         screw = Screw("m3", thread_mm=3, length_mm=8, head_mm=(6, 3), at=(0, 0, 2), axis="-Z",
                       through={"lid": 2}, into="tray", tool_mm=(6, 20), state="shut")
-        scene, _, _ = screws.expand(Scene("m", parts, screws=(screw,)),
+        scene, _, _ = fastening.expand(Scene("m", parts, screws=(screw,)),
                                     {"shut": State("shut", installed=("lid", "tray"))}, {})
         out = rest(scene.instances)
         self.assertEqual(out["assumed_steel"], ["m3"])

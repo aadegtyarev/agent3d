@@ -184,7 +184,7 @@ def _gap_rows(scene, order, steps, pairs, paths):
     """(one (result, row) per pair that a step meets with too little or an
     unknown gap, the rows of the gaps the project accepted). Not
     of a Pair of the scene, nor of a screw and what it passes: that
-    hole is the screw's own (screws.py)."""
+    hole is the screw's own (fastening.py)."""
     declared = {frozenset((p.part, p.to)) for p in scene.pairs
                 if p.kind not in ("accepted", "held")}
     declared |= {frozenset((screw.id, part)) for screw in scene.screws for part in screw.through}

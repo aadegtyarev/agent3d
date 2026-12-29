@@ -8,7 +8,7 @@ import sys
 
 from agent3d import journal, project
 from agent3d.answer import BAD_REQUEST, PLATFORM, Refusal, emit, run_command
-from agent3d.commands import ask, check, export, look, moves, printing, route, slicing
+from agent3d.commands import ask, check, export, look, moves, printing, ready, route, slicing
 from agent3d.options import GONE_COMMANDS, add, add_common, former
 from agent3d.strength import cli as strength
 
@@ -16,9 +16,10 @@ ABOUT = "agent3d answers questions about a product from its 3D model (model3d.py
 GROUPS = {"Ask": ("init", "overlaps", "sweep", "near", "section", "holes", "screws", "thin",
                   "fit"),
           "Look": ("list", "picture", "view", "board"),
+          "Before printing": ("ready", "run"),
           "Check": ("check", "sight", "stack", "disassemble", "rest", "drop"),
           "Calculate": ("strength", "heat", "route"),
-          "Before printing": ("challenge", "drawings", "printing", "parts", "slice"),
+          "Print": ("challenge", "drawings", "printing", "parts", "slice"),
           "Hand over": ("export",)}
 EXITS = "Exit codes: 0 answered, 1 no such name in the project, 2 invalid command or project"
 
@@ -41,13 +42,17 @@ COMMANDS = {
     "holes": (ask.holes, "the round holes of a body: axis, diameter, depth, through or blind",
               ("the_body", "--near", "--under-mm", "--state"), "cassette",
               ("body", "body --near 10,5,3", "body --under-mm 4")),
-    "screws": (ask.screws, "each declared screw: thread in the hole, the tip, the head",
+    "screws": (ask.screws, "each declared screw: thread in the hole, the tip, what is wrong",
                (), "cassette", ("", "--json")),
-    "thin": (ask.thin, "the places thinner than a limit, walls round holes too",
+    "thin": (ask.thin, "the walls thinner than a limit, round holes too",
              ("any_body", "--under"), "cassette", ("", "body --under 1.2")),
     "fit": (ask.fit, "does a box (a plug, a card) pass along a way from a point",
             ("size", "--at", "--along", "--mm", "--state"), "cassette",
             ("4x4x4 --at 10,5,3 --along +X --mm 30",)),
+    "ready": (ready.ready, "the run before printing: only what is found, and what was not checked",
+              (), "cassette", ("", "--json")),
+    "run": (ready.run, "the checks of the project (checks/*.py): list them, or run one",
+            ("task",), "cassette", ("", "narrow", "narrow 2")),
     "list": (look.listing, "what the project holds: models, states, bodies, requests, cases",
              (), "cassette", ("", "--params '{\"tab_mm\": 8}'")),
     "picture": (look.picture, "draw a PNG of the model, a section or a found problem",
@@ -61,7 +66,7 @@ COMMANDS = {
     "board": (look.board, "what is on a KiCad board: components, fields, nets, heights",
               ("--pcb", "--models", "--library"), "kicad-board",
               ("--pcb board.kicad_pcb", "--pcb board.kicad_pcb --json")),
-    "check": (check.check, "can the product be assembled and serviced",
+    "check": (check.check, "can the product be assembled and serviced (ready is the run before printing)",
               ("--request", "--report", "--since", "--stage"), "cassette",
               ("", "--request 'drawer+X*'", "--report checks.json")),
     "sight": (moves.sight, "is a field of view free, and where does its spot lie on the floor",
@@ -111,7 +116,7 @@ def start():
     for group, names in GROUPS.items():
         lines.append(f"{group}:")
         lines += [f"  {name:12} {COMMANDS[name][1]}" for name in names]
-    lines += ["", "Begin with:", "  agent3d init", "  agent3d list", "  agent3d picture", "  agent3d check", "",
+    lines += ["", "Begin with:", "  agent3d init", "  agent3d list", "  agent3d picture", "  agent3d ready", "",
               "Help of a command: agent3d COMMAND --help", project.GUIDE]
     return "\n".join(lines) + "\n"
 
@@ -143,7 +148,8 @@ PAGES = {"board": "kicad", "list": "model3d", "view": "picture", "parts": "print
 
 def _epilog(name):
     _, _, _, example, lines = COMMANDS[name]
-    exits = EXITS + (", 3 not confirmed." if name == "challenge" else ".")
+    exits = EXITS + {"challenge": ", 3 not confirmed.", "ready": ", 3 something found.",
+                     "run": ", 3 something found."}.get(name, ".")
     page = project.PAGES / (PAGES.get(name, name) + ".md")
     return "\n".join([f"examples (in examples/{example} of the repository):",
                       *(f"  agent3d {name} {line}".rstrip() for line in lines),

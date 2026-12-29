@@ -114,6 +114,7 @@ OPTIONS = {
     "the_body": dict(metavar="BODY", help="a body ID"),
     "any_body": dict(nargs="?", metavar="BODY", help="a body ID; left out: all"),
     "plane": dict(metavar="PLANE", help="the cut, like Y=75"),
+    "task": dict(nargs="*", metavar="NAME [ARG]", help="a check of the project and its arguments; left out: list them"),
     "--bodies": dict(metavar="A[,B]", help="only these bodies (patterns also go)"),
     "--png": dict(metavar="FILE", help="also draw the cut into this PNG"),
     "--near": dict(metavar="X,Y,Z", help="a point: the nearest holes first"),

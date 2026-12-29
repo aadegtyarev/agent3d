@@ -6,7 +6,7 @@ import re
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
-from agent3d import journal, project, screws
+from agent3d import fastening, journal, project
 from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.checks import runner
 from agent3d.checks.engine import what_is_wrong
@@ -86,7 +86,7 @@ def drawings(args):
 def shown(args, command, scene, states):
     """(state name, the bodies of --state): by default the only state, or every
     body when there are several."""
-    if args.state is None and len(screws.declared(states)) != 1:
+    if args.state is None and len(fastening.declared(states)) != 1:
         return None, list(scene.instances)
     state = state_of(args, command, scene, states)
     return state.name, [part for part in in_state(scene, state).instances

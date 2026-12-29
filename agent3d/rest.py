@@ -14,7 +14,7 @@ from build123d import CenterOf
 from scipy.optimize import nnls
 from scipy.spatial import ConvexHull, QhullError, cKDTree
 
-from . import cad, materials, screws
+from . import cad, fastening, materials
 from .printing import fill as printed
 from .checks import triangles
 from .boxes import AXES, along, nearest_axis, unit
@@ -51,7 +51,7 @@ def rest(instances, push=None, friction=None):
     accuracy = _accuracy(clouds, errors)
     return dict(result="found", mass_g=round(total, 2), by_material_g=_by_material(parts, masses),
                 com_mm=_round(centre),
-                assumed_steel=[p.id for p in parts if p.body is screws.BOUGHT],
+                assumed_steel=[p.id for p in parts if p.body is fastening.BOUGHT],
                 accuracy_mm=round(accuracy, 4), bodies=_listed(parts, masses, total),
                 **printed.note(parts), **_rests(clouds, centre, accuracy),
                 **({"push": _push(clouds, centre, total / 1000 * G_M_S2,
@@ -73,13 +73,13 @@ def _by_material(parts, masses):
     """{material: grams} of all the bodies."""
     found = Counter()
     for part in parts:
-        name = "steel" if part.body is screws.BOUGHT else part.body.material or "undeclared"
+        name = "steel" if part.body is fastening.BOUGHT else part.body.material or "undeclared"
         found[name] += masses[part.id]
     return {name: round(float(grams), 2) for name, grams in found.most_common()}
 
 
 def _source(body):
-    if body is screws.BOUGHT:
+    if body is fastening.BOUGHT:
         return "assumed steel"
     if body.mass_g is not None:
         return "mass_g"
@@ -91,7 +91,7 @@ def mass_of(part):
     body = part.body
     if body is None:
         return "no Body"
-    if body is screws.BOUGHT:
+    if body is fastening.BOUGHT:
         return _volume(part) / 1000 * STEEL_G_CM3
     if body.mass_g is not None:
         return materials.nonnegative(body.mass_g, f"mass_g of {part.id!r}")

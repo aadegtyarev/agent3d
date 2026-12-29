@@ -17,7 +17,7 @@ from hashlib import sha256
 from pathlib import Path
 from time import monotonic
 
-from . import journal, screws, wires
+from . import fastening, journal, wires
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal
 from .boxes import AXES, along, is_number, validate_box
 from .forking import say
@@ -190,7 +190,7 @@ def read(module, params=None, model=None):
     with redirect_stdout(sys.stderr):
         scene, states, requests = _twice(build)
         _advise_build(monotonic() - started)
-        scene, states, requests = screws.expand(scene, states, requests)
+        scene, states, requests = fastening.expand(scene, states, requests)
         states, requests = wires.expand(scene, states, requests)
     own = [r["scene"] for r in requests.values() if "scene" in r]
     for one in (scene, *own):

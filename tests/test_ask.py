@@ -276,8 +276,8 @@ class Holes(unittest.TestCase):
 
 
 class Screws(unittest.TestCase):
-    def screws(self, length):
-        folder = project(self, SCREW)
+    def screws(self, length, *change):
+        folder = project(self, SCREW.replace(*change) if change else SCREW)
         text = (folder / "model3d.py").read_text().replace(
             'Scene("t", parts,', 'Scene("t", parts, screws=SCREWS,')
         (folder / "model3d.py").write_text("from agent3d import Screw\n" + text
@@ -289,6 +289,14 @@ class Screws(unittest.TestCase):
         self.assertEqual((row["engaged_mm"], row["tip_mm"]), (5.0, 1.0))
         row, = self.screws(11)
         self.assertEqual((row["engaged_mm"], row["tip_mm"]), (6.0, -2.0))
+
+    def test_a_fault_says_what_was_measured(self):
+        row, = self.screws(11)
+        self.assertEqual(row["faults"], ["hole 6 mm deep; the tip goes 2 mm past it"])
+        row, = self.screws(8, "Pos(10, 10, 0) * cad.cylinder(2.5", "Pos(11.3, 10, 0) * cad.cylinder(2.5")
+        self.assertEqual(row["faults"], ["nearest hole 1.3 mm off, at 11.3, 10, 0"])
+        row, = self.screws(8, "cad.cylinder(2.5, -6, 1)", "cad.cylinder(4.0, -6, 1)")
+        self.assertEqual(row["faults"], ["hole 4.0 mm for M3: clearance or insert"])
 
     def test_no_screw_says_how_to_declare_one(self):
         code, text = say("screws", "--project", str(project(self, SCREW)))
@@ -304,6 +312,24 @@ class Thin(unittest.TestCase):
                 '- Pos(1.9, 10, 0) * cad.cylinder(3, -1, 11)),)')
         rows = agent3d.thin(agent3d.load(project(self, neck)), "b")
         self.assertTrue(any(abs(row["mm"] - 0.4) < 0.02 for row in rows), rows)
+
+
+    def test_a_sound_box_and_a_knife_edge_have_no_thin_wall(self):
+        sound = ('import build123d as b\n'
+                 '    shell = b.Box(40, 40, 20) - b.Pos(0, 0, 2) * b.Box(36, 36, 20)\n'
+                 '    shell = b.fillet(shell.edges().filter_by(b.Axis.Z), 1.0)\n'
+                 '    block = b.Box(20, 20, 10)\n'
+                 '    block = b.chamfer(block.edges().filter_by(b.Plane.XY).group_by(b.Axis.Z)[-1], 1.0)\n'
+                 '    parts = (cad.solid("shell", shell), cad.solid("block", b.Pos(50, 0, 0) * block))')
+        self.assertEqual(agent3d.thin(agent3d.load(project(self, sound))), [])
+        wedge = ('import build123d as b\n'
+                 '    parts = (cad.solid("w", b.extrude(b.Polygon((0, 0), (10, 0), (10, 10), align=None), 30)),)')
+        self.assertEqual(agent3d.thin(agent3d.load(project(self, wedge))), [])
+
+    def test_a_small_nick_is_not_a_wall(self):
+        nick = ('parts = (cad.solid("p", cad.box(0, 30, 0, 30, 0, 10) '
+                '- Pos(15, 15, 0) * cad.cylinder(0.6, 0.3, 11)),)')
+        self.assertEqual(agent3d.thin(agent3d.load(project(self, nick))), [])
 
 
 class Fit(unittest.TestCase):
@@ -333,3 +359,70 @@ class Init(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+CHECKS = {"width.py": '''"""A body is at least LIMIT wide in x."""
+def check(model, limit="11"):
+    return [{"what": f"{name} is {part.bounds[1] - part.bounds[0]:g} wide", "at": [1, 2, 3]}
+            for name, part in model.bodies.items() if part.bounds[1] - part.bounds[0] < float(limit)]
+''', "clean.py": "def check(model):\n    return []\n",
+          "broken.py": "def check(model):\n    return model.nothing\n"}
+
+
+def with_checks(test, parts, *names):
+    folder = project(test, parts)
+    (folder / "checks").mkdir()
+    for name in names:
+        (folder / "checks" / name).write_text(CHECKS[name])
+    return folder
+
+
+class Run(unittest.TestCase):
+    def test_the_checks_are_listed_and_one_runs_with_its_arguments(self):
+        folder = with_checks(self, APART, "width.py", "clean.py")
+        code, text = say("run", "--project", str(folder))
+        self.assertEqual(code, 0)
+        self.assertIn("width", text)
+        self.assertIn("A body is at least LIMIT wide in x.", text)
+        self.assertEqual(say("run", "clean", "--project", str(folder))[0], 0)
+        code, text = say("run", "width", "9", "--project", str(folder))
+        self.assertEqual((code, text.strip()), (0, "width: nothing found"))
+        code, text = say("run", "width", "10.5", "--project", str(folder))
+        self.assertEqual(code, 3)
+        self.assertIn("a is 10 wide at 1, 2, 3", text)
+
+    def test_an_error_in_a_check_is_one_line_with_its_file(self):
+        folder = with_checks(self, APART, "broken.py")
+        code, text = say("run", "broken", "--project", str(folder))
+        self.assertEqual((code, text.count("\n")), (3, 1))
+        self.assertIn("broken.py line 2: AttributeError", text)
+
+    def test_no_check_and_a_wrong_name(self):
+        folder = project(self, APART)
+        self.assertIn("no checks: write checks/NAME.py", say("run", "--project", str(folder))[1])
+        self.assertEqual(say("run", "nope", "--project", str(folder), "--json")[0], 1)
+
+
+class Ready(unittest.TestCase):
+    def test_it_prints_findings_by_source_and_what_it_did_not_check(self):
+        folder = with_checks(self, SNAP, "width.py", "clean.py")
+        code, text = say("ready", "--project", str(folder))
+        lines = text.strip().splitlines()
+        self.assertEqual(code, 3)
+        self.assertTrue(lines[0].startswith("overlaps: a / b: "), lines)
+        self.assertEqual([line for line in lines if line.startswith("width: ")],
+                         ["width: a is 10 wide at 1, 2, 3", "width: b is 10 wide at 1, 2, 3"])
+        self.assertIn("ways (no ways declared)", lines[-1])
+        self.assertIn("screws (none declared)", lines[-1])
+        self.assertIn("printing (no body is made", lines[-1])
+
+    def test_nothing_found_is_exit_0(self):
+        code, text = say("ready", "--project", str(with_checks(self, APART, "clean.py")))
+        self.assertEqual(code, 0)
+        self.assertTrue(text.startswith("nothing found"), text)
+
+    def test_a_check_of_the_project_is_run_and_its_error_is_a_finding(self):
+        folder = with_checks(self, APART, "width.py", "broken.py")
+        text = say("ready", "--project", str(folder))[1]
+        self.assertIn("width: a is 10 wide at 1, 2, 3", text)
+        self.assertIn("broken: broken.py line 2: AttributeError", text)

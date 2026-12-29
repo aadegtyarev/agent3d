@@ -8,7 +8,7 @@ forking.py).
 from dataclasses import replace
 from hashlib import sha256
 
-from agent3d import screws, wires
+from agent3d import fastening, wires
 from agent3d.part_key import installed_hash
 from agent3d.project import state_problem
 from agent3d.forking import WORKERS, forked
@@ -58,7 +58,7 @@ def _seated(record, scene, screw, part):
     try:
         kind, verdict = "witnesses", BLOCKED
         found = [dict(bodies=[screw.id, body], reason=why)
-                 for body, why in screws.faults(scene, screw, part)]
+                 for body, why in fastening.faults(scene, screw, part)]
     except Exception as error:
         kind, verdict = "unresolved", UNKNOWN
         found = [dict(bodies=[screw.id], reason="CAD error", detail=str(error))]
