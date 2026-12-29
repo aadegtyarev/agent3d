@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
 import os
+import textwrap
 from pathlib import Path
 
 import numpy as np
@@ -13,8 +14,8 @@ from agent3d.answer import BAD_REQUEST, Refusal
 from agent3d.operation import is_axis
 
 LINES, WIDTH, CELL = 20, 100, 40
-"""the text of an answer is at most LINES lines of WIDTH columns, its cells cut at CELL
-characters; --json has every row and all of every cell"""
+"""the text of an answer is at most LINES lines of WIDTH columns (a line after the table
+wraps, up to 3), its cells cut at CELL characters; --json has every row and all of every cell"""
 RIDING_MM = 1.0
 """a body met this soon, inside the bounds of the moving bodies, rides in them"""
 
@@ -94,7 +95,8 @@ def _answer(args, rows, *lines, table=None, **more):
             text = "\n".join([*([render.text([_cut(row) for row in shown[:count]], WIDTH, limit=None)]
                                 if count else []),
                               *([f"... {left} more, --json shows all"] if left else []),
-                              *(_clip(line, WIDTH) for line in lines)])
+                              *(part for line in lines for part in
+                                textwrap.wrap(line, WIDTH, subsequent_indent="  ", max_lines=3, placeholder=" …"))])
             if len(text.splitlines()) <= LINES:
                 return text
     args.brief = brief
