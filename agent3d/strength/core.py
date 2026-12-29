@@ -86,6 +86,7 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
         raise Refusal(NOT_FOUND, f"no load of the case {case!r} on the body {body!r}")
     load, limit = _load(scene, case, body), _limit(scene, case, body)
     size_mm = MESH_MM if size_mm is None else size_mm
+    found = None
     reason = (f"the case {case!r} has no limit for the body {body!r}" if limit is None
               else _unfit(scene, bodies))
     if not reason:
@@ -111,6 +112,8 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
                            "neighbours immovable")
     if reason:
         answer["reason"] = reason
+        if found:
+            answer["at"] = found
         answer["joints"] = [_record(scene, joint, body)
                             for joint in _once(_joints(scene, body))]
         return answer
@@ -289,7 +292,7 @@ def _remembered(solved, key, compute):
 
 
 def _solve_group(scene, case, bodies, size_mm, threads, workers, keep_field):
-    """(what was found, None) or (None, why there is no answer), and whether
+    """(what was found, None) or (where it is, why there is no answer), and whether
     another run might differ.
 
     A rigid joint to a body outside the group goes to the ground, and the
@@ -316,7 +319,7 @@ def _solve_group(scene, case, bodies, size_mm, threads, workers, keep_field):
         raise ValueError(found["refused"])
     by_chance = found["by_chance"]
     if "unknown" in found:
-        return None, found["unknown"], by_chance
+        return found.get("at"), found["unknown"], by_chance
     return found, None, by_chance
 
 

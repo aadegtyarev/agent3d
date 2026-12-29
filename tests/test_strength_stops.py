@@ -155,6 +155,12 @@ class MissedContactTest(unittest.TestCase):
         self.assertEqual(answer["status"], "unknown")
         self.assertIn("pass through each other", answer["reason"])
 
+    def test_the_place_of_a_missed_contact_is_named(self):
+        answer = core.check(over_posts((55.0, 80.0, -6.0), load=-15.0), "c", "beam", 5.0)
+        x, y, z = answer["at"]
+        self.assertTrue(55.0 <= x <= 80.0 and abs(y - 5.0) < 0.1 and abs(z + 3.0) < 0.1, answer["at"])
+        self.assertIn(f"at {x} {y} {z} as drawn (the faces there are 6.00 mm apart", answer["reason"])
+
 
 if __name__ == "__main__":
     unittest.main()

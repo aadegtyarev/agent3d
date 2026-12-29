@@ -13,6 +13,7 @@
 - A straight `Step` takes a vector as `axis` (was refused): declare the way `disassemble` found along a tilted axis and `check` confirms it. The text of `check` never cuts its lists.
 - New key `declared_overlaps` (and `ask` in it and in `snapped`): pairs declared `glued`, `slides`, `snaps` or `mated` that overlap where they stand, with `depth_mm`. Look at each; write the meant length, such as `0.8 mm`, in `why`.
 - Screws, turns, pairs, `mated` and `base_mm` moved from `check.md` to [declare.md](declare.md).
+- `strength` that finds bodies passing through each other (a contact was missed) says where: `at` in the case (the point between the two faces as drawn), and in `reason` how far apart they are drawn.
 - Before printing: `check` and `printing`, and every `unknown` part gets a way out confirmed by `check`; none is a fault of the design. Renew the project's block in `AGENTS.md` ([the block](../project-guide.md#the-block-for-a-projects-agentsmd)).
 
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.

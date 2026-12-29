@@ -105,7 +105,7 @@ The field is `status`.
 - it did not converge;
 - nothing can hold the load;
 - bodies overlap as drawn (more than 0.05 mm);
-- after solving, bodies with a stop went another 0.01 mm or more into each other (a contact was missed), bodies without a stop 0.05 mm (declare a stop);
+- after solving, bodies with a stop went another 0.01 mm or more into each other (a contact was missed), bodies without a stop 0.05 mm (declare a stop); the answer names where (`at`: the point between the two faces as drawn, not after the bending; and how far apart they are drawn), so you see which pad of the model to move;
 - a stop between bodies does not press and a body moved farther than 5 mm;
 - the calculation does not fit into free memory (the reason gives the size of the mesh: take a coarser `--mesh-mm` or fewer `--workers`);
 - the mesh could not be built.

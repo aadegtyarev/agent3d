@@ -74,9 +74,9 @@ class Unsettled(Exception):
     """The calculation gives no answer; the reason says why. by_chance: on an
     idle machine with more memory the same question might be answered."""
 
-    def __init__(self, reason, by_chance=False):
+    def __init__(self, reason, by_chance=False, at=None):
         super().__init__(reason)
-        self.by_chance = by_chance
+        self.by_chance, self.at = by_chance, at
 
 
 Spot = namedtuple("Spot", "body faces reach")
@@ -229,11 +229,13 @@ def meshed(geo, job, path):
 
 # --- the surfaces ------------------------------------------------------------
 
+NODES = [(1, 0), (0, 1), (0, 0), (.5, .5), (0, .5), (.5, 0)]
+
+
 def _surface(mesh, names, U=None):
     """The boundary faces of these names as six-node triangles: (points, their
     displacement or zeros)."""
-    nodes = [(1, 0), (0, 1), (0, 0), (.5, .5), (0, .5), (.5, 0)]
-    points = mesh.MapToAllElements(ng.IntegrationRule(nodes, [0] * 6),
+    points = mesh.MapToAllElements(ng.IntegrationRule(NODES, [0] * 6),
                                    mesh.Boundaries("|".join(names)))
     at = np.array(P(points)).reshape(-1, 6, 3)
     return at, np.zeros_like(at) if U is None else np.array(U(points)).reshape(-1, 6, 3)
@@ -255,12 +257,36 @@ def _manifold(mesh, names, U=None):
     raise Unsettled("the overlap of the bodies cannot be checked: a surface is not closed")
 
 
-def overlap_mm(mesh, one, other, U=None):
-    """The depth of the deepest common part of two bodies: its volume over half
-    of its surface."""
+def _deepest(mesh, one, other, U=None):
+    """(depth, part) of the deepest common part of two bodies: its volume over
+    half of its surface."""
     common = _manifold(mesh, one, U) ^ _manifold(mesh, other, U)
-    return max((2 * part.volume() / part.surface_area() for part in common.decompose()
-                if part.surface_area() > 0), default=0.0)
+    return max(((2 * part.volume() / part.surface_area(), part)
+                for part in common.decompose() if part.surface_area() > 0),
+               key=lambda found: found[0], default=(0.0, None))
+
+
+def overlap_mm(mesh, one, other, U=None):
+    return _deepest(mesh, one, other, U)[0]
+
+
+def _near(mesh, names, centre, U):
+    """Where, as drawn, the surface node of a body is that is nearest this point
+    once the body is deformed."""
+    mapped = mesh.MapToAllElements(ng.IntegrationRule(NODES, [0] * 6),
+                                   mesh.Boundaries("|".join(names)))
+    drawn = np.array(P(mapped)).reshape(-1, 3)
+    return drawn[np.argmin(np.linalg.norm(drawn + np.array(U(mapped)).reshape(-1, 3) - centre,
+                                          axis=1))]
+
+
+def missed_place(mesh, one, other, U):
+    """Where two bodies pass through each other: the point between their faces
+    there as drawn, how far apart they are drawn, and the extent of the deepest
+    common part."""
+    low, high = np.reshape(_deepest(mesh, one, other, U)[1].bounding_box(), (2, 3))
+    first, second = (_near(mesh, names, (low + high) / 2, U) for names in (one, other))
+    return (first + second) / 2, np.linalg.norm(first - second), high - low
 
 
 # --- the system --------------------------------------------------------------
@@ -517,12 +543,18 @@ class Solved:
             depth = self.model.overlap(one, other, self.U)
             if depth <= drawn + (MISSED_MM if stop else OVERLAP_MM):
                 continue
+            centre, apart, size = missed_place(
+                self.mesh, self.model.faces[one], self.model.faces[other], self.U)
+            at = [round(float(v), 2) + 0.0 for v in centre]
             raise Unsettled(
                 f"the bodies {one!r} and {other!r} pass through each other by "
-                f"{depth - drawn:.3f} mm after the solve, "
+                f"{depth - drawn:.3f} mm after the solve, at {' '.join(map(str, at))} "
+                f"as drawn (the faces there are {apart:.2f} mm apart as drawn; the common "
+                f"part is {' x '.join(f'{v:.2f}' for v in size)} mm), "
                 + (f"so a contact was missed: faces that meet at more than 60 degrees, "
                    f"or slide over {LATERAL_MM} mm along each other onto an edge, are "
-                   "not found" if stop else "and no stop between them is declared"))
+                   "not found" if stop
+                   else "and no stop between them is declared"), at=at)
 
     def free(self):
         """The bodies with no rigid path to the ground: they may slide."""
@@ -790,7 +822,7 @@ def main(job_path):
     try:
         answer = calculate(job, folder, out)
     except Unsettled as why:
-        answer = dict(unknown=str(why), by_chance=why.by_chance)
+        answer = dict(unknown=str(why), by_chance=why.by_chance, at=why.at)
     except ValueError as why:
         answer = dict(refused=str(why))
     pickle.dump(answer, out)
