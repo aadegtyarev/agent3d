@@ -11,7 +11,8 @@ from tests.test_ask import project, say
 PEG = """parts = (cad.solid("peg", cad.cylinder(10, 0, 40)),
              cad.solid("arm", cad.box(0, 20, 0, 50, 20, 26)),
              cad.solid("strip", cad.box(0, 30, 0, 10, 40, 44) - Pos(15, 5, 0) * cad.cylinder(4, 39, 45)))"""
-CASE = """parts = (cad.solid("box", cad.box(0, 40, 0, 40, 0, 30)),
+CASE = """parts = (cad.solid("box", cad.box(0, 40, 0, 40, 0, 30) - cad.box(2, 38, 2, 38, 2, 30)),
+             cad.solid("board", cad.box(10, 20, 10, 20, 2, 5)),
              cad.solid("lid", cad.box(0, 40, 0, 40, 30, 40)),
              cad.solid("plate", cad.box(-10, 50, -10, 0, 0, 40)),
              cad.solid("far", cad.box(100, 110, 0, 10, 0, 10)))"""
@@ -65,7 +66,7 @@ class SkinHeat(unittest.TestCase):
     def heat(self, *words):
         return say("run", "--project", str(project(self, CASE)), "skin_heat", *words)
 
-    def test_a_closed_box_is_P_over_h_A(self):
+    def test_a_closed_box_is_P_over_h_A_of_its_outside_only(self):
         code, text = self.heat("box,lid", "--power", "5", "--ambient", "30", "--h", "5..10",
                                "--except", "Y=0", "--limit", "55")
         area = 5 * 1600
