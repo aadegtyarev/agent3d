@@ -14,6 +14,28 @@ def rib_ahead(rib_y):
     return product([box("tray", 0, 20, 0, 40, 0, 5), box("rib", 5, 10, rib_y, rib_y + 2, 0, 8)])
 
 
+def stop_on_rail(stop_y):
+    """A tray that sits 0.1 mm into its rail (a snug slide) and a stop of 2 mm at stop_y."""
+    return product([solid("tray", cad.box(0, 20, 0, 40, 0, 5)), solid("rail", cad.box(0, 20, 10, 100, -3, 0.1)),
+                    solid("stop", cad.box(0, 20, stop_y, stop_y + 2, 0.1, 3))])
+
+
+def angle_of(thickness):
+    """An equal angle 20 x 20 of this thickness, 60 long in y."""
+    return product([solid("angle", cad.box(0, 20, 0, 60, 0, thickness)
+                          + cad.box(0, thickness, 0, 60, thickness, 20))])
+
+
+def shelf_over_screw(height):
+    """A screw of a plate (head at z = 3) and a shelf at this height: the screwdriver needs 60 mm."""
+    plate = cad.box(0, 20, 0, 20, 0, 3) - cad.cylinder(3.4, -1, 4).moved(cad.cad.Location((10, 10, 0)))
+    block = cad.box(0, 20, 0, 20, -12, 0) - cad.cylinder(2.5, -6, 1).moved(cad.cad.Location((10, 10, 0)))
+    screw = Screw("s", thread_mm=3, length_mm=8, head_mm=(5.5, 2), at=(10, 10, 3), axis="-Z",
+                  through={"plate": 3}, into="block", tool_mm=(6, 60), state="closed")
+    return product([solid("plate", plate), solid("block", block),
+                    solid("shelf", cad.box(-5, 25, -5, 25, height, height + 2))], screws=(screw,))
+
+
 def pin_in_hole(hole):
     """A pin of 6 mm in a hole of this diameter."""
     plate = cad.box(0, 20, 0, 20, 0, 10) - cad.cylinder(hole, -1, 11).moved(cad.cad.Location((10, 10, 0)))
@@ -65,6 +87,8 @@ CASES = [
     Case("overlap_of_two", "overlaps", two_boxes, 10.5, 9, ("overlap", "a", "b")),
     Case("rib_on_the_way", "sweep", rib_ahead, 80, 45, ("meets", "rib"),
          args=("tray", "--along", "+Y", "--mm", "30")),
+    Case("stop_on_a_rubbed_rail", "sweep", stop_on_rail, 95, 60, ("meets", "stop"),
+         args=("tray", "--along", "+Y", "--mm", "50")),
     Case("neighbours_close", "near", two_boxes, 18, 12, ("near", "a", "b")),
     Case("pin_tight_in_hole", "section", pin_in_hole, 6.2, 5.8, ("too_tight",),
          args=("Z=5",)),
@@ -80,6 +104,10 @@ CASES = [
     Case("peg_under_load", "run", peg, 12, 8, ("found",),
          args=("stress", "peg", "--at", "Z=5", "--force", "100", "--arm", "50", "--dir", "X",
                "--allowed", "40")),
+    Case("angle_under_load", "run", angle_of, 4, 3, ("found",),
+         args=("stress", "angle", "--at", "Y=30", "--force", "100", "--arm", "20", "--dir", "X",
+               "--allowed", "8")),
+    Case("ready_screwdriver", "ready", shelf_over_screw, 80, 15, ("ways",)),
     Case("case_wall_hot", "run", case_of, 80, 40, ("found",),
          args=("skin_heat", "case", "--power", "5", "--ambient", "30", "--h", "5..10",
                "--except", "Z=0", "--limit", "70")),

@@ -47,7 +47,7 @@ def expand(scene, states, requests):
         problem = _problem(screw, {part.id for part in scene.instances}, states, requests)
         if problem:
             raise ValueError(f"screw {screw.id!r}: {problem}")
-    parts = tuple(_part(cad, screw) for screw in scene.screws)
+    parts = tuple(screw_part(cad, screw) for screw in scene.screws)
     states = {name: _with(state, scene.screws) for name, state in states.items()}
     # A scene of a request's own gets the screws too: its state names them.
     requests = {name: dict(request, scene=replace(_added(request["scene"], parts),
@@ -96,7 +96,7 @@ def _problem(screw, ids, states, requests):
     return None
 
 
-def _part(cad, screw):
+def screw_part(cad, screw):
     shape = screw.shape
     if shape is None:
         diameter, height = screw.head_mm

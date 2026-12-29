@@ -15,7 +15,7 @@ def brief(record):
     if "details" in out:  # asked for with --request: the rows above tell it, --json has it whole
         out["details"] = "left out of the text, --json has the whole evidence"
     if out.get("problems"):
-        out["problems"] = _lines(out["problems"])
+        out["problems"] = lines(out["problems"])
     if rows := out.get("measure_first"):  # the most useful first
         said = ", ".join(row["body"] + (f" ({scalar(row['gap_mm'])} to {row['towards_body']})"
                                         if "gap_mm" in row else "") for row in rows)
@@ -59,7 +59,7 @@ def _clears(row):
     return f" (clears if {way['body']} moves {scalar(way['mm'])} mm along {way['axis']})" if way else ""
 
 
-def _lines(problems):
+def lines(problems):
     """What harms most first: overlaps at rest, declared ways, screws, what
     stays held, and thin gaps last."""
     failed = [f"failed {_model(row)}{row['what']['reason']}" for row in problems

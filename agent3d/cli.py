@@ -28,31 +28,38 @@ COMMANDS = {
     "init": (ask.init, "write model3d.py for a folder of STEP files, one body each",
              ("--step",), "cassette", ("", "--step cad/step")),
     "overlaps": (ask.overlaps, "which bodies overlap where they stand, and what fixes it",
-                 ("bodies", "--state", "--hide"), "cassette", ("", "body", "--hide tab", "--json")),
+                 ("bodies", "--state", "--hide"), "cassette",
+                 ("--state with_stop", "body --state with_stop", "--hide tab --state with_stop",
+                  "--state with_stop --json")),
     "sweep": (ask.sweep, "what bodies pushed along a way meet first",
               ("sweepers", "--along", "--mm", "--from-mm", "--state", "--hide"), "cassette",
-              ("tab --along +X --mm 10", "tab,body --along +Z --mm 10",
-               "tab --along=-X --mm 10 --from-mm 5")),
+              ("tab --along +X --mm 10 --state with_stop",
+               "tab,body --along +Z --mm 10 --state with_stop",
+               "tab --along=-X --mm 10 --from-mm 5 --state with_stop")),
     "near": (ask.near, "which bodies lie closer than a gap, with the nearest points",
              ("first", "second", "--under", "--state", "--hide"), "cassette",
-             ("", "tab stop", "--under 3")),
+             ("--state with_stop", "tab stop --state with_stop", "--under 3 --state with_stop")),
     "section": (ask.section, "the closed loops of the bodies cut by a plane, with sizes",
                 ("plane", "--bodies", "--png", "--state"), "cassette",
-                ("Y=3", "Z=2 --bodies body,tab", "Y=3 --png cut.png")),
+                ("Y=3 --state with_stop", "Z=2 --bodies body,tab --state with_stop",
+                 "Y=3 --png cut.png --state with_stop")),
     "holes": (ask.holes, "the round holes of a body: axis, diameter, depth, through or blind",
               ("the_body", "--near", "--under-mm", "--state"), "cassette",
-              ("body", "body --near 10,5,3", "body --under-mm 4")),
+              ("body --state with_stop", "body --near 10,5,3 --state with_stop",
+               "body --under-mm 4 --state with_stop")),
     "screws": (ask.screws, "each declared screw: thread in the hole, the tip, what is wrong",
-               ("--state",), "cassette", ("", "--json")),
+               ("--state",), "cassette", ("--state with_stop", "--state with_stop --json")),
     "thin": (ask.thin, "the walls thinner than a limit, round holes too",
-             ("any_body", "--under", "--state"), "cassette", ("", "body --under 1.2")),
+             ("any_body", "--under", "--state"), "cassette",
+             ("--state with_stop", "body --under 1.2 --state with_stop")),
     "fit": (ask.fit, "does a box (a plug, a card) pass along a way from a point",
             ("size", "--at", "--along", "--mm", "--state"), "cassette",
-            ("4x4x4 --at 10,5,3 --along +X --mm 30",)),
+            ("4x4x4 --at 10,5,3 --along +X --mm 30 --state with_stop",)),
     "ready": (ready.ready, "the run before printing: only what is found, and what was not checked",
               ("--state",), "cassette", ("", "--json")),
     "run": (ready.run, "the plugins of the tool and of the project (plugins/*.py): list them, or run one",
-            ("task", "--state"), "cassette", ("", "narrow --help", "narrow 2")),
+            ("task", "--state"), "cassette",
+            ("--state with_stop", "--state with_stop narrow --help", "--state with_stop narrow 2")),
     "list": (look.listing, "what the project holds: models, states, bodies, requests, cases",
              (), "cassette", ("", "--params '{\"tab_mm\": 8}'")),
     "picture": (look.picture, "draw a PNG of the model, a section or a found problem",
@@ -149,7 +156,7 @@ PAGES = {"board": "kicad", "list": "model3d", "view": "picture", "parts": "print
 def _epilog(name):
     _, _, _, example, lines = COMMANDS[name]
     exits = EXITS + {"challenge": ", 3 not confirmed.", "ready": ", 3 something found.",
-                     "run": ", 3 something found."}.get(name, ".")
+                     "run": ", 3 something found, 4 the plugin failed."}.get(name, ".")
     page = project.PAGES / (PAGES.get(name, name) + ".md")
     return "\n".join([f"examples (in examples/{example} of the repository):",
                       *(f"  agent3d {name} {line}".rstrip() for line in lines),
@@ -217,7 +224,8 @@ def main(argv=None):
     args, unknown = top.parse_known_args(argv)
     if unknown:
         _Parser(prog=f"agent3d {args.command}").error(former(args.command, unknown))
-    return run_command(_command, args, readable=_Parser.readable)
+    # after the NAME of `run`, --json is the plugin's: not the output's
+    return run_command(_command, args, readable=not args.json)
 
 
 if __name__ == "__main__":

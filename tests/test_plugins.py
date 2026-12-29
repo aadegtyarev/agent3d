@@ -11,6 +11,16 @@ from tests.test_ask import project, say
 PEG = """parts = (cad.solid("peg", cad.cylinder(10, 0, 40)),
              cad.solid("arm", cad.box(0, 20, 0, 50, 20, 26)),
              cad.solid("strip", cad.box(0, 30, 0, 10, 40, 44) - Pos(15, 5, 0) * cad.cylinder(4, 39, 45)))"""
+ANGLE = """parts = (cad.solid("angle", cad.box(0, 20, 0, 60, 0, 3) + cad.box(0, 3, 0, 60, 0, 20)),)"""
+TEE = """parts = (cad.solid("tee", cad.box(0, 30, 0, 60, 26, 30) + cad.box(13, 17, 0, 60, 0, 26)),)"""
+# a case with a lid, a board in it and a USB opening 10 x 4 in its front wall
+OPEN = """parts = (cad.solid("box", cad.box(0, 40, 0, 40, 0, 30) - cad.box(2, 38, 2, 38, 2, 30)),
+             cad.solid("holed", cad.box(100, 140, 0, 40, 0, 30) - cad.box(102, 138, 2, 38, 2, 30)
+                       - cad.box(115, 125, -1, 3, 10, 14)),
+             cad.solid("board", cad.box(10, 30, 10, 30, 2, 5)),
+             cad.solid("board2", cad.box(110, 130, 10, 30, 2, 5)),
+             cad.solid("lid", cad.box(0, 40, 0, 40, 30, 40)),
+             cad.solid("lid2", cad.box(100, 140, 0, 40, 30, 40)))"""
 CASE = """parts = (cad.solid("box", cad.box(0, 40, 0, 40, 0, 30) - cad.box(2, 38, 2, 38, 2, 30)),
              cad.solid("board", cad.box(10, 20, 10, 20, 2, 5)),
              cad.solid("lid", cad.box(0, 40, 0, 40, 30, 40)),
@@ -33,7 +43,6 @@ class Stress(unittest.TestCase):
         code, text = stress(self, "peg", "--at", "Z=10", "--force", "20", "--arm", "30",
                             "--dir", "-X", "--allowed", "5")
         w = math.pi * 10 ** 3 / 32
-        self.assertAlmostEqual(number(text, "W"), w, delta=0.01 * w)
         self.assertAlmostEqual(number(text, "sigma"), 600 / w, delta=0.05)
         self.assertEqual(code, 3)  # 6.1 MPa over 5
         self.assertIn("over the allowed 5", text)
@@ -42,11 +51,10 @@ class Stress(unittest.TestCase):
         text = stress(self, "arm", "--at", "Y=10", "--force", "10", "--arm", "40", "--dir", "+Z",
                       "--allowed", "9")
         self.assertEqual(text[0], 0)
-        self.assertAlmostEqual(number(text[1], "I"), 20 * 6 ** 3 / 12, delta=0.1)
-        self.assertAlmostEqual(number(text[1], "W"), 20 * 6 ** 2 / 6, delta=0.1)
+        self.assertAlmostEqual(number(text[1], "\u222bz\u00b2"), 20 * 6 ** 3 / 12, delta=0.1)
         self.assertAlmostEqual(number(text[1], "sigma"), 400 / 120, delta=0.01)
         wide = stress(self, "arm", "--at", "Y=10", "--force", "10", "--arm", "40", "--dir", "X")[1]
-        self.assertAlmostEqual(number(wide, "W"), 6 * 20 ** 2 / 6, delta=0.1)
+        self.assertAlmostEqual(number(wide, "sigma"), 400 / (6 * 20 ** 2 / 6), delta=0.01)
 
     def test_a_strip_with_a_hole_in_tension_is_F_over_the_net_area(self):
         code, text = stress(self, "strip", "--at", "Y=5", "--pull", "208", "--allowed", "1.9")
@@ -54,9 +62,34 @@ class Stress(unittest.TestCase):
         self.assertAlmostEqual(number(text, "sigma"), 2.0, delta=0.05)
         self.assertEqual(code, 3)
 
+    def test_an_unsymmetric_section_has_the_product_of_inertia_in_its_stress(self):
+        # an equal angle 20 x 20 x 3, M = 2000 N*mm: the integrals of x2 and z2 4030.0, of xz -2343.2 about the
+        # centroid; the largest fibre of the general formula is 9.08, M / W of Ixx alone 6.90
+        for way in ("X", "Z"):
+            text = stress(self, "angle", "--at", "Y=30", "--force", "100", "--arm", "20",
+                          "--dir", way, parts=ANGLE)[1]
+            self.assertAlmostEqual(number(text, "\u222bxz"), -2343.2, delta=0.5)
+            self.assertAlmostEqual(number(text, "sigma"), 9.077, delta=0.01)
+
+    def test_a_t_section_is_M_c_over_I_about_each_axis(self):
+        # flange 30 x 4, web 4 x 26: A 224, the centroid 21.036 above the foot, the integral of z2 18554.4
+        # (c 21.036), of x2 9138.7 (c 15): sigma 2000 * 21.036 / 18554.4 and 2000 * 15 / 9138.7
+        text = stress(self, "tee", "--at", "Y=30", "--force", "100", "--arm", "20", "--dir", "Z",
+                      parts=TEE)[1]
+        self.assertAlmostEqual(number(text, "A"), 224, delta=0.1)
+        self.assertAlmostEqual(number(text, "sigma"), 2.267, delta=0.005)
+        text = stress(self, "tee", "--at", "Y=30", "--force", "100", "--arm", "20", "--dir", "X",
+                      parts=TEE)[1]
+        self.assertAlmostEqual(number(text, "sigma"), 3.283, delta=0.005)
+
+    def test_the_loops_of_the_cut_are_counted_and_the_force_acts_on_all(self):
+        parts = 'parts = (cad.solid("two", cad.box(0, 10, 0, 10, 0, 10) + cad.box(30, 40, 0, 10, 0, 10)),)'
+        text = stress(self, "two", "--at", "Y=5", "--pull", "200", parts=parts)[1]
+        self.assertIn("A 200.0 mm2 of 2 loop(s); the force acts on the whole cut", text)
+
     def test_a_wrong_call_is_one_line(self):
         code, text = stress(self, "peg", "--at", "Z=10", "--force", "1", "--arm", "1", "--dir", "Z")
-        self.assertEqual(code, 3)
+        self.assertEqual(code, 4)  # the plugin failed
         self.assertIn("one in the plane", text.splitlines()[-1])
         self.assertIn("one in the plane", stress(self, "peg", "--at", "Z=10", "--force", "1", "--arm", "1")[1])
         self.assertIn("does not cut", stress(self, "peg", "--at", "Z=99", "--pull", "1")[1])
@@ -80,6 +113,16 @@ class SkinHeat(unittest.TestCase):
         code, text = self.heat("box,lid", "--power", "5", "--ambient", "30", "--h", "10")
         self.assertAlmostEqual(number(text, "outer area"), 5 * 1600, delta=1)  # the plate holds one
         self.assertEqual(code, 0)
+
+
+    def test_the_inner_walls_and_an_opening_add_no_area_a_board_inside_takes_none(self):
+        # the convex hull of the case: 2 * 1600 + 4 * 40 * 40 = 9600 mm2, closed or with a port
+        for case in ("box,lid", "holed,lid2"):
+            text = say("run", "--project", str(project(self, OPEN)), "skin_heat", case,
+                       "--power", "5", "--ambient", "30", "--h", "10")[1]
+            self.assertAlmostEqual(number(text, "outer area"), 9600, delta=1, msg=text)
+        self.assertIn("convex hull", say("run", "--project", str(project(self, OPEN)),
+                                         "skin_heat", "--help")[1])
 
 
 class Origin(unittest.TestCase):

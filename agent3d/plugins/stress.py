@@ -5,11 +5,12 @@
 
 BODY: a body; --at: the plane (x, y or z = mm); --force N across the body at --arm mm from
 the plane, in the direction --dir (an axis of the plane); --pull N along the normal of the
-plane; --allowed MPa. It measures the section of the body there (several loops count
-together, a hole takes away): area A, and for bending the second moment I and the section
-modulus W = I / c about the axis normal to the force through the centroid. It prints them
-and sigma = pull / A + force * arm / W (MPa, N, mm), and its ratio to --allowed; it is a
-problem when sigma is over it.
+plane; --allowed MPa. It measures the section of the body there (all its loops count
+together, as one cut that the whole force acts on; a hole takes away): area A and the second
+moments about the centroid (the integrals of u2, v2 and uv over the section). Bending is the general (unsymmetric) formula with
+the product of inertia: sigma = (x, y) . solve(I, M * direction), the largest over the points of
+the section. It prints them and sigma = pull / A + that (MPa, N, mm), and its ratio to
+--allowed; it is a problem when sigma is over it.
 
 It does not prove: a stress concentration (a notch, a hole, a corner), a load path that is
 not a beam (a short thick part, a plate), contact, the direction of the layers of a printed
@@ -22,32 +23,38 @@ from agent3d import ask
 from agent3d.common import select
 
 
-def _moments(rings, k):
-    """(A, the centroid, I about it) of the section of rings (a hole runs the other way); k
-    is the column of the coordinate whose second moment is taken."""
-    area = first = second = 0.0
+def _moments(rings):
+    """(A, the centroid, Ixx, Iyy, Ixy about it) of the section of rings (a hole runs the
+    other way): x and y are the two columns of a ring, Ixx = the integral of y2 dA."""
+    area = np.zeros(6)
     for ring in rings:
-        a, b = ring, np.roll(ring, -1, 0)
-        cross = a[:, 0] * b[:, 1] - b[:, 0] * a[:, 1]
-        u, w = a[:, k], b[:, k]
-        area += cross.sum() / 2
-        first += ((u + w) * cross).sum() / 6
-        second += ((u * u + u * w + w * w) * cross).sum() / 12
-    return area, first / area, second - first ** 2 / area
+        (x, y), (u, v) = ring.T, np.roll(ring, -1, 0).T
+        cross = x * v - u * y
+        area += [cross.sum() / 2, ((x + u) * cross).sum() / 6, ((y + v) * cross).sum() / 6,
+                 ((y * y + y * v + v * v) * cross).sum() / 12,
+                 ((x * x + x * u + u * u) * cross).sum() / 12,
+                 ((x * v + 2 * x * y + 2 * u * v + u * y) * cross).sum() / 24]
+    a, qx, qy, ixx, iyy, ixy = area * np.sign(area[0])
+    return abs(a), (qx / a, qy / a), ixx - qy ** 2 / a, iyy - qx ** 2 / a, ixy - qx * qy / a
 
 
 def _bending(found, order, got):
-    """sigma of the moment force * arm: M / W, W of the section about the axis normal to the
-    force through the centroid (printed)."""
+    """The largest bending stress of the moment force * arm (the general formula, Iyz too):
+    the section of the rings, the force along --dir, an axis of the plane."""
     pushed = "xyz".find(got.dir.lower().lstrip("+-") or "?")
     if pushed not in order[:2]:
         raise ValueError(f"--dir {got.dir!r}: give the axis of the force, one in the plane")
-    column = order[:2].index(pushed)
-    _, centre, second = _moments(found, column)
-    reach = max(abs(point - centre) for ring in found for point in ring[:, column])
-    print(f"I {second:.1f} mm4 about the axis normal to {got.dir.lstrip('+-').upper()}, "
-          f"W {second / reach:.1f} mm3 (c {reach:.2f} mm), M = {got.force * got.arm:g} N*mm")
-    return got.force * got.arm / (second / reach)
+    _, centre, ixx, iyy, ixy = _moments(found)
+    way = np.eye(2)[order[:2].index(pushed)]
+    moment = got.force * got.arm
+    slope = np.linalg.solve([[iyy, ixy], [ixy, ixx]], moment * way)  # sigma = slope . (x, y)
+    points = np.vstack(found) - centre
+    sigma = abs(points @ slope)
+    u, v = ("xyz"[axis] for axis in order[:2])
+    print(f"second moments about the centroid, mm4: \u222b{u}\u00b2 {iyy:.1f}, \u222b{v}\u00b2 {ixx:.1f}, "
+          f"\u222b{''.join(sorted(u + v))} {ixy:.1f}; M = {moment:g} N*mm; the furthest fibre is "
+          f"{points[sigma.argmax()].round(2).tolist()} ({u}, {v}) from the centroid")
+    return sigma.max()
 
 
 def check(model, *args):
@@ -67,8 +74,9 @@ def check(model, *args):
     order, found = ask.rings(model.bodies[name], axis, height)
     if not found:
         raise ValueError(f"the plane {got.at} does not cut {name}")
-    area, bending = _moments(found, 0)[0], 0.0
-    print(f"{name} at {got.at}: A {area:.1f} mm2")
+    area, bending = _moments(found)[0], 0.0
+    print(f"{name} at {got.at}: A {area:.1f} mm2 of {len(found)} loop(s); the force acts on the "
+          f"whole cut, all loops together")
     if got.force:
         bending = _bending(found, order, got)
     sigma = got.pull / area + bending

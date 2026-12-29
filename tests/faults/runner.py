@@ -19,7 +19,7 @@ sys.path.insert(0, str(FOLDER))
 
 ASKED = {
     "overlaps": lambda rows: {("overlap", r["a"], r["b"]) for r in rows if not r["declared"]},
-    "sweep": lambda rows: {("meets", r["meets"]) for r in rows},
+    "sweep": lambda rows: {("meets", r["meets"]) for r in rows if r["mm"] > 0},  # not a rub
     "fit": lambda rows: {("meets", r["meets"]) for r in rows},
     "near": lambda rows: {("near", r["a"], r["b"]) for r in rows},
     "section": lambda rows: {("too_tight",)} if any(

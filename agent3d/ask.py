@@ -11,7 +11,7 @@ import os
 import tempfile
 import time
 from dataclasses import dataclass, fields, replace
-from itertools import combinations, product
+from itertools import combinations
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -26,7 +26,7 @@ from scipy.spatial import cKDTree
 
 from . import boxes, cad, common, fastening, project as project_
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal
-from .boxes import along, box_gap, shifted, swept_box, unit
+from .boxes import along, box_gap, shifted, swept_box
 from .checks import engine, memo, probe, triangles
 from .common import select
 from .forking import forked
@@ -77,7 +77,7 @@ class Model:
 def load(project=".", model=None, params=None, variant=None, state=None):
     """The model of a project as `agent3d list` shows it (--model, --params, --variant): its
     bodies by name in a state, with solids, triangles and bounds. state: left out, the only
-    state of the project, else every body, the mated pairs of all states."""
+    state of the project; a project with several is refused, naming them."""
     module = project_.open_project(project)
     scene, states, _ = common.build(module, SimpleNamespace(
         params=params, model=model, variant=variant))
@@ -90,13 +90,14 @@ def load(project=".", model=None, params=None, variant=None, state=None):
 
 
 def _state(scene, states, name):
-    """The state asked for; left out, the only one, else all bodies in one."""
+    """The state asked for; left out, the only one: a project with several is not judged with
+    every body at once."""
     own = fastening.declared(states)
     if name is None and len(own) == 1:
         name, = own
     if name is None:
-        return State("all", tuple(one.id for one in scene.instances),
-                     mated={pair: why for one in states.values() for pair, why in one.mated.items()})
+        raise Refusal(BAD_REQUEST, "the project has several states: name one with --state",
+                      states=sorted(own))
     if name not in states:
         raise Refusal(NOT_FOUND, "no such state of this project", state=name, states=sorted(states))
     return states[name]
@@ -158,17 +159,21 @@ def overlaps(model, *names):
     wanted = set(select(model.bodies, names, "body"))
     with _kept(model):
         found = engine.assembled(model.scene, model.state, limit=LEAST_MM3)
-        rows = [_overlap(model.bodies[a], model.bodies[b], evidence)
-                for evidence in (*found[engine.WITNESS], *found["mated"], *found[engine.UNRESOLVED])
-                for a, b in [evidence["bodies"]]
-                if a in model.bodies and b in model.bodies and (not names or {a, b} & wanted)]
+        rows = [_overlap(model, evidence) for evidence in
+                (*found[engine.WITNESS], *found["mated"], *found[engine.UNRESOLVED])
+                if not evidence["bodies"] or (set(evidence["bodies"]) <= model.bodies.keys()
+                                              and (not names or set(evidence["bodies"]) & wanted))]
     return sorted(rows, key=lambda row: (row["declared"] is not None, -(row["mm3"] or 0)))
 
 
-def _overlap(one, other, found):
-    """The row of a pair: its evidence, and what fixes it."""
-    if "overlap_mm3" not in found:  # not told: the solids and the triangles disagree, or an error
-        return dict(a=one.id, b=other.id, mm3=None, unknown=found.get("reason", "?"))
+def _overlap(model, found):
+    """The row of a pair: its evidence, and what fixes it. A pair that could not be told (the
+    solids and the triangles disagree, a CAD error), or a problem of the state that names no
+    pair (a is None), is a row with mm3 None and unknown: what is not known."""
+    a, b = found["bodies"] or (None, None)
+    if "overlap_mm3" not in found:
+        return dict(a=a, b=b, mm3=None, declared=None, unknown=found.get("reason", "?"))
+    one, other = model.bodies[a], model.bodies[b]
     fix = probe.clears(one, other, LEAST_MM3)
     meant = (found.get("declared") or "mated") if "why" in found else None
     return dict(a=one.id, b=other.id, mm3=round(found["overlap_mm3"], 2),
@@ -180,70 +185,36 @@ def _overlap(one, other, found):
 def _meets(one, other, way, mm, from_mm):
     """[mm of the first new contact (0: they overlap from the start, and meet nothing else),
     mm3 shared there, mm3 at the end, the place], or None. The poses are PRECISION_MM apart,
-    so that an obstacle 0.3 mm thick is met, but only where the space the body passes meets
-    something new. A contact is a piece of the shared volume that does not touch what was
-    shared a pose before: that is a rub."""
+    so that an obstacle 0.3 mm thick is met. What the bodies share at the start is the rub:
+    the strip it sweeps along the way is taken off the obstacle, and the first pose that
+    meets the rest is the contact."""
     travels = np.append(np.arange(0, mm, PRECISION_MM), mm)
     vectors = (travels - from_mm)[:, None] * np.array(along(way, 1.0))
-    rest, before, last = None, None, None
-    tried = _tried(one, other, way, travels, vectors)
-    for number, shared in zip(tried, _shares(one, other, way, vectors[tried])):
-        if shared.volume() <= LEAST_MM3:  # nothing, or the noise of the triangles
-            before = None
-            continue
-        was = before if last == number - 1 else None
-        new = number and _fresh(one, other, shared, was, vectors[number])
-        if new:
-            return _earliest(one, other, way, vectors, number, was, shared, new)
-        if not number and _sure(shared, one, other, vectors[0]):
-            rest = shared
-        before, last = shared, number
-    return rest and _row(one, other, way, vectors, vectors[0], rest, rest)
+    rub = _confirmed(next(_shares(one, other, way, vectors[:1])), one, other, vectors[0])
+    left = replace(other, mesh=other.mesh - triangles.swept(rub, vectors[-1] - vectors[0])) \
+        if not rub.is_empty() else other
+    for number, shared in enumerate(_shares(one, left, way, vectors[1:]), 1):
+        new = _confirmed(shared, one, other, vectors[number])
+        if not new.is_empty():
+            return _earliest(one, other, left, way, vectors, number, shared, new)
+    return None if rub.is_empty() else _row(one, other, way, vectors, vectors[0], rub, rub)
 
 
-def _tried(one, other, way, travels, vectors):
-    """The numbers of the poses worth trying: the first, and those at which the body can meet
-    a piece of what the space it passes shares with the other that does not touch what they
-    share at the start."""
-    wanted = np.zeros(len(travels), bool)
-    wanted[0] = True
-    here, there = _cut(one.mesh, other.mesh, way, vectors[[0, -1]], one.slack + other.slack + 1e-3)
-    if not (here.is_empty() or there.is_empty()):
-        rest = here.translate(vectors[0]) ^ there
-        passed = triangles.swept(here, vectors[-1] - vectors[0]).translate(vectors[0]) ^ there
-        for piece in (passed - rest).decompose():
-            if piece.volume() > LEAST_MM3:
-                mine, its = _cut(here, piece, way, vectors[[0, -1]], 1e-3)
-                (a, b), (c, d) = _extent(its, way), _extent(mine, way)
-                at = vectors[0] @ unit(way)
-                wanted |= (travels >= a - d - at - PRECISION_MM) & (travels <= b - c - at + PRECISION_MM)
-    return np.flatnonzero(wanted)
+def _confirmed(shared, one, other, vector):
+    """The pieces of what is shared that the solids confirm; the noise of the triangles is not."""
+    return triangles.joined([piece for piece in shared.decompose() if piece.volume() > LEAST_MM3
+                             and _sure(piece, one, other, vector)])
 
 
-def _extent(mesh, way):
-    """The first and the last of a mesh along a way, by its box."""
-    low, high = np.array(mesh.bounding_box()).reshape(2, 3)
-    along_it = np.array(list(product(*zip(low, high)))) @ unit(way)
-    return along_it.min(), along_it.max()
-
-
-def _fresh(one, other, shared, before, vector):
-    """A piece of what is shared that is new: it does not touch what was shared at the pose
-    before, and the solids share it."""
-    new = shared - before if before else shared
-    return new.volume() > LEAST_MM3 and next(
-        (piece for piece in new.decompose() if (not before or piece.min_gap(before, 1e-3) > 1e-3)
-         and _sure(piece, one, other, vector)), None)
-
-
-def _earliest(one, other, way, vectors, number, before, shared, new):
+def _earliest(one, other, left, way, vectors, number, shared, new):
     """The contact found at a pose, narrowed down between it and the pose before."""
     low, high = vectors[number - 1:number + 1]
     for _ in range(NARROWING):
         vector = (low + high) / 2
-        there, = _shares(one, other, way, vector[None])
-        found = _fresh(one, other, there, before, vector)
-        low, high, shared, new = (low, vector, there, found) if found else (vector, high, shared, new)
+        there, = _shares(one, left, way, vector[None])
+        found = _confirmed(there, one, other, vector)
+        low, high, shared, new = (low, vector, there, found) if not found.is_empty() \
+            else (vector, high, shared, new)
     return _row(one, other, way, vectors, high, shared, new)
 
 
@@ -296,7 +267,7 @@ def _sure(piece, one, other, where):
     if piece.volume() <= LEAST_MM3:
         return False
     low, high = np.array(piece.bounding_box()).reshape(2, 3) + np.array([[-1], [1]]) * (2 * slack + 0.01)
-    here = lambda part: probe._solid(part).moved(build123d.Location(
+    here = lambda part: probe.solid(part).moved(build123d.Location(
         where if part is one else (0, 0, 0)))
     return cad.volume(here(one) & here(other) & cad.box(*np.column_stack((low, high)).ravel())) > LEAST_MM3
 
@@ -392,7 +363,7 @@ def section(model, plane, bodies=()):
 
 def _loop(body, order, ring):
     """One loop of a cut as a row; the axes in the order x, y, z."""
-    area = layers._signed(ring)
+    area = layers.signed(ring)
     ring = ring[:, np.argsort(order[:2])]
     low, high = ring.min(0), ring.max(0)
     width, height = high - low
@@ -411,7 +382,7 @@ def holes(model, body, near=None, under_mm=None):
     point of the axis at the open end), axis (into the hole), d_mm (the narrowest, wider_mm
     if stepped), depth_mm, kind (through, blind or closed) and dist_mm to near, the nearest first;
     under_mm: only holes narrower than that."""
-    shape = probe._solid(model.bodies[select(model.bodies, [body], "body")[0]])
+    shape = probe.solid(model.bodies[select(model.bodies, [body], "body")[0]])
     found = []
     for face in shape.faces().filter_by(build123d.GeomType.CYLINDER):
         axis = face.axis_of_rotation
@@ -424,13 +395,13 @@ def holes(model, body, near=None, under_mm=None):
             if face.area > 0.25 * 2 * np.pi * face.radius * (max(span) - min(span)):  # not a nick
                 found.append((point - here * here.dot(point), here, face.radius, face.area,
                               min(span), max(span)))
-    rows = [_hole(shape, group, near) for group in _coaxial(found)]
+    rows = [_hole(shape, group, near) for group in _coaxial(shape, found)]
     rows = [row for row in rows if row and (not under_mm or row["d_mm"] < under_mm)]
     return sorted(rows, key=lambda row: row.get("dist_mm", 0))
 
 
-def _coaxial(faces):
-    """The cylinders on one axis, together."""
+def _coaxial(shape, faces):
+    """The cylinders on one axis, together where nothing solid lies between them."""
     groups = []
     for one in faces:
         for group in groups:
@@ -442,7 +413,20 @@ def _coaxial(faces):
                 break
         else:
             groups.append([one])
-    return groups
+    return [run for group in groups for run in _runs(shape, group)]
+
+
+def _runs(shape, group):
+    """The cylinders of one axis in runs; a solid on the axis between two parts them."""
+    point, here = group[0][:2]
+    runs, reach = [], None
+    for one in sorted(group, key=lambda one: one[4]):
+        middle = None if reach is None else (reach + one[4]) / 2
+        if reach is None or (one[4] > reach + 1e-3 and shape.is_inside(tuple(point + here * middle))):
+            runs.append([])
+        runs[-1].append(one)
+        reach = one[5] if reach is None else max(reach, one[5])
+    return runs
 
 
 def _hole(shape, group, near):
@@ -479,10 +463,13 @@ def screws(model):
     too narrow, a hole off the axis, a head that does not rest); the screws with faults first."""
     rows = []
     for screw in model.scene.screws:
-        bad = fastening.faults(model.scene, screw, fastening._part(cad, screw))
-        engaged, tip = _engaged(model.bodies[screw.into], screw)
+        bad = fastening.faults(model.scene, screw, fastening.screw_part(cad, screw))
+        engaged, tip, met = _engaged(model, screw)
+        faults = [_measured(model, screw, body, why) for body, why in bad]
+        if tip is not None and tip < 0 and not faults:  # e.g. under a heat-set insert
+            faults = [f"the tip goes {-tip:g} mm into {met}, past the hole of {screw.into}"]
         rows.append(dict(screw=screw.id, into=screw.into, engaged_mm=engaged, tip_mm=tip,
-                         faults=[_measured(model, screw, body, why) for body, why in bad]))
+                         faults=faults))
     return sorted(rows, key=lambda row: not row["faults"])
 
 
@@ -518,21 +505,30 @@ def _measured(model, screw, body, why):
     return f"{who}{why}"
 
 
-def _engaged(body, screw):
-    """(the length of thread in the hole of the body, the free depth under the tip): from where
-    the axis of the screw leaves the body to where it meets material again."""
+def _engaged(model, screw):
+    """(the length of thread before material meets the axis, the free depth under the tip, the
+    body met): the axis of the screw from where its through bodies end, against every body of
+    the model but the screws."""
     start = sum(screw.through.values())
-    reach = screw.length_mm + 6
-    rod = cad.placed(cad.cylinder(0.1, -reach, -start), screw.at, screw.axis)
+    rod = cad.placed(cad.cylinder(0.1, -(screw.length_mm + 6), -start), screw.at, screw.axis)
+    box = rod.bounding_box()
+    reach = (box.min.X, box.max.X, box.min.Y, box.max.Y, box.min.Z, box.max.Z)
     way, at = along(screw.axis, 1.0), np.array(screw.at)
-    spans = sorted((min(t), max(t)) for t in ([way @ (np.array(tuple(vertex)) - at)
-                                               for vertex in one.vertices()]
-                                              for one in (rod & body.shape).solids()))
-    solid = any(low < start - 0.05 and high > start + 0.05 for low, high in spans)
-    bottom = start if solid else next((low for low, _ in spans if low >= start - 0.05), None)
-    if bottom is None:
-        return round(screw.length_mm - start, 2), None
-    return round(max(0.0, min(screw.length_mm, bottom) - start), 2), round(bottom - screw.length_mm, 2)
+    skip = {one.id for one in model.scene.screws} | model.state.excluded.keys()
+    met = [(max(low, start), name) for name, part in model.bodies.items()
+           if name not in skip and box_gap(reach, part.bounds) == 0
+           for low, high in _spans(rod & probe.solid(part), way, at) if high > start + 0.05]
+    if not met:
+        return round(screw.length_mm - start, 2), None, None
+    bottom, name = min(met)
+    return round(max(0.0, min(screw.length_mm, bottom) - start), 2), round(bottom - screw.length_mm, 2), name
+
+
+def _spans(shape, way, at):
+    """(first, last) along a way from a point, of each solid of a shape."""
+    ends = ([way @ (np.array(tuple(vertex)) - at) for vertex in one.vertices()]
+            for one in shape.solids())
+    return [(min(t), max(t)) for t in ends]
 
 
 def thin(model, body=None, under=0.8):

@@ -6,14 +6,17 @@ import json
 import os
 from pathlib import Path
 
+import numpy as np
+
 from agent3d import ask, project, render
 from agent3d.answer import BAD_REQUEST, Refusal
-from agent3d.common import select
 from agent3d.operation import is_axis
 
 LINES, WIDTH, CELL = 20, 100, 40
 """the text of an answer is at most LINES lines of WIDTH columns, its cells cut at CELL
 characters; --json has every row and all of every cell"""
+RIDING_MM = 1.0
+"""a body met this soon, inside the bounds of the moving bodies, rides in them"""
 
 TEMPLATE = '''"""The model of the product: one body per STEP file. Ask it: agent3d --help"""
 from pathlib import Path
@@ -72,9 +75,12 @@ def _model(args):
     return ask.without(_load(args), [name for one in args.hide for name in one.split(",")])
 
 
+def _clip(text, width):
+    return text[:width - 1] + "…" if len(text) > width else text
+
+
 def _cut(row):
-    return {key: one[:CELL - 1] + "…" if isinstance(one, str) and len(one) > CELL else one
-            for key, one in row.items()}
+    return {key: _clip(one, CELL) if isinstance(one, str) else one for key, one in row.items()}
 
 
 def _answer(args, rows, *lines, table=None, **more):
@@ -87,7 +93,8 @@ def _answer(args, rows, *lines, table=None, **more):
             left = len(shown) - count
             text = "\n".join([*([render.text([_cut(row) for row in shown[:count]], WIDTH, limit=None)]
                                 if count else []),
-                              *([f"... {left} more, --json shows all"] if left else []), *lines])
+                              *([f"... {left} more, --json shows all"] if left else []),
+                              *(_clip(line, WIDTH) for line in lines)])
             if len(text.splitlines()) <= LINES:
                 return text
     args.brief = brief
@@ -116,6 +123,8 @@ def overlaps(args):
       clears     the smallest shift of the smaller body along an axis that frees it, if
                  there is one up to twice the depth (a fit that holds both sides has none)
       declared   the Pair or mated pair that says it is meant (glued, slides, snaps, mated)
+    A pair that could not be told (a CAD error, a body in no state) is a line with mm3 none
+    and `unknown`: what is not known; take it as not checked, not as clear.
     The same as agent3d.overlaps(agent3d.load(), *names)."""
     return _answer(args, ask.overlaps(_model(args), *args.bodies))
 
@@ -145,28 +154,41 @@ def sweep(args):
       at          x, y, z of a point of the contact
     No lines: "free", nothing was touched. The first new contact of any obstacle 0.3 mm
     thick or more is found; an overlap the bodies already have where they stand, and a body
-    that slides along it, are no new contact. Bodies met within the first 1 mm usually ride in
-    the moving body (the contents of a tray): the last line names them, and the same command
-    with them after the moving body moves them along. --state NAME: the bodies of that state.
+    that slides along it, are no new contact. Bodies met within the first 1 mm that lie inside
+    the bounds of the moving body usually ride in it (the contents of a tray): one line names
+    them, and the same command with them after the moving body moves them along. --state NAME: the bodies of that state.
     The same as agent3d.sweep(model, names, way, mm, from_mm)."""
     if args.mm is None:
         raise Refusal(BAD_REQUEST, "sweep needs --mm: how far to move")
     names = [name for one in args.sweepers for name in one.split(",")]
-    rows = ask.sweep(_model(args), names, _way(args.along), args.mm, args.from_mm)
-    return _passage(args, rows, names, args.mm)
+    model = _model(args)
+    rows = ask.sweep(model, names, _way(args.along), args.mm, args.from_mm)
+    return _passage(args, rows, names, args.mm, model)
 
 
-def _passage(args, rows, names, mm):
+def _riders(model, rows, names):
+    """The bodies met at once that lie in the bounds of the moving bodies: their contents (a
+    body around them, a container, is not one)."""
+    if not names:
+        return []
+    bounds = np.array([model.bodies[name].bounds for name in names])
+    low, high = bounds[:, ::2].min(0) - RIDING_MM, bounds[:, 1::2].max(0) + RIDING_MM
+    return [row["meets"] for row in rows if 0 < row["mm"] <= RIDING_MM
+            and (model.bodies[row["meets"]].bounds[::2] >= low).all()
+            and (model.bodies[row["meets"]].bounds[1::2] <= high).all()]
+
+
+def _passage(args, rows, names, mm, model=None):
     """The answer of sweep and fit (fit has no moving body to name)."""
     old = [row for row in rows if names and row["mm"] == 0]
-    early = [row["meets"] for row in rows if 0 < row["mm"] <= 1.0] if names else []
-    notes = [f"met at once: {', '.join(early)}; if they ride in the moving body, name them "
-             f"with it: sweep {','.join([*names, *early])} ..."] if early else []
+    early = _riders(model, rows, names)
+    notes = [f"ride in {','.join(names)}? met within {RIDING_MM:g} mm, inside its bounds: "
+             f"{', '.join(early)}. To move them along: sweep {','.join(names)},NAME ..."] if early else []
     free = {} if rows else {"free": f"no contact in {mm} mm"}
     folded = [f"overlap from the start, nothing new: {', '.join(row['meets'] for row in old)} "
               f"({sum(row['mm3'] for row in old):.2g} mm3 in all)"] if old else []
     return _answer(args, rows, *(f"{key}: {text}" for key, text in free.items()), *folded, *notes,
-                   table=[row for row in rows if row not in old], **free, **({"met_at_once": early} if early else {}))
+                   table=[row for row in rows if row not in old and row["meets"] not in early], **free, **({"met_at_once": early} if early else {}))
 
 
 def near(args):
@@ -245,7 +267,8 @@ def screws(args):
       into        the body that holds the thread
       engaged_mm  the thread in the hole of that body
       tip_mm      the free depth under the tip; negative: how far the tip is in solid
-                  material, past the bottom of the hole; none: no material under it
+                  material of any body, past the bottom of the hole (the boss under
+                  an insert too); none: no material under it
       faults      what is wrong, with what was measured: "hole 6 mm deep; the tip goes 3 mm
                   past it", "nearest hole 1.3 mm off, at X, Y, Z", "hole 4.0 mm for M3:
                   clearance or insert", "head floats: no seat within 0.2 mm", "hole 1.5 mm,

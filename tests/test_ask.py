@@ -101,7 +101,9 @@ class Load(unittest.TestCase):
         folder = project(self, "")
         (folder / "model3d.py").write_text("from agent3d import *\nfrom agent3d import cad\n" + STATES)
         self.assertEqual(list(agent3d.load(folder, state="alone").bodies), ["a"])
-        self.assertEqual(list(agent3d.load(folder).bodies), ["a", "b"])  # two states: all bodies
+        code, text = say("overlaps", "--project", str(folder))  # two states: it names them
+        self.assertEqual((code, json.loads(say("overlaps", "--project", str(folder), "--json")[1])["states"]),
+                         (2, ["alone", "both"]))
         self.assertEqual(len(agent3d.overlaps(agent3d.load(folder, state="both"))), 1)
         self.assertEqual(say("overlaps", "--state", "nosuch", "--project", str(folder))[0], 1)
 
@@ -135,8 +137,9 @@ class Overlaps(unittest.TestCase):
 
     def test_what_could_not_be_told_is_a_row_that_says_so(self):
         model = agent3d.load(project(self, SNAP))
-        row = ask._overlap(model.bodies["a"], model.bodies["b"], dict(reason="CAD error"))
-        self.assertEqual((row["a"], row["mm3"], row["unknown"]), ("a", None, "CAD error"))
+        row = ask._overlap(model, dict(bodies=["a", "b"], reason="CAD error"))
+        self.assertEqual((row["a"], row["mm3"], row["unknown"], row["declared"]),
+                         ("a", None, "CAD error", None))
 
     def test_the_text_stays_in_20_lines_of_100_columns_whatever_the_names(self):
         names = [f"a_body_with_a_name_that_is_very_long_{n}" for n in range(8)]
@@ -252,11 +255,13 @@ class Hide(unittest.TestCase):
         folder = project(self, SNAP)
         self.assertEqual(agent3d.overlaps(agent3d.without(agent3d.load(folder), ["b"])), [])
         self.assertEqual(say("overlaps", "--hide", "b", "--project", str(folder))[0], 0)
-        near = project(self, """parts = (cad.solid("a", cad.box(0, 10, 0, 10, 0, 10)),
-             cad.solid("b", cad.box(10.5, 20, 0, 10, 0, 10)))""")
-        code, text = say("sweep", "a", "--along", "+X", "--mm", "5", "--project", str(near))
-        self.assertIn("met at once: b; if they ride in the moving body, name them with it: "
-                      "sweep a,b", text)
+        near = project(self, """parts = (cad.solid("tray", cad.box(0, 20, 0, 20, 0, 10)),
+             cad.solid("chip", cad.box(20.5, 20.9, 5, 10, 2, 5)),
+             cad.solid("wall", cad.box(21.2, 25, -5, 40, -5, 20)))""")
+        code, text = say("sweep", "tray", "--along", "+X", "--mm", "5", "--project", str(near))
+        self.assertIn("ride in tray? met within 1 mm, inside its bounds: chip", text)
+        self.assertIn("sweep tray,NAME", text)
+        self.assertNotIn("wall,", text)
 
 
 class Section(unittest.TestCase):
@@ -365,16 +370,14 @@ class Init(unittest.TestCase):
         self.assertIn("import Body, Scene, Screw, State", (folder / "model3d.py").read_text())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 CHECKS = {"width.py": '''"""A body is at least LIMIT wide in x."""
 def check(model, limit="11"):
     return [{"what": f"{name} is {part.bounds[1] - part.bounds[0]:g} wide", "at": [1, 2, 3]}
             for name, part in model.bodies.items() if part.bounds[1] - part.bounds[0] < float(limit)]
 ''', "clean.py": "def check(model):\n    return []\n",
-          "broken.py": "def check(model):\n    return model.nothing\n"}
+          "broken.py": "def check(model):\n    return model.nothing\n",
+          "echo.py": "def check(model, *args):\n    print(*args)\n    return []\n"}
 
 
 def with_checks(test, parts, *names):
@@ -402,8 +405,13 @@ class Run(unittest.TestCase):
     def test_an_error_in_a_check_is_one_line_with_its_file(self):
         folder = with_checks(self, APART, "broken.py")
         code, text = say("run", "--project", str(folder), "broken")
-        self.assertEqual((code, text.count("\n")), (3, 1))
+        self.assertEqual((code, text.count("\n")), (4, 1))
         self.assertIn("broken.py line 2: AttributeError", text)
+
+    def test_what_follows_the_name_is_the_plugins_even_a_json(self):
+        folder = with_checks(self, APART, "echo.py")
+        code, text = say("run", "--project", str(folder), "echo", "a", "--json")
+        self.assertEqual((code, text.strip().splitlines()[0]), (0, "a --json"))
 
     def test_a_wrong_name_and_the_tools_plugins_without_a_project_one(self):
         folder = project(self, APART)
@@ -434,3 +442,226 @@ class Ready(unittest.TestCase):
         text = say("ready", "--project", str(folder))[1]
         self.assertIn("width: a is 10 wide at 1, 2, 3", text)
         self.assertIn("broken: broken.py line 2: AttributeError", text)
+
+
+def model_file(test, source):
+    """A project folder of a whole model3d.py."""
+    folder = Path(tempfile.mkdtemp())
+    test.addCleanup(lambda: __import__("shutil").rmtree(folder, ignore_errors=True))
+    (folder / "model3d.py").write_text("from agent3d import *\nfrom agent3d import cad\n"
+                                       "from build123d import Pos, Rot\n" + source)
+    return folder
+
+
+# A tray that sits 0.1 mm into its rail (a snug slide) with a 3 mm stop on the rail 20 mm ahead;
+# the same with the stop a body of its own.
+RAIL = """
+def load():
+    rail = cad.box(0, 20, 10, 100, -3, 0.1) + cad.box(0, 20, 60, 62, 0, 3)
+    rail2 = cad.box(40, 60, 10, 100, -3, 0.1)
+    parts = (cad.solid("tray", cad.box(0, 20, 0, 40, 0, 5)), cad.solid("rail", rail),
+             cad.solid("tray2", cad.box(40, 60, 0, 40, 0, 5)), cad.solid("rail2", rail2),
+             cad.solid("stop2", cad.box(40, 60, 60, 62, 0.1, 3)))
+    return Scene("t", parts), {"s": State("s", tuple(p.id for p in parts))}, {}
+"""
+# An 18650 cell in a cradle that fits it exactly; the groove ends in a wall 10 mm ahead.
+CRADLE = """
+def load():
+    cell = Pos(0, 0, 0) * Rot(-90, 0, 0) * cad.cylinder(18, 0, 65)
+    groove = Pos(0, -5, 0) * Rot(-90, 0, 0) * cad.cylinder(18, 0, 80)
+    cradle = cad.box(-12, 12, -5, 80, -12, 4) - groove + cad.box(-12, 12, 75, 80, -12, 4)
+    parts = (cad.solid("cell", cell), cad.solid("cradle", cradle))
+    return Scene("t", parts), {"s": State("s", ("cell", "cradle"))}, {}
+"""
+# c is in no state: the state says nothing of it.
+FORGOT = """
+def load():
+    parts = (cad.solid("a", cad.box(0, 10, 0, 10, 0, 10)), cad.solid("b", cad.box(5, 15, 0, 10, 0, 10)),
+             cad.solid("c", cad.box(50, 60, 0, 10, 0, 10)))
+    return Scene("t", parts), {"s": State("s", ("a", "b"))}, {}
+"""
+# A screw with no room for a screwdriver: a shelf 10 mm above its head.
+ACCESS = """
+SCREWS = (Screw("s", thread_mm=3, length_mm=8, head_mm=(5.5, 2), at=(10, 10, 3), axis="-Z",
+                through={"plate": 3}, into="block", tool_mm=(6, 60), state="s"),)
+
+def load():
+    plate = cad.box(0, 20, 0, 20, 0, 3) - Pos(10, 10, 0) * cad.cylinder(3.4, -1, 4)
+    block = cad.box(0, 20, 0, 20, -12, 0) - Pos(10, 10, 0) * cad.cylinder(2.5, -6, 1)
+    parts = (cad.solid("plate", plate), cad.solid("block", block),
+             cad.solid("shelf", cad.box(-5, 25, -5, 25, 15, 17)))
+    return Scene("t", parts, screws=SCREWS), {"s": State("s", tuple(p.id for p in parts))}, {}
+"""
+# An M3 x 12 screw through a 3 mm lid into a 5 mm heat-set insert in a boss: the tip goes 4 mm
+# into the boss under the insert.
+INSERT = """
+SCREWS = (Screw("s", thread_mm=3, length_mm=12, head_mm=(5.5, 2), at=(10, 10, 3), axis="-Z",
+                through={"lid": 3}, into="insert", tool_mm=(6, 60), state="s"),)
+
+def load():
+    lid = cad.box(0, 20, 0, 20, 0, 3) - Pos(10, 10, 0) * cad.cylinder(3.4, -1, 4)
+    boss = cad.box(0, 20, 0, 20, -15, 0) - Pos(10, 10, 0) * cad.cylinder(4, -5, 1)
+    insert = Pos(10, 10, 0) * (cad.cylinder(4, -5, 0) - cad.cylinder(2.6, -6, 1))
+    parts = (cad.solid("lid", lid), cad.solid("boss", boss),
+             cad.solid("insert", insert, Body(material="brass", made="bought", thread=True)))
+    return Scene("t", parts, screws=SCREWS), {"s": State("s", tuple(p.id for p in parts))}, {}
+"""
+# A hinge with one pin hole through two lugs, and a block with two blind holes of 6 mm on one
+# axis from the top and from below, 8 mm of solid between them.
+HOLES = """
+def load():
+    lugs = cad.box(0, 3, 0, 10, 3, 13) + cad.box(27, 30, 0, 10, 3, 13)
+    hinge = cad.box(0, 30, 0, 10, 0, 3) + lugs - Pos(-1, 5, 9) * Rot(0, 90, 0) * cad.cylinder(3, 0, 32)
+    block = cad.box(50, 70, 0, 20, 0, 20) - Pos(60, 10, 0) * cad.cylinder(3, 14, 21) \
+        - Pos(60, 10, 0) * cad.cylinder(3, -1, 6)
+    parts = (cad.solid("hinge", hinge), cad.solid("block", block))
+    return Scene("t", parts), {"s": State("s", ("hinge", "block"))}, {}
+"""
+# One case, two lids for two versions: never together.
+TWO_LIDS = """
+def load():
+    parts = (cad.solid("case", cad.box(0, 20, 0, 20, 0, 10)), cad.solid("lid_a", cad.box(0, 20, 0, 20, 10, 12)),
+             cad.solid("lid_b", cad.box(0, 20, 0, 20, 10, 13)))
+    return Scene("t", parts), {"a": State("a", ("case", "lid_a"), absent={"lid_b": "other version"}),
+                               "b": State("b", ("case", "lid_b"), absent={"lid_a": "other version"})}, {}
+"""
+
+
+class Stops(unittest.TestCase):
+    """What the first contact of a sweep is when the bodies rub from the start."""
+
+    def sweep(self, source, body, mm):
+        return agent3d.sweep(agent3d.load(model_file(self, source)), [body], "+Y", mm)
+
+    def test_a_stop_on_the_rail_a_tray_rubs_along_is_met_where_it_stands(self):
+        row, = self.sweep(RAIL, "tray", 60)[:1]
+        self.assertEqual((row["meets"], row["mm"] > 0), ("rail", True))
+        self.assertAlmostEqual(row["mm"], 20, delta=0.05)
+
+    def test_the_same_stop_as_a_body_of_its_own_and_the_rail_is_a_rub_only(self):
+        rows = {row["meets"]: row for row in self.sweep(RAIL, "tray2", 60)}
+        self.assertAlmostEqual(rows["stop2"]["mm"], 20, delta=0.05)
+        self.assertEqual(rows["rail2"]["mm"], 0)
+
+    def test_a_cell_in_an_exact_groove_meets_the_wall_at_the_end_of_it(self):
+        row, = self.sweep(CRADLE, "cell", 20)
+        self.assertEqual(row["meets"], "cradle")
+        self.assertAlmostEqual(row["mm"], 10, delta=0.05)
+        self.assertEqual(self.sweep(CRADLE, "cell", 8), [])
+
+    def test_the_text_says_so_for_the_rail(self):
+        code, text = say("sweep", "tray", "--along", "+Y", "--mm", "60", "--project",
+                         str(model_file(self, RAIL)))
+        self.assertEqual(code, 0)
+        self.assertNotIn("free", text)
+        self.assertRegex(text, r"tray\s+20\.\d+\s+rail")
+
+
+class Doubt(unittest.TestCase):
+    def test_a_body_in_no_state_is_a_row_not_a_crash_in_overlaps_and_ready(self):
+        folder = str(model_file(self, FORGOT))
+        code, text = say("overlaps", "--project", folder, "--json")
+        rows = json.loads(text)["rows"]
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(row["mm3"] or 0 for row in rows), [0, 500])
+        self.assertIn("neither installs nor names absent", " ".join(row.get("unknown", "") for row in rows))
+        code, text = say("ready", "--project", folder)
+        self.assertEqual(code, 3)
+        self.assertIn("overlaps: state: not known, state 's' neither installs", text)
+
+    def test_a_pair_the_cad_could_not_tell_is_a_row_that_says_so(self):
+        from unittest import mock
+        from agent3d.checks import engine
+        real = engine.overlap_at_rest
+
+        def failing(first, second, limit):
+            if {first.id, second.id} == {"tray", "rail"}:
+                return dict(reason="CAD error: simulated")
+            return real(first, second, limit)
+
+        folder = str(model_file(self, RAIL))
+        with mock.patch.object(engine, "overlap_at_rest", failing):
+            code, text = say("overlaps", "--project", folder, "--json")
+            rows = json.loads(text)["rows"]
+            self.assertEqual(code, 0)
+            row, = [row for row in rows if row["mm3"] is None]
+            self.assertEqual((row["a"], row["b"], row["unknown"]), ("tray", "rail", "CAD error: simulated"))
+            self.assertIn("overlaps: tray / rail: not known, CAD error: simulated",
+                          say("ready", "--project", folder)[1])
+
+
+class Several(unittest.TestCase):
+    def test_a_project_with_two_lids_is_run_one_state_at_a_time(self):
+        folder = str(model_file(self, TWO_LIDS))
+        self.assertEqual(say("overlaps", "--project", folder)[0], 2)
+        self.assertEqual(say("overlaps", "--state", "a", "--project", folder)[0], 0)
+        code, text = say("ready", "--project", folder)  # each state, none overlaps
+        self.assertEqual(code, 0, text)
+        self.assertIn("nothing found", text)
+
+
+class Access(unittest.TestCase):
+    def test_ready_says_what_check_says_of_the_screwdriver(self):
+        folder = str(model_file(self, ACCESS))
+        self.assertIn("in the way of the screwdriver", say("check", "--project", folder)[1])
+        code, text = say("ready", "--project", folder)
+        self.assertEqual(code, 3, text)
+        self.assertRegex(text, r"ways: .*screw s.*in the way of the screwdriver")
+
+
+class Inserts(unittest.TestCase):
+    def test_a_tip_that_goes_under_a_heat_set_insert_into_the_boss_is_a_fault(self):
+        row, = ask.screws(agent3d.load(model_file(self, INSERT)))
+        self.assertEqual((row["engaged_mm"], row["tip_mm"]), (5.0, -4.0))
+        self.assertEqual(len(row["faults"]), 1)
+        self.assertIn("the tip goes 4 mm into boss", row["faults"][0])
+
+    def test_a_short_screw_is_fine(self):
+        text = INSERT.replace("length_mm=12", "length_mm=7")
+        row, = ask.screws(agent3d.load(model_file(self, text)))
+        self.assertEqual((row["engaged_mm"], row["faults"]), (4.0, []))
+
+
+class HoleRuns(unittest.TestCase):
+    def test_two_blind_holes_on_one_axis_are_two_and_a_pin_hole_through_two_lugs_is_one(self):
+        model = agent3d.load(model_file(self, HOLES))
+        rows = agent3d.holes(model, "block")
+        self.assertEqual([(row["depth_mm"], row["kind"]) for row in rows], [(6.0, "blind")] * 2)
+        row, = agent3d.holes(model, "hinge")
+        self.assertEqual((row["depth_mm"], row["kind"]), (30.0, "through"))
+
+
+# A tray with 15 chips in the bounds of it, each met at once, and a rib 25 mm ahead; a battery in
+# a cavity of a tray that it meets at 0.4 mm.
+CROWD = """
+def load():
+    chips = [cad.solid(f"chip_with_a_long_name_{n}", cad.box(2 * n, 2 * n + 1.5, 20.3, 20.9, 2, 5))
+             for n in range(15)]
+    tray = cad.box(0, 30, 0, 20, 0, 10)
+    cell = cad.box(100, 130, 0, 30, 0, 10) - cad.box(102, 128, 2, 28, 2, 11)
+    parts = (cad.solid("tray", tray), *chips, cad.solid("rib", cad.box(0, 30, 45, 46, 0, 10)),
+             cad.solid("shell", cell), cad.solid("battery", cad.box(104, 126, 4, 27.6, 2.4, 8)))
+    return Scene("t", parts), {"s": State("s", tuple(p.id for p in parts))}, {}
+"""
+
+
+class Riders(unittest.TestCase):
+    def test_the_contents_are_one_line_and_the_rib_after_them_is_in_the_table(self):
+        code, text = say("sweep", "tray", "--along", "+Y", "--mm", "60", "--project",
+                         str(model_file(self, CROWD)))
+        self.assertEqual(code, 0)
+        self.assertLessEqual(len(text.splitlines()), 20)
+        self.assertLessEqual(max(map(len, text.splitlines())), 100)
+        self.assertRegex(text, r"tray\s+2[45]\.\d+\s+rib")
+        self.assertEqual(text.count("ride in tray?"), 1)
+        self.assertNotIn("... ", text)
+
+    def test_a_container_that_is_met_at_once_is_not_called_a_rider(self):
+        code, text = say("sweep", "battery", "--along", "+Y", "--mm", "10", "--project",
+                         str(model_file(self, CROWD)))
+        self.assertRegex(text, r"battery\s+0\.\d+\s+shell")
+        self.assertNotIn("ride in", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

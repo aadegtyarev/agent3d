@@ -135,8 +135,8 @@ class Pair:
         overlap there when exact."""
         self.poses += 1
         if self.exact:
-            solid = cad.posed(probe._solid(self.part), self.motion.at(t))
-            return solid.distance_to(probe._solid(self.fixed))
+            solid = cad.posed(probe.solid(self.part), self.motion.at(t))
+            return solid.distance_to(probe.solid(self.fixed))
         return self.posed(t).min_gap(self.obstacle, self.far + self.slack) - self.slack
 
     def look(self, a, b):
@@ -185,8 +185,8 @@ class Pair:
         return 0.0
 
     def _solids(self, t, posed):
-        solid = cad.posed(probe._solid(self.part), self.motion.at(t))
-        volume = cad.volume(solid & probe._solid(self.fixed))
+        solid = cad.posed(probe.solid(self.part), self.motion.at(t))
+        volume = cad.volume(solid & probe.solid(self.fixed))
         if volume <= self.limit:
             common = posed ^ self.obstacle
             if common.volume() > self.limit and not probe._only_touch(common, self.slack):
@@ -215,7 +215,7 @@ def _never_nearer(part, fixed, motion):
 def _ranges(part, motion, pose):
     """(from, to) along the axis and (from, to) out of it that hold the body,
     measured on the solid."""
-    solid = cad.posed(probe._solid(part), pose)
+    solid = cad.posed(probe.solid(part), pose)
     body, slack = probe._mesh(part)
     frame = cad.cad.Plane(origin=tuple(motion.about), z_dir=tuple(motion.axis))
     box = frame.to_local_coords(solid).bounding_box()
@@ -354,7 +354,7 @@ def _decided(part, fixed, motion, limit, pair, row):
         parts, overlap = search(walked)
         if overlap:
             t, volume = overlap
-            shared = cad.posed(probe._solid(part), motion.at(t)) & probe._solid(fixed)
+            shared = cad.posed(probe.solid(part), motion.at(t)) & probe.solid(fixed)
             return engine.WITNESS, dict(row, gap_mm=0.0, method="pose", overlap_mm3=volume,
                                         at=probe.point_in(shared), **_place(motion, t))
         return engine._margin(pair, dict(row, **_nearest(walked, parts, pair["need"])))
@@ -391,7 +391,7 @@ def _straight(part, fixed, motion, limit, kernel, pair):
     start, step = motion.start, motion.step
     offset = tuple(map(float, start[:3, 3]))
     if not np.allclose(start[:3, :3], np.eye(3), atol=1e-9):
-        solid = cad.posed(probe._solid(part), start)
+        solid = cad.posed(probe.solid(part), start)
         part, offset = replace(part, shape=solid, bounds=cad.bounds(solid)), (0.0, 0.0, 0.0)
     elif any(offset):
         part = replace(part, bounds=shifted(part.bounds, offset))

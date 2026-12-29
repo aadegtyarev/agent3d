@@ -46,14 +46,14 @@ def _bisected(too_small, high):
     return high
 
 
-def _signed(ring):
+def signed(ring):
     x, y = np.asarray(ring).T
     return float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))) / 2
 
 
 def _place(piece, z):
     """A point of the piece itself: the middle of a ring would be in the air."""
-    x, y = max(piece.to_polygons(), key=_signed)[0]
+    x, y = max(piece.to_polygons(), key=signed)[0]
     return (float(x), float(y), float(z))
 
 
@@ -108,7 +108,7 @@ def _narrow(section, limit):
     found = [one for one in _residue(section, limit, "narrow_gap").decompose()
              if one.area() > limit ** 2]
     holes = (manifold3d.CrossSection([ring[::-1]]) for ring in section.to_polygons()
-             if _signed(ring) < 0)
+             if signed(ring) < 0)
     return found + [one for one in holes if 0.001 < one.area() < limit ** 2
                     and _vanishes(one, limit)]
 

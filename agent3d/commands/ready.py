@@ -13,8 +13,8 @@ from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.commands import brief as lines_of, check, printing
 from agent3d.commands.ask import _answer, _load
 
-FOUND = 3
-"""the exit code of a run that found something"""
+FOUND, FAILED = 3, 4
+"""the exit codes of a run that found something, and of a plugin that failed"""
 FOLDER = "plugins"
 """next to model3d.py: a file NAME.py with check(model, *args) -> findings"""
 SHIPPED = Path(__file__).parent.parent / "plugins"
@@ -52,15 +52,17 @@ def _module(file):
 
 
 def _checked(model, file, *args):
-    """(what the plugin printed, its findings as lines); an error of it is one line."""
-    printed = io.StringIO()
+    """(what the plugin printed, its findings as lines, whether it failed); an error of it is
+    one line."""
+    printed, failed = io.StringIO(), False
     try:
         with contextlib.redirect_stdout(printed):
             found = [_finding(one) for one in _module(file).check(model, *args)]
     except (Exception, SystemExit) as error:  # the plugin's code: whatever it does, one line
         line = getattr(error.__traceback__.tb_next, "tb_lineno", None) if error.__traceback__ else None
-        found = [f"{file.name}{f' line {line}' if line else ''}: {type(error).__name__}: {error}"]
-    return printed.getvalue().splitlines(), found
+        found, failed = [f"{file.name}{f' line {line}' if line else ''}: {type(error).__name__}: "
+                         f"{error}"], True
+    return printed.getvalue().splitlines(), found, failed
 
 
 def run(args):
@@ -74,7 +76,8 @@ def run(args):
 
     Without NAME: the plugins and their origin. NAME --help: what it answers. NAME [ARG ...]:
     runs it, ARG as strings (the options of agent3d go before NAME); what it prints, then one
-    line per problem; exit 3 when there are problems, 0 when none."""
+    line per problem; exit 3 when there are problems, 0 when none, 4 when the plugin itself
+    failed (its error is the one line)."""
     model = _load(args)
     plugins = _plugins(model)
     if not args.task:
@@ -88,10 +91,11 @@ def run(args):
     if "--help" in more or "-h" in more:
         args.brief = lambda record: record["help"]
         return {"help": f"{name} ({origin})\n\n{inspect.getdoc(_module(file))}"}
-    printed, found = _checked(model, file, *more)
+    printed, found, failed = _checked(model, file, *more)
     args.brief = lambda record: "\n".join(
         record["printed"] + (record["findings"] or [f"{name}: nothing found"]))
-    return {"printed": printed, "findings": found}, FOUND if found else 0
+    return {"printed": printed, "findings": found, "failed": failed}, \
+        FAILED if failed else FOUND if found else 0
 
 
 def _about(file):
@@ -103,7 +107,10 @@ def _about(file):
 
 
 def _overlaps(model):
-    return [f"{row['a']} / {row['b']}: {row['mm3']} mm3, {row['depth_mm']} mm deep, at "
+    """The pairs that overlap and are not declared to, and those that could not be told."""
+    return [f"{row['a'] and row['a'] + ' / ' + row['b'] or 'state'}: not known, {row['unknown']}"
+            if row["mm3"] is None else
+            f"{row['a']} / {row['b']}: {row['mm3']} mm3, {row['depth_mm']} mm deep, at "
             f"{', '.join(f'{v:g}' for v in row['at'])}" + (f", {row['clears']}" if row["clears"] else "")
             for row in ask.overlaps(model) if row["declared"] is None]
 
@@ -120,15 +127,16 @@ def _thin(model):
 
 
 def _ways(args, model):
-    """What `check` finds on the ways the project declares (not the rest of it)."""
+    """What `check` finds on the ways the project declares and the access of the screwdriver to
+    each screw (not the rest of it)."""
     module = project.open_project(args.project)
     _, _, requests = project.read(module, args.params, args.model)
-    ways = [name for name in requests if not name.startswith((project.ASSEMBLED, project.APART, "screw:"))]
+    ways = [name for name in requests if not name.startswith((project.ASSEMBLED, project.APART))]
     if not ways:
         raise Refusal(BAD_REQUEST, "no ways declared")
     own = Namespace(**{**vars(args), "request": ways, "stage": None, "report": None,
                        "since": None})
-    return lines_of._lines(check._run_model(module, own)[0]["problems"])
+    return lines_of.lines(check.run_model(module, own)[0]["problems"])
 
 
 def _printing(args):
@@ -141,26 +149,48 @@ def _printing(args):
             for row in rows if row["kind"] not in ("small_overhangs", "thin_wall")]
 
 
-def ready(args):
-    """Answers: is the product fit to print. The run before printing: bodies that overlap and
-    are not declared to, the ways the project declares (what `check` says of them), screws,
-    thin walls, what the printer will not print (`printing`) and every plugin of the project
-    (`run`). It prints only findings, a line each, `source: finding`; the last line says what
-    was not checked (nothing declared to check). Exit 3 when something is found, 0 when not.
-    It takes a minute or more on a large model; one question at a time is quicker."""
-    model = _load(args)
+def _sources(args, model):
+    """name -> the work that finds lines, for the model of one state."""
     sources = {"overlaps": lambda: _overlaps(model), "ways": lambda: _ways(args, model),
                "screws": lambda: _screws(model), "thin": lambda: _thin(model),
                "printing": lambda: _printing(args)}
     sources |= {name: lambda file=file: _checked(model, file)[1] for name, file in _files(model).items()}
+    return sources
+
+
+def _models(args):
+    """(args, model) of --state, of the only state, or of each state of the project."""
+    try:
+        return [(args, _load(args))]
+    except Refusal as several:
+        if args.state or "states" not in several.record:
+            raise
+        own = [Namespace(**{**vars(args), "state": name}) for name in several.record["states"]]
+        return [(one, _load(one)) for one in own]
+
+
+def ready(args):
+    """Answers: is the product fit to print. The run before printing: bodies that overlap and
+    are not declared to (or cannot be told), the ways the project declares and the access of
+    the screwdriver to each screw (what `check` says of them), screws, thin walls, what the
+    printer will not print (`printing`) and every plugin of the project (`run`). A project
+    with several states is run in each. It prints only findings, a line each,
+    `source: finding`; the last line says what was not checked (nothing declared to check).
+    Exit 3 when something is found, 0 when not. It takes a minute or more on a large model;
+    one question at a time is quicker."""
+    runs = _models(args)
     found, skipped = [], []
-    if not model.scene.screws:
-        sources.pop("screws"), skipped.append("screws (none declared)")
-    for source, work in sources.items():
-        try:
-            found += [dict(source=source, what=line) for line in work()]
-        except Refusal as refusal:
-            skipped.append(f"{source} ({refusal.record['reason']})")
+    for own, model in runs:
+        label = f" [{model.state.name}]" if len(runs) > 1 else ""
+        sources = _sources(own, model)
+        if not model.scene.screws:
+            sources.pop("screws"), skipped.append("screws (none declared)")
+        for source, work in sources.items():
+            try:
+                found += [dict(source=source + label, what=line) for line in work()]
+            except Refusal as refusal:
+                skipped.append(f"{source}{label} ({refusal.record['reason']})")
+    skipped = list(dict.fromkeys(skipped))
     args.brief = lambda record: "\n".join(
         [*(f"{row['source']}: {row['what']}" for row in record["findings"]),
          *([] if record["findings"] else ["nothing found"]),

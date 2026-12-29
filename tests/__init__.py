@@ -1,7 +1,7 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 """Commands answer in text; most tests read JSON, so what they run asks for it once, here:
-`--json` is added to every run of agent3d.cli unless the test says --text, --json or --help."""
+`--json` is added after the command of every run of agent3d.cli unless the test says --text, --json or --help."""
 import subprocess
 
 from agent3d import cli
@@ -10,8 +10,10 @@ _TEXT = {"--json", "--text", "--help", "-h"}
 
 
 def _with_json(argv):
+    """--json right after the command (what follows the NAME of `run` is the plugin's)."""
     argv = list(argv)
-    return argv if _TEXT & set(argv) or argv[-1:] == ["agent3d.cli"] else [*argv, "--json"]
+    first = argv.index("agent3d.cli") + 1 if "agent3d.cli" in argv else 0
+    return argv if _TEXT & set(argv) or first >= len(argv) else [*argv[:first + 1], "--json", *argv[first + 1:]]
 
 
 _main, _run = cli.main, subprocess.run

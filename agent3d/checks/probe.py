@@ -74,7 +74,7 @@ def _witness(moving, fixed, slack, axis, offset, least, upto, obstacle, poses):
         if sure and not upto:
             return dict(method="triangles", offset_mm=distance,
                         overlap_mm3=sure.volume(), at=point_in(sure))
-        shared = _pose(moving, axis, distance, offset) & _solid(fixed)
+        shared = _pose(moving, axis, distance, offset) & solid(fixed)
         overlap = volume(shared)
         if overlap > least:
             return dict(method="CAD_pose", offset_mm=distance, overlap_mm3=overlap,
@@ -93,7 +93,7 @@ def overlap(first, second, limit):
     touch = _only_touch(common, slack)
     if touch and not slack:
         return None
-    shared = _solid(first) & _solid(second)
+    shared = solid(first) & solid(second)
     found = volume(shared)
     if found > max(limit, NOISE_MM3):
         return dict(method="CAD", overlap_mm3=found, at=point_in(shared))
@@ -125,7 +125,7 @@ def clears(first, second, limit):
         ways = [along(axis, n * CLEARS_STEP_MM) for n in range(1, count + 1)]
         for n, (common, _, inexact) in enumerate(shared_at(small, big, ways), start=1):
             if common - 4 * inexact <= limit and volume(
-                    _solid(small).moved(build123d.Location(ways[n - 1])) & _solid(big)) <= least:
+                    solid(small).moved(build123d.Location(ways[n - 1])) & solid(big)) <= least:
                 found.append((n, axis))
                 break
     if found:
@@ -312,13 +312,13 @@ def slack(one, other):
 @kept
 def distance(moving, fixed, axis, travel):
     """The distance of the solids after the moving one, as drawn, went so far."""
-    return _pose(moving, axis, travel, (0.0, 0.0, 0.0)).distance_to(_solid(fixed))
+    return _pose(moving, axis, travel, (0.0, 0.0, 0.0)).distance_to(solid(fixed))
 
 
 @kept
 def touching(one, other):
     """Do the solids touch or overlap where they stand?"""
-    return _solid(one).distance_to(_solid(other)) <= TOUCH_MM
+    return solid(one).distance_to(solid(other)) <= TOUCH_MM
 
 
 def _gap(space, obstacle, upto):
@@ -355,11 +355,11 @@ def remember(shape, mesh):
 @kept
 def nearest(first, second):
     """[the distance of the solids, the nearest point of each]."""
-    gap, one, other = _solid(first).distance_to_with_closest_points(_solid(second))
+    gap, one, other = solid(first).distance_to_with_closest_points(solid(second))
     return [gap, [round(c, 2) for c in one], [round(c, 2) for c in other]]
 
 
-def _solid(part):
+def solid(part):
     return part.shape if part.shape is not None else box(*part.bounds)
 
 

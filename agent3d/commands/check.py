@@ -75,10 +75,10 @@ def check(args):
     module = project.open_project(args.project)
     args.brief = brief  # the text is short; --json has every row and, with --request, the details
     if args.model is not None or not hasattr(module, "MODELS"):
-        return _run_model(module, args)[0]
+        return run_model(module, args)[0]
     one_model(module, args, "request", "variant")
     record, code = report.each_model(
-        module, args, _run_model, ("clear", "at_risk", "blocked", "unknown"),
+        module, args, run_model, ("clear", "at_risk", "blocked", "unknown"),
         dict(request=None, result="failed", bodies=[], at=None), "what")
     record["limitation"] = LIMITATION
     if "checks" in record:
@@ -89,7 +89,7 @@ def check(args):
     return record, code
 
 
-def _run_model(module, args):
+def run_model(module, args):
     """(the answer about one build, the number of its bodies): run the selected
     requests and compare with an earlier run. With --variant the answer is of
     the edited build and is compared with the ordinary one."""
