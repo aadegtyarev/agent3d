@@ -156,7 +156,8 @@ class Assembled(unittest.TestCase):
         mated = self.check(self.INSIDE, mated={("b", "a"): "a plug in its socket"})
         self.assertEqual((mated["result"], mated["mated"]),
                          ("clear", [dict(bodies=["a", "b"], method="box", overlap_mm3=100,
-                                         at=[9.5, 5.0, 5.0], why="a plug in its socket")]))
+                                         at=[9.5, 5.0, 5.0], why="a plug in its socket",
+                                     declared="mated", depth_mm=1.0)]))
         self.assertEqual(self.check(self.INSIDE, excluded={"b": "a wire"})["result"], "clear")
 
     def test_a_screw_that_overlaps_its_hole_must_be_named(self):

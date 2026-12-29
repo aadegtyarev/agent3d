@@ -43,6 +43,22 @@ def whole(code):
     return bool(re.search(r"^(def load\(|MODELS = )", code, re.M))
 
 
+def step_files(folder):
+    """The STEP files of the product that the example of the entry is about."""
+    from build123d import Pos, export_step
+    from agent3d import cad
+    holes = ((8, 8), (52, 32))
+    tray = cad.box(0, 60, 0, 40, 0, 20) - cad.box(2, 58, 2, 38, 2, 21)
+    lid = cad.box(0, 60, 0, 40, 20, 22)
+    for x, y in holes:
+        tray += Pos(x, y, 0) * cad.cylinder(7, 2, 20)
+        tray -= Pos(x, y, 0) * cad.cylinder(2.5, 10, 20)
+        lid -= Pos(x, y, 0) * cad.cylinder(3.4, 20, 22)
+    folder.mkdir()
+    for name, shape in dict(tray=tray, lid=lid, board=cad.box(14, 46, 8, 32, 2, 3.6)).items():
+        export_step(shape, str(folder / f"{name}.step"))
+
+
 def commands(path):
     """Every `agent3d …` command line of a page, in blocks and in the text."""
     prose, blocks = split(path)
@@ -105,16 +121,19 @@ class Documents(unittest.TestCase):
     def test_every_whole_model3d_of_the_guide_runs(self):
         files = [code for path in PAGES for language, code in split(path)[1]
                  if language == "python" and whole(code)]
-        # The minimal file, the falling block, the cart of the export, the cup on a
+        # The product of STEP files, the falling block, the cart of the export, the cup on a
         # cushion, the two models, the cart with a sensor, the box of the chain, the
         # beam, the lamp with its wires.
-        expected = [{"clear": 5}, {"clear": 2}, {"clear": 2}, {"clear": 5}, {"clear": 2, "blocked": 2},
+        expected = [{"clear": 8}, {"clear": 2}, {"clear": 2}, {"clear": 5},
+                    {"clear": 2, "blocked": 1, "unknown": 1},
                     {"clear": 2}, {"at_risk": 1, "clear": 1}, {"clear": 1},
                     {"clear": 3, "at_risk": 1, "blocked": 1}]
         self.assertEqual(len(files), len(expected))
         for code, summary in zip(files, expected):
             with self.subTest(code.splitlines()[0]), tempfile.TemporaryDirectory() as folder:
                 Path(folder, "model3d.py").write_text(code, encoding="utf-8")
+                if "import_step" in code:
+                    step_files(Path(folder, "bodies"))
                 run = subprocess.run([sys.executable, "-m", "agent3d.cli", "check",
                                       "--project", folder], capture_output=True, encoding="utf-8",
                                      cwd=ROOT)

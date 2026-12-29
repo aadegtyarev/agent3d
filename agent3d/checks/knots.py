@@ -77,7 +77,7 @@ class _World:
     def shift(self, left, solved):
         """Try two moves for what is left: does one get free? Not for the
         biggest unit: taking it off is taking the others out."""
-        if not self.paths:
+        if not (self.paths and self.paths.search):
             return False
         tried = self.units(left)
         tried.remove(max(tried, key=self.paths.size))
@@ -86,7 +86,7 @@ class _World:
         return any(not self.holds(group, name, left, solved, True) for group, name in new)
 
     def add(self, groups):
-        new = [group for group in groups if (group, AXES[0]) not in self.ways]
+        new = list(dict.fromkeys(group for group in groups if (group, AXES[0]) not in self.ways))
         if new:
             for job, way in self.computed(new).items():
                 self._keep(job, way)
@@ -233,11 +233,10 @@ def _free(world, candidates, left, solved, by_hand=False):
     """Every move that is free now. What is left of a group still moves
     together, asked as a group of its own: the ways of the whole one do not say
     what its members that have left would be in the way of."""
-    for group in candidates:
-        moving = tuple(key for key in group if key in left)
-        if not moving or len(moving) == len(left):
-            continue
-        world.add([moving])
+    asked = [(group, moving) for group in candidates
+             if 0 < len(moving := tuple(key for key in group if key in left)) < len(left)]
+    world.add([moving for _, moving in asked])  # at once: their ways are judged side by side
+    for group, moving in asked:
         for axis in world.directions(moving):
             if world.against(moving, axis, left, solved, by_hand):
                 continue

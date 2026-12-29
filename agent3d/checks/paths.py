@@ -39,7 +39,9 @@ class Paths:
     Paths that this one judges a turned copy for (tilted.py)."""
 
     def __init__(self, scene, state, order, requested, unit, *, prints, kept,
-                 workers=WORKERS, timeout=None, outer=None):
+                 workers=WORKERS, timeout=None, outer=None, search=True):
+        self.search = search
+        """is a way of two moves looked for, for what is held (knots.py)"""
         self.scene, self.state, self.order = scene, state, order
         self.declared, self.unit, self.prints, self.kept = requested, unit, prints, kept
         self.running = dict(workers=workers, timeout=timeout)

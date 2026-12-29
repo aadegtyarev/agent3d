@@ -18,6 +18,7 @@ from agent3d import wires
 from agent3d.boxes import AXES, along, box_gap, middle, nearest_axis, opposite, peak_overlap, shifted, swept_box, unit
 from agent3d.project import state_problem
 from agent3d.scene import in_state, TOUCH
+from agent3d.screws import THREAD
 from . import clearance, frame, mated
 from .knots import units
 
@@ -327,6 +328,8 @@ def assembled(scene, state, *, limit=0.0):
     not either, and its overlap is shown.
     """
     why = {frozenset(pair): reason for pair, reason in state.mated.items()}
+    declared = {frozenset((p.part, p.to)): p for p in scene.pairs
+                if p.kind in ("glued", "slides", "snaps")}
     parts = [part for part in in_state(scene, state).instances
              if part.id in state.installed and part.id not in state.excluded]
     problem = state_problem(scene, state)
@@ -337,6 +340,12 @@ def assembled(scene, state, *, limit=0.0):
         if evidence:
             row = dict(bodies=[first.id, second.id], **evidence)
             reason = why.get(frozenset(row["bodies"]))
+            pair = declared.get(frozenset(row["bodies"]))
+            meant = (pair.kind, pair.why) if pair else (
+                ("mated", reason) if reason not in (None, THREAD) else None)
+            if meant and "overlap_mm3" in evidence:  # a declaration never hides a depth
+                row.update(declared=meant[0], why=meant[1],
+                           depth_mm=_rest_depth(first, second))
             if reason is not None:
                 found["mated"].append(dict(row, why=reason))
             else:
@@ -344,6 +353,19 @@ def assembled(scene, state, *, limit=0.0):
     result = BLOCKED if found[WITNESS] else UNKNOWN if found[UNRESOLVED] else CLEAR
     return dict(model=scene.model, state=state.name, limit_mm3=limit, result=result,
                 bodies=len(parts), **found, excluded=dict(state.excluded))
+
+
+def _rest_depth(first, second):
+    """mm one of the two must give where they stand: the narrowest side of what
+    they share, of the worst piece of it."""
+    if first.shape is None and second.shape is None:
+        boxes = [[max(first.bounds[i], second.bounds[i]) for i in (0, 2, 4)]
+                 + [min(first.bounds[i + 1], second.bounds[i + 1]) for i in (0, 2, 4)]]
+    else:
+        from .probe import NOISE_MM3, _mesh
+        boxes = [piece.bounding_box() for piece in (_mesh(first)[0] ^ _mesh(second)[0]).decompose()
+                 if piece.volume() > NOISE_MM3]
+    return round(max((min(box[i + 3] - box[i] for i in range(3)) for box in boxes), default=0.0), 2)
 
 
 def overlap_at_rest(first, second, limit):

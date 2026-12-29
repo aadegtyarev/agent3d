@@ -45,7 +45,7 @@ Do not draw them: screws, nuts, washers, heat-set inserts and bearings to standa
 uv add "bd_warehouse @ git+https://github.com/gumyr/bd_warehouse@27da3e2a1c9377f7731a4931f0e45a2f0751b9ed"
 ```
 
-For a screw, return the shape from a function and give it to `Screw(..., shape=screw())`: the tool derives the place, the states and the access from [the record](check.md#screws).
+For a screw, return the shape from a function and give it to `Screw(..., shape=screw())`: the tool derives the place, the states and the access from [the record](declare.md#screws).
 
 ```python
 import build123d as bd

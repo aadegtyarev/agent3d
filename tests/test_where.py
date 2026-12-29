@@ -117,7 +117,8 @@ class Where(unittest.TestCase):
         for names in (("a", "b"), ("b", "a")):  # the order of the pair follows the shapes
             parts = (cad.solid(names[0], core), cad.solid(names[1], cage))
             solids = {part.id: part.shape for part in parts}
-            answer = apart.answer(Scene("m", parts), State("s", installed=("a", "b")), [], workers=1)
+            answer = apart.answer(Scene("m", parts), State("s", installed=("a", "b")), [], workers=1,
+                                 search=True)
             self.assertTrue(answer["witnesses"])
             for row in answer["witnesses"]:
                 travel = cad.cad.Location(along(row["axis"], row["offset_mm"]))

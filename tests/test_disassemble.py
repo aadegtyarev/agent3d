@@ -180,7 +180,7 @@ def taken_apart(parts, turn, station=None, pairs=()):
     if station is not None:
         made.append(cad.solid("station", station, body))
     state = State("s", installed=tuple(part.id for part in made))
-    return answer(Scene("m", tuple(made), pairs=pairs), state, [], workers=1)
+    return answer(Scene("m", tuple(made), pairs=pairs), state, [], workers=1, search=True)
 
 
 def in_brief(record):

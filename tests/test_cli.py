@@ -424,11 +424,11 @@ def load():
 
     def test_a_run_checks_every_state_and_prints_what_is_not_clear(self):
         out = self.run_all()
-        self.assertEqual(out["results"], {"apart:whole": "blocked", "assembled:whole": "blocked",
+        self.assertEqual(out["results"], {"apart:whole": "unknown", "assembled:whole": "blocked",
                                           "b": "blocked"})
         self.assertEqual([(row["request"], row["bodies"]) for row in out["problems"]],
-                         [("apart:whole", ["a", "b"]), ("assembled:whole", ["a", "b"]),
-                          ("b", ["b", "a"])])
+                         [("assembled:whole", ["a", "b"]), ("b", ["b", "a"]),
+                          ("apart:whole", ["a", "b"])])
 
     def test_a_found_overlap_is_carried_over_and_checked_again_after_an_edit(self):
         with tempfile.TemporaryDirectory() as temp:

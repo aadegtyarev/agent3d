@@ -358,6 +358,8 @@ def _orders(args, scene, states, requests, name):
                                            paths_of=project.declared(requests))}
     elif name:
         asked = {project.APART + name: asked[project.APART + name]}
+    # What is drawn is the whole order, so what `check` leaves out is searched here.
+    asked = {key: dict(one, search=True) for key, one in asked.items()}
     return runner.run_requests(scene, states, asked, **options(args)).values()
 
 

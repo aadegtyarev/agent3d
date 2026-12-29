@@ -2,6 +2,15 @@
 
 [Guide](../project-guide.md)
 
+**A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up.
+
+## 29.12.2026: check is faster and shorter
+
+- `check` **no longer searches a way of two moves** (a short shift, then straight out). A part that does not leave straight is a knot with `result` `unknown` (was `blocked`), saying so. If `agent3d disassemble --state NAME` finds the way, declare it as a path of a request: `check` takes declared paths. Without that an order that was `good_to_print` may be no longer. `disassemble`, the page of `view` and `picture --assembly` search as before.
+- The **text** of `check` is one line per fault ([the answer](check.md#the-answer)); JSON keeps every row. A script must read JSON, not the text.
+- New key `declared_overlaps` (and `ask` in it and in `snapped`): pairs declared `glued`, `slides`, `snaps` or `mated` that overlap where they stand, with `depth_mm`. Look at each; write the meant length, such as `0.8 mm`, in `why`.
+- Screws, turns, pairs, `mated` and `base_mm` moved from `check.md` to [declare.md](declare.md).
+
 After every update do a full run with `--report`: `changes` shows which answers became different. Newest first.
 
 ## 29.12.2026: slice with PrusaSlicer, two printers
@@ -57,7 +66,7 @@ After every update do a full run with `--report`: `changes` shows which answers 
 ## 28.12.2026: where a gap is short, and what a trial found
 
 - A row of a short gap says [`at`](check.md#the-answer), the middle of its narrowest place.
-- A `Screw` whose end stands out of a nut drawn with its tapping hole is no longer held by it: `apart:` and paths that take the screw out by itself [may turn from blocked or at risk to clear](check.md#screws). Draw the thread as it is. A head that runs into its own `into` is still found.
+- A `Screw` whose end stands out of a nut drawn with its tapping hole is no longer held by it: `apart:` and paths that take the screw out by itself [may turn from blocked or at risk to clear](declare.md#screws). Draw the thread as it is. A head that runs into its own `into` is still found.
 - `check` and `strength` make the folder of `--report` (and `--fields`) before computing.
 - `from agent3d import Pair`; [`cad.moved`](model3d.md) takes `id` and says what it takes.
 
@@ -84,7 +93,7 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 ## 27.12.2026: a screw along any direction
 
-- [`Screw.axis`](check.md#screws) takes any vector: replace screws drawn as bodies, their `snaps` pairs and the bodies standing in for the screwdriver by records. With a tilted screw, disassembly also moves every body along its direction, both ways. Models with screws along the axes answer as before.
+- [`Screw.axis`](declare.md#screws) takes any vector: replace screws drawn as bodies, their `snaps` pairs and the bodies standing in for the screwdriver by records. With a tilted screw, disassembly also moves every body along its direction, both ways. Models with screws along the axes answer as before.
 
 ## 27.12.2026: `route` proposes a way for a wire
 
@@ -116,7 +125,7 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 - **Also asked:** a declared `group` is taken apart itself once it is out, and a state is asked apart unless another answers for all of it (in `results`: `in apart:…`). `glued` pairs join everything they chain into one body; a Pair of a body with itself is refused. `good_to_print` is false while something is `left_out`.
 
-- **A full `check` of an existing project will suddenly get new problems.** It adds a request [`apart:state`](check.md#does-it-come-apart) for the states that hold most: bodies without a way out, and short or unknown gaps met on the way out, one row per move; gaps above 0 beside a body never measured go to `measure_first` instead (most often flat contacts that slide, and gaps meant by design: say those as `Pair(…, "slides", …)`). A sealed housing drawn in one piece with parts inside is `blocked`. Nothing you checked before changed its answer. Settle each row: change the design, measure, or [say what the two are to each other](check.md#how-two-bodies-part-anyway) in the new `Scene(pairs=…)`: `glued`, `slides`, `snaps`, and `accepted` with the `gap_mm` you keep (move here what you accepted in comments). A path of several moves that a request of yours declares is [a way out](check.md#the-moves-it-tries).
+- **A full `check` of an existing project will suddenly get new problems.** It adds a request [`apart:state`](check.md#does-it-come-apart) for the states that hold most: bodies without a way out, and short or unknown gaps met on the way out, one row per move; gaps above 0 beside a body never measured go to `measure_first` instead (most often flat contacts that slide, and gaps meant by design: say those as `Pair(…, "slides", …)`). A sealed housing drawn in one piece with parts inside is `blocked`. Nothing you checked before changed its answer. Settle each row: change the design, measure, or [say what the two are to each other](declare.md#how-two-bodies-part-anyway) in the new `Scene(pairs=…)`: `glued`, `slides`, `snaps`, and `accepted` with the `gap_mm` you keep (move here what you accepted in comments). A path of several moves that a request of yours declares is [a way out](check.md#the-moves-it-tries).
 - The first full run takes longer, seconds to a minute or more with dozens of bodies; later runs only judge what changed. Add `.cache/` to `.gitignore` if it is not there.
 - New [`check --stage look|layout`](check.md#stages) for an early design: the answer says what was not checked.
 - `disassemble` names `knots`, takes two bodies that hold each other together, and finds ways of [several moves](check.md#the-moves-it-tries); a step may hold `moves` and `request`.
@@ -124,7 +133,7 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 ## 27.12.2026: a base for one pair
 
-- New [`Body(base_mm={ID: (mm, why)})`](check.md#a-base-for-one-pair): where a long part touches another over a short place, the pair may count shrinkage over the length you name. Without it answers do not change. `check` and `disassemble` list the bases in `declared_bases`.
+- New [`Body(base_mm={ID: (mm, why)})`](declare.md#a-base-for-one-pair): where a long part touches another over a short place, the pair may count shrinkage over the length you name. Without it answers do not change. `check` and `disassemble` list the bases in `declared_bases`.
 
 ## 27.12.2026: the colour of the plastic
 
@@ -190,7 +199,7 @@ After every update do a full run with `--report`: `changes` shows which answers 
 ## 27.12.2026: seats a move leaves, `mated` on a path
 
 - **A part lifted off its support is no longer `at_risk` with `gap_mm: 0`** on a straight path of `check` and in `disassemble`: the gap is measured once the move has left the seat ([how](check.md#how-a-pair-is-judged)). Before you drop an accepted `at_risk` of such a seat, look at its row in `seats` (`check --request NAME`): `required_mm` says how low a lip or a rib beside the seat stays unseen ([limits](check.md#how-a-pair-is-judged)); look for one in the model. Where a pair is still `at_risk`, its `gap_mm` is now a real shortage.
-- **`mated` acts on straight paths of `check`** ([how](check.md#overlaps-as-assembled-and-mated)): a pair that comes apart is free, one that drags through the other is `at_risk`, one whose overlap grows is `blocked`. Remove a body from `excluded` of a state where it was excluded only because its `mated` overlap locked a move. A screw moved alone comes out of its thread along its axis; anything else moved against a thread is `blocked`, as before. [`disassemble`](disassemble.md) takes a pair apart only when nothing new is passed at all (before: up to 1 % more than at rest). [`challenge`](challenge.md) does not challenge mated pairs.
+- **`mated` acts on straight paths of `check`** ([how](declare.md#overlaps-as-assembled-and-mated)): a pair that comes apart is free, one that drags through the other is `at_risk`, one whose overlap grows is `blocked`. Remove a body from `excluded` of a state where it was excluded only because its `mated` overlap locked a move. A screw moved alone comes out of its thread along its axis; anything else moved against a thread is `blocked`, as before. [`disassemble`](disassemble.md) takes a pair apart only when nothing new is passed at all (before: up to 1 % more than at rest). [`challenge`](challenge.md) does not challenge mated pairs.
 
 ## 27.12.2026: wires
 
@@ -247,7 +256,7 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 - [`SHEETS`](picture.md#sheets-of-several-views) in `model3d.py` and repeated `--from` put several labelled views on one sheet. Replace your own sheet scripts with them. `agent3d list` names the sheets in `sheets`.
 - **The command `sheets` is now [`agent3d drawings`](drawings.md)**, so as not to confuse it with sheets of pictures. Change it in `AGENTS.md`, CI and scripts. The answer key `sheets` became `drawings`, the default folder `<model>-drawings`, the module `agent3d.drawings`.
-- `Step` got `angle_deg`, `about`, `turn_axis`: [paths with turning](check.md#paths-with-turning). Straight paths and their answers did not change.
+- `Step` got `angle_deg`, `about`, `turn_axis`: [paths with turning](declare.md#paths-with-turning). Straight paths and their answers did not change.
 - A wrong step of a path (bad axis, no travel, `about` without `angle_deg`) is now rejected when the project is read, naming the request, path and step number.
 - In the answer over all models with `--report` the folder is named once, in `report`; `notes` no longer holds the reports of the models.
 - The first run after an update computes everything again.
@@ -349,6 +358,6 @@ From the root of the project:
 Names here are the current ones.
 
 - **27.12.2026:** touching of turned bodies no longer gives `unknown` "the triangles overlap and the solids do not" (recalculate such reports and remove workaround gaps and turns); new [`rest`](rest.md), [`drawings`](drawings.md) and [`challenge`](challenge.md); `free` in strength now names every body without a rigid path to the ground, those held by stops only too.
-- **26.12.2026:** do not trust earlier `clear`s for moving round or filleted bodies, check again: an old version could pass a body through a wall. New `assembled:` requests, `disassemble`, `measure_first` and the [`Screw`](check.md#screws) record. To move to it, make a record per screw with its old ID and remove its body, its lines in `installed` and `mated`, its screwdriver access requests and its `Joint`s; keep it in `absent` of states where it is out. Describing by hand still works.
+- **26.12.2026:** do not trust earlier `clear`s for moving round or filleted bodies, check again: an old version could pass a body through a wall. New `assembled:` requests, `disassemble`, `measure_first` and the [`Screw`](declare.md#screws) record. To move to it, make a record per screw with its old ID and remove its body, its lines in `installed` and `mated`, its screwdriver access requests and its `Joint`s; keep it in `absent` of states where it is out. Describing by hand still works.
 - **26.12.2026, strength:** joined bodies are computed together if one is joined to the ground, so declare everything that holds each body of the group; patches of joints are checked (patches of one body with common nodes are allowed only across the thickness of a layer, a support's patch must not reach joints and stops); a stop waits for its gap for one body too, so do not trust earlier `within_limit` for bodies with a stop; a gap that disagrees with the geometry is `unknown` and the direction of a stop comes from the faces (check `direction`); joints are in `joints`, the top-level `stop` and `gap` are gone.
 - Take bought parts from [ready sets](parts.md#fasteners-and-bearings), screws with the full diameter of the shank.

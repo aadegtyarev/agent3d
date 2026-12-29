@@ -60,13 +60,14 @@ def unloadable(error):
     return Refusal(BAD_REQUEST, reason)
 
 
-def emit(record, *, readable, refused=False, full=False):
+def emit(record, *, readable, refused=False, full=False, brief=None):
     """JSON on stdout, or text: an answer on stdout, a refusal on stderr."""
     stream = sys.stderr if refused and readable else sys.stdout
     if readable:
         colour = stream.isatty() and "NO_COLOR" not in os.environ
         width = shutil.get_terminal_size((80, 24)).columns
         shown = json.loads(json.dumps(record))  # the very JSON that --json prints
+        shown = brief(shown) if brief else shown  # a command may say it shorter
         print(render.text(shown, width, colour, None if full else render.LIMIT), file=stream)
         return
     print(json.dumps(record, ensure_ascii=False, indent=2), file=stream)
@@ -116,5 +117,6 @@ def run_command(command, args, *, readable):
              readable=readable, refused=True)
         return BAD_REQUEST
     record, code = out if isinstance(out, tuple) else (out, ANSWERED)
-    emit(record, readable=readable, full=getattr(args, "full", False))
+    emit(record, readable=readable, full=getattr(args, "full", False),
+         brief=getattr(args, "brief", None))
     return code

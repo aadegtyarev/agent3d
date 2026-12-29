@@ -28,7 +28,7 @@
 | `electronics` | `True` or `False`: is it one of the electronics that [the page](picture.md#the-buttons-of-views) can show alone; without it the page tells by wires, board material and `power_w`. Changing it recalculates nothing |
 | `color` | `"#c8403c"`, the colour in [picture and view](picture.md); without it a palette colour that tells neighbours apart. Changing it recalculates nothing |
 | `print_color` | `"#f4f4f2"`, the colour of the plastic where `color` only tells bodies apart in pictures; without it `color`. [Plates](printing.md#export-3mf) and `parts` go by it |
-| `base_mm` | `{ID: (mm, why)}`: [a shorter length for shrinkage in one pair](check.md#a-base-for-one-pair) |
+| `base_mm` | `{ID: (mm, why)}`: [a shorter length for shrinkage in one pair](declare.md#a-base-for-one-pair) |
 | `mass_g`, `fill` | weighed or datasheet mass; without it `fill`, the share of the volume filled with material (0…1), or `print_settings`. Needed for masses only, as in [`rest`](rest.md) |
 | `print_settings` | walls, solid layers and infill of a printed body, instead of `fill`: [printing](printing.md#print-settings-of-a-body) |
 | `measured` | `False`: the size or position is not measured, so 1 mm (or your `unmeasured_mm`) is added to the required clearance |
@@ -52,9 +52,9 @@ A state speaks of every body of the scene, otherwise it is rejected:
 
 A body that is in place but is no obstacle (a wire that leaves with its module) is also named in `excluded`, with the reason.
 
-Each state gets an [`assembled:` request](check.md#overlaps-as-assembled-and-mated) by itself. Bodies that overlap on purpose are named in [`mated`](check.md#overlaps-as-assembled-and-mated).
+Each state gets an [`assembled:` request](declare.md#overlaps-as-assembled-and-mated) by itself. Bodies that overlap on purpose are named in [`mated`](declare.md#overlaps-as-assembled-and-mated).
 
-The states that hold most are also [taken apart](check.md#does-it-come-apart). What two bodies are to each other (glued, sliding, snapping, [held](check.md#is-every-part-held) by something not drawn) is said once in `Scene(pairs=…)`, see [pairs](check.md#how-two-bodies-part-anyway): a glued or sliding pair touches: no clearance is asked of it, an overlap is still a finding unless it is in `mated`.
+The states that hold most are also [taken apart](check.md#does-it-come-apart). What two bodies are to each other (glued, sliding, snapping, [held](check.md#is-every-part-held) by something not drawn) is said once in `Scene(pairs=…)`, see [pairs](declare.md#how-two-bodies-part-anyway): a glued or sliding pair touches: no clearance is asked of it, an overlap is still a finding unless it is in `mated`.
 
 ## A body's shape in a state
 
@@ -105,11 +105,11 @@ A path is an `Operation(name, steps)`.
 
 - `Step("+Z", 30)` is a straight move of 30 mm.
 - `mode="shift"` only repositions the group. The shift itself is not checked, its end is checked by the next step, so a path cannot end with a shift.
-- A step with `angle_deg` [turns](check.md#paths-with-turning).
+- A step with `angle_deg` [turns](declare.md#paths-with-turning).
 
 ## Screws
 
-Declare each screw once, as a [`Screw` record](check.md#screws) in `Scene.screws`.
+Declare each screw once, as a [`Screw` record](declare.md#screws) in `Scene.screws`.
 
 ## The printer
 
@@ -148,7 +148,7 @@ VARIANTS = {"board_thicker": [dict(instance="board", axis="+Z", grow_mm=3.0)],
 
 - An edit names a body, a signed axis and either `grow_mm` or `move_mm`.
 - `move_mm` moves any body; `grow_mm` only a body that is exactly a box.
-- One edit per body in a variant. A [screw](check.md#screws) cannot be edited.
+- One edit per body in a variant. A [screw](declare.md#screws) cannot be edited.
 - The answer is about the edited build; [`check`](check.md#variants) also says what differs from the ordinary one.
 
 **Sizes as parameters.** `assemble(params)` returns the same `(scene, states, requests)` as `load()`; `PARAMETERS = {name: description}` is what `list` shows. It is run with [`--params`](cli.md#another-build---params):

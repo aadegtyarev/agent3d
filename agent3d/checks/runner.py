@@ -82,7 +82,7 @@ def run_requests(scene, states, requests, *, workers=WORKERS, timeout=TIMEOUT):
             files[request["kept"]] = Kept(request["kept"])
         found[name] = apart.answer(in_state(scene, state), state, request["apart"],
                                    requested=request["paths_of"], kept=files[request["kept"]],
-                                   whole=request["whole"],
+                                   whole=request["whole"], search=request.get("search", False),
                                    workers=workers, timeout=timeout)
         if request.get("stands_for"):
             found[name]["stands_for"] = request["stands_for"]

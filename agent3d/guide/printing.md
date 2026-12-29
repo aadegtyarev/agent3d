@@ -143,6 +143,6 @@ Per plate: `file`, `time_min`, `grams` (the slicer's), `estimated_g` (ours, when
 
 ## parts
 
-`print`: the printed parts with count, material, mass, size and, where declared, `print_settings`. Mass is as [`rest`](rest.md) takes it, else empty; it is not the slicer's estimate. `buy`: [screws](check.md#screws) by size, and bodies with `made="bought"`. `other`: machined bodies and bodies with no `made`. The same lists go into a CSV file for a spreadsheet (`--out`, default `<model>-parts.csv`), bodies separated by `; `.
+`print`: the printed parts with count, material, mass, size and, where declared, `print_settings`. Mass is as [`rest`](rest.md) takes it, else empty; it is not the slicer's estimate. `buy`: [screws](declare.md#screws) by size, and bodies with `made="bought"`. `other`: machined bodies and bodies with no `made`. The same lists go into a CSV file for a spreadsheet (`--out`, default `<model>-parts.csv`), bodies separated by `; `.
 
 Identical parts are counted together: the same solid moved, or turned by a move of the CAD model (`shape.moved`, `Pos`, `Rot`). Copies built apart in another turn, mirrored parts and boxes turned by their sizes are separate lines.

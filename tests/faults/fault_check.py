@@ -201,7 +201,7 @@ def plug_in_socket(hook):
     plug = cad.box(2, 12, 2, 8, 2, 8)
     return product([solid("socket", socket), solid("plug", plug)],
                    move("pull", ("plug",), Step("+X", 20)),
-                   mated={("plug", "socket"): "pressed in"})
+                   mated={("plug", "socket"): "pressed in 3 mm"})
 
 
 def clip_in_wall(depth):
@@ -298,7 +298,7 @@ def plug_through_web(web):
         socket += cad.box(0, 14, 0, 10, 11, 12) + cad.box(13, 13 + web, 0, 10, 6, 11)
     plug = cad.box(2, 12, 2, 8, 2, 8)
     return product([solid("socket", socket), solid("plug", plug)],
-                   move("pull", ("plug",), Step("+X", 20)), mated={("plug", "socket"): "pressed"})
+                   move("pull", ("plug",), Step("+X", 20)), mated={("plug", "socket"): "pressed 3 mm in"})
 
 
 OPEN = hit("open", "at_risk", "lid", "tray")
@@ -315,16 +315,38 @@ def board_from(source):
     return product([box("plate", 0, 20, 0, 20, 0, 2), box("board", 2, 18, 2, 18, 2, 4, bought)])
 
 
+def declared_switch(over):
+    """A switch in a tray, meant to touch (`mated`): `over` mm of it are in the
+    wall, or that much room beside it with a negative number."""
+    tray = cad.box(0, 30, 0, 20, 0, 15) - cad.box(2, 28, 2, 18, 2, 16)
+    return product([solid("tray", tray), box("switch", 2 - over, 12 - over, 6, 14, 2, 8)],
+                   mated={("switch", "tray"): "the switch sits in its bay"})
+
+
+def lipped_cup(lip):
+    """A cup under an open case, `lip` mm of one wall under its flange: off only
+    by a short shift, which `check` does not search."""
+    case = cad.box(0, 30, 0, 20, 0, 12) - cad.box(2, 28, 2, 18, -1, 10)
+    if lip:
+        case += cad.box(2, 2 + lip, 2, 18, 0, 1)
+    cup = cad.box(4, 26, 4, 16, 1, 6) + cad.box(3, 27, 4, 16, 1, 2)
+    return product([solid("case", case), solid("cup", cup)],
+                   pairs=(Pair("cup", "case", "held", "its weight"),))
+
+
 CASES = [
+    Case("declared_overlap_named", "check", declared_switch, -2, 0.8, ("declared", "switch")),
+    Case("off_by_two_moves_only", "check", lipped_cup, 0, 2,
+         ("apart:closed", "unknown", frozenset({"cup", "case"}))),
     Case("power_of_no_body", "check", powered, "main.REL1", "REL1",
          ("refused", "ValueError: state 'closed', power_w of 'REL1': the scene does not have "
                      "it; the nearest: main.REL1")),
     Case("caught_in_shell", "check", caught_in_shell, 0, 2,
-         hit("apart:closed", "blocked", "cup", "shell")),
+         hit("apart:closed", "unknown", "cup", "shell")),
     Case("glued_sunk_into_base", "check", glued_sunk, 0, 0.5,
          hit("assembled:closed", "blocked", "tape", "base")),
     Case("walled_in_group", "check", walled_in_group, 40, 33,
-         hit("apart:closed", "blocked", "core", "shell")),
+         hit("apart:closed", "unknown", "core", "shell")),
     Case("accepted_gap_narrower", "check", accepted_gap, 0.5, 0.3,
          hit("out", "at_risk", "slider", "rib")),
     Case("slider_in_rail", "check", drawn_into_rail, 0, 0.5,

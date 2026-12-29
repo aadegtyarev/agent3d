@@ -74,8 +74,9 @@ def _wrap(first, rest, width):
 def _cut(items, style):
     """(the items to show, the line that says how many more there are). Records
     of something that did not pass are all shown."""
-    failed = any(isinstance(one, dict) and str(one.get("result", one.get("status")))
-                 in COLOURS.keys() - set(PASSED) for one in items)
+    words = [one.get("result", one.get("status")) if isinstance(one, dict)
+             else str(one).split(" ")[0].rstrip(":") for one in items]
+    failed = any(str(word) in COLOURS.keys() - set(PASSED) for word in words)
     if failed or style.limit is None or len(items) <= style.limit:
         return items, []
     return items[:style.limit], [f"... {len(items) - style.limit} more, --json shows all"]

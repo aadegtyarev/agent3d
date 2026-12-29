@@ -58,7 +58,7 @@ requests = {"plug": dict(state="wired", group=("plug",), limit_mm3=0,
                          paths=[Operation("out", (Step("-X", 15),))])}
 ```
 
-The `Body` keeps it out of `left_out`, the `held` pair out of `not_held`. Name it in `absent` of the other states. A plug that goes into its socket overlaps it: add `("plug", "main.J1")` to the state's `mated`. A gap to a neighbour that is meant, as to the board's edge beside it, is [accepted](check.md#how-two-bodies-part-anyway) with its number.
+The `Body` keeps it out of `left_out`, the `held` pair out of `not_held`. Name it in `absent` of the other states. A plug that goes into its socket overlaps it: add `("plug", "main.J1")` to the state's `mated`. A gap to a neighbour that is meant, as to the board's edge beside it, is [accepted](declare.md#how-two-bodies-part-anyway) with its number.
 
 ## What is on the board
 

@@ -64,7 +64,7 @@ Joint(a="base", kind="support", at=((0.0, 10.0, 5.0), 12.0))  # the ground
 - **A rigid joint** moves a patch on each body as one hard pad: the stress under it and right next to it is not computed, **so draw a wide glued area as one body**. A patch takes all faces within the radius, side faces too; a face that two joints reach (two sides of a thin layer) goes to the nearer one. Two joints on one area, and a joint on the patch of a support, are `unknown`.
 - **In the answer** (`joints`): `with`, `kind`, `force_n`, `moment_n_mm` about the point `at`: what the joint does to this body. For a stop `at` is the centre of pressure, with `bears`, `direction` (the outward normal the body leans along) and `gap`. **`free`**: bodies that can slide although the load is balanced: check that this is intended.
 - **Groups with dozens of screws:** use `--mesh-mm 3` or coarser. A 120×80 lid on a box at 2 mm takes about 2 minutes.
-- Strength does not check the thickness in `Screw.through`: first `screw:ID` in [`check`](check.md#screws) must be `clear`.
+- Strength does not check the thickness in `Screw.through`: first `screw:ID` in [`check`](declare.md#screws) must be `clear`.
 
 ## Running
 

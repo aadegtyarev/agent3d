@@ -2,6 +2,7 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
+import re
 from pathlib import Path
 
 from agent3d import project, report
@@ -17,12 +18,14 @@ from agent3d.common import build, command_line, one_model, select
 from agent3d.forking import WORKERS
 from agent3d.render import scalar
 from agent3d.wires import RESERVE_MM
+from .brief import brief
 
 LIMITATION = ("The check covers the swept volume of the moving body against the "
               "installed obstacles of this state; an assembled: answer covers "
               "overlaps of the bodies where they stand; apart: straight moves along the "
-              "axes, no hands or tools. The accuracy of the CAD kernel is not "
-              "established.")
+              "axes and the declared paths (a way of two moves is searched by agent3d "
+              "disassemble, not here), no hands or tools. The accuracy of the CAD kernel "
+              "is not established.")
 DOUBT = ("Only overlaps are challenged: not the measured gaps, not the required margin, "
          "not how a screw sits, not mated pairs. The exact solids are placed along the free paths in "
          "steps of step_mm where they are close: an overlap that lasts for less of the "
@@ -69,6 +72,7 @@ STAGES = {"look": (lambda name, request: name.startswith(project.ASSEMBLED),
 
 def check(args):
     module = project.open_project(args.project)
+    args.brief = None if args.request else brief  # --request: the whole answer
     if args.model is not None or not hasattr(module, "MODELS"):
         return _run_model(module, args)[0]
     one_model(module, args, "request", "variant")
@@ -159,7 +163,8 @@ def _answer(args, scene, current, earlier):
     return {**project.head(args, scene), "summary": current["summary"],
             "problems": _problems(current["results"]),
             **_not_printable(current["results"]),
-            **accepted_pairs(current["results"]), **_snapped(current["results"]),
+            **accepted_pairs(current["results"]), **_declared_overlaps(current["results"]),
+            **_snapped(current["results"]),
             **_not_held(current["results"]),
             **({"never_installed": current["never_installed"]}
                if current["never_installed"] else {}),
@@ -205,8 +210,28 @@ def _snapped(records):
     for name, record in records.items():
         for step in record.get("steps", ()):
             for row in step.get("snapped", ()):
-                found.setdefault(tuple(sorted(row["bodies"])), dict(request=name, **row))
+                found.setdefault(tuple(sorted(row["bodies"])),
+                                 dict(request=name, **row, **_ask(row["why"])))
     return {"snapped": list(found.values())} if found else {}
+
+
+def _declared_overlaps(records):
+    """The pairs that the project declares meant and that overlap where they
+    stand, one row per pair: a declaration hides no depth."""
+    found = {}
+    for name, record in records.items():
+        for row in (*record.get("witnesses", ()), *record.get("mated", ())):
+            if "declared" in row:
+                found.setdefault(tuple(sorted(row["bodies"])), dict(
+                    request=name, bodies=row["bodies"], declared=row["declared"],
+                    why=row["why"], depth_mm=row["depth_mm"],
+                    overlap_mm3=round(row["overlap_mm3"], 3), **_ask(row["why"])))
+    return {"declared_overlaps": list(found.values())} if found else {}
+
+
+def _ask(why):
+    """What to ask about an overlap whose why gives no length."""
+    return {} if re.search(r"\d ?mm\b", why) else {"ask": "is it meant? measure or confirm"}
 
 
 def _not_held(records):

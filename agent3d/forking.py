@@ -9,7 +9,8 @@ thread while children are forked.
 import multiprocessing
 import os
 import sys
-from concurrent.futures import ProcessPoolExecutor, as_completed
+import time
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from contextlib import contextmanager
 
 WORKERS = min(8, os.cpu_count() or 1)
@@ -17,20 +18,30 @@ WORKERS = min(8, os.cpu_count() or 1)
 # Inherited by the children, so the function needs no pickling.
 _FUNCTION = None
 _SAID = set()
+QUIET_S = 20
+"""a stage says where it is after this long without a line"""
+_last = 0.0
 
 
 def say(stage, detail=""):
     """One line on stderr, once per stage of a run: what is being done."""
+    global _last
     if stage not in _SAID:
         _SAID.add(stage)
+        _last = time.monotonic()
         print(f"agent3d: {stage}{detail}", file=sys.stderr, flush=True)
 
 
 def progress(done, total, what):
     """One line on stderr that a person watching a long run sees change; where
-    nobody watches, only that the stage has begun."""
-    if total > 1 and not sys.stderr.isatty():
-        say(what, f": {total}")
+    nobody watches, that the stage has begun and then a line every QUIET_S."""
+    global _last
+    if not sys.stderr.isatty():
+        if total > 1:
+            say(what, f": {total}")
+        if time.monotonic() - _last >= QUIET_S:
+            _last = time.monotonic()
+            print(f"agent3d: {what}: {done} of {total} done", file=sys.stderr, flush=True)
     elif total > 1:
         print(f"\r{what}: {done} of {total} done, {total - done} left ", end="\n" if
               done == total else "", file=sys.stderr, flush=True)
@@ -51,9 +62,9 @@ def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
                 runs = {pool.submit(_call, name): name for name in names}
                 progress(0, len(runs), what)
                 done = {}
-                for number, run in enumerate(as_completed(runs, timeout=timeout), 1):
+                for run in _as_they_end(runs, timeout, lambda: progress(len(done), len(runs), what)):
                     done[runs[run]] = run.result()
-                    progress(number, len(runs), what)
+                    progress(len(done), len(runs), what)
                 return {name: done[name] for name in names}
             except TimeoutError:
                 for child in multiprocessing.active_children():
@@ -63,6 +74,20 @@ def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
                 pool.shutdown(cancel_futures=True)
     finally:
         _FUNCTION = None
+
+
+def _as_they_end(runs, timeout, waiting):
+    """as_completed that also calls `waiting` every QUIET_S with nothing ended."""
+    end = time.monotonic() + timeout if timeout else float("inf")
+    pending = set(runs)
+    while pending:
+        ready, pending = wait(pending, min(QUIET_S, max(end - time.monotonic(), 0)),
+                              return_when=FIRST_COMPLETED)
+        if not ready:
+            if time.monotonic() >= end:
+                raise TimeoutError
+            waiting()
+        yield from ready
 
 
 def _one_thread():

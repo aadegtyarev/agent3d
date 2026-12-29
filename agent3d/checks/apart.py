@@ -23,6 +23,7 @@ from .pairs import STILL, Kept, Pairs
 from .paths import Paths
 
 NO_WAY = "no straight way out along the axes found"
+NOT_SEARCHED = "a way of two moves is not searched here: agent3d disassemble"
 HOLDS = ("snaps", "held")
 """the Pairs that keep a part on; what is glued moves as one with it"""
 WIRE_LEFT = "a wire"
@@ -41,18 +42,18 @@ def held(scene, state):
 
 
 def answer(scene, state, groups, *, requested=(), kept=None, whole=True, workers=WORKERS,
-           timeout=None):
+           timeout=None, search=False):
     """The record of one state: steps, stuck and knots, and the bad pairs as
     rows of evidence; of a whole product also what nothing holds. scene is the
     one in the state."""
     order, steps, stuck, found, pairs, paths = _taken(
-        scene, state, groups, requested, kept, workers=workers, timeout=timeout)
+        scene, state, groups, requested, kept, search, workers=workers, timeout=timeout)
     loose = _not_held(scene, state, order, groups, pairs, paths) if whole else []
     left_out = _left_out(scene, state, order)
     gaps, accepted = _gap_rows(scene, order, steps, pairs, paths)
     # A gap that only a measurement settles is not a problem of the design.
     unmeasured = [row for result, row in gaps if result == AT_RISK and waits_for_a_size(row)]
-    rows = [*_knot_rows(found), *(one for one in gaps if one[1] not in unmeasured)]
+    rows = [*_knot_rows(found, search), *(one for one in gaps if one[1] not in unmeasured)]
     by_kind = {kind: [row for result, row in rows if result == wanted] for kind, wanted in
                (("witnesses", BLOCKED), ("unresolved", UNKNOWN), ("risks", AT_RISK))}
     result = next((result for kind, result in (("witnesses", BLOCKED), ("unresolved", UNKNOWN),
@@ -72,11 +73,11 @@ def answer(scene, state, groups, *, requested=(), kept=None, whole=True, workers
 def disassemble(scene, state, groups, *, requested=(), workers=WORKERS, timeout=None):
     """(the steps in order, what blocks the bodies that are left, the knots).
     requested is (name, group, operation) of the paths of the project."""
-    return _taken(in_state(scene, state), state, groups, requested, None,
+    return _taken(in_state(scene, state), state, groups, requested, None, True,
                   workers=workers, timeout=timeout)[1:4]
 
 
-def _taken(scene, state, groups, requested, kept, **running):
+def _taken(scene, state, groups, requested, kept, search, **running):
     """(the bodies asked about, steps, stuck, knots, their pairs, their paths)."""
     order = held(scene, state)
     state = replace(state, excluded={**state.excluded, **dict.fromkeys(
@@ -85,7 +86,8 @@ def _taken(scene, state, groups, requested, kept, **running):
     candidates = _candidates(order, groups, unit)
     kept = kept or Kept(None)
     pairs = Pairs(scene, state, order, kept=kept, **running)
-    paths = Paths(scene, state, order, requested, unit, prints=pairs.prints, kept=kept, **running)
+    paths = Paths(scene, state, order, requested, unit, prints=pairs.prints, kept=kept,
+                  search=search, **running)
     taken = lambda: knots.solve(order, candidates, pairs.computed, giving(scene), unit, paths)
     steps, stuck, found = taken()
     pairs.judge_gaps(_free_ways(order, steps, stuck, pairs))
@@ -107,12 +109,14 @@ def _not_held(scene, state, order, groups, pairs, paths):
     ties = [{p.part, p.to} for p in scene.pairs if p.kind in HOLDS] + list(map(set, state.mated))
     ties = [tie for tie in ties if tie <= set(order)]
     found, named = [], set()
-    for group in _candidates(order, groups, unit):
+    asked = _candidates(order, groups, unit)
+    ways_of = pairs.computed(asked)
+    more = {**paths.requested(), **paths.slanted(asked)}  # at once, side by side
+    for group in asked:
         bodies = set(group)
         if bodies & base or biggest(group) <= named or any(len(tie & bodies) == 1 for tie in ties):
             continue
-        ways = {axis: way for (_, axis), way in pairs.computed([group]).items()}
-        more = {**paths.requested(), **paths.slanted([group])}
+        ways = {axis: way for (of, axis), way in ways_of.items() if of == group}
         ways.update((said(name), way) for (of, name), way in more.items() if of == group)
         if leaves := [name for name, way in ways.items() if not way["blocked"]]:
             found.append(dict(bodies=list(group), leaves=leaves))
@@ -154,7 +158,8 @@ def _row(moving, obstacle, way, group, step=1, **evidence):
                 **evidence, **({} if offset is None else {"path_mm": offset}))
 
 
-def _knot_rows(found):
+def _knot_rows(found, search):
+    """A knot of a search that tried no way of two moves is not decided: unknown."""
     for knot in found:
         names = " and ".join(knot["bodies"])
         others = ", ".join(sorted({row["obstacle"] for row in knot["pairs"]}))
@@ -162,10 +167,12 @@ def _knot_rows(found):
             text = f"{names} and {others} hold each other: {NO_WAY} to part them"
         else:
             text = f"{names}: {NO_WAY}; the least in the way is along {said(knot['axis'])}: {others}"
+        if not search:
+            text += f"; {NOT_SEARCHED}"
         for pair in knot["pairs"]:
             why = pair["why"]
             untold = why.startswith("CAD error") or why == "no_pose_witness"
-            yield (UNKNOWN if untold else BLOCKED), _row(
+            yield (UNKNOWN if untold or not search else BLOCKED), _row(
                 pair["moving"], pair["obstacle"], knot, knot["bodies"], knot=text,
                 **({"reason": why} if why != "overlap" else {}),
                 **{key: pair[key] for key in ("overlap_mm3", "offset_mm", "at")

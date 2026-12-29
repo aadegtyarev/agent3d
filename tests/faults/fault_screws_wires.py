@@ -268,7 +268,7 @@ CASES = [
     Case("screw_passes_rib_tilted", "check", tilted_beside_rib, 14.5, 13.05,
          hit("apart:closed", "at_risk", "screw", "rib")),
     Case("screw_under_roof_tilted", "check", tilted_under_roof, 10, 5,
-         hit("apart:closed", "blocked", "screw", "roof")),
+         hit("apart:closed", "unknown", "screw", "roof")),
     Case("tool_by_wall", "check", wall_beside, 0.05, -0.05, sat("blocked", "tool:screw", "wall")),
     # Guide: a thread farther than 0.1 mm from the shank holds nothing.
     Case("thread_in_wide_hole", "check", lambda d: screwed(hole=d), 3.1, 3.3,
@@ -305,9 +305,9 @@ CASES = [
     Case("screw_cannot_get_out", "check", long_screw_short_driver, 36.05, 35.95,
          sat("blocked", "tool:screw", "shelf")),
     Case("end_past_nut", "check", end_past_the_nut, 10, 6,
-         hit("apart:closed", "blocked", "screw", "lid")),
+         hit("apart:closed", "unknown", "screw", "lid")),
     Case("roof_of_nut", "check", roof_of_the_nut, 10, 6.4,
-         hit("apart:closed", "blocked", "screw", "nut")),
+         hit("apart:closed", "unknown", "screw", "nut")),
     Case("flap_sags_over_screw", "check", flap_over_screw, 0, 8,
          sat("blocked", "tool:screw", "flap")),
 ]

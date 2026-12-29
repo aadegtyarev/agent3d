@@ -12,7 +12,7 @@ Do not write a script or calculate by hand what a command below answers. It meas
 1. Look for `model3d.py` in the project. If it is there, follow the project's `AGENTS.md`, then `uv run agent3d list`: models, states, bodies, requests. What a command says on stderr about the project itself (parts drawn anew by every command, what stops the cache) is worth doing: offer it.
    After an update of agent3d (`uv lock --upgrade-package agent3d && uv sync`) read `guide/updates.md` from the version you had, change `model3d.py` accordingly and renew the project's block in `AGENTS.md`.
 2. If agent3d is not installed (Linux x86-64, [uv](https://docs.astral.sh/uv/), Python 3.12+): `uv add --dev "agent3d @ git+https://github.com/aadegtyarev/agent3d"`, after `uv init --bare` where there is no `pyproject.toml`. It adds a dependency to the project: tell the person.
-3. **Read the guide before the first edit of `model3d.py`.** `uv run agent3d check --help` prints its path; it has a minimal `model3d.py`, the order of work and a block for the project's `AGENTS.md`. The guide belongs to the installed version, so trust it over this page and over your memory. Of the pages in `guide/`, read only that of the command you are about to use.
+3. **Read `project-guide.md` before the first edit of `model3d.py`** (`uv run agent3d check --help` prints its path): a runnable `model3d.py` with STEP bodies, screws, states and ways, and a block for the project's `AGENTS.md`. It and this page are enough for a first `check` of an existing product. The pages in `guide/` are long: open one only when you need that command or rule (`guide/declare.md`: turns, pairs, meant overlaps). A new project never reads `guide/updates.md`. The guide belongs to the installed version, so trust it over this page and your memory.
 
 **Who owns the shape?** If `model3d.py` reads a STEP file, an engineer works on the model in a CAD: run the checks and report what they find, do not redraw or repair the shape in code (`guide/export.md`, "After the hand-over").
 
@@ -58,6 +58,8 @@ While the design is young, `check --stage look` or `layout` checks less and says
 
 ## Reading the answer
 
+- `check` prints one line per fault, the worst first. **`declared_overlaps` is a question, not a pass:** a pair you called `snaps` or `mated` overlaps that deep; confirm it with the person or measure.
+- A part that does not leave straight is `unknown` in `check`; run `uv run agent3d disassemble --state NAME`, which also tries a short shift, and declare the way it finds as a request.
 - Only `clear`, `within_limit` and the like are a pass. `at_risk`, `unknown`, `blocked`, `exceeded` are not: fix the model, or write down why the owner accepts it. Never change the model only to silence a finding.
 - It answers about what `model3d.py` declares. A body, a state or a move nobody declared is not checked, and the answer does not know it is missing.
 - Pass on `limitation` and assumed values when you report a result: the person decides on them.

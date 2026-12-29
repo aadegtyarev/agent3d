@@ -27,7 +27,9 @@ def findings(command, answer):
                 | {("never_installed", body) for body in answer.get("never_installed", ())}
                 | {("no_source", body) for body in answer.get("no_source", ())}
                 | {("not_held", body) for row in answer.get("not_held", ())
-                   for body in row["bodies"]})
+                   for body in row["bodies"]}
+                | {("declared", body) for row in answer.get("declared_overlaps", ())
+                   if "ask" in row for body in row["bodies"]})
     if command == "picture":
         return set() if "file" in answer else {("refused", answer["reason"])}
     if command == "stack":

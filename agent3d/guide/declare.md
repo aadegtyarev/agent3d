@@ -1,0 +1,85 @@
+# Screws, turns and pairs: what `model3d.py` declares for `check`
+
+[Guide](../project-guide.md) · [check](check.md)
+
+## How two bodies part anyway
+
+Said once, in the scene: `Scene(…, pairs=(Pair("ski", "body", "glued", "PTFE tape"),))`, `Pair` from `agent3d.scene`.
+
+| Kind | Meaning |
+|---|---|
+| `glued` | the first is glued or moulded into the second: one body, with all that is glued to either |
+| `slides` | they touch by design (a rail, a ball in its cup, a tyre on its hub) |
+| `snaps` | one gives way (a catch) |
+| `held` | something not drawn keeps them together; ways and gaps are judged as without it |
+| `accepted` | a gap below the required one that you keep: `Pair("lid", "rail", "accepted", "tried on a print", gap_mm=0.2)` |
+
+- `glued` and `slides` mean **touch**: no clearance is asked, but an overlap, at rest or growing on a move, is a finding unless the pair is also in `State.mated`.
+- `snaps` counts only for the order of disassembly, which may then drive one into the other; requests judge the pair as before. Name only the pair meant.
+- `accepted` moves a gap of the two no smaller than `gap_mm` (to two places) from `problems` to `accepted`. A smaller gap, an overlap or an unknown stays a finding. Do not accept in a comment of the model: the tool cannot read it.
+- `State.mated` is for what is so in one state only. A screw and its `through` are asked no gap ([`screw:`](#screws) looks at the hole).
+
+## Overlaps as assembled, and mated
+
+For each state `assembled:NAME` looks for installed bodies that overlap where they stand (touching is no error; `excluded` take no part). A state used only by requests with their own `scene` is not checked, and one that does not name all bodies is `unknown`.
+
+A meant overlap (a plug in its socket, a press fit) is named with the reason: `State("closed", installed=("board", "plug"), mated={("plug", "board"): "2 mm of the plug in the socket"})`. A [`Screw`](#screws) does this for its thread; a thread drawn by hand needs it. A sharp rise of the volume means more than the thread went in. A squeezed soft part is better given its [shape in the state](model3d.md#a-bodys-shape-in-a-state).
+
+On a straight path a `mated` pair has no clearance and is judged by how its overlap changes (turning paths know no `mated`: the overlap blocks):
+
+| What the move does | Verdict |
+|---|---|
+| they only come apart | no finding, listed in `mated` |
+| one drags through the other outside what they share at rest, never sharing more than at rest | `at_risk`: `new_mm3` at `offset_mm`; fine for a soft lip, not for a rigid hook |
+| the overlap grows | `blocked` |
+
+A growth shorter than 0.25 mm of travel may read `at_risk`; a contact longer than 500 mm that does not come apart is `unknown`. A plug drawn in a block without a hole is `at_risk`, never `clear`.
+
+## Paths with turning
+
+A step with an angle and an axis: a lid on a hinge, a group tilting onto a stand.
+
+```python
+Step(angle_deg=60, about=(0, 0, 12), turn_axis="+Y")           # a turn only
+Step("-X", 15, angle_deg=2.6, about=(0, 0, 0), turn_axis="+Y")  # a move and a turn together
+```
+
+- The axis goes through `about` along `turn_axis` (signed or a vector), right-hand rule. `about` is in model coordinates **where the axis is at the start of this step**: give a hinge inside a part that has moved its new place. With a turn `axis` may be a vector.
+- The whole arc is checked. An overlap deeper than 0.01 mm is not missed; below 0.000001 mm³ it is not counted. `witnesses` give `angle_deg`, `offset_mm` where an overlap begins (its volume there is small).
+- `gaps` lists pairs closer than 5 mm, `gap_mm` a lower bound over the arc, usually within 0.05 mm (`note` if the limit of poses was hit; curved bodies sliding together: about 0.1 mm lower); for boxes that do not meet on a straight step of such a path it is the distance of the boxes. Touching is `at_risk` with a `body`.
+- `unknown` "the triangles overlap and the solids do not": not `clear`, check in CAD. `unknown` "more than 4000 poses" (a wheel rolling on a floor): draw what slides as its own body and `excluded` only it (excluding removes a whole body from all checks), or two requests, one with the floor excluded, one with the wheel absent.
+- `challenge` does not challenge turning paths; `disassemble` knows straight moves only; how it lies at another hinge angle is for [`rest`](rest.md) with `--params`.
+
+## Screws
+
+```python
+from agent3d import Screw
+
+Scene(MODEL, instances, screws=(
+    Screw("lid_1", thread_mm=3, length_mm=10, head_mm=(5.5, 3),
+          at=(12, 8, 30), axis="-Z",        # centre of the seat under the head, and where the screw goes
+          through={"lid": 2.5}, into="box",  # what it passes (thicknesses from the head) and where the thread is
+          tool_mm=(6, 80), state="closed"),  # diameter and free length for the screwdriver
+))
+```
+
+`axis` is `"+Z"`, `"-X"` … or a vector computed from what tilts the face (`axis=tuple(-face.normal_at())`), never rounded. Tilted screws also give `disassemble` and `apart:` their directions.
+
+The record makes: **a body** with the ID (your `shape`: axis Z, seat plane at z = 0, shank down, as [bd_warehouse](parts.md#fasteners-and-bearings) builds it; `head_mm` is needed with it too); **its place in states** (installed where `into` and all `through` are, unless the state names it in `absent`, which a state with the screw out must do); **a `mated` pair** with `into`; **a request `screw:ID`** in `state`; and, with loads, [joints](strength.md#joined-bodies) along the screw unless the project joined that pair there.
+
+`screw:ID` checks access (a cylinder from the seat outwards: the larger of head and tool across, head plus the larger of `tool_mm[1]` and `length_mm` long, no clearance added; what is in it is named beside `tool:ID`) and seating. `blocked` with a reason when the head does not rest on the first of `through`, the thicknesses disagree with the model, the thread does not reach `into` (farther than 0.1 mm from the shank) or `into`/`through` has no hole (0.75 of the thread across, over the whole length). A hole too narrow in `through` is found by `assembled:`. It looks at one state only.
+
+- **Countersunk:** pass `shape`; in bd_warehouse z = 0 is the top of the head and the length includes it, so count `at` and `through` from there, `head_mm` height being the cone's.
+- **Moving:** the thread holds, so a screwed part, or a lid moved with its screws, is `blocked`; only a screw moving alone leaves its thread, along its axis, and its head still locks what is under it. To take a part off, name its screws in `absent`.
+- A variant may not edit the screw; when a variant or own `scene` moves parts the screw stays. `screws` belong to the main scene only.
+
+## A base for one pair
+
+Shrinkage and expansion are counted over a body's largest dimension. When something beside the gap holds the parts in place (a rib, a slide, a screw), say the shorter length on either body:
+
+```python
+Body("petg", "printed", base_mm={"cup_strip": (32, "the strip holds the rear in place, 32 mm long")})
+```
+
+It holds for every gap between the two, in every state and along the whole way, also after the part has left what held it: if that is not true, do not declare it. It is your claim, nothing proves it, so `check` and `disassemble` repeat it in `declared_bases`.
+

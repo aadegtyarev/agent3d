@@ -43,7 +43,7 @@ class Shapes(unittest.TestCase):
         found = verdicts(report(soft(bulge=1.5)))  # half a millimetre into each wall
         # Two states of the same bodies, shaped differently: each is asked.
         self.assertEqual(found, {"free": "clear", "squeezed": "blocked",
-                                 "apart:free": "clear", "apart:squeezed": "blocked",
+                                 "apart:free": "clear", "apart:squeezed": "unknown",
                                  "assembled:free": "clear", "assembled:squeezed": "blocked"})
 
     def test_the_body_stays_what_it_is_made_of_and_the_drawn_one_stays(self):
