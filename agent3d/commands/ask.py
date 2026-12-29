@@ -11,15 +11,16 @@ from agent3d.answer import BAD_REQUEST, Refusal
 from agent3d.common import select
 from agent3d.operation import is_axis
 
-ROWS = 14
-"""rows of the text: the answer is at most 20 lines; --json has every row"""
+LINES, WIDTH, CELL = 20, 100, 40
+"""the text of an answer is at most LINES lines of WIDTH columns, its cells cut at CELL
+characters; --json has every row and all of every cell"""
 
 TEMPLATE = '''"""The model of the product: one body per STEP file. Ask it: agent3d --help"""
 from pathlib import Path
 
 from build123d import import_step
 
-from agent3d import Body, Scene, State, cad
+from agent3d import Body, Scene, Screw, State, cad
 
 STEP = Path(__file__).parent / {folder}
 BODIES = {{
@@ -61,18 +62,32 @@ def init(args):
             "next": ["agent3d overlaps", "agent3d near", "agent3d --help"]}
 
 
+def _load(args):
+    """The model of the project asked for (--model, --params, --variant, --state)."""
+    return ask.load(args.project, args.model, args.params, args.variant, args.state)
+
+
 def _model(args):
-    """The model of the project without the bodies of --hide."""
-    model = ask.load(args.project, args.model)
-    return ask.without(model, [name for one in args.hide for name in one.split(",")])
+    """The same without the bodies of --hide."""
+    return ask.without(_load(args), [name for one in args.hide for name in one.split(",")])
+
+
+def _cut(row):
+    return {key: one[:CELL - 1] + "…" if isinstance(one, str) and len(one) > CELL else one
+            for key, one in row.items()}
 
 
 def _answer(args, rows, *lines, **more):
-    """The rows as a table of at most ROWS, then the lines; --json has every row and `more`."""
+    """The rows as a table, as many as fit LINES with the lines after it; --json has every
+    row and `more`."""
     def brief(record):
-        left = len(rows) - ROWS
-        return "\n".join([*([render.text(rows[:ROWS], limit=None)] if rows else []),
-                          *([f"... {left} more, --json shows all"] if left > 0 else []), *lines])
+        for count in range(len(rows), -1, -1):
+            left = len(rows) - count
+            text = "\n".join([*([render.text([_cut(row) for row in rows[:count]], WIDTH, limit=None)]
+                                if count else []),
+                              *([f"... {left} more, --json shows all"] if left else []), *lines])
+            if len(text.splitlines()) <= LINES:
+                return text
     args.brief = brief
     return {"rows": rows, **more}
 
@@ -120,15 +135,18 @@ def sweep(args):
 
     One line per body met, the nearest first:
       body        the moving body that touches it
-      mm          how far it went when the overlap began (to 0.25 mm)
+      mm          how far it went when the overlap began (to 0.03 mm); 0: the bodies
+                  overlap from the start and meet nothing new
       meets       the body it touches
       mm3         the volume they share at that mm
       mm3_at_end  the volume they share after the full --mm
       at          x, y, z of a point of the contact
-    No lines: "free", nothing was touched. Bodies met within the first 1 mm usually ride in
+    No lines: "free", nothing was touched. The first new contact of any obstacle 0.3 mm
+    thick or more is found; an overlap the bodies already have where they stand, and a body
+    that slides along it, are no new contact. Bodies met within the first 1 mm usually ride in
     the moving body (the contents of a tray): the last line names them, and the same command
-    with them after the moving body moves them along. Overlap the bodies already have where
-    they stand is not counted. The same as agent3d.sweep(model, names, way, mm, from_mm)."""
+    with them after the moving body moves them along. --state NAME: the bodies of that state.
+    The same as agent3d.sweep(model, names, way, mm, from_mm)."""
     if args.mm is None:
         raise Refusal(BAD_REQUEST, "sweep needs --mm: how far to move")
     names = [name for one in args.sweepers for name in one.split(",")]
@@ -173,7 +191,7 @@ def section(args):
       area_mm2   the area inside the loop
     The same as agent3d.section(model, plane, bodies)."""
     names = [one for one in (args.bodies or "").split(",") if one]
-    rows = ask.section(ask.load(args.project, args.model), args.plane, names)
+    rows = ask.section(_load(args), args.plane, names)
     if args.png and rows:
         _drawn(args, {row["body"] for row in rows})
     return _answer(args, rows, *([f"drawn: {args.png}"] if args.png and rows else
@@ -184,7 +202,7 @@ def _drawn(args, names):
     """The cut as a PNG: what `picture --cut` draws, of the bodies of the cut."""
     from agent3d.commands.look import apart
     from agent3d.visual import model as seen, picture as draw
-    scene = ask.load(args.project, args.model).scene
+    scene = _load(args).scene
     parts = [one for one in scene.instances if one.id in names]
     view = ("right", "front", "top")[draw.plane(args.plane)[0]]
     apart(draw.write, args.png, parts, seen.colours(scene.instances), view=view, cut=args.plane)
@@ -204,8 +222,7 @@ def holes(args):
       dist_mm    with --near: the distance from the point to the hole's axis
     The same as agent3d.holes(model, body, near, under_mm)."""
     near = _point(args.near, "--near") if args.near else None
-    return _answer(args, ask.holes(ask.load(args.project, args.model), args.the_body, near,
-                                   args.under_mm))
+    return _answer(args, ask.holes(_load(args), args.the_body, near, args.under_mm))
 
 
 def screws(args):
@@ -248,7 +265,7 @@ def fit(args):
     moves (see sweep).
 
     One line per body met, the nearest first:
-      mm          how far it went when the overlap began (to 0.25 mm)
+      mm          how far it went when the overlap began (to 0.03 mm)
       meets       the body it touches
       mm3         the volume they share at that mm
       mm3_at_end  the volume they share after the full --mm
@@ -263,5 +280,5 @@ def fit(args):
     if isinstance(way, tuple):
         raise Refusal(BAD_REQUEST, "--along of fit is an axis: +X, -Y ...")
     mm = args.mm or 60.0
-    rows = ask.fit(ask.load(args.project, args.model), size, _point(args.at, "--at"), way, mm)
+    rows = ask.fit(_load(args), size, _point(args.at, "--at"), way, mm)
     return _passage(args, rows, None, mm)

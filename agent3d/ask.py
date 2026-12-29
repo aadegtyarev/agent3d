@@ -8,29 +8,37 @@ same names (`agent3d overlaps`, `sweep`, `near`, `section`, `holes`, `screws`, `
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import os
+import tempfile
+import time
 from dataclasses import dataclass, fields, replace
-from itertools import combinations
+from itertools import combinations, product
 from pathlib import Path
+from types import SimpleNamespace
 
 import build123d
 import manifold3d
 import numpy as np
 
-from . import cad, project as project_, screws as screws_
-from .answer import BAD_REQUEST, Refusal
-from .boxes import along, box_gap, shifted, swept_box
+from . import boxes, cad, common, project as project_, screws as screws_
+from .answer import BAD_REQUEST, NOT_FOUND, Refusal
+from .boxes import along, box_gap, shifted, swept_box, unit
 from .checks import engine, memo, probe, triangles
 from .common import select
 from .forking import forked
 from .part_key import tool_hash
 from .printing import layers
-from .scene import Instance
+from .scene import Instance, State, in_state
 
 LEAST_MM3 = 0.01
 """an overlap smaller than this is the noise of the triangles"""
 PRECISION_MM = 0.25
 """how near the first contact of a sweep is named"""
-SIDES = ("glued", "slides", "snaps")
+NARROWING = 5
+"""halvings of the step to a contact: the mm of the answer is within PRECISION_MM / 2 ** 5"""
+BLOCK = 16
+"""poses tried together: the parts of the bodies that can meet in them are cut out once"""
+STALE_DAYS = 3
+"""a mesh file not used for this long is deleted"""
 
 
 @dataclass(frozen=True)
@@ -38,29 +46,46 @@ class Part(Instance):
     """A body of the model: its exact solid (shape), its bounds and its triangles."""
     mesh: object = None
     """a manifold3d.Manifold, kept in .cache/ between runs"""
+    slack: float = 0.0
+    """how far the triangles may lie from the solid"""
 
 
 @dataclass(frozen=True)
 class Model:
     scene: object
+    """as the state draws it"""
+    state: State
     bodies: dict
-    """name -> Part"""
-    declared: dict
-    """frozenset of two names -> why the model says they overlap or touch"""
+    """name -> Part, those installed in the state"""
     cache: Path
 
 
-def load(project=".", model=None):
-    """The model of a project: its bodies by name, with solids, triangles and bounds."""
+def load(project=".", model=None, params=None, variant=None, state=None):
+    """The model of a project as `agent3d list` shows it (--model, --params, --variant): its
+    bodies by name in a state, with solids, triangles and bounds. state: left out, the only
+    state of the project, else every body, the mated pairs of all states."""
     module = project_.open_project(project)
-    scene, states = project_.built(module, model)
+    scene, states, _ = common.build(module, SimpleNamespace(
+        params=params, model=model, variant=variant))
+    state = _state(scene, states, state)
+    scene = in_state(scene, state)
     cache = Path(module.__file__).parent / ".cache"
-    bodies = {one.id: _meshed(one, cache / "meshes") for one in scene.instances}
-    declared = {frozenset(pair): f"mated: {why}" for state in states.values()
-                for pair, why in state.mated.items()}
-    declared |= {frozenset((one.part, one.to)): f"{one.kind}: {one.why}"
-                 for one in scene.pairs if one.kind in SIDES}
-    return Model(scene, bodies, declared, cache)
+    bodies = {one.id: _meshed(one, cache / "meshes") for one in scene.instances
+              if one.id in state.installed}
+    return Model(scene, state, bodies, cache)
+
+
+def _state(scene, states, name):
+    """The state asked for; left out, the only one, else all bodies in one."""
+    own = screws_.declared(states)
+    if name is None and len(own) == 1:
+        name, = own
+    if name is None:
+        return State("all", tuple(one.id for one in scene.instances),
+                     mated={pair: why for one in states.values() for pair, why in one.mated.items()})
+    if name not in states:
+        raise Refusal(NOT_FOUND, "no such state of this project", state=name, states=sorted(states))
+    return states[name]
 
 
 def _meshed(one, folder):
@@ -72,16 +97,26 @@ def _meshed(one, folder):
         with np.load(file) as kept:
             mesh = manifold3d.Manifold(manifold3d.Mesh64(kept["corners"], kept["triangles"])), \
                 float(kept["deflection"])
-    except (OSError, KeyError, ValueError, TypeError):
+        os.utime(file)  # in use
+    except Exception:  # none, or a file that is not one: made again
         mesh = triangles.mesh(one.shape)
         if file:
-            made = mesh[0].to_mesh64()
-            folder.mkdir(parents=True, exist_ok=True)
-            np.savez(f"{file}.tmp.npz", corners=made.vert_properties, triangles=made.tri_verts,
-                     deflection=mesh[1])
-            os.replace(f"{file}.tmp.npz", file)
+            _keep(file, mesh)
     probe.remember(one.shape, mesh)
-    return Part(**_fields(one), mesh=mesh[0])
+    return Part(**_fields(one), mesh=mesh[0], slack=mesh[1])
+
+
+def _keep(file, mesh):
+    """The triangles in a file, written under a name of its own: runs may be parallel."""
+    made = mesh[0].to_mesh64()
+    file.parent.mkdir(parents=True, exist_ok=True)
+    for old in file.parent.glob("*.npz"):  # not used for days: the body has changed since
+        if time.time() - old.stat().st_mtime > STALE_DAYS * 86400:
+            old.unlink(missing_ok=True)
+    handle, name = tempfile.mkstemp(dir=file.parent, suffix=".npz")
+    with os.fdopen(handle, "wb") as out:
+        np.savez(out, corners=made.vert_properties, triangles=made.tri_verts, deflection=mesh[1])
+    os.replace(name, file)
 
 
 def _fields(one):
@@ -94,74 +129,183 @@ def _kept(model):
 
 
 def _pairs(model, names, reach=0.0):
-    """The pairs of bodies whose boxes are within reach, those of a named body if any."""
+    """The pairs of bodies whose boxes are within reach, those of a named body if any; a body
+    that the state excludes is no obstacle."""
     wanted = set(select(model.bodies, names, "body"))
     return [(one, other) for one, other in combinations(model.bodies.values(), 2)
-            if (not names or {one.id, other.id} & wanted) and box_gap(one.bounds, other.bounds) <= reach]
-
-
-def _shared(one, other, way=(0.0, 0.0, 0.0)):
-    """What one, moved by a vector, shares with the other: a solid."""
-    return _solid(one).moved(build123d.Location(way)) & _solid(other)
-
-
-def _solid(part):
-    return part.shape if part.shape is not None else cad.box(*part.bounds)
+            if (not names or {one.id, other.id} & wanted) and box_gap(one.bounds, other.bounds) <= reach
+            and not {one.id, other.id} & model.state.excluded.keys()]
 
 
 def overlaps(model, *names):
-    """The pairs that overlap where they stand: rows with a, b, mm3, depth_mm, at, clears and
-    declared (why the model says so, else None); the undeclared first, the largest first."""
-    rows = []
+    """The pairs that overlap where they stand: rows with a, b, mm3, depth_mm, at, clears,
+    declared (why the model says so, else None) and unknown (what could not be told); the
+    undeclared first, the largest first."""
+    wanted = set(select(model.bodies, names, "body"))
     with _kept(model):
-        for one, other in _pairs(model, names):
-            found = engine.overlap_at_rest(one, other, LEAST_MM3)
-            if found and "overlap_mm3" in found:
-                fix = probe.clears(one, other, LEAST_MM3)
-                rows.append(dict(
-                    a=one.id, b=other.id, mm3=round(found["overlap_mm3"], 2),
-                    depth_mm=probe.rest_depth(one, other), at=found["at"],
-                    clears=fix and f"move {fix['body']} {fix['axis']} {fix['mm']} mm",
-                    declared=model.declared.get(frozenset((one.id, other.id)))))
-    return sorted(rows, key=lambda row: (row["declared"] is not None, -row["mm3"]))
+        found = engine.assembled(model.scene, model.state, limit=LEAST_MM3)
+        rows = [_overlap(model.bodies[a], model.bodies[b], evidence)
+                for evidence in (*found[engine.WITNESS], *found["mated"], *found[engine.UNRESOLVED])
+                for a, b in [evidence["bodies"]]
+                if a in model.bodies and b in model.bodies and (not names or {a, b} & wanted)]
+    return sorted(rows, key=lambda row: (row["declared"] is not None, -(row["mm3"] or 0)))
 
 
-@memo.kept
+def _overlap(one, other, found):
+    """The row of a pair: its evidence, and what fixes it."""
+    if "overlap_mm3" not in found:  # not told: the solids and the triangles disagree, or an error
+        return dict(a=one.id, b=other.id, mm3=None, unknown=found.get("reason", "?"))
+    fix = probe.clears(one, other, LEAST_MM3)
+    meant = (found.get("declared") or "mated") if "why" in found else None
+    return dict(a=one.id, b=other.id, mm3=round(found["overlap_mm3"], 2),
+                depth_mm=probe.rest_depth(one, other), at=found["at"],
+                clears=fix and f"move {fix['body']} {fix['axis']} {fix['mm']} mm",
+                declared=meant and f"{meant}: {found['why']}")
+
+
 def _meets(one, other, way, mm, from_mm):
-    """[mm of the first contact, mm3 shared there, mm3 at the end, the place], or None; the
-    first contact is found to PRECISION_MM."""
-    pose = lambda travel: along(way, travel - from_mm)
-    base = cad.volume(_shared(one, other, pose(0))) + LEAST_MM3
-    placed, offset = (one, pose(0)) if one.shape is not None else (
-        replace(one, bounds=shifted(one.bounds, pose(0))), (0.0, 0.0, 0.0))  # a box stands there
-    found = probe.probe(placed, other, way, mm, base, offset)
-    if not (found and "offset_mm" in found):
-        return None
-    low, high = 0.0, found["offset_mm"]
-    while high - low > PRECISION_MM:  # the volume shared first passes base between
-        middle = (low + high) / 2
-        low, high = (low, middle) if cad.volume(_shared(one, other, pose(middle))) > base \
-            else (middle, high)
-    there = _shared(one, other, pose(high))
-    return [round(high, 2), round(cad.volume(there), 2),
-            round(cad.volume(_shared(one, other, pose(mm))), 2), probe.point_in(there)]
+    """[mm of the first new contact (0: they overlap from the start, and meet nothing else),
+    mm3 shared there, mm3 at the end, the place], or None. The poses are PRECISION_MM apart,
+    so that an obstacle 0.3 mm thick is met, but only where the space the body passes meets
+    something new. A contact is a piece of the shared volume that does not touch what was
+    shared a pose before: that is a rub."""
+    travels = np.append(np.arange(0, mm, PRECISION_MM), mm)
+    vectors = (travels - from_mm)[:, None] * np.array(along(way, 1.0))
+    rest, before, last = None, None, None
+    tried = _tried(one, other, way, travels, vectors)
+    for number, shared in zip(tried, _shares(one, other, way, vectors[tried])):
+        if shared.volume() <= LEAST_MM3:  # nothing, or the noise of the triangles
+            before = None
+            continue
+        was = before if last == number - 1 else None
+        new = number and _fresh(one, other, shared, was, vectors[number])
+        if new:
+            return _earliest(one, other, way, vectors, number, was, shared, new)
+        if not number and _sure(shared, one, other, vectors[0]):
+            rest = shared
+        before, last = shared, number
+    return rest and _row(one, other, way, vectors, vectors[0], rest, rest)
+
+
+def _tried(one, other, way, travels, vectors):
+    """The numbers of the poses worth trying: the first, and those at which the body can meet
+    a piece of what the space it passes shares with the other that does not touch what they
+    share at the start."""
+    wanted = np.zeros(len(travels), bool)
+    wanted[0] = True
+    here, there = _cut(one.mesh, other.mesh, way, vectors[[0, -1]], one.slack + other.slack + 1e-3)
+    if not (here.is_empty() or there.is_empty()):
+        rest = here.translate(vectors[0]) ^ there
+        passed = triangles.swept(here, vectors[-1] - vectors[0]).translate(vectors[0]) ^ there
+        for piece in (passed - rest).decompose():
+            if piece.volume() > LEAST_MM3:
+                mine, its = _cut(here, piece, way, vectors[[0, -1]], 1e-3)
+                (a, b), (c, d) = _extent(its, way), _extent(mine, way)
+                at = vectors[0] @ unit(way)
+                wanted |= (travels >= a - d - at - PRECISION_MM) & (travels <= b - c - at + PRECISION_MM)
+    return np.flatnonzero(wanted)
+
+
+def _extent(mesh, way):
+    """The first and the last of a mesh along a way, by its box."""
+    low, high = np.array(mesh.bounding_box()).reshape(2, 3)
+    along_it = np.array(list(product(*zip(low, high)))) @ unit(way)
+    return along_it.min(), along_it.max()
+
+
+def _fresh(one, other, shared, before, vector):
+    """A piece of what is shared that is new: it does not touch what was shared at the pose
+    before, and the solids share it."""
+    new = shared - before if before else shared
+    return new.volume() > LEAST_MM3 and next(
+        (piece for piece in new.decompose() if (not before or piece.min_gap(before, 1e-3) > 1e-3)
+         and _sure(piece, one, other, vector)), None)
+
+
+def _earliest(one, other, way, vectors, number, before, shared, new):
+    """The contact found at a pose, narrowed down between it and the pose before."""
+    low, high = vectors[number - 1:number + 1]
+    for _ in range(NARROWING):
+        vector = (low + high) / 2
+        there, = _shares(one, other, way, vector[None])
+        found = _fresh(one, other, there, before, vector)
+        low, high, shared, new = (low, vector, there, found) if found else (vector, high, shared, new)
+    return _row(one, other, way, vectors, high, shared, new)
+
+
+def _row(one, other, way, vectors, vector, shared, new):
+    """The answer of _meets: found at a pose, with the piece that is new."""
+    end, = _shares(one, other, way, vectors[-1:])
+    return [round(float(np.linalg.norm(vector - vectors[0])), 2), round(shared.volume(), 2),
+            round(end.volume(), 2), probe.point_in(new)]
+
+
+def _shares(one, other, way, vectors):
+    """What the triangles of the two share with one moved by each vector. First the parts of
+    both that the whole way can bring together are cut out, then those of each block of poses."""
+    pad = one.slack + other.slack + 1e-3
+    here, there = _cut(one.mesh, other.mesh, way, vectors, pad)
+    for low in range(0, len(vectors), BLOCK):
+        block = vectors[low:low + BLOCK]
+        near, far = _cut(here, there, way, block, pad)
+        for vector in block:
+            yield near.translate(vector) ^ far
+
+
+def _cut(here, there, way, vectors, pad):
+    """The parts of two meshes that can meet when the first is moved by these vectors."""
+    if here.is_empty() or there.is_empty():
+        return here, there
+    length = float(np.linalg.norm(vectors[-1] - vectors[0]))
+    there = there ^ triangles.box(_padded(swept_box(shifted(_bounds(here), vectors[0]), way, length), pad))
+    if there.is_empty():
+        return here, there
+    return here ^ triangles.box(_padded(swept_box(shifted(_bounds(there), -vectors[0]),
+                                                  boxes.opposite(way), length), pad)), there
+
+
+def _bounds(mesh):
+    """The box of triangles as x0, x1, y0, y1, z0, z1."""
+    return tuple(np.array(mesh.bounding_box()).reshape(2, 3).T.ravel())
+
+
+def _padded(bounds, mm):
+    return tuple(value + (mm if number % 2 else -mm) for number, value in enumerate(bounds))
+
+
+def _sure(piece, one, other, where):
+    """Do the solids share this piece, found in triangles? Those that are far more than
+    their inexactness say so; else the solids are asked, there."""
+    slack = one.slack + other.slack
+    if piece.volume() - 2 * slack * piece.surface_area() > LEAST_MM3:
+        return True
+    if piece.volume() <= LEAST_MM3:
+        return False
+    low, high = np.array(piece.bounding_box()).reshape(2, 3) + np.array([[-1], [1]]) * (2 * slack + 0.01)
+    here = lambda part: probe._solid(part).moved(build123d.Location(
+        where if part is one else (0, 0, 0)))
+    return cad.volume(here(one) & here(other) & cad.box(*np.column_stack((low, high)).ravel())) > LEAST_MM3
 
 
 def sweep(model, names, way, mm, from_mm=0.0):
     """What the bodies, moved together along a way (+X..-Z or a vector) from where they stand,
-    meet first: rows with body, mm (of the first contact), meets, mm3 (shared there),
-    mm3_at_end and at (the place), the nearest first. from_mm: start that far back against
-    the way."""
+    meet first: rows with body, mm (of the first contact; 0: they overlap from the start),
+    meets, mm3 (shared there), mm3_at_end and at (the place), the nearest first. from_mm: start
+    that far back against the way."""
     moving = select(model.bodies, names, "body")
-    rows = {}
-    with _kept(model):
-        for one in (model.bodies[name] for name in moving):
-            reach = swept_box(shifted(one.bounds, along(way, -from_mm)), way, mm)
-            for other in (part for part in model.bodies.values() if part.id not in moving
-                          and box_gap(reach, part.bounds) == 0):
-                found = _meets(one, other, way, mm, from_mm)
-                if found and found[0] < rows.get(other.id, (mm + 1,))[0]:
-                    rows[other.id] = *found, one.id
+    reach = {one: swept_box(shifted(model.bodies[one].bounds, along(way, -from_mm)), way, mm)
+             for one in moving}
+    jobs = [(one, other.id) for one in moving for other in model.bodies.values()
+            if other.id not in moving and other.id not in model.state.excluded
+            and box_gap(reach[one], other.bounds) == 0]
+    done = forked(lambda job: _meets(model.bodies[job[0]], model.bodies[job[1]], way, mm, from_mm),
+                  jobs, what="sweeping")
+    met = {}
+    for (one, other), found in done.items():
+        if found:
+            met.setdefault(other, []).append((*found, one))
+    rows = {other: min(found, key=lambda row: (row[0] == 0, row[0]))  # a contact, else the overlap
+            for other, found in met.items()}  # at the start, of the nearest body that moves
     return [dict(body=body, mm=first, meets=other, mm3=shared, mm3_at_end=end, at=place)
             for other, (first, shared, end, place, body) in
             sorted(rows.items(), key=lambda row: row[1][0])]
@@ -171,13 +315,21 @@ def near(model, first=None, second=None, under=5.0):
     """The pairs closer than under mm (a named pair whatever the gap): rows with a, b, gap_mm
     and the nearest point of each; the closest first."""
     named = [name for name in (first, second) if name]
-    pairs = [(model.bodies[first], model.bodies[second])] if second else _pairs(model, named, under)
+    pairs = [(model.bodies[select(model.bodies, [first], "body")[0]],
+              model.bodies[select(model.bodies, [second], "body")[0]])] if second else [
+        pair for pair in _pairs(model, named, under) if _closer(*pair, under)]
     with _kept(model):
         found = [(*probe.nearest(one, other), one, other) for one, other in pairs]
     return sorted((dict(a=one.id, b=other.id, gap_mm=round(gap, 2), a_at=here, b_at=there)
                    for gap, here, there, one, other in found
                    if second or probe.TOUCH_MM < gap < under),
                   key=lambda row: row["gap_mm"])
+
+
+def _closer(one, other, under):
+    """Can the solids be closer than under? The triangles tell, the solids then measure."""
+    slack = one.slack + other.slack
+    return one.mesh.min_gap(other.mesh, under + slack) <= under + slack
 
 
 def without(model, names):
@@ -233,7 +385,7 @@ def holes(model, body, near=None, under_mm=None):
     point of the axis at the open end), axis (into the hole), d_mm (the narrowest, wider_mm
     if stepped), depth_mm, kind (through, blind or closed) and dist_mm to near, the nearest first;
     under_mm: only holes narrower than that."""
-    shape = _solid(model.bodies[select(model.bodies, [body], "body")[0]])
+    shape = probe._solid(model.bodies[select(model.bodies, [body], "body")[0]])
     found = []
     for face in shape.faces().filter_by(build123d.GeomType.CYLINDER):
         axis = face.axis_of_rotation

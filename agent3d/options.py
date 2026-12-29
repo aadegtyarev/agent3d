@@ -25,7 +25,7 @@ OPTIONS = {
     "--variant": dict(metavar="NAME", help="a what-if question of the project (VARIANTS): the "
                                            "build with its edits; check compares the two"),
     "--state": dict(metavar="NAME", help="a state of the project; left out: the only one. With "
-                                         "several, picture and view draw every body"),
+                                         "several, every body is drawn or asked about"),
     "--body": dict(REPEATED, metavar="PATTERN",
                    help="body ID or pattern such as 'lid*'; may be repeated"),
     "--printer": dict(metavar="NAME",

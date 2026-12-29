@@ -5,7 +5,11 @@ section, holes, screws, thin, fit."""
 import contextlib
 import io
 import json
+import os
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -37,6 +41,24 @@ SNAP = """parts = (cad.solid("a", cad.box(0, 10, 0, 10, 0, 10)),
              cad.solid("b", cad.box(9, 19, 0, 10, 0, 10)))"""
 
 
+# A plate 1 mm thick going +Y: a rib 1 mm thick 29 mm ahead, a wall 79 mm ahead.
+THIN = """parts = (cad.solid("plate", cad.box(0, 20, 0, 1, 0, 20)),
+             cad.solid("rib", cad.box(0, 20, 30, 31, 0, 20)),
+             cad.solid("wall", cad.box(0, 20, 80, 90, 0, 20)),
+             cad.solid("frame", cad.box(40, 60, 30, 31, 0, 20) + cad.box(40, 60, 80, 90, 0, 20)),
+             cad.solid("plate2", cad.box(40, 60, 0, 1, 0, 20)))"""
+# A tray that lies on a bar from the start, and a frame of that bar and a rib 20 mm ahead.
+RUBBED = """parts = (cad.solid("tray", cad.box(0, 20, 0, 40, 0, 5)),
+             cad.solid("bar", cad.box(0, 20, 10, 14, 4, 8)),
+             cad.solid("frame", cad.box(0, 20, 10, 14, 4, 8) + cad.box(0, 20, 60, 61, 0, 8)))"""
+STATES = """
+def load():
+    parts = (cad.solid("a", cad.box(0, 10, 0, 10, 0, 10)), cad.solid("b", cad.box(5, 15, 0, 10, 0, 10)))
+    return Scene("t", parts), {"both": State("both", ("a", "b")),
+                               "alone": State("alone", ("a",), absent={"b": "not fitted"})}, {}
+"""
+
+
 def project(test, parts, pairs=""):
     folder = Path(tempfile.mkdtemp())
     test.addCleanup(lambda: __import__("shutil").rmtree(folder, ignore_errors=True))
@@ -63,6 +85,41 @@ class Load(unittest.TestCase):
         self.assertEqual(round(agent3d.load(folder).bodies["rib"].mesh.volume()), 80)
 
 
+    def test_the_cache_is_rebuilt_when_bad_and_stale_files_go(self):
+        folder = project(self, RIB)
+        agent3d.load(folder)
+        meshes = folder / ".cache" / "meshes"
+        old = meshes / "stale.npz"
+        old.write_bytes(b"old")
+        os.utime(old, (time.time() - 10 * 86400,) * 2)
+        for file in meshes.glob("[!s]*.npz"):
+            file.write_bytes(b"not a zip")
+        self.assertEqual(round(agent3d.load(folder).bodies["rib"].mesh.volume()), 80)
+        self.assertEqual(sorted(file.suffix for file in meshes.iterdir()), [".npz"] * 3)
+
+    def test_the_states_choose_the_bodies_and_a_state_that_is_not_there_is_refused(self):
+        folder = project(self, "")
+        (folder / "model3d.py").write_text("from agent3d import *\nfrom agent3d import cad\n" + STATES)
+        self.assertEqual(list(agent3d.load(folder, state="alone").bodies), ["a"])
+        self.assertEqual(list(agent3d.load(folder).bodies), ["a", "b"])  # two states: all bodies
+        self.assertEqual(len(agent3d.overlaps(agent3d.load(folder, state="both"))), 1)
+        self.assertEqual(say("overlaps", "--state", "nosuch", "--project", str(folder))[0], 1)
+
+    def test_a_build_that_is_not_there_is_refused_not_ignored(self):
+        folder = project(self, RIB)
+        self.assertEqual(say("overlaps", "--variant", "nosuch", "--project", str(folder))[0], 1)
+        self.assertEqual(say("sweep", "tray", "--along", "+Y", "--mm", "9", "--params", "{}", "--variant",
+                             "nosuch", "--project", str(folder))[0], 1)
+
+    def test_the_bodies_are_those_of_the_project_screws_included(self):
+        folder = project(self, SCREW)
+        text = (folder / "model3d.py").read_text().replace('Scene("t", parts,', 'Scene("t", parts, screws=SCREWS,')
+        (folder / "model3d.py").write_text("from agent3d import Screw\n" + text + SCREWS.format(length=8))
+        read = agent3d.project.read(agent3d.project.open_project(folder))[0]
+        self.assertEqual(set(agent3d.load(folder).bodies), {one.id for one in read.instances})
+        self.assertGreater(len(read.instances), 2)
+
+
 class Overlaps(unittest.TestCase):
     def test_a_pin_off_centre_says_what_moves_it_free(self):
         row, = agent3d.overlaps(agent3d.load(project(self, PIN)))
@@ -75,6 +132,26 @@ class Overlaps(unittest.TestCase):
         folder = project(self, SNAP, 'Pair("a", "b", "snaps", "a clip"),')
         row, = agent3d.overlaps(agent3d.load(folder))
         self.assertEqual((row["mm3"], row["declared"]), (100, "snaps: a clip"))
+
+    def test_what_could_not_be_told_is_a_row_that_says_so(self):
+        model = agent3d.load(project(self, SNAP))
+        row = ask._overlap(model.bodies["a"], model.bodies["b"], dict(reason="CAD error"))
+        self.assertEqual((row["a"], row["mm3"], row["unknown"]), ("a", None, "CAD error"))
+
+    def test_the_text_stays_in_20_lines_of_100_columns_whatever_the_names(self):
+        names = [f"a_body_with_a_name_that_is_very_long_{n}" for n in range(8)]
+        parts = ", ".join(f'cad.solid("{name}", cad.box(0, 10, 0, 10, 0, 10))' for name in names)
+        code, text = say("overlaps", "--project", str(project(self, f"parts = ({parts},)")))
+        self.assertEqual(code, 0)
+        self.assertLessEqual(len(text.splitlines()), 20)
+        self.assertLessEqual(max(map(len, text.splitlines())), 100)
+
+    def test_without_a_flag_the_answer_is_text(self):
+        folder = project(self, SNAP)
+        done = subprocess.run([sys.executable, "-c", "import sys; from agent3d import cli; "
+                               "sys.exit(cli.main(sys.argv[1:]))", "overlaps", "--project", str(folder)],
+                              capture_output=True, text=True)
+        self.assertTrue(done.stdout.startswith("a "), done.stdout)
 
     def test_the_text_is_short_and_the_json_has_the_rows(self):
         folder = project(self, SNAP)
@@ -101,6 +178,25 @@ class Sweep(unittest.TestCase):
         self.assertEqual((row["meets"], row["mm3_at_end"]), ("b", 1000))
         self.assertAlmostEqual(row["mm"], 10, delta=0.3)
 
+    def test_a_thin_rib_before_a_far_wall_is_the_first_contact_and_a_vector_goes(self):
+        model = agent3d.load(project(self, THIN))
+        rows = {row["meets"]: row for row in agent3d.sweep(model, ["plate"], "+Y", 90)}
+        self.assertAlmostEqual(rows["rib"]["mm"], 29, delta=0.25)
+        self.assertAlmostEqual(rows["wall"]["mm"], 79, delta=0.25)
+        row, = agent3d.sweep(model, ["plate2"], (0, 1, 0), 90)
+        self.assertEqual(row["meets"], "frame")
+        self.assertAlmostEqual(row["mm"], 29, delta=0.25)
+        self.assertEqual(say("sweep", "plate2", "--along", "0,1,0", "--mm", "90", "--project",
+                             str(project(self, THIN)))[0], 0)
+
+    def test_a_body_overlapping_from_the_start_is_at_0_and_one_that_then_meets_a_rib_is_that(self):
+        model = agent3d.load(project(self, RUBBED))
+        rows = {row["meets"]: row for row in agent3d.sweep(model, ["tray"], "+Y", 50)}
+        self.assertEqual((rows["bar"]["mm"], rows["bar"]["mm3"]), (0, 80))
+        self.assertAlmostEqual(rows["frame"]["mm"], 20, delta=0.25)
+        rows = {row["meets"]: row for row in agent3d.sweep(model, ["tray"], "+Y", 50, 10)}
+        self.assertAlmostEqual(rows["frame"]["mm"], 30, delta=0.25)
+
     def test_nothing_in_the_way_says_so(self):
         folder = project(self, RIB)
         code, text = say("sweep", "tray", "--along", "+Y", "--mm", "10", "--project", str(folder))
@@ -124,6 +220,11 @@ class Near(unittest.TestCase):
         self.assertEqual((row["a"], row["b"], row["gap_mm"]), ("a", "b", 3.0))
         self.assertEqual((row["a_at"][0], row["b_at"][0]), (10, 13))
         self.assertEqual(agent3d.near(model, under=2), [])
+
+    def test_a_name_that_is_not_there_is_not_found(self):
+        folder = str(project(self, APART))
+        self.assertEqual(say("near", "a", "nosuch", "--project", folder)[0], 1)
+        self.assertEqual(say("near", "nosuch", "--project", folder)[0], 1)
 
     def test_a_named_pair_is_answered_at_any_distance(self):
         row, = agent3d.near(agent3d.load(project(self, APART)), "a", "c")
@@ -227,6 +328,7 @@ class Init(unittest.TestCase):
         self.assertEqual(list(agent3d.load(folder).bodies), ["lid", "tray"])
         self.assertEqual(say("init", "--project", str(folder))[0], 2)
         self.assertEqual((folder / "model3d.py").read_text().count("# check"), 2)
+        self.assertIn("import Body, Scene, Screw, State", (folder / "model3d.py").read_text())
 
 
 if __name__ == "__main__":
