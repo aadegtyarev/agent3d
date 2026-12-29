@@ -114,7 +114,7 @@ A path takes the worst of its pairs: `blocked` (overlap above `limit_mm3`), `unk
 
 ## What is remembered
 
-What two bodies meet, shifts and paths are kept in `.cache/` beside `model3d.py`, keyed by the shapes (to 0.00001 mm) and places, not names: a later run computes only what changed. Make solids by `cad.solid` and do not move them after that (use `cad.moved`): the body keeps its old bounds and the answer is wrong. An `Instance` with `geometry=None` is computed every time. `challenge` never reads the store; delete `.cache/` to compute all anew. Drawing the model is cached by [`build()`](parts.md).
+What two bodies meet, shifts, paths and turning steps (per pair) are kept in `.cache/` beside `model3d.py`, keyed by the shapes (to 0.00001 mm) and places, not names: a later run computes only what changed. Make solids by `cad.solid` and do not move them after that (use `cad.moved`): the body keeps its old bounds and the answer is wrong. An `Instance` with `geometry=None` is computed every time. `challenge` never reads the store; delete `.cache/` to compute all anew. Drawing the model is cached by [`build()`](parts.md).
 
 ## What it does not prove
 
