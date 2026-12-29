@@ -21,12 +21,12 @@ After every edit of the model run `check` again; before publishing run it withou
 
 Beside them, only when there is something to say:
 
-- `declared_overlaps`: the pairs you declare meant (`glued`, `slides`, `snaps`, [`mated`](declare.md#overlaps-as-assembled-and-mated); not screw threads) that overlap where they stand, with `depth_mm` (the thickness of what they share across its largest face: how far one must give; null if it cannot be told) and `overlap_mm3`. **A declaration does not make a depth right.** `ask` (the `why` gives no length in mm as large as the depth): find out with the person or by measuring whether it is meant; then write the length in `why`, or move the part.
+- `declared_overlaps`: the pairs you declare meant (`glued`, `slides`, `snaps`, [`mated`](declare.md#overlaps-as-assembled-and-mated); not screw threads) that overlap where they stand, with `depth_mm` (the thickness of what they share across its largest face: how far one must give; null if it cannot be told) and `overlap_mm3`. `clears` (also in the `problems` row of an overlap at rest): a shift of the first body by that many mm, at most 2, along that axis frees it, so it is drawn off by that much, not a snap; a real fit overlaps on both sides and has none. **A declaration does not make a depth right.** `ask` (the `why` gives no length in mm as large as the depth): find out with the person or by measuring whether it is meant; then write the length in `why`, or move the part.
 - `snapped`: the snaps the order of disassembly takes by hand, with `depth_mm`; the same question.
 - [`not_held`](#is-every-part-held), `accepted`, `left_out`, `not_good_to_print`, `never_installed` (bodies no state holds: nothing was checked against them), [`declared_bases`](declare.md#a-base-for-one-pair), [`measure_first`](#what-to-measure-first), [`no_source`](#sizes-without-a-source).
 - `checked`, `carried_over`, `changes`, `results` (name → verdict), `limitation`, `next`.
 
-`--request NAME` (or a pattern) adds `details`, the whole evidence of those requests, bad ones first, and the text then keeps every row: `witnesses`, `risks`, `unresolved`, `paths`, the terms of the required clearance, the steps. `clearance_not_evaluated` counts pairs with a body without `Body` (only geometry judged); `threaded`, pairs counted neither free nor in the way; `seats` and `mated`, pairs a path takes apart without a finding.
+`--request NAME` (or a pattern) adds `details`, the whole evidence of those requests, bad ones first, **in JSON only** (the text stays short):  `witnesses`, `risks`, `unresolved`, `paths`, the terms of the required clearance, the steps. `clearance_not_evaluated` counts pairs with a body without `Body` (only geometry judged); `threaded`, pairs counted neither free nor in the way; `seats` and `mated`, pairs a path takes apart without a finding.
 
 ## Stages
 

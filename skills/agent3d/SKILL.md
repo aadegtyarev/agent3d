@@ -61,6 +61,7 @@ While the design is young, `check --stage look` or `layout` checks less and says
 - `check` prints one line per fault, the worst first. **`declared_overlaps` is a question, not a pass:** a pair you called `snaps` or `mated` overlaps that deep; confirm it with the person or measure.
 - A part that does not leave straight is `unknown` in `check`; run `uv run agent3d disassemble --state NAME`, which also tries a short shift, and declare the way it finds as a request.
 - Only `clear`, `within_limit` and the like are a pass. `at_risk`, `unknown`, `blocked`, `exceeded` are not: fix the model, or write down why the owner accepts it. Never change the model only to silence a finding.
+- What no command checks is not a pass. A requirement of the task that nothing measures (the sensor must not be warmed: a heat source a few mm from it) you judge yourself from the geometry and report; do not leave it under "could not check".
 - It answers about what `model3d.py` declares. A body, a state or a move nobody declared is not checked, and the answer does not know it is missing.
 - Pass on `limitation` and assumed values when you report a result: the person decides on them.
 - A picture proves nothing about gaps and overlaps; `check` does.

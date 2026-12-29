@@ -11,12 +11,13 @@ from agent3d.checks import apart, runner, variants
 from agent3d.checks.challenge import never_installed
 from agent3d.checks.clearance import declared_bases
 from agent3d.checks.engine import (AT_RISK, BLOCKED, CLEAR, SHOWN_MM, UNKNOWN, accepted_pairs,
-                                   bad_pairs, comparable, what_is_wrong)
+                                   bad_pairs, clears, comparable, what_is_wrong)
 from agent3d.checks.measure import measure_first, no_source
 from agent3d.boxes import opposite
 from agent3d.common import build, command_line, one_model, select
 from agent3d.forking import WORKERS
 from agent3d.render import scalar
+from agent3d.scene import in_state
 from agent3d.wires import RESERVE_MM
 from .brief import brief
 
@@ -72,7 +73,7 @@ STAGES = {"look": (lambda name, request: name.startswith(project.ASSEMBLED),
 
 def check(args):
     module = project.open_project(args.project)
-    args.brief = None if args.request else brief  # --request: the whole answer
+    args.brief = brief  # the text is short; --json has every row and, with --request, the details
     if args.model is not None or not hasattr(module, "MODELS"):
         return _run_model(module, args)[0]
     one_model(module, args, "request", "variant")
@@ -130,6 +131,7 @@ def _run_model(module, args):
         scene, *(request["scene"] for request in chosen.values() if "scene" in request))
     out = {**project.head(args, scene), **stage,
            **_answer(args, scene, current, earlier), **recalculated}
+    _note_clears(out, scene, states, chosen, current)
     if args.report:
         args.report.write_text(json.dumps(current, ensure_ascii=False, indent=2),
                                encoding="utf-8")
@@ -144,6 +146,28 @@ def _run_model(module, args):
                + _limits(current["results"], states),
                **({"next": ready} if ready else {}))
     return out, len(scene.instances)
+
+
+def _note_clears(out, scene, states, requests, current):
+    """To each overlap at rest that is shown, whether a small shift of its first
+    body would clear it: an overlap on one side only is a drawing slip, not a snap."""
+    done = {}
+
+    def note(row, request, bodies):
+        asked = requests[request]
+        parts = {part.id: part for part in in_state(
+            asked.get("scene", scene), states[asked["state"]]).instances}
+        key = request, *bodies
+        if key not in done:
+            done[key] = clears(parts[bodies[0]], parts[bodies[1]], current["results"][request]["limit_mm3"])
+        if done[key]:
+            row["clears"] = done[key]
+
+    for row in out["problems"]:
+        if row["request"].startswith(project.ASSEMBLED) and "overlap_mm3" in row["what"]:
+            note(row["what"], row["request"], row["bodies"])
+    for row in out.get("declared_overlaps", ()):
+        note(row, row["request"], row["bodies"])
 
 
 def _limits(records, states):

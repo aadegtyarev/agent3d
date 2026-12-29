@@ -12,6 +12,8 @@ SAME_MM3 = 0.02  # of an overlap: one this near, of the same pair, is the same f
 def brief(record):
     """The record with its long lists as lines."""
     out = dict(record)
+    if "details" in out:  # asked for with --request: the rows above tell it, --json has it whole
+        out["details"] = "left out of the text, --json has the whole evidence"
     if out.get("problems"):
         out["problems"] = _lines(out["problems"])
     if rows := out.get("measure_first"):  # the most useful first
@@ -46,9 +48,15 @@ def _declared(standing, parted):
         where = (f"{scalar(row['overlap_mm3'])} mm3 where they stand" if "overlap_mm3" in row
                  else "parted by hand on the way out")
         said = (f"{mm}{where}, declared {row['declared']} ({row['why']})"
-                + (f": {row['ask']}" if row.get("ask") else ""))
+                + _clears(row) + (f": {row['ask']}" if row.get("ask") else ""))
         lines.setdefault(said, []).append(_model(row) + " / ".join(row["bodies"]))
     return [f"{', '.join(pairs)}: {said}" for said, pairs in lines.items()]
+
+
+def _clears(row):
+    """What a small shift would do to an overlap at rest, if it frees it."""
+    way = row.get("clears")
+    return f" (clears if moved {scalar(way['mm'])} mm along {way['axis']})" if way else ""
 
 
 def _lines(problems):
@@ -136,7 +144,7 @@ def _line(key, faults):
     elif not row["bodies"]:  # a request that says why it is not decided
         said = f"{name}: {_cause(row).removeprefix(f'{name} / ')}"
     elif rank == 0:
-        said = f"{' / '.join(row['bodies'])}: at rest {_cause(row)}"
+        said = f"{' / '.join(row['bodies'])}: at rest {_cause(row)}{_clears(row['what'])}"
     else:
         way = f", {row['at']}" if row.get("at") else ""
         said = f"{name}{way}: " + "; ".join(

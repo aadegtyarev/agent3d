@@ -14,6 +14,8 @@ from dataclasses import replace
 from itertools import combinations
 from math import dist, isfinite, prod
 
+import build123d
+
 from agent3d import wires
 from agent3d.boxes import AXES, along, box_gap, middle, nearest_axis, opposite, peak_overlap, shifted, swept_box, unit
 from agent3d.project import state_problem
@@ -374,6 +376,26 @@ def overlap_at_rest(first, second, limit):
         return overlap(first, second, limit)
     except Exception as error:
         return dict(reason="CAD error", detail=str(error))
+
+
+CLEARS_MM, CLEARS_STEP_MM = 2.0, 0.1
+"""a body that a shift up to the former frees of its partner is only drawn a
+little off; the latter is how finely that shift is told"""
+
+
+def clears(first, second, limit):
+    """{axis, mm}: the smallest shift of the first body, along one of the six
+    axis directions and by up to CLEARS_MM, after which it overlaps the second
+    by no more than the limit; None when none does (a press fit overlaps on both
+    sides). The smallest shift is found in steps of CLEARS_STEP_MM."""
+    def free(axis, n):
+        way = along(axis, n * CLEARS_STEP_MM)
+        moved = replace(first, bounds=shifted(first.bounds, way), shape=first.shape and
+                        first.shape.moved(build123d.Location(way)))
+        return overlap_at_rest(moved, second, limit) is None
+    steps = range(1, round(CLEARS_MM / CLEARS_STEP_MM) + 1)
+    found = [(n, axis) for axis in AXES if (n := next((n for n in steps if free(axis, n)), None))]
+    return dict(axis=min(found)[1], mm=round(min(found)[0] * CLEARS_STEP_MM, 1)) if found else None
 
 
 REACH_MM = 5.0

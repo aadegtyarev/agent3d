@@ -131,6 +131,35 @@ class States(unittest.TestCase):
         self.assertIn("ask", _ask("press 0,3 mm", 2.0))
 
 
+class Clears(unittest.TestCase):
+    def pin_in_hole(self, radius, off):
+        from build123d import Align, Cylinder, Pos
+
+        from agent3d import Body, cad
+        solid = lambda name, shape: cad.solid(name, shape, Body(material="petg", made="printed"))
+        plate = cad.box(-10, 10, -10, 10, 0, 6) - Cylinder(2.5, 6, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        return solid("pin", Pos(off, 0, -7) * Cylinder(radius, 20, align=(Align.CENTER, Align.CENTER, Align.MIN))), solid("plate", plate)
+
+    def test_an_off_centre_pin_is_a_slip_a_press_fit_is_not(self):
+        from agent3d.checks.engine import clears
+        pin, plate = self.pin_in_hole(2.0, 0.9)  # its side is 0.4 mm into the wall
+        way = clears(pin, plate, 0)
+        self.assertEqual(way["axis"], "-X")
+        self.assertAlmostEqual(way["mm"], 0.4, delta=0.1)
+        self.assertIsNone(clears(*self.pin_in_hole(2.6, 0), 0))
+
+    def test_the_note_is_in_the_text(self):
+        said = lines(dict(row("assembled:a", ["pin", "plate"], overlap_mm3=3.0),
+                          what=dict(overlap_mm3=3.0, clears=dict(axis="-X", mm=0.4))))["problems"]
+        self.assertIn("clears if moved 0.4 mm along -X", said[0])
+
+    def test_the_details_of_a_request_are_not_in_the_text_and_every_row_is_traced(self):
+        rows = [row("way", ["a", "b"], overlap_mm3=50.0), row("way", ["a", "c"], overlap_mm3=1.0)]
+        said = lines(*rows, details={"way": {"paths": []}})
+        self.assertEqual(untraced(rows, said["problems"]), [])
+        self.assertIsInstance(said["details"], str)
+
+
 class Shown(unittest.TestCase):
     def test_no_line_of_the_text_is_cut(self):
         import contextlib
