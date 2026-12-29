@@ -4,6 +4,8 @@
 
 A linear elastic calculation of the largest tensile stress against a limit.
 
+One body fixed and loaded on regions of its faces, with no declarations in `model3d.py`: `agent3d run fem` (`agent3d run fem --help`).
+
 ```sh
 uv run agent3d strength --report strength.json          # all "case and part" pairs
 uv run agent3d strength --since strength.json           # after an edit: only what changed

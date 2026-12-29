@@ -89,6 +89,14 @@ def case_of(side):
                     solid("plate", cad.box(-10, side + 10, -10, side + 10, -5, 0))])
 
 
+def arm_of(radius):
+    """An arm 20 x 6 x 60 on a plate (top at z = 5), the root edges across it filleted."""
+    arm = cad.box(0, 20, 0, 6, 5, 65) + cad.box(-20, 40, -20, 26, 0, 5)
+    axis = cad.cad.Axis
+    root = arm.edges().filter_by(axis.X).filter_by_position(axis.Y, -0.01, 6.01)
+    return product([solid("arm", cad.cad.fillet(root.filter_by_position(axis.Z, 4.99, 5.01), radius))])
+
+
 CASES = [
     Case("overlap_of_two", "overlaps", two_boxes, 10.5, 9, ("overlap", "a", "b")),
     Case("rib_on_the_way", "sweep", rib_ahead, 80, 45, ("meets", "rib"),
@@ -119,4 +127,7 @@ CASES = [
     Case("case_wall_hot", "run", case_of, 80, 40, ("found",),
          args=("skin_heat", "case", "--power", "5", "--ambient", "30", "--h", "5..10",
                "--except", "Z=0", "--limit", "70")),
+    Case("arm_root_fillet", "run", arm_of, 3, 0.4, ("found",),
+         args=("fem", "arm", "--fix", "Z=0", "--load", "Z=65", "--force", "0,24.76,0",
+               "--allowed", "20")),
 ]

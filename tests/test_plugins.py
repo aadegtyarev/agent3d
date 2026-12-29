@@ -6,6 +6,10 @@ import math
 import re
 import unittest
 
+import numpy as np
+from build123d import Align, Box
+
+from agent3d.plugins import fem
 from tests.test_ask import project, say
 
 PEG = """parts = (cad.solid("peg", cad.cylinder(10, 0, 40)),
@@ -21,6 +25,13 @@ OPEN = """parts = (cad.solid("box", cad.box(0, 40, 0, 40, 0, 30) - cad.box(2, 38
              cad.solid("board2", cad.box(110, 130, 10, 30, 2, 5)),
              cad.solid("lid", cad.box(0, 40, 0, 40, 30, 40)),
              cad.solid("lid2", cad.box(100, 140, 0, 40, 30, 40)))"""
+BEAM = """parts = (cad.solid("beam", cad.box(0, 20, 0, 6, 0, 100)),)"""
+SNAP_ARM = """parts = (cad.solid("arm", cad.box(0, 3, 0, 1, 0, 30)),)"""
+# an arm 20 x 6 x 60 stands on a plate; its root edges across the arm are filleted
+def arm_on_plate(radius):
+    return f"""arm = cad.box(0, 20, 0, 6, 5, 65) + cad.box(-20, 40, -20, 26, 0, 5)
+    root = arm.edges().filter_by(cad.cad.Axis.X).filter_by_position(cad.cad.Axis.Y, -0.01, 6.01)
+    parts = (cad.solid("arm", cad.cad.fillet(root.filter_by_position(cad.cad.Axis.Z, 4.99, 5.01), {radius})),)"""
 CASE = """parts = (cad.solid("box", cad.box(0, 40, 0, 40, 0, 30) - cad.box(2, 38, 2, 38, 2, 30)),
              cad.solid("board", cad.box(10, 20, 10, 20, 2, 5)),
              cad.solid("lid", cad.box(0, 40, 0, 40, 30, 40)),
@@ -123,6 +134,43 @@ class SkinHeat(unittest.TestCase):
             self.assertAlmostEqual(number(text, "outer area"), 9600, delta=1, msg=text)
         self.assertIn("convex hull", say("run", "--project", str(project(self, OPEN)),
                                          "skin_heat", "--help")[1])
+
+
+def solved(test, parts, *words):
+    return say("run", "--project", str(project(test, parts)), "fem", *words)[1]
+
+
+class Fem(unittest.TestCase):
+    def test_a_cantilever_is_M_over_W_at_mid_length_and_P_L3_over_3EI_at_the_tip(self):
+        # 20 x 6 x 100, 10 N across the 6 mm at the tip: sigma 500 / 120 = 4.17 MPa at z = 50,
+        # the deflection 10 * 100**3 / (3 * 2000 * 360) = 4.63 mm
+        text = solved(self, BEAM, "beam", "--fix", "Z=0", "--load", "Z=100", "--force", "0,10,0")
+        self.assertAlmostEqual(number(text, "largest displacement, mm: peak"), 4.63, delta=0.23, msg=text)
+        pins = [("Z=0", dict.fromkeys(range(3), 0.0), None), ("Z=100", {}, (0, 10, 0))]
+        points, sigma, *_ = fem._fields(Box(20, 6, 100, align=Align.MIN), 2, 4, pins, 2000, 0.38, 1)
+        near = (abs(points[:, 2] - 50) < 1.5) & (points[:, 1] < 1e-6)
+        self.assertAlmostEqual(sigma[near, 2, 2].mean(), 4.17, delta=0.21)
+
+    def test_a_root_fillet_of_r_0_4_peaks_near_32_and_of_r_3_does_not(self):
+        # 24.76 N across the 6 mm at the tip of an arm 20 x 6 x 60: nominal 12.4 MPa; the independent
+        # solver (gmsh + scikit-fem P2) gave 32.0 and 31.3 MPa at r 0.4
+        words = ("arm", "--fix", "Z=0", "--load", "Z=65", "--force", "0,24.76,0", "--allowed", "20")
+        text = solved(self, arm_on_plate(0.4), *words)
+        self.assertAlmostEqual(number(text, "first principal stress, MPa: peak"), 31.5, delta=3.2, msg=text)
+        self.assertIn("is over 20", text)
+        self.assertNotIn("not settled", text)
+        self.assertNotIn("is over", solved(self, arm_on_plate(3), *words))
+
+    def test_a_snap_arm_pushed_at_its_tip_has_the_strain_1_5_t_delta_over_L2(self):
+        # t 1, L 30, delta 1: 0.167 %, read from 0.5 mm off the clamp (the strain there is 3 % lower)
+        text = solved(self, SNAP_ARM, "arm", "--fix", "Z=0", "--move", "Z=30", "--to", "Y=1",
+                      "--mm", "0.7", "--away", "0.5")
+        self.assertAlmostEqual(number(text.split("first principal strain")[1], "0.5 mm away"), 0.1667, delta=0.0167, msg=text)
+
+    def test_a_region_that_holds_no_surface_and_a_move_without_a_to_are_refused(self):
+        text = solved(self, BEAM, "beam", "--fix", "Z=0", "--load", "Z=500", "--force", "0,10,0")
+        self.assertIn("holds no part of the surface", text)
+        self.assertIn("give a --to", solved(self, BEAM, "beam", "--fix", "Z=0", "--move", "Z=100"))
 
 
 class Origin(unittest.TestCase):

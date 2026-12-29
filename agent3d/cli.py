@@ -88,7 +88,7 @@ COMMANDS = {
              ("", "--state service --json", "--push 20,10,13,+X --friction 0.4")),
     "drop": (moves.drop, "is there enough soft travel before anything hard, whichever way it falls",
              ("--state",), "rounded", ("", "--json")),
-    "strength": (strength.command, "do the bodies hold the declared cases of loading",
+    "strength": (strength.command, "do the bodies hold the declared cases of loading; one body fixed and loaded on regions of its faces: agent3d run fem",
                  ("--case", "--body", "--report", "--since", "--mesh-mm", "--fields"),
                  "beam",
                  ("", "--case steady --body beam", "--report strength.json")),
