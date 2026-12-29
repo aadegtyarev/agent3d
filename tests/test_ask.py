@@ -252,7 +252,9 @@ class Hide(unittest.TestCase):
         folder = project(self, SNAP)
         self.assertEqual(agent3d.overlaps(agent3d.without(agent3d.load(folder), ["b"])), [])
         self.assertEqual(say("overlaps", "--hide", "b", "--project", str(folder))[0], 0)
-        code, text = say("sweep", "a", "--along", "+X", "--mm", "5", "--project", str(folder))
+        near = project(self, """parts = (cad.solid("a", cad.box(0, 10, 0, 10, 0, 10)),
+             cad.solid("b", cad.box(10.5, 20, 0, 10, 0, 10)))""")
+        code, text = say("sweep", "a", "--along", "+X", "--mm", "5", "--project", str(near))
         self.assertIn("met at once: b; if they ride in the moving body, name them with it: "
                       "sweep a,b", text)
 
