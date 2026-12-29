@@ -53,9 +53,9 @@ def _axis(name):
     return "xyz".index(name.lower())
 
 
-def _margins(point, region):
+def _margins(point, region, corners=None):
     """One number per condition of the region, not negative where it holds; point: the three
-    coordinates as arrays."""
+    coordinates as arrays; corners (n, 3, 3): of the triangles, an "=" must hold at all three."""
     out = []
     for text in region.split(","):
         found = CONDITION.match(text)
@@ -63,7 +63,10 @@ def _margins(point, region):
             raise ValueError(f"condition {text!r} of the region {region!r}: {FORMS}")
         axis, op, value = found.groups()
         p, v = point[_axis(axis)], float(value)
-        out.append(TOL ** 2 - (p - v) ** 2 if op == "=" else p - v + TOL if op == ">" else v + TOL - p)
+        if op == "=" and corners is not None:  # a plane through a thin wall is not a band of its triangles
+            out.append((TOL ** 2 - (corners[:, :, _axis(axis)] - v) ** 2).min(1))
+        else:
+            out.append(TOL ** 2 - (p - v) ** 2 if op == "=" else p - v + TOL if op == ">" else v + TOL - p)
     return out
 
 
@@ -104,7 +107,7 @@ def _surface(mesh, pins, size):
     triangles = np.array([[v.nr for v in e.vertices] for e in mesh.Elements(ng.BND)])
     corners = points[triangles]
     areas = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1) / 2
-    masks = [np.min(_margins(corners.mean(1).T, region), 0) >= 0 for region, *_ in pins]
+    masks = [np.min(_margins(corners.mean(1).T, region, corners), 0) >= 0 for region, *_ in pins]
     for (region, _, force), mask in zip(pins, masks):
         if areas[mask].sum() < size ** 2 / 4:
             raise ValueError(f"the region {region!r} holds {areas[mask].sum():.2g} mm2 of the surface "
@@ -158,6 +161,7 @@ def _fields(shape, size, curve, pins, E, nu, away):
     on = np.unique(triangles)
     field = nodal.vec.FV().NumPy().reshape(-1, 12)[on]
     far = cKDTree(sharp).query(points[on])[0] >= away if len(sharp) else np.ones(len(on), bool)
+    far &= ~np.isin(on, triangles[held])  # inside a region is not away from it
     if np.linalg.norm(field[:, 9:], axis=1).max() > np.linalg.norm(np.ptp(points, axis=0)):
         raise ValueError("the body is not held: it moves farther than its own size; give a --fix")
     return points[on], field[:, :9].reshape(-1, 3, 3), field[:, 9:], far

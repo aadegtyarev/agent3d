@@ -188,7 +188,7 @@ class Fem(unittest.TestCase):
         self.assertAlmostEqual(number(text, "largest displacement, mm: peak"), 0.5, delta=0.02, msg=text)
         self.assertTrue(0.16 < number(text.split("first principal strain")[1], "0.5 mm away") < 0.35, text)
 
-    def test_the_load_total_is_the_force_on_a_region_that_cuts_triangles(self):
+    def test_the_area_of_a_region_that_cuts_triangles_is_that_of_its_triangles(self):
         shape = Box(20, 6, 100, align=Align.MIN)
         pins = [("Z=0", dict.fromkeys(range(3), 0.0), None), ("Z>99.2,X<1.1", {}, (0, 10, 0))]
         mesh = fem._mesh(shape, 3, 4)
@@ -197,6 +197,11 @@ class Fem(unittest.TestCase):
         on.vec.FV().NumPy()[:] = masks[1]
         self.assertAlmostEqual(fem.ng.Integrate(on, mesh, fem.ng.BND), areas[masks[1]].sum(), delta=1e-6)
         self.assertGreater(areas[masks[1]].sum(), 0)
+
+    def test_a_plane_through_a_thin_flange_holds_no_surface(self):
+        flange = 'parts = (cad.solid("peg", cad.box(0, 20, 0, 3, 0, 20) + cad.box(8, 12, 3, 40, 8, 12)),)'
+        text = solved(self, flange, "peg", "--fix", "Y=1.5", "--load", "Y=40", "--force", "0,0,-1")
+        self.assertIn("holds 0 mm2", text)
 
     def test_regions_that_hold_nothing_a_line_a_load_in_a_fixed_one_and_an_unheld_body_are_refused(self):
         load = ("--load", "Z=100", "--force", "0,10,0")
