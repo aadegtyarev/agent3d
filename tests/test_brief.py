@@ -132,26 +132,50 @@ class States(unittest.TestCase):
 
 
 class Clears(unittest.TestCase):
-    def pin_in_hole(self, radius, off):
+    def pin_in_hole(self, radius, off, plate_z=6):
         from build123d import Align, Cylinder, Pos
 
         from agent3d import Body, cad
         solid = lambda name, shape: cad.solid(name, shape, Body(material="petg", made="printed"))
-        plate = cad.box(-10, 10, -10, 10, 0, 6) - Cylinder(2.5, 6, align=(Align.CENTER, Align.CENTER, Align.MIN))
-        return solid("pin", Pos(off, 0, -7) * Cylinder(radius, 20, align=(Align.CENTER, Align.CENTER, Align.MIN))), solid("plate", plate)
+        plate = cad.box(-10, 10, -10, 10, 0, plate_z) - Cylinder(
+            2.5, plate_z, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        pin = Pos(off, 0, -7) * Cylinder(radius, 20, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        return solid("pin", pin), solid("plate", plate)
 
     def test_an_off_centre_pin_is_a_slip_a_press_fit_is_not(self):
-        from agent3d.checks.engine import clears
+        from agent3d.checks.probe import clears
         pin, plate = self.pin_in_hole(2.0, 0.9)  # its side is 0.4 mm into the wall
         way = clears(pin, plate, 0)
-        self.assertEqual(way["axis"], "-X")
+        self.assertEqual((way["body"], way["axis"]), ("pin", "-X"))
         self.assertAlmostEqual(way["mm"], 0.4, delta=0.1)
         self.assertIsNone(clears(*self.pin_in_hole(2.6, 0), 0))
 
-    def test_the_note_is_in_the_text(self):
-        said = lines(dict(row("assembled:a", ["pin", "plate"], overlap_mm3=3.0),
-                          what=dict(overlap_mm3=3.0, clears=dict(axis="-X", mm=0.4))))["problems"]
-        self.assertIn("clears if moved 0.4 mm along -X", said[0])
+    def test_a_shallow_fit_is_not_cleared_by_pulling_it_out_along_itself(self):
+        from build123d import Align, Cylinder
+        from agent3d import Body, cad
+        from agent3d.checks.probe import clears
+        solid = lambda name, shape: cad.solid(name, shape, Body(material="petg", made="printed"))
+        # a plug 0.2 mm too wide for its socket, 1.5 mm deep in it: +Z pulls it out in 1.5 mm
+        plate = cad.box(-10, 10, -10, 10, -5, 3) - Cylinder(2.5, 3, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        plug = Cylinder(2.7, 1.5, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        self.assertIsNone(clears(solid("plug", plug), solid("plate", plate), 0))
+
+    def test_the_answer_is_kept_between_runs_by_the_bodies(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        from agent3d.checks import memo, probe
+        pin, plate = self.pin_in_hole(2.0, 0.9)
+        with tempfile.TemporaryDirectory() as folder, memo.store(Path(folder) / "m.sqlite"):
+            first = probe.clears(pin, plate, 0)
+            with mock.patch.object(probe, "rest_depth", side_effect=AssertionError("asked again")):
+                self.assertEqual(probe.clears(pin, plate, 0), first)
+
+    def test_the_note_names_the_body_and_is_in_the_text(self):
+        said = lines(dict(row("assembled:a", ["tray", "switch"], overlap_mm3=3.0),
+                          what=dict(overlap_mm3=3.0, clears=dict(body="switch", axis="-X", mm=0.4))))["problems"]
+        self.assertIn("clears if switch moves 0.4 mm along -X", said[0])
 
     def test_the_details_of_a_request_are_not_in_the_text_and_every_row_is_traced(self):
         rows = [row("way", ["a", "b"], overlap_mm3=50.0), row("way", ["a", "c"], overlap_mm3=1.0)]

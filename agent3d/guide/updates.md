@@ -14,8 +14,8 @@
 - New key `declared_overlaps` (and `ask` in it and in `snapped`): pairs declared `glued`, `slides`, `snaps` or `mated` that overlap where they stand, with `depth_mm`. Look at each; write the meant length, such as `0.8 mm`, in `why`.
 - Screws, turns, pairs, `mated` and `base_mm` moved from `check.md` to [declare.md](declare.md).
 - `strength` that finds bodies passing through each other (a contact was missed) says where: `at` in the case (the point between the two faces as drawn), and in `reason` how far apart they are drawn.
-- A deep overlap on a declared way is `blocked`, not `unknown` with `no_pose_witness`: a thin wall meeting a thin rib is looked for in a narrow window of its own.
-- An overlap at rest in `problems` or `declared_overlaps` that a shift of up to 2 mm along one axis would clear has `clears` (`{"axis": "-X", "mm": 0.9}`; the text says "clears if moved 0.9 mm along -X"): drawn a little off, not a snap.
+- A deep overlap on a declared way is `blocked`, not `unknown` with `no_pose_witness`, when a pose shows it: a thin wall meeting a thin rib is looked for in a narrow window of its own.
+- An overlap at rest in `problems` or `declared_overlaps` that a shift of one body of up to 2 mm (and no more than twice the depth of the overlap and 0.1) along one axis would clear has `clears` (`{"body": "switch", "axis": "-X", "mm": 0.9}`; the text says "clears if switch moves 0.9 mm along -X"): drawn a little off, not a snap.
 - The text of `check --request` is short too; its `details` are in JSON only.
 - Before printing: `check` and `printing`, and every `unknown` part gets a way out confirmed by `check`; none is a fault of the design. Renew the project's block in `AGENTS.md` ([the block](../project-guide.md#the-block-for-a-projects-agentsmd)).
 

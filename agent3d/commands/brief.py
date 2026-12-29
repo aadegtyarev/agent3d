@@ -56,7 +56,7 @@ def _declared(standing, parted):
 def _clears(row):
     """What a small shift would do to an overlap at rest, if it frees it."""
     way = row.get("clears")
-    return f" (clears if moved {scalar(way['mm'])} mm along {way['axis']})" if way else ""
+    return f" (clears if {way['body']} moves {scalar(way['mm'])} mm along {way['axis']})" if way else ""
 
 
 def _lines(problems):

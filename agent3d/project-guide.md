@@ -106,7 +106,7 @@ def load():
 ```sh
 uv run agent3d list                      # what is declared
 uv run agent3d check                     # all checks
-uv run agent3d check --request "lid off"  # one request, the whole answer
+uv run agent3d check --request "lid off" --json  # one request, the whole evidence (the text is short)
 ```
 
 ## Commands

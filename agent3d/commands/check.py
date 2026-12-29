@@ -7,11 +7,11 @@ from pathlib import Path
 
 from agent3d import project, report
 from agent3d.answer import ANSWERED, BAD_REQUEST, DOUBTED, Refusal
-from agent3d.checks import apart, runner, variants
+from agent3d.checks import apart, memo, runner, variants
 from agent3d.checks.challenge import never_installed
 from agent3d.checks.clearance import declared_bases
 from agent3d.checks.engine import (AT_RISK, BLOCKED, CLEAR, SHOWN_MM, UNKNOWN, accepted_pairs,
-                                   bad_pairs, clears, comparable, what_is_wrong)
+                                   bad_pairs, comparable, what_is_wrong)
 from agent3d.checks.measure import measure_first, no_source
 from agent3d.boxes import opposite
 from agent3d.common import build, command_line, one_model, select
@@ -131,7 +131,8 @@ def _run_model(module, args):
         scene, *(request["scene"] for request in chosen.values() if "scene" in request))
     out = {**project.head(args, scene), **stage,
            **_answer(args, scene, current, earlier), **recalculated}
-    _note_clears(out, scene, states, chosen, current)
+    with memo.store(store):
+        _note_clears(out, scene, states, chosen, current)
     if args.report:
         args.report.write_text(json.dumps(current, ensure_ascii=False, indent=2),
                                encoding="utf-8")
@@ -149,19 +150,16 @@ def _run_model(module, args):
 
 
 def _note_clears(out, scene, states, requests, current):
-    """To each overlap at rest that is shown, whether a small shift of its first
-    body would clear it: an overlap on one side only is a drawing slip, not a snap."""
-    done = {}
+    """To each overlap at rest that is shown, whether a small shift of one body
+    would clear it: an overlap on one side only is a drawing slip, not a snap."""
+    from agent3d.checks.probe import clears
 
     def note(row, request, bodies):
         asked = requests[request]
         parts = {part.id: part for part in in_state(
             asked.get("scene", scene), states[asked["state"]]).instances}
-        key = request, *bodies
-        if key not in done:
-            done[key] = clears(parts[bodies[0]], parts[bodies[1]], current["results"][request]["limit_mm3"])
-        if done[key]:
-            row["clears"] = done[key]
+        if way := clears(parts[bodies[0]], parts[bodies[1]], current["results"][request]["limit_mm3"]):
+            row["clears"] = way
 
     for row in out["problems"]:
         if row["request"].startswith(project.ASSEMBLED) and "overlap_mm3" in row["what"]:
@@ -379,7 +377,7 @@ def _show(args, problems):
         of = f":{shown['bodies'][0]}" if shown["request"].startswith(project.APART) else ""
         ready.append(command_line(args, "picture", ("--problem", shown["request"] + of)))
     if problems and not args.request:
-        ready.append(command_line(args, "check", ("--request", problems[0]["request"])))
+        ready.append(command_line(args, "check", ("--request", problems[0]["request"])) + " --json")
     if held := next((row for row in problems if "knot" in row["what"]), None):
         state = held["request"].removeprefix(project.APART)
         ready.append(command_line(args, "disassemble", ("--state", state)))

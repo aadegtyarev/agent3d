@@ -14,8 +14,6 @@ from dataclasses import replace
 from itertools import combinations
 from math import dist, isfinite, prod
 
-import build123d
-
 from agent3d import wires
 from agent3d.boxes import AXES, along, box_gap, middle, nearest_axis, opposite, peak_overlap, shifted, swept_box, unit
 from agent3d.project import state_problem
@@ -376,42 +374,6 @@ def overlap_at_rest(first, second, limit):
         return overlap(first, second, limit)
     except Exception as error:
         return dict(reason="CAD error", detail=str(error))
-
-
-CLEARS_MM, CLEARS_STEP_MM = 2.0, 0.1
-"""a body that a shift up to the former frees of its partner is only drawn a
-little off; the latter is how finely that shift is told"""
-
-
-def clears(first, second, limit):
-    """{axis, mm}: the smallest shift of the first body, along one of the six
-    axis directions and by up to CLEARS_MM, after which it overlaps the second
-    by no more than the limit; None when none does (a press fit overlaps on both
-    sides). The smallest shift is found in steps of CLEARS_STEP_MM."""
-    size = lambda part: prod(part.bounds[i + 1] - part.bounds[i] for i in (0, 2, 4))
-    flip = size(second) < size(first)  # the smaller body is the cheaper to move: the other way
-    if flip:
-        first, second = second, first
-
-    def free(axis, n):
-        way = along(axis, n * CLEARS_STEP_MM)
-        moved = replace(first, bounds=shifted(first.bounds, way), shape=first.shape and
-                        first.shape.moved(build123d.Location(way)))
-        return overlap_at_rest(moved, second, limit) is None
-
-    def shifts(axis):
-        """The shifts, nearest first, that the triangles do not surely overlap in:
-        only these are worth the solids."""
-        ways = [along(axis, n * CLEARS_STEP_MM) for n in range(1, round(CLEARS_MM / CLEARS_STEP_MM) + 1)]
-        from .probe import shared_at
-        for n, (volume, _, inexact) in enumerate(shared_at(first, second, ways), start=1):
-            if volume - 4 * inexact <= limit:
-                yield n
-    found = [(n, axis) for axis in AXES if (n := next((n for n in shifts(axis) if free(axis, n)), None))]
-    if not found:
-        return None
-    n, axis = min(found)
-    return dict(axis=opposite(axis) if flip else axis, mm=round(n * CLEARS_STEP_MM, 1))
 
 
 REACH_MM = 5.0

@@ -6,12 +6,14 @@ kernel confirms an overlap on the solids themselves, in one pose.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import math
+
 import build123d
 import numpy as np
 
 from dataclasses import replace
 
-from agent3d.boxes import along, parse_axis, shifted, swept_box, unit
+from agent3d.boxes import AXES, along, parse_axis, shifted, swept_box, unit
 from agent3d.cad import bounds, box, volume
 from . import sweep, triangles
 from .memo import kept
@@ -99,6 +101,36 @@ def overlap(first, second, limit):
         return None
     return dict(reason="the triangles overlap and the solids do not",
                 triangles_overlap_mm3=common.volume())
+
+
+CLEARS_MAX_MM, CLEARS_STEP_MM = 2.0, 0.1
+"""a body that a shift this small frees of its partner is only drawn a little off"""
+
+
+@kept
+def clears(first, second, limit):
+    """{body, axis, mm}: the smallest shift of the smaller body, along one of
+    the six axis directions, up to twice the depth of the overlap and 0.1 mm more (a
+    crescent is thicker than the ray measures it; at most CLEARS_MAX_MM), after which it shares no more than the limit; None
+    when none does: a fit that holds overlaps on both sides, and pulling it out
+    along itself is not a slip of the drawing."""
+    size = lambda part: np.prod([part.bounds[i + 1] - part.bounds[i] for i in (0, 2, 4)])
+    small, big = sorted((first, second), key=size)
+    depth = rest_depth(small, big)
+    if depth is None:
+        return None
+    count = round(min(2 * depth + CLEARS_STEP_MM, CLEARS_MAX_MM) / CLEARS_STEP_MM)
+    least, found = max(limit, NOISE_MM3), []
+    for axis in AXES:
+        ways = [along(axis, n * CLEARS_STEP_MM) for n in range(1, count + 1)]
+        for n, (common, _, inexact) in enumerate(shared_at(small, big, ways), start=1):
+            if common - 4 * inexact <= limit and volume(
+                    _solid(small).moved(build123d.Location(ways[n - 1])) & _solid(big)) <= least:
+                found.append((n, axis))
+                break
+    if found:
+        n, axis = min(found)
+        return dict(body=small.id, axis=axis, mm=round(n * CLEARS_STEP_MM, 1))
 
 
 def rest_depth(first, second):
@@ -378,16 +410,24 @@ def _poses(moving, fixed, axis, stroke, common, offset):
     return sweep.pose_offsets(stroke, window)
 
 
+POSES_MAX = 200
+"""the poses tried for the pieces of a common part, the largest piece first"""
+
+
 def _piece_poses(moving, axis, stroke, common, offset):
     """The distances where a contact is possible, found for each piece of the
     common part with only the part of the moving body that can reach it: a thin
-    wall meets a thin rib in a window far narrower than the body is long."""
+    wall meets a thin rib in a window far narrower than the body is long. The
+    poses of a window are no further apart than the piece is long."""
     if moving.shape is None:
         return []
     index, _ = parse_axis(axis)
     body, poses = _mesh(moving)[0].translate(offset), []
-    for piece in common.decompose():
+    for piece in sorted(common.decompose(), key=lambda one: -one.volume()):
+        if piece.volume() <= NOISE_MM3 or len(poses) >= POSES_MAX:
+            continue
         low, high = np.array(piece.bounding_box()).reshape(2, 3)
+        length = high[index // 2] - low[index // 2]
         low[index // 2], high[index // 2] = -1e4, 1e4
         reach = body ^ triangles.box(np.column_stack((low, high)).ravel())
         if reach.is_empty():
@@ -396,5 +436,8 @@ def _piece_poses(moving, axis, stroke, common, offset):
         there = np.array(reach.bounding_box())[[0, 3, 1, 4, 2, 5]]
         window = sweep.contact_window(sweep.extent_along(there, axis),
                                       sweep.extent_along(here, axis), axis, stroke)
-        poses += sweep.pose_offsets(stroke, window)
-    return list(dict.fromkeys(poses))
+        if window:
+            count = math.ceil((window[1] - window[0]) / max(length, CRUMB_MM)) + 1
+            poses += [window[0] + (window[1] - window[0]) * k / max(count - 1, 1)
+                      for k in range(count)]
+    return list(dict.fromkeys(poses))[:POSES_MAX]
