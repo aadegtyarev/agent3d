@@ -15,7 +15,7 @@ from itertools import combinations
 from math import dist, isfinite, prod
 
 from agent3d import wires
-from agent3d.boxes import AXES, along, box_gap, middle, nearest_axis, opposite, peak_overlap, shifted, swept_box, unit
+from agent3d.boxes import AXES, along, box_gap, middle, opposite, peak_overlap, shifted, swept_box, unit
 from agent3d.project import state_problem
 from agent3d.scene import in_state, TOUCH
 from agent3d.fastening import THREAD
@@ -162,14 +162,9 @@ def _walk(moving, obstacles, operation, limit, probe, mates, by_design, turns_ou
     """(evidence, pairs not judged) along a path of straight steps."""
     found = {kind: [] for kind in EVIDENCE}
     not_judged = 0
-    for index, tilted_step, tilted_offset, distance in _sweeps(operation):
+    for index, drawn_step, drawn_offset, distance in _sweeps(operation):
         # A step along no axis is judged in a frame turned so that it is one.
-        way = None if tilted_step.axis in AXES else tilted_step.axis
-        here, there, step, offset = (
-            (moving, obstacles, tilted_step, tilted_offset) if way is None else
-            (*(frame.turned(parts, way) for parts in (moving, obstacles)),
-             replace(tilted_step, axis=nearest_axis(way)),
-             tuple(map(float, frame.rotation(way) @ tilted_offset))))
+        here, there, step, offset = frame.straight_step(moving, obstacles, drawn_step, drawn_offset)
         for drawn, part in zip(here, _placed(here, offset)):
             for fixed in there:
                 pair = frozenset((part.id, fixed.id))
@@ -193,9 +188,9 @@ def _walk(moving, obstacles, operation, limit, probe, mates, by_design, turns_ou
                         row.update(narrowest(part, fixed, step, offset, row))
                 if kind is FREE:
                     continue
-                row.update(step=index, axis=tilted_step.axis)
-                if way and "at" in row:
-                    row["at"] = frame.back(row["at"], way)
+                row.update(step=index, axis=drawn_step.axis)
+                if "at" in row:
+                    row["at"] = frame.back(row["at"], drawn_step.axis)
                 if "offset_mm" in row:
                     # Only a confirmed pose has a place on the path.
                     row["path_mm"] = distance + row["offset_mm"]

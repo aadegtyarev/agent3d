@@ -297,8 +297,12 @@ def _weakest(world, left, solved):
 
 def _knot(world, group, axis, pairs, left):
     way = world.ways[group, axis]
+    # a declared path of the group is held by what still stands in its way
+    held = {name: sorted({other for _, other in world.against(group, name, left)})
+            for name in world.more.get(group, ())}
+    held = {name: others for name, others in held.items() if others}
     return dict(bodies=[key for key in group if key in left], axis=axis,
-                stroke_mm=way["stroke"],
+                stroke_mm=way["stroke"], **({"paths": held} if held else {}),
                 pairs=[{**way["seen"].get((one, other), {}), "moving": one, "obstacle": other, "why": why}
                        for (one, other), why in pairs.items()])
 

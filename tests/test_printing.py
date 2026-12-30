@@ -219,6 +219,14 @@ class Parts(unittest.TestCase):
         found = parts.lists(scene, {})
         self.assertEqual({row["name"]: row.get("glued") for row in found["print"]},
                          {"a": "glued to base: tape", "base": None})
+        # identical parts on two bases for two reasons, and one not glued at all
+        scene = Scene("m", tuple(solids.solid(n, box(x, x + 5, 0, 5, 0, 2), body)
+                                 for n, x in (("l", 0), ("r", 10), ("free", 20)))
+                      + (solids.solid("hub_l", box(30, 39, 0, 5, 0, 2), body),
+                         solids.solid("hub_r", box(40, 49, 0, 5, 0, 2), body)),
+                      pairs=(Pair("l", "hub_l", "glued", "tape"), Pair("r", "hub_r", "glued", "glue")))
+        (row,) = [r for r in parts.lists(scene, {})["print"] if r["name"] == "l"]
+        self.assertEqual(row["glued"], "l glued to hub_l (tape); r glued to hub_r (glue); free not glued")
         with tempfile.TemporaryDirectory() as temp:
             parts.write_csv(f"{temp}/p.csv", found)
             rows = list(csv.DictReader(open(f"{temp}/p.csv", encoding="utf-8-sig")))

@@ -50,10 +50,10 @@ OPTIONS = {
                          "out: everything, whether it comes apart included"),
     "--report": dict(type=Path, metavar="FILE",
                      help="write the run to this JSON file; an earlier run in it is compared "
-                          "first (all MODELS: a folder; with --model a folder is FOLDER/NAME.json)"),
+                          "first (all MODELS: a folder; with --model a folder, or a path not ending in .json, is FOLDER/NAME.json)"),
     "--since": dict(type=Path, metavar="FILE",
                     help="an earlier report: compute only what changed since it "
-                         "(all MODELS: its folder; with --model a folder is FOLDER/NAME.json)"),
+                         "(all MODELS: its folder; with --model a folder, or a path not ending in .json, is FOLDER/NAME.json)"),
     "--workers": dict(type=int, metavar="N",
                       help="parallel processes (default: up to 8; strength 1, a large body "
                            "takes gigabytes); used by check, challenge, disassemble, strength"),

@@ -23,6 +23,7 @@ def command(args):
     from . import core, runner
     run = partial(_run_model, core, runner)
     if args.model is not None or not hasattr(module, "MODELS"):
+        report.in_folder(args)
         return run(module, args)[0]
     one_model(module, args, "case", "body", "variant", "fields")
     record, code = report.each_model(

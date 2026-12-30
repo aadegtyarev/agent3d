@@ -6,8 +6,9 @@
 
 ## 30.12.2026: fixes of check
 
-- `check --model NAME --since FOLDER` (and `--report FOLDER`) takes `FOLDER/NAME.json`, as a full run writes it; a file works as before.
+- `check` and `strength` with `--model NAME --since FOLDER` (and `--report FOLDER`) take `FOLDER/NAME.json`, as a full run writes it; a path that does not end in `.json` is a folder; a file works as before.
 - A declared path of several steps along vectors (a tilted product) is judged step by step; it was `unknown` with `CAD error`. A path of one step along a vector is now also taken by `apart:`: its body, confirmed, is no knot.
+- A knot of `apart:` whose body has a declared path says what blocks that path (`its declared path … is blocked by …`; `paths` in the knot).
 - `parts` says `glued to BASE: why` of a part that a `Pair(…, "glued", why)` glues into another (list and CSV).
 
 ## 29.12.2026: short questions

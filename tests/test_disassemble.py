@@ -319,6 +319,11 @@ class Knots(unittest.TestCase):
         self.assertEqual([path.name for _, _, path in declared({"service:a": request})],
                          ["slanted", "two"])
 
+    def test_a_knot_names_what_blocks_the_declared_path_of_its_body(self):
+        way = Operation("lift", (Step("+Z", 3), Step("+X", 40)))
+        steps, stuck, knots = self.caught(lip=2, requested=[("service:case", ("case",), way)])
+        self.assertEqual(knots[0]["paths"], {"service:case: lift": ["cup"]})
+
     def test_what_is_glued_leaves_only_with_its_base(self):
         parts = {"shell": shell(), "core": (3, 7, 3, 7, 3, 7), "plate": (0, 10, 0, 10, 10, 12)}
         scene, state = scene_of(parts)

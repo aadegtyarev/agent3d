@@ -168,6 +168,8 @@ def _knot_rows(found, search):
             text = f"{names} and {others} hold each other: {NO_WAY} to part them"
         else:
             text = f"{names}: {NO_WAY}; the least in the way is along {said(knot['axis'])}: {others}"
+        text += "".join(f"; its declared path {name} is blocked by {', '.join(blockers)}"
+                        for name, blockers in knot.get("paths", {}).items())
         if not search:
             text += f"; {NOT_SEARCHED}"
         for pair in knot["pairs"]:

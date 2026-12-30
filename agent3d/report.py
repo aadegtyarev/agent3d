@@ -81,12 +81,16 @@ def each_model(module, args, run, verdicts, failed_row, why):
 
 
 def in_folder(args):
-    """--model with a folder of reports (what a full run writes) is that model's
-    file in it: FOLDER/NAME.json."""
+    """--model with a folder of reports (a path that is a folder or does not end
+    in .json) is that model's file in it, FOLDER/NAME.json, as a full run writes
+    it; a model not in the folder yet is computed whole."""
+    if args.model is None:
+        return
     for key in ("report", "since"):
         path = getattr(args, key)
-        if path and args.model is not None and path.is_dir():
-            setattr(args, key, path / f"{args.model}.json")
+        if path and (path.is_dir() or path.suffix != ".json"):
+            path = path / f"{args.model}.json"
+            setattr(args, key, path if key == "report" or path.exists() else None)
 
 
 def make_folder(file):

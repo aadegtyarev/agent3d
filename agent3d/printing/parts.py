@@ -47,10 +47,17 @@ def counted(group, states):
 
 
 def _glued(group, glue):
-    """"glued to B: why" of a line whose bodies a Pair glues to others, else None."""
-    found = [one for part in group for one in glue.get(part.id, ())]
-    return found and (f"glued to {', '.join(dict.fromkeys(to for to, _ in found))}: "
-                      f"{'; '.join(dict.fromkeys(why for _, why in found))}") or None
+    """What the bodies of a line are glued to, else None: "glued to B: why" when
+    all are glued for one reason, else each body by itself."""
+    said = {part.id: glue.get(part.id, []) for part in group}  # [(to, why)]
+    reasons = {why for found in said.values() for _, why in found}
+    if not reasons:
+        return None
+    if all(said.values()) and len(reasons) == 1:
+        to = dict.fromkeys(to for found in said.values() for to, _ in found)
+        return f"glued to {', '.join(to)}: {reasons.pop()}"
+    return "; ".join(f"{key} glued to " + ", ".join(f"{to} ({why})" for to, why in found)
+                     if found else f"{key} not glued" for key, found in said.items())
 
 
 def _row(group, state, glue):

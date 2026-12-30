@@ -298,12 +298,16 @@ class SeveralModels(_Project):
                                  (0, "pet-bad", "bad"))
 
     def test_one_model_reads_and_writes_its_file_in_a_folder_of_reports(self):
-        folder = self.folder / "reports"
-        self.assertEqual(self.run_command("--report", str(folder))[0], 2)  # all the models, one does not build
+        folder = self.folder / "reports"  # not made yet: a path without .json is a folder
+        self.assertEqual(self.run_command("--report", str(folder))[0], 2)  # all, one does not build
         self.assertTrue((folder / "good.json").exists())
         code, out = self.run_command("--model", "good", "--since", str(folder),
                                      "--report", str(folder))
         self.assertEqual((code, out["model_name"], out["carried_over"] > 0), (0, "good", True))
+        fresh = self.folder / "other"
+        code, out = self.run_command("--model", "bad", "--since", str(fresh), "--report", str(fresh))
+        self.assertEqual((code, out["carried_over"]), (0, 0))  # no file there yet: computed whole
+        self.assertTrue((fresh / "bad.json").exists())
 
     def test_what_needs_a_model_says_their_names(self):
         for args, command, expected in (
@@ -345,6 +349,13 @@ class Strength(_Project):
         for row in one["problems"]:
             self.assertAlmostEqual(row["peak_mpa"], other[row["pair"]],
                                    delta=0.05 * row["peak_mpa"])
+
+    def test_one_model_takes_a_folder_of_reports_too(self):
+        folder = self.folder / "reports"
+        for _ in range(2):
+            code, out = self.run_all("--model", "long", "--report", str(folder), "--since", str(folder))
+            self.assertEqual(code, 0)
+        self.assertTrue((folder / "long.json").exists())
 
     def test_a_model_of_one_group_before_one_of_two_does_not_hang(self):
         # The single group of "one" is solved by a worker too, not by the parent.

@@ -356,18 +356,17 @@ def lipped_cup_tilted(declared):
                    pairs=(Pair("cup", "case", "held", "its weight"),))
 
 
-def tilted_slot(rib):
-    """A block in a slot of a tray, all turned 1.5 degrees: down 0.5 mm, then out
-    along the slot, both steps along vectors; `rib` mm high stands in the slot."""
-    turn = Rotation(0, 1.5, 0)
-    t = math.radians(1.5)
+def tilted_slot(rib, degrees=30):
+    """A block in a slot of a tray, all turned `degrees` about Y: down 0.5 mm along
+    Z, then out along the slot, a vector; `rib` mm high stands in the slot."""
+    turn, t = Rotation(0, degrees, 0), math.radians(degrees)
     tray = cad.box(-30, 30, -20, 20, 0, 10) - cad.box(-30, 30, -7, 7, 0, 8)
     if rib:
         tray += cad.box(16, 20, -7, 7, 0, rib)
     block = cad.box(-9.5, 9.5, -4.5, 4.5, 2, 5)
-    down, out = (-math.sin(t), 0.0, -math.cos(t)), (math.cos(t), 0.0, -math.sin(t))
+    out = (math.cos(t), 0.0, -math.sin(t))
     return product([solid("tray", tray.moved(turn)), solid("block", block.moved(turn))],
-                   move("block out", ("block",), [Step(down, 0.5), Step(out, 42)]),
+                   move("block out", ("block",), [Step("-Z", 0.5), Step(out, 42)]),
                    pairs=(Pair("block", "tray", "held", "its weight"),))
 
 

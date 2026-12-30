@@ -37,6 +37,16 @@ def straight(one, other, axis, offset):
     return (*turned((one, other), axis), nearest_axis(axis), moved)
 
 
+def straight_step(moving, obstacles, step, offset):
+    """(moving, obstacles, step, offset) of a step in the frame where it goes
+    along an axis: the same when it already does."""
+    if step.axis in AXES:
+        return moving, obstacles, step, offset
+    return (turned(moving, step.axis), turned(obstacles, step.axis),
+            replace(step, axis=nearest_axis(step.axis)),
+            tuple(map(float, rotation(step.axis) @ offset)))
+
+
 def turned(parts, axis):
     """The bodies in that frame; their wires too."""
     return [_turned(part, axis) for part in parts]

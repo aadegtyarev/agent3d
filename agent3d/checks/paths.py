@@ -1,4 +1,4 @@
-"""Ways of more than one straight move, for knots.py.
+"""Ways that are not one straight move along an axis, for knots.py.
 
 A path that a request of the project declares, and, for a body that is held,
 a short shift and then straight out. Either is judged here against what
@@ -58,8 +58,8 @@ class Paths:
                      outer=self, **self.running)
 
     def requested(self):
-        """{(group, name): way} of the paths of the project that have several
-        straight moves; a turn and an unchecked shift are not taken."""
+        """{(group, name): way} of the paths of the project with several straight
+        moves or one along a vector; a turn and an unchecked shift are not taken."""
         if self.ways is None:
             asked = []
             for name, group, operation in self.declared:
