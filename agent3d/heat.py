@@ -167,15 +167,33 @@ def _flow(pressure, a, b):
     return 2 * pressure / (b + math.sqrt(b * b + 4 * a * pressure)) if pressure and a + b else 0.0
 
 
-def fan_m3_s(t0_k, end, cooling):
-    """(the flow of the fan, Pa the way takes at that flow). With fan_pa the
-    fan's curve is a straight line from (0, fan_pa) to (free-air flow, 0) and
-    meets the resistance of the way; end.fan cuts it further."""
+def fan_split(t0_k, end, cooling):
+    """(the flow of the fan, the part of it that enters the openings) in m³/s,
+    before end.fan. With fan_pa the fan's curve is a straight line from
+    (0, fan_pa) to (free-air flow, 0) and meets the resistance of the way; with
+    fan_leak_cm2 the way and the leak, both orifices, take the same pressure
+    and share the flow."""
     free = cooling.fan_m3_h / 3600
     a, b = _resistance(t0_k, end, cooling)
-    if free and a and cooling.fan_pa is not None:
-        free = _flow(cooling.fan_pa, a, b + cooling.fan_pa / free)
-    flow = end.fan * free
+    if not (free and a and cooling.fan_pa is not None):
+        return free, free
+    if not cooling.fan_leak_cm2:
+        into = _flow(cooling.fan_pa, a, b + cooling.fan_pa / free)
+        return into, into
+    leak = _air(t0_k)[3] / 2 / end.cd ** 2 / (cooling.fan_leak_cm2 * 1e-4) ** 2
+
+    def surplus(pa):
+        return _flow(pa, a, b) + math.sqrt(pa / leak) - free * (1 - pa / cooling.fan_pa)
+
+    pa = brentq(surplus, 0.0, cooling.fan_pa)
+    return free * (1 - pa / cooling.fan_pa), _flow(pa, a, b)
+
+
+def fan_m3_s(t0_k, end, cooling):
+    """(the flow into the openings the balance counts, Pa the way takes at that
+    flow); end.fan cuts it."""
+    flow = end.fan * fan_split(t0_k, end, cooling)[1]
+    a, b = _resistance(t0_k, end, cooling)
     return flow, a * flow ** 2 + b * flow
 
 

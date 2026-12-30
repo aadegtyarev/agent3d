@@ -209,6 +209,11 @@ class Cooling:
     """the fan's maximum static pressure: its flow then falls with resistance"""
     fan_w: float = 0.0
     """the heat of the fan's motor, given off inside"""
+    fan_leak_cm2: float = None
+    """a fan outside that blows at the openings: the open area through which its
+    air escapes beside them; needs fan_pa"""
+    sink_air: dict = field(default=None, repr=False, compare=False)
+    """{body ID: K/W to the air} in this cooling, over the body's own sink["air"]"""
 
 
 def conduction(*layers):

@@ -115,7 +115,7 @@ def covers(covered):
 
 
 def _check_cooling(cooling):
-    for name in ("low_cm2", "high_cm2", "fan_m3_h", "height_mm", "fan_w", "fan_pa"):
+    for name in ("low_cm2", "high_cm2", "fan_m3_h", "height_mm", "fan_w", "fan_pa", "fan_leak_cm2"):
         value = getattr(cooling, name)
         if value is not None:
             materials.nonnegative(value, name)
@@ -127,6 +127,12 @@ def _check_cooling(cooling):
         raise ValueError(f"Cooling.slot_mm is (width, gap, length) in mm: {slot!r}")
     if cooling.fan_pa is not None and not (cooling.fan_pa and cooling.fan_m3_h):
         raise ValueError("Cooling(fan_pa=…) is above zero and goes with fan_m3_h")
+    if cooling.fan_leak_cm2 is not None and not (cooling.fan_leak_cm2 and cooling.fan_pa):
+        raise ValueError("Cooling(fan_leak_cm2=…) is above zero and needs fan_pa: the air "
+                         "that escapes is the part of the fan's curve the openings leave")
+    for body, k_w in (cooling.sink_air or {}).items():
+        if not (is_number(k_w) and k_w > 0):
+            raise ValueError(f"Cooling.sink_air: K/W above zero for {body!r}: {k_w!r}")
 
 
 def _shape(part):
@@ -264,6 +270,15 @@ def _virtual(part):
     return bool(part.wire or part.body and part.body.made == "virtual")
 
 
+def _check_sink_air(scene, spec):
+    """Cooling.sink_air names only bodies of the scene that have sink["air"]."""
+    has = {p.id for p in scene.instances if p.body and "air" in (p.body.sink or {})}
+    for cooling in (spec.vents, *(spec.options or {}).values()):
+        bad = set(getattr(cooling, "sink_air", None) or ()) - has
+        if bad:
+            raise ValueError(f"Cooling.sink_air names bodies without sink[\"air\"]: {sorted(bad)}")
+
+
 def _bodies(scene, state, spec, hull):
     """A record per installed body that is neither virtual nor a wire."""
     installed = [p for p in scene.instances if p.id in state.installed]
@@ -274,6 +289,7 @@ def _bodies(scene, state, spec, hull):
                          f"{', '.join(heated)}; put power_w and sink on a real body")
     there = [p for p in installed if not _virtual(p)]
     ids = {part.id for part in scene.instances if not _virtual(part)}
+    _check_sink_air(scene, spec)
     return [_record(part, spec, hull, there, state.power_w, ids) for part in there]
 
 
@@ -378,12 +394,19 @@ def _pick(end):
     return (min, max)[ENDS.index(end)]
 
 
+def _sunk(load, nodes, cooling):
+    """The nodes with the K/W to the air that `cooling.sink_air` names."""
+    named = cooling.sink_air or {}
+    return [node._replace(air=1 / named[i]) if i in named else node
+            for i, node in zip(load.ids, nodes)]
+
+
 def _solved(load, kw, level, rise, room, end, cooling):
     """({id: °C}, W past the air) of the declared heat paths."""
     if not load.ids:
         return {}, 0.0
-    temperatures, leak = heat.network(load.box, load.nodes[ENDS.index(end)][kw][level], rise,
-                                      room, end, cooling)
+    temperatures, leak = heat.network(load.box, _sunk(load, load.nodes[ENDS.index(end)][kw][level],
+                                                      cooling), rise, room, end, cooling)
     return dict(zip(load.ids, temperatures)), leak
 
 
@@ -456,7 +479,7 @@ def _one_end(cooling, bodies, load, end, room, kw):
     air = [room + rise for rise in rises]
     paths = [_solved(load, kw, level, rises[level], room, end, cooling)[0] for level in (0, 1)]
     if _short(load) and any(load.j_k):
-        nodes = load.nodes[ENDS.index(end)][kw]
+        nodes = [_sunk(load, level, cooling) for level in load.nodes[ENDS.index(end)][kw]]
         paths[1] = dict(zip(load.ids, _after_peak(load, nodes, load.j_k, rises, room, end,
                                                   cooling)))
     found = {"air": air}
@@ -513,8 +536,14 @@ def _fan(cooling, spec):
         return {}
     found = [heat.fan_m3_s(room + heat.ZERO_C, end, cooling)
              for end, room in zip(ENDS, spec.ambient_c)]
-    return dict(fan_flow_m3_h=[round(flow * 3600, 1) for flow, _ in found],
-                openings_pa=[round(pa, 1) for _, pa in found])
+    shown = dict(fan_flow_m3_h=[round(flow * 3600, 1) for flow, _ in found],
+                 openings_pa=[round(pa, 1) for _, pa in found])
+    if cooling.fan_leak_cm2:
+        shown["fan_into_m3_h"] = shown.pop("fan_flow_m3_h")
+        shown["fan_total_m3_h"] = [round(heat.fan_split(room + heat.ZERO_C, end, cooling)[0]
+                                           * 3600, 1)
+                                     for end, room in zip(ENDS, spec.ambient_c)]
+    return shown
 
 
 def _options(spec, box):
@@ -523,13 +552,15 @@ def _options(spec, box):
     if other is None:
         area = _opening_cm2(box)
         built = spec.vents or Cooling()
-        opened = dict(low_cm2=area, high_cm2=area, slot_mm=built.slot_mm)
+        opened = dict(low_cm2=area, high_cm2=area, slot_mm=built.slot_mm,
+                      sink_air=built.sink_air)
         # a declared pressure or motor is of the declared fan, with its flow
         flow = built.fan_m3_h if built.fan_m3_h and (built.fan_pa or built.fan_w) else FAN_M3_H
-        other = {"fan_inside": Cooling(stir=True),
+        other = {"fan_inside": Cooling(stir=True, sink_air=built.sink_air),
                  f"vents_{area:g}cm2": Cooling(**opened),
                  f"fan_{flow:g}m3h": Cooling(fan_m3_h=flow, fan_pa=built.fan_pa,
-                                             fan_w=built.fan_w, **opened)}
+                                             fan_w=built.fan_w,
+                                             fan_leak_cm2=built.fan_leak_cm2, **opened)}
     if "as_built" in other or "air" in other:
         raise ValueError("Enclosure.options: \"as_built\" and \"air\" are the tool's names")
     return {"as_built": spec.vents or Cooling(), **other}
@@ -571,11 +602,13 @@ def _ways(box, spec):
     """way -> (Cooling of a size, the largest size tried). The slot of the
     product stays, and for a fan its declared pressure and motor."""
     area, built = _opening_cm2(box), spec.vents or Cooling()
-    return {"vents_cm2_each": (lambda s: Cooling(low_cm2=s, high_cm2=s, slot_mm=built.slot_mm),
+    return {"vents_cm2_each": (lambda s: Cooling(low_cm2=s, high_cm2=s, slot_mm=built.slot_mm,
+                                                 sink_air=built.sink_air),
                                sum(box.area.values()) * 1e3),  # a tenth of the area
             "fan_m3_h": (lambda s: Cooling(low_cm2=area, high_cm2=area, fan_m3_h=s,
                                            slot_mm=built.slot_mm, fan_pa=built.fan_pa,
-                                           fan_w=built.fan_w), 200.0)}
+                                           fan_w=built.fan_w, sink_air=built.sink_air,
+                                           fan_leak_cm2=built.fan_leak_cm2), 200.0)}
 
 
 def _size(load, level, limit, room, end, cooling_of, largest):

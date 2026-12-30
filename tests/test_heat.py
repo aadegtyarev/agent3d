@@ -237,6 +237,51 @@ class Paths(unittest.TestCase):
         free = heat.fan_m3_s(293.15, harsh, replace(cooling, fan_pa=None))[0]
         self.assertAlmostEqual(free * 3600, 5)
 
+    def test_a_fan_outside_loses_air_beside_the_openings(self):
+        # Two orifices on one fan curve, Q = Q0 (1 - Δp/P), Cd 0.6, Δp = ρ/2·(Q/(Cd·A))².
+        # With s = √Δp, Q_o + Q_l = s (c_o + c_l), c = Cd·A·√(2/ρ): Q0/P·s² + (c_o + c_l)·s - Q0 = 0.
+        # The openings 1 cm² twice in series are one of 1/√2 cm²; the leak is 0.5 cm².
+        harsh = heat.HARSH._replace(cd=0.6, fan=1.0)
+        cooling = Cooling(low_cm2=1, high_cm2=1, fan_m3_h=10, fan_pa=20, fan_leak_cm2=0.5)
+        scale = 0.6 * math.sqrt(2 / heat._air(293.15)[3])
+        c_o, c_l, q0 = scale * 0.5 ** .5 * 1e-4, scale * 0.5e-4, 10 / 3600
+        s = (-(c_o + c_l) + math.sqrt((c_o + c_l) ** 2 + 4 * q0 * q0 / 20)) / (2 * q0 / 20)
+        total, into = heat.fan_split(293.15, harsh, cooling)
+        self.assertAlmostEqual(total, q0 * (1 - s * s / 20), delta=1e-9)
+        self.assertAlmostEqual(into, c_o * s, delta=1e-9)
+        sealed = replace(cooling, fan_leak_cm2=None)
+        self.assertLess(into, heat.fan_split(293.15, harsh, sealed)[1])
+
+    def test_the_leak_needs_the_curve(self):
+        scene, state = model(vents=Cooling(low_cm2=1, high_cm2=1, fan_m3_h=10, fan_leak_cm2=1))
+        with self.assertRaisesRegex(ValueError, "fan_leak_cm2"):
+            thermal.answer(scene, state)
+
+    def test_a_fan_outside_is_shown_by_what_enters(self):
+        scene, state = model(vents=Cooling(low_cm2=2, high_cm2=2, fan_m3_h=10, fan_pa=20,
+                                           fan_leak_cm2=5))
+        row = next(r for r in thermal.answer(scene, state)["options"] if r["option"] == "as_built")
+        self.assertLess(row["fan_into_m3_h"][0], row["fan_total_m3_h"][0])
+        self.assertNotIn("fan_flow_m3_h", row)
+
+    def test_a_heatsink_of_this_cooling(self):
+        # 2 W through 5 K/W of the body and through 40 K/W where the cooling says so
+        scene, state = model(vents=Cooling(low_cm2=40, high_cm2=40, sink_air={"chip": 40}),
+                             options={"same": Cooling(low_cm2=40, high_cm2=40),
+                                      "weak": Cooling(low_cm2=40, high_cm2=40,
+                                                      sink_air={"chip": 20})})
+        chip = replace(scene.instances[1], body=replace(scene.instances[1].body, sink={"air": 5}))
+        scene = replace(scene, instances=(scene.instances[0], chip, *scene.instances[2:]))
+        found = thermal.answer(scene, state)
+        air, hot = rows_of(found, "air"), rows_of(found, "chip")
+        for name, k_w in (("as_built", 40), ("same", 5), ("weak", 20)):
+            for end in (0, 1):
+                self.assertAlmostEqual(hot[name][end] - air[name][end], 2 * k_w, delta=2)
+        for bad in ({"lid": 5}, {"chip": -1}):
+            scene_bad = replace(scene, heat=replace(scene.heat, vents=Cooling(sink_air=bad)))
+            with self.assertRaises(ValueError):
+                thermal.answer(scene_bad, state)
+
     def test_a_heatsink_to_the_air_by_its_k_per_w(self):
         # 2 W through 20 K/W and no other way: 40 K over the air, in every option.
         answer = chip_with(sink={"air": 20})
