@@ -309,6 +309,8 @@ def thin(args):
     One line per region, the thinnest first:
       body       the body
       mm         the thinnest the wall is there
+      across     the axes it is thin along: Z is a floor, a roof or the cap over a blind
+                 hole; X, Y or XY a side wall
       area_mm2   how much surface is that thin (both faces of the wall count)
       size_mm    the extents of the region along x, y, z
       at         x, y, z of the middle of the wall at its thinnest

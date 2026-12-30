@@ -60,6 +60,8 @@ SPACING_MM = 0.5
 """how far apart the points are that `thin` feels the wall at"""
 MIN_PATCH_MM2 = 1.0
 """a wall thinner than asked over less than this is a nick, not a wall"""
+ACROSS = 0.3
+"""an axis a wall is thin along has at least this share of the way through it"""
 NOISE_MM = 0.02
 MISSED_MM = 0.3
 """a hole this far off the axis of a screw is not the hole of that screw"""
@@ -609,7 +611,8 @@ def _spans(shape, way, at):
 
 
 def thin(model, body=None, under=0.8):
-    """The walls thinner than under mm: rows with body, mm (the thinnest there), area_mm2 (of
+    """The walls thinner than under mm: rows with body, mm (the thinnest there), across (the
+    axes the wall is thin along: Z a floor, a roof or the cap over a blind hole), area_mm2 (of
     surface that thin, on both faces), size_mm (extents of the region) and at (the middle
     of the wall at its thinnest), the thinnest first. A ray goes into the material from
     points spread over the surface; where the opposite face is near, parallel to this one
@@ -656,7 +659,9 @@ def _regions(body, points, ends, widths):
             continue
         thinnest = np.argmin(np.where(here, widths, np.inf))
         size = points[here].max(0) - points[here].min(0)
+        way = (ends[thinnest] - points[thinnest]) / widths[thinnest]
         rows.append(dict(body=body, mm=round(float(widths[thinnest]), 2),
+                         across="".join(axis for axis, part in zip("XYZ", way) if abs(part) > ACROSS),
                          area_mm2=round(float(here.sum() * SPACING_MM**2), 1),
                          size_mm="x".join(f"{value:.1f}" for value in size),
                          at=[round(float(v), 2) for v in (points[thinnest] + ends[thinnest]) / 2]))

@@ -139,7 +139,8 @@ class Seen(unittest.TestCase):
         for name in ("setExplode", "removeLastBbox", "nestedGroup", "rendered", "vector3",
                      "setCameraTarget", "getCameraTarget", "setCameraZoom", "getCameraZoom",
                      "collapseNodes", "showToolsPanel", "resizeCadView", "animationMode",
-                     "tcv_button_", "tcv_cad_toolbar", "tcv_status_line", "tcv_shape_filter"):
+                     "tcv_button_", "tcv_cad_toolbar", "tcv_status_line", "tcv_shape_filter",
+                     '"b64"', '"dtype"'):
             self.assertIn(name, library)
 
     def test_a_colour_changes_no_answer(self):

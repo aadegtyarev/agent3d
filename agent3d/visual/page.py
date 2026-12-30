@@ -4,6 +4,7 @@ It opens from file:// and needs no network.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import base64
 import json
 from html import escape
 from pathlib import Path
@@ -17,9 +18,12 @@ _STILL = [[0, 0, 0], [0, 0, 0, 1]]
 _HOUSING = ("printed", "machined")  # made for this product
 
 
-def _numbers(array, digits=3):
-    """Short numbers make a small page: 5, not 5.0."""
-    return [int(n) if n == int(n) else n for n in np.round(array, digits).ravel().tolist()]
+def _packed(arrays, dtype):
+    """Numbers as the viewer decodes them (three-cad-viewer's base64 codec): a phone reads
+    them with a fifth of the memory a list of numbers in the script takes."""
+    flat = np.concatenate([np.ravel(a) for a in arrays]) if len(arrays) else np.zeros(0)
+    return dict(buffer=base64.b64encode(flat.astype(dtype).tobytes()).decode(), dtype=dtype,
+                codec="b64")
 
 
 def _normals(corners, triangles):
@@ -38,20 +42,21 @@ def _segments(edge):
 
 
 def _shape(solid):
-    """A solid in the form the viewer reads: flat lists, counts per face."""
+    """A solid in the form the viewer reads: flat arrays, counts per face."""
     corners, normals, triangles, per_face, count = [], [], [], [], 0
     for _, points, faces in model.faces(solid):
-        corners += _numbers(points)
-        normals += _numbers(_normals(points, faces), 2)
-        triangles += (faces + count).ravel().tolist()
+        corners.append(points)
+        normals.append(_normals(points, faces))
+        triangles.append(faces + count)
         per_face.append(len(faces))
         count += len(points)
     edges = [_segments(edge) for edge in solid.edges()]
-    return dict(vertices=corners, normals=normals, triangles=triangles,
+    return dict(vertices=_packed(corners, "float32"), normals=_packed(normals, "float32"),
+                triangles=_packed(triangles, "uint32"),
                 triangles_per_face=per_face, face_types=[0] * len(per_face),
-                edges=_numbers([piece for edge in edges for piece in edge]),
+                edges=_packed([piece for edge in edges for piece in edge], "float32"),
                 segments_per_edge=[len(edge) for edge in edges], edge_types=[0] * len(edges),
-                obj_vertices=_numbers([tuple(v) for v in solid.vertices()]))
+                obj_vertices=_packed([tuple(v) for v in solid.vertices()], "float32"))
 
 
 def _tree(title, parts, colours):

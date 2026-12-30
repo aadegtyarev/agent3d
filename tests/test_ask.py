@@ -356,11 +356,11 @@ class Thin(unittest.TestCase):
     def test_a_wall_under_the_limit_and_a_wall_round_a_hole(self):
         slab = 'parts = (cad.solid("slab", cad.box(0, 30, 0, 30, 0, 0.5)),)'
         row, = agent3d.thin(agent3d.load(project(self, slab)))
-        self.assertEqual((row["body"], row["mm"]), ("slab", 0.5))
+        self.assertEqual((row["body"], row["mm"], row["across"]), ("slab", 0.5, "Z"))
         neck = ('parts = (cad.solid("b", cad.box(0, 20, 0, 20, 0, 10) '
                 '- Pos(1.9, 10, 0) * cad.cylinder(3, -1, 11)),)')
         rows = agent3d.thin(agent3d.load(project(self, neck)), "b")
-        self.assertTrue(any(abs(row["mm"] - 0.4) < 0.02 for row in rows), rows)
+        self.assertTrue(any(abs(row["mm"] - 0.4) < 0.02 and row["across"] == "X" for row in rows), rows)
 
 
     def test_a_sound_box_and_a_knife_edge_have_no_thin_wall(self):

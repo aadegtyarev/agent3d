@@ -1,13 +1,16 @@
-"""The views of the page of `view`: which bodies each button shows
-(visual/page.py) and how a tap goes through a see-through body (visual/views.js,
+"""The page of `view`: the bodies as arrays the viewer decodes and which bodies each
+button shows (visual/page.py) and how a tap goes through a see-through body (visual/views.js,
 run by node with a stand-in viewer)."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import base64
 import json
 import shutil
 import subprocess
 import unittest
 from pathlib import Path
+
+import numpy as np
 
 from agent3d import Body, Instance, cad
 from agent3d.visual import page
@@ -25,6 +28,23 @@ def views(shown):
 
 
 BOUGHT = dict(material="bought_generic", made="bought")
+
+
+def decoded(packed):
+    return np.frombuffer(base64.b64decode(packed["buffer"]), packed["dtype"])
+
+
+class Packed(unittest.TestCase):
+    def test_a_solid_goes_to_the_page_as_arrays_the_viewer_decodes(self):
+        shape = page._shape(cad.box(0, 10, 0, 20, 0, 30))
+        corners = decoded(shape["vertices"]).reshape(-1, 3)
+        self.assertEqual(shape["vertices"]["codec"], "b64")
+        np.testing.assert_allclose([corners.min(0), corners.max(0)], [[0, 0, 0], [10, 20, 30]])
+        triangles = decoded(shape["triangles"])
+        self.assertEqual((len(triangles), triangles.max()), (3 * sum(shape["triangles_per_face"]),
+                                                             len(corners) - 1))
+        self.assertEqual(len(decoded(shape["normals"])), corners.size)
+        self.assertEqual(len(decoded(shape["edges"])), 6 * sum(shape["segments_per_edge"]))
 
 
 class Views(unittest.TestCase):
