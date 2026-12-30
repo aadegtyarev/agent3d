@@ -132,6 +132,21 @@ def behind_slit(gap):
     return replace(scene, heat=replace(scene.heat, vents=vents)), states, requests
 
 
+def fan_beside(leak_cm2):
+    """The 2 W chip and a cell of 45 °C in the box, blown at from outside by a fan
+    of 10 m³/h and 20 Pa through two openings of 2 cm2, `leak_cm2` open beside them."""
+    scene, states, requests = warm_cell(2)
+    vents = Cooling(low_cm2=2, high_cm2=2, fan_m3_h=10, fan_pa=20, fan_leak_cm2=leak_cm2)
+    return replace(scene, heat=replace(scene.heat, vents=vents)), states, requests
+
+
+def heatsink_in_this_cooling(k_w):
+    """The 2 W chip on a heatsink of 5 K/W, which this cooling gives `k_w` K/W."""
+    scene, states, requests = on_heatsink(5)
+    vents = Cooling(low_cm2=40, high_cm2=40, sink_air={"chip": k_w})
+    return replace(scene, heat=replace(scene.heat, vents=vents)), states, requests
+
+
 def beam(force, height=10):
     """A cantilever 100 x 10 x height with `force` on its end: the stress at the
     root is 6 * force * 100 / (10 * height^2), limit 12 MPa."""
@@ -413,6 +428,8 @@ CASES = [
     Case("long_peak_through_a_pad", "heat", peak_through_a_pad, 0.5, 600, ("chip", "at_risk")),
     Case("chip_without_way_out", "heat", on_heatsink, 5, 200, ("chip", "exceeded")),
     Case("vents_into_a_slit", "heat", behind_slit, 20, 0.5, ("chip", "at_risk")),
+    Case("fan_air_escaping_beside", "heat", fan_beside, 0.01, 200, ("cell", "at_risk")),
+    Case("heatsink_in_a_cooling", "heat", heatsink_in_this_cooling, 5, 200, ("chip", "exceeded")),
     Case("covered_side_share", "heat", warm_covered, 0.2, 1.0, ("chip", "at_risk")),
     Case("peak_of_a_state", "heat", peak_of_a_state, 5, FOR_GOOD, ("chip", "at_risk")),
     Case("stand_in_not_in_the_state", "strength", beam_with_a_stand_in, False, True,

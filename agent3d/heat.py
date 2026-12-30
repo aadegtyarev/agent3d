@@ -46,10 +46,12 @@ class End(NamedTuple):
     """the share of a body's surface that the air reaches"""
     part_rad: float
     """the share of a body's radiation that finds a colder surface"""
+    leak_cd: float
+    """discharge coefficient of the open area beside a fan's openings"""
 
 
-KIND = End(1.6, 1.55, 1.0, 0.05, 0.75, 2.0, 0.8, 1.5, 1.0, 1.0)
-HARSH = End(0.85, 0.8, 0.3, -0.1, 0.6, 1.0, 0.5, 0.5, 0.75, 0.5)
+KIND = End(1.6, 1.55, 1.0, 0.05, 0.75, 2.0, 0.8, 1.5, 1.0, 1.0, 0.6)
+HARSH = End(0.85, 0.8, 0.3, -0.1, 0.6, 1.0, 0.5, 0.5, 0.75, 0.5, 0.75)
 
 
 class Box(NamedTuple):
@@ -125,9 +127,15 @@ def _outside(box, rise, t0_k, end):
         for side, area in box.area.items() if area)
 
 
+def stirs(cooling):
+    """Does the cooling stir the air inside? A fan outside, whose air may escape
+    beside the openings, is counted as not stirring: the warm side."""
+    return bool(cooling.stir or cooling.fan_m3_h and not cooling.fan_leak_cm2)
+
+
 def _inside(box, rise, t_wall_k, end, cooling):
     """h from the air and the parts to the inner surface of the walls."""
-    conv = _convection(rise, t_wall_k, box.height, end, cooling.stir or cooling.fan_m3_h)
+    conv = _convection(rise, t_wall_k, box.height, end, stirs(cooling))
     return conv + end.inner_rad * _radiation(0.9, t_wall_k, rise)
 
 
@@ -167,15 +175,33 @@ def _flow(pressure, a, b):
     return 2 * pressure / (b + math.sqrt(b * b + 4 * a * pressure)) if pressure and a + b else 0.0
 
 
-def fan_m3_s(t0_k, end, cooling):
-    """(the flow of the fan, Pa the way takes at that flow). With fan_pa the
-    fan's curve is a straight line from (0, fan_pa) to (free-air flow, 0) and
-    meets the resistance of the way; end.fan cuts it further."""
+def fan_split(t0_k, end, cooling):
+    """(the flow of the fan, the part of it that enters the openings) in m³/s,
+    before end.fan. With fan_pa the fan's curve is a straight line from
+    (0, fan_pa) to (free-air flow, 0) and meets the resistance of the way; with
+    fan_leak_cm2 the way and the leak, both orifices, take the same pressure
+    and share the flow."""
     free = cooling.fan_m3_h / 3600
     a, b = _resistance(t0_k, end, cooling)
-    if free and a and cooling.fan_pa is not None:
-        free = _flow(cooling.fan_pa, a, b + cooling.fan_pa / free)
-    flow = end.fan * free
+    if not (free and a and cooling.fan_pa is not None):
+        return free, free
+    if not cooling.fan_leak_cm2:
+        into = _flow(cooling.fan_pa, a, b + cooling.fan_pa / free)
+        return into, into
+    leak = _air(t0_k)[3] / 2 / end.leak_cd ** 2 / (cooling.fan_leak_cm2 * 1e-4) ** 2
+
+    def surplus(pa):
+        return _flow(pa, a, b) + math.sqrt(pa / leak) - free * (1 - pa / cooling.fan_pa)
+
+    pa = brentq(surplus, 0.0, cooling.fan_pa)
+    return free * (1 - pa / cooling.fan_pa), _flow(pa, a, b)
+
+
+def fan_m3_s(t0_k, end, cooling):
+    """(the flow into the openings the balance counts, Pa the way takes at that
+    flow); end.fan cuts it."""
+    flow = end.fan * fan_split(t0_k, end, cooling)[1]
+    a, b = _resistance(t0_k, end, cooling)
     return flow, a * flow ** 2 + b * flow
 
 
@@ -317,7 +343,7 @@ def _balance(box, nodes, rise, room, end, cooling, low=None):
     around it; that excess goes to both faces in the ratio of their h (what the
     wall passes without it is walls_w's). With `low` a spot's conductance is that
     at this rise or at `low`, whichever leaves the node warmer."""
-    stirred = bool(cooling.stir or cooling.fan_m3_h)
+    stirred = stirs(cooling)
     around = [room + rise if node.inside else room for node in nodes]
     faces = [_wall_faces(box, one, room + ZERO_C, end, cooling)
              for one in (rise, rise if low is None else low)]
