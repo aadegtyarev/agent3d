@@ -7,7 +7,7 @@
 ## 30.12.2026: heat and strength by state
 
 - `heat`: `Enclosure.covered` may be a dict, `{"-Z": 1, "+Y": 0.64}`, for a side covered in part (the tuple stays); the answer says `unpowered_in_air_cm3` and a note when one body that gives no heat takes a tenth of the hull's air or more (a station inside the hull: name it in `Enclosure.outside`).
-- `heat`: `Cooling(fan_leak_cm2=…)` for a fan outside that blows at the openings (needs `fan_pa`; the row says `fan_into_m3_h`); `Cooling(sink_air={"charger": 25})` is a heatsink's K/W to the air in that way of cooling, so "the fan stopped" keeps the same heatsink; an outlet near a wall is a `slot_mm` ([heat](heat.md)).
+- `heat`: `Cooling(fan_leak_cm2=…)` for a fan outside that blows at the openings (needs `fan_pa`; `fan_flow_m3_h` is then the share that enters, `fan_total_m3_h` the whole); `Cooling(sink_air={"charger": 25})` is a heatsink's K/W to the air in that `Cooling` only (jet value there, still-air value in `Body.sink["air"]`), so "the fan stopped" keeps the same heatsink; an outlet near a wall is a `slot_mm` ([heat](heat.md)).
 - `heat`: `State.peak_min` over `Enclosure.peak_min`; `FOR_GOOD` (`from agent3d import FOR_GOOD`) is no limit in that state.
 - `strength` computes a case with the bodies installed in the state of its loads only, and names a body of the state that nothing holds or presses (a lone stop) instead of failing to converge; [scaling a load](strength.md#declaring-loads) after the solve is honest for contacts without gaps only.
 

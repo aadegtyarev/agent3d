@@ -46,10 +46,12 @@ class End(NamedTuple):
     """the share of a body's surface that the air reaches"""
     part_rad: float
     """the share of a body's radiation that finds a colder surface"""
+    leak_cd: float
+    """discharge coefficient of the open area beside a fan's openings"""
 
 
-KIND = End(1.6, 1.55, 1.0, 0.05, 0.75, 2.0, 0.8, 1.5, 1.0, 1.0)
-HARSH = End(0.85, 0.8, 0.3, -0.1, 0.6, 1.0, 0.5, 0.5, 0.75, 0.5)
+KIND = End(1.6, 1.55, 1.0, 0.05, 0.75, 2.0, 0.8, 1.5, 1.0, 1.0, 0.6)
+HARSH = End(0.85, 0.8, 0.3, -0.1, 0.6, 1.0, 0.5, 0.5, 0.75, 0.5, 0.75)
 
 
 class Box(NamedTuple):
@@ -125,9 +127,15 @@ def _outside(box, rise, t0_k, end):
         for side, area in box.area.items() if area)
 
 
+def stirs(cooling):
+    """Does the cooling stir the air inside? A fan outside, whose air may escape
+    beside the openings, is counted as not stirring: the warm side."""
+    return bool(cooling.stir or cooling.fan_m3_h and not cooling.fan_leak_cm2)
+
+
 def _inside(box, rise, t_wall_k, end, cooling):
     """h from the air and the parts to the inner surface of the walls."""
-    conv = _convection(rise, t_wall_k, box.height, end, cooling.stir or cooling.fan_m3_h)
+    conv = _convection(rise, t_wall_k, box.height, end, stirs(cooling))
     return conv + end.inner_rad * _radiation(0.9, t_wall_k, rise)
 
 
@@ -180,7 +188,7 @@ def fan_split(t0_k, end, cooling):
     if not cooling.fan_leak_cm2:
         into = _flow(cooling.fan_pa, a, b + cooling.fan_pa / free)
         return into, into
-    leak = _air(t0_k)[3] / 2 / end.cd ** 2 / (cooling.fan_leak_cm2 * 1e-4) ** 2
+    leak = _air(t0_k)[3] / 2 / end.leak_cd ** 2 / (cooling.fan_leak_cm2 * 1e-4) ** 2
 
     def surplus(pa):
         return _flow(pa, a, b) + math.sqrt(pa / leak) - free * (1 - pa / cooling.fan_pa)
@@ -335,7 +343,7 @@ def _balance(box, nodes, rise, room, end, cooling, low=None):
     around it; that excess goes to both faces in the ratio of their h (what the
     wall passes without it is walls_w's). With `low` a spot's conductance is that
     at this rise or at `low`, whichever leaves the node warmer."""
-    stirred = bool(cooling.stir or cooling.fan_m3_h)
+    stirred = stirs(cooling)
     around = [room + rise if node.inside else room for node in nodes]
     faces = [_wall_faces(box, one, room + ZERO_C, end, cooling)
              for one in (rise, rise if low is None else low)]

@@ -133,9 +133,9 @@ def behind_slit(gap):
 
 
 def fan_beside(leak_cm2):
-    """The 3 W chip and a cell of 45 °C in the box, blown at from outside by a fan
+    """The 2 W chip and a cell of 45 °C in the box, blown at from outside by a fan
     of 10 m³/h and 20 Pa through two openings of 2 cm2, `leak_cm2` open beside them."""
-    scene, states, requests = warm_cell(3)
+    scene, states, requests = warm_cell(2)
     vents = Cooling(low_cm2=2, high_cm2=2, fan_m3_h=10, fan_pa=20, fan_leak_cm2=leak_cm2)
     return replace(scene, heat=replace(scene.heat, vents=vents)), states, requests
 
