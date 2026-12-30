@@ -130,15 +130,15 @@ class Overlaps(unittest.TestCase):
         row, = agent3d.overlaps(agent3d.load(project(self, PIN)))
         self.assertEqual((row["a"], row["b"]), ("plate", "pin"))
         self.assertGreater(row["mm3"], 1)
-        self.assertEqual(row["clears"].split()[:4], ["off-centre:", "move", "pin", "-X"])
+        self.assertEqual(row["clears"].split()[:3], ["move", "pin", "-X"])
         self.assertIsNone(row["declared"])
 
     def switch(self, x0, x1):
         row, = agent3d.overlaps(agent3d.load(project(self, TRAY + "\n" + SWITCH.format(x0=x0, x1=x1))))
         return row["clears"]
 
-    def test_a_switch_off_centre_in_its_opening_is_not_a_fit(self):
-        self.assertEqual(self.switch(6.1, 15.7), "off-centre: move switch -X 0.9 mm")
+    def test_a_switch_off_centre_in_its_opening_says_what_centres_it(self):
+        self.assertEqual(self.switch(6.1, 15.7), "move switch -X 0.7 mm (0.9 centres)")
 
     def test_a_body_that_overlaps_one_side_only_and_a_fit_on_both_sides(self):
         row, = agent3d.overlaps(agent3d.load(project(self, """parts = (cad.solid("wall", cad.box(0, 5, 0, 20, 0, 10)),
@@ -333,12 +333,19 @@ class Screws(unittest.TestCase):
         row, = self.screws(8, "cad.box(0, 20, 0, 20, -12, 0)", "cad.box(8.15, 11.85, 8.15, 11.85, -12, 0)")
         self.assertEqual(row["wall_mm"], 0.6)
         self.assertRegex(row["faults"][0], r"^wall 0\.60 mm beside the thread at .*: the screw splits it$")
-        folder = project(self, SCREW.replace("cad.box(0, 20, 0, 20, -12, 0)", "cad.box(8.15, 11.85, 8.15, 11.85, -12, 0)")
-                         .replace("cad.solid(\"block\", block)", "cad.solid(\"block\", block, Body(thread=True))"))
-        text = (folder / "model3d.py").read_text().replace('Scene("t", parts,', 'Scene("t", parts, screws=SCREWS,')
-        (folder / "model3d.py").write_text("from agent3d import Screw\n" + text + SCREWS.format(length=8))
-        row, = ask.screws(agent3d.load(folder))
-        self.assertIsNone(row["wall_mm"])
+        boss = "cad.box(8.15, 11.85, 8.15, 11.85, -12, 0)"
+        for made in ("Body(thread=True)", 'Body(made="bought")', 'Body(made="machined")'):
+            folder = project(self, SCREW.replace("cad.box(0, 20, 0, 20, -12, 0)", boss)
+                             .replace('cad.solid("block", block)', f'cad.solid("block", block, {made})'))
+            text = (folder / "model3d.py").read_text().replace('Scene("t", parts,', 'Scene("t", parts, screws=SCREWS,')
+            (folder / "model3d.py").write_text("from agent3d import Screw\n" + text + SCREWS.format(length=8))
+            row, = ask.screws(agent3d.load(folder))
+            self.assertIsNone(row["wall_mm"], made)
+
+    def test_a_counterbore_the_thread_does_not_reach_is_not_a_wall_of_it(self):
+        row, = self.screws(8, "cad.box(0, 20, 0, 20, -12, 0)",
+                           "(cad.box(7.9, 12.1, 7.9, 12.1, -12, 0) - Pos(10, 10, 0) * cad.cylinder(3.5, -0.5, 1))")
+        self.assertEqual((row["wall_mm"], row["faults"]), (0.85, []))
 
     def test_no_screw_says_how_to_declare_one(self):
         code, text = say("screws", "--project", str(project(self, SCREW)))

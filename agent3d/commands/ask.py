@@ -124,9 +124,12 @@ def overlaps(args):
       at         x, y, z of a point inside the overlap
       clears     the smallest shift of the smaller body along an axis that frees it, if
                  there is one up to twice the depth (a fit that holds both sides has none).
-                 "off-centre: move switch -X 0.9 mm": the body sits between two faces of the
-                 other and overlaps the nearer one, so it is drawn off, not a fit (a snap
-                 or press fit overlaps both sides); that move centres it
+                 "move switch -X 0.8 mm (0.9 centres)": the far face of the same body is met
+                 further along that move, so the body sits off-centre in an opening of the
+                 other, and 0.9 mm along that axis centres it. A body meant to rest on one
+                 face takes the freeing move. A press fit, or a part too big for its
+                 opening, overlaps on both sides and has none; a snap hook catches one side:
+                 declare it with Pair snaps
       declared   the Pair or mated pair that says it is meant (glued, slides, snaps, mated)
     A pair that could not be told (a CAD error, a body in no state) is a line with mm3 none
     and `unknown`: what is not known; take it as not checked, not as clear.
@@ -281,8 +284,10 @@ def screws(args):
       tip_mm      the free depth under the tip; negative: how far the tip is in solid
                   material of any body, past the bottom of the hole (the boss under
                   an insert too); none: no material under it
-      wall_mm     the thinnest wall of a printed body round the thread, over its engaged
-                  length; none: 2 mm or more, no hole there, an insert or bought body
+      wall_mm     the thinnest wall the thread cuts (where the hole is narrower than the
+                  screw), over its engaged length; none: 2 mm or more, no such hole. Only
+                  bodies that are printed or of unknown making are measured: bought,
+                  machined and virtual bodies and inserts drawn as bodies are skipped
       faults      what is wrong, with what was measured: "hole 6 mm deep; the tip goes 3 mm
                   past it", "nearest hole 1.3 mm off, at X, Y, Z", "hole 4.0 mm for M3:
                   clearance or insert", "head floats: no seat within 0.2 mm", "hole 1.5 mm,

@@ -18,7 +18,7 @@ sys.path.insert(0, str(FOLDER))
 
 
 ASKED = {
-    "overlaps": lambda rows: {("off_centre" if (r["clears"] or "").startswith("off-centre") else "overlap",
+    "overlaps": lambda rows: {("off_centre" if "centres)" in (r["clears"] or "") else "overlap",
                                r["a"], r["b"]) for r in rows if not r["declared"]},
     "sweep": lambda rows: {("meets", r["meets"]) for r in rows if r["mm"] > 0},  # not a rub
     "fit": lambda rows: {("meets", r["meets"]) for r in rows},
