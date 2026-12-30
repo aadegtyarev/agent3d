@@ -47,6 +47,9 @@ that have no stop"""
 MISSED_MM = 0.01
 """the overlap gained at a stop that shows a contact was missed: found ones
 give 0.005 mm at most, missed ones 0.017 mm and more"""
+MECHANISM_MM = 1000.0
+"""a body on one line of hinges that moved farther than this was not held: a
+small moment about the line, under what the spring check sees, turned it on"""
 LINE_MM = 0.5
 """how far from one line hinges may lie and still turn the body about it"""
 SLIVER_MM = 0.1
@@ -567,6 +570,7 @@ class Solved:
                                  definedon=self.material(name))
                  > HELD_SHARE * total > 0]
         turns = self.turns()
+        loose += [name for name in turns if name not in loose and self.moved(name) > MECHANISM_MM]
         turning = [name for name in loose if name in turns]
         if loose:
             raise Unsettled(f"the load on the body {', '.join(map(repr, loose))} is not "

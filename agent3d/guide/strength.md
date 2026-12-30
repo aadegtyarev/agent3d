@@ -84,7 +84,7 @@ Joint(a="body", kind="hinge", at=((0.0, 5.0, 5.0), 6.0), axis=(1.0, 0.0, 0.0))  
 - No `b`: a hinge between two bodies is `unknown`. No `axis` is `unknown` too.
 - **Bodies joined rigidly and held to the ground only by hinges on one line are a mechanism:** they turn about that line. The answer has `turns` while the loads give no moment about the axis; a moment about it is `unknown` (not held). Add a support, a rigid joint to the ground or a second hinge off the line. A group that also has a support, such a joint or a stop to a body outside is not flagged: the solve decides.
 - Hinges are one line if the axis of each, followed over 100 mm (or the span of the hinges, if more), stays within 0.5 mm of the first. Hinges farther apart hold the turn through the lever.
-- After a large turn about a hinge, the contact between bodies is lost: the contact search follows only small motions, and a stop that has to bear after the turn gives `unknown` (passing through). The answer names the bodies on hinges and how far they moved.
+- A body on one line of hinges that moved over 1000 mm (a small moment about the line turned it) is `unknown`, not held. After a large turn about a hinge, the contact between bodies is lost: the contact search follows only small motions, and a stop that has to bear after the turn gives `unknown` (passing through). The answer names the bodies on hinges and how far they moved.
 
 ## Inertial load
 

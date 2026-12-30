@@ -48,7 +48,8 @@ class HingeTest(unittest.TestCase):
 
     def test_a_body_held_only_by_hinges_on_one_line_is_a_mechanism(self):
         along = [replace(hinge(x), axis=(1.0, 0.0, 0.0)) for x in (0.0, 100.0)]
-        for moment, word in ((None, "turns"), ((500.0, 0.0, 0.0), "turns about it")):
+        for moment, word in ((None, "turns"), ((0.5, 0.0, 0.0), "turns about it"),
+                             ((500.0, 0.0, 0.0), "turns about it")):
             with self.subTest(moment):
                 sce = scene([bar("bar", 0.0, 100.0)], along,
                             [replace(MID, force_n=(0.0, 0.0, -1.0), moment_n_mm=moment)],
