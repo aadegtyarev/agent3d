@@ -14,7 +14,7 @@ from math import ceil
 from agent3d.boxes import AXES, along, box_gap, nearest_axis, opposite, parse_axis, said, shifted, swept_box, unit
 from agent3d.forking import WORKERS, forked
 from agent3d.operation import Operation, Step
-from .disassemble import _depth, _mated, _passed_from, giving, met
+from .disassemble import _mated, _snap_depth, _passed_from, giving, met
 from .engine import FREE, _judge, _mates, _needs, evaluate, unscrews
 from .prints import print_of
 from .tilted import Tilted
@@ -247,7 +247,7 @@ class Paths:
                     seen[one, other] = {key: held[key] for key in ("at",) if key in held}
             elif (one, other) in blocked:
                 seen.setdefault((one, other), {})["depth_mm"] = max(
-                    _depth(moving, fixed, *leg) for leg in legs)
+                    _snap_depth(moving, fixed, *leg) for leg in legs)
         return found
 
     def _pass(self, group, then, tried, standing):

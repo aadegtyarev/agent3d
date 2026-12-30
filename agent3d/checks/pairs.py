@@ -18,7 +18,7 @@ from agent3d.forking import forked
 from agent3d.operation import Step
 from agent3d.part_key import installed_hash
 from agent3d.scene import TOUCH
-from .disassemble import _depth, _mated, _stroke
+from .disassemble import _mated, _snap_depth, _stroke
 from .knots import units
 from .prints import print_of
 from .engine import (FREE, RISK, UNRESOLVED, WITNESS, _far, _judge, _leaving, _mates,
@@ -183,7 +183,7 @@ class Pairs:
                if found == WITNESS
                else dict(why=row["reason"]))
         if frozenset((one.id, other.id)) in self.snaps:
-            met["depth_mm"] = _depth(one, other, axis, step.stroke)
+            met["depth_mm"] = _snap_depth(one, other, axis, step.stroke)
         return met
 
 

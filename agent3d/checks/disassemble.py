@@ -5,7 +5,7 @@ moved, how far, and what an answer about one move says of each pair."""
 from dataclasses import replace
 from math import ceil
 
-from agent3d.boxes import parse_axis, shifted
+from agent3d.boxes import AXES, parse_axis, shifted
 from . import frame, mated
 
 # What the geometry cannot tell of a pair; any other doubt is only a risk.
@@ -75,6 +75,18 @@ def _depth(one, other, axis, stroke, start=(0.0, 0.0, 0.0)):
     way = [0.0, 0.0, 0.0]
     way[low // 2] = 1.0
     return thickness(new, way) or 0.0
+
+
+def _snap_depth(one, other, axis, stroke, start=(0.0, 0.0, 0.0)):
+    """mm one of the two of a snap gives: the least of the depths that are not
+    zero, of the move chosen and of the six axes from where they stand. The
+    move chosen may be one that only the neighbours force (a tyre rolled off
+    sideways), and a ring then reads as wide as it is."""
+    box = [(min if i % 2 == 0 else max)(a, b) for i, (a, b) in enumerate(zip(one.bounds, other.bounds))]
+    reach = lambda way: float(ceil(box[parse_axis(way)[0] + 1] - box[parse_axis(way)[0]] + 1))
+    found = [_depth(one, other, axis, stroke, start)]
+    found += [_depth(one, other, way, reach(way)) for way in AXES if way != axis]
+    return min((depth for depth in found if depth), default=0.0)
 
 
 def _passed_from(part, axis, mm, start):

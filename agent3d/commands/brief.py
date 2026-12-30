@@ -153,16 +153,20 @@ def _line(key, faults):
 
 
 def _held(rows):
-    """A line per body that is in the way of knots, naming them all."""
+    """A line per knot: its bodies, what is in their way with the worst numbers,
+    and what blocks the declared path of its body."""
     told = {}
     for row in rows:
-        told.setdefault((_model(row), row["bodies"][1]), []).append(row)
+        told.setdefault((_model(row), row["what"]["knot"]), []).append(row)
     lines = []
-    for (model, blocker), found in told.items():
+    for (model, knot), found in told.items():
         worst = max(found, key=lambda row: row["what"].get("overlap_mm3", 0))
         held = ", ".join(dict.fromkeys(row["bodies"][0] for row in found))
+        blockers = ", ".join(dict.fromkeys(row["bodies"][1] for row in found))
+        paths = "".join(f"; its declared path {path.split(f'; {NOT_SEARCHED}')[0]}"
+                        for path in knot.split("; its declared path ")[1:])
         lines.append(f"{worst['result']} {model}{held}: no straight way out, in the way: "
-                     f"{blocker} {_cause(worst)}{_source(found, worst['request'])}")
+                     f"{blockers} {_cause(worst)}{paths}{_source(found, worst['request'])}")
     if any(NOT_SEARCHED in row["what"]["knot"] for row in rows):
         lines.append(f"unknown: of what does not leave straight, {NOT_SEARCHED}")
     return lines

@@ -62,10 +62,16 @@ class Brief(unittest.TestCase):
         self.assertTrue(any("bat / tray 70 mm3" in line and "[out]" in line for line in said), said)
         self.assertTrue(any("tray / bat 365 mm3" in line and "[on]" in line for line in said), said)
 
-    def test_knots_of_one_body_are_one_line(self):
-        said = lines(*(row("apart:a", [name, "tray"], "unknown", overlap_mm3=volume, knot=name)
-                       for name, volume in (("s1", 3.0), ("s2", 5.0))))["problems"]
-        self.assertTrue(said[0].startswith("unknown s1, s2: no straight way out, in the way: tray 5"))
+    def test_each_knot_has_its_line_with_its_numbers_and_the_block_of_its_declared_path(self):
+        said = lines(*(row("apart:a", [name, "tray"], "unknown", overlap_mm3=volume, knot=knot)
+                       for name, volume, knot in (
+                           ("s1", 3.0, "s1: no way"),
+                           ("s2", 5.0, "s2: no way; its declared path service:s2: out is blocked "
+                                       f"by mpu, face; {NOT_SEARCHED}"))))["problems"]
+        self.assertEqual(len(said), 3, said)
+        self.assertIn("s1: no straight way out, in the way: tray 3 mm3", said[0] + said[1])
+        mine = next(line for line in said if "s2:" in line)
+        self.assertIn("tray 5 mm3; its declared path service:s2: out is blocked by mpu, face [", mine)
 
     def test_a_snap_is_said_again_only_when_the_way_takes_it_deeper(self):
         standing = dict(bodies=["lid", "tray"], declared="snaps", why="click", depth_mm=0.05,
@@ -119,6 +125,19 @@ class Depth(unittest.TestCase):
         hub = axis * (Cylinder(50, 10) + Cylinder(51, 2))
         tyre = axis * (Cylinder(60, 10) - Cylinder(50, 10) - Cylinder(51, 2))
         self.assertEqual(_depth(solid("tyre", tyre), solid("hub", hub), "+Y", 30), 1.0)
+
+    def test_the_depth_of_a_snap_does_not_follow_a_move_that_only_the_neighbours_force(self):
+        from build123d import Cylinder, Rot
+
+        from agent3d import Body, cad
+        from agent3d.checks.disassemble import _snap_depth
+        solid = lambda name, shape: cad.solid(name, shape, Body(material="tpu", made="printed"))
+        axis = Rot(90, 0, 0)
+        hub = axis * (Cylinder(50, 10) + Cylinder(51, 2))
+        tyre = axis * (Cylinder(60, 10) - Cylinder(50, 10) - Cylinder(51, 2))
+        tyre, hub = solid("tyre", tyre), solid("hub", hub)
+        self.assertEqual(_snap_depth(tyre, hub, "+Y", 30), 1.0)
+        self.assertEqual(_snap_depth(tyre, hub, "+X", 150), 1.0)  # sideways: not its box
 
 
 class States(unittest.TestCase):
