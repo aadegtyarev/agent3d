@@ -29,7 +29,7 @@ def pairs(scene, states=None):
     declared = set()
     for case in {load.case for load in scene.loads} | set(scene.limits):
         view = core.in_case(scene, states, case)
-        declared |= {(case, load.on) for load in view.loads if load.case == case}
+        declared |= {(case, load.on) for load in view.loads if load.case == case and load.on}
         declared |= {(case, body) for body in view.limits.get(case, (0, ()))[1]}
         declared |= {pair for pair in core.reached(view) if pair[0] == case}
     named = {f"{case}/{body}": (case, body) for case, body in sorted(declared)}

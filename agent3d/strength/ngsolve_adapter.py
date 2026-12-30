@@ -31,6 +31,8 @@ from scipy.spatial import cKDTree
 from .core import out_of_memory
 from .nominal import read, singular_points
 
+G = 9806.65
+"""the standard acceleration of gravity, mm/s2"""
 STIFFNESS = 1e5
 """the penalty of a contact and of a rigid spot, N/mm3"""
 SPRING = 1e-8
@@ -45,6 +47,8 @@ that have no stop"""
 MISSED_MM = 0.01
 """the overlap gained at a stop that shows a contact was missed: found ones
 give 0.005 mm at most, missed ones 0.017 mm and more"""
+LINE_MM = 0.5
+"""how far from one line hinges may lie and still turn the body about it"""
 SLIVER_MM = 0.1
 """a strip of a spot narrower than this is left out"""
 LATERAL_MM = 0.5
@@ -369,7 +373,12 @@ class Model:
             d = u - moved
             faces = self.spots["a", n].faces | self.spots["b", n].faces
             self.terms[n] = Variation((STIFFNESS / 2 * d * d).Compile() * ds(_any(faces)))
+        self.inertial = 0.0
+        if self.job["inertia"]:
+            self.add_inertia(self.job["inertia"])
         for n, joint in enumerate(self.job["joints"]):
+            if joint.kind == "hinge":
+                self.terms[n] = self.hinge(n)
             if joint.kind != "stop":
                 continue
             if joint.b is None:
@@ -381,6 +390,35 @@ class Model:
                 self.pairs[n] = self.ordered(joint)
         for n in [*self.terms, *self.pairs]:
             self.bind(n, self.a)
+
+    def hinge(self, n):
+        """The energy of a hinge: the displacement along the radius from the
+        axis and along the axis is held on its faces, the turn about it is free."""
+        joint = self.job["joints"][n]
+        axis = np.array(joint.axis, float)
+        along = CF(tuple(axis / np.linalg.norm(axis)))
+        d = P - self.point(n)
+        radial = d - (d * along) * along
+        away = radial / (ng.Norm(radial) + 1e-9)  # nothing is held on the axis itself
+        u = self.u
+        return Variation(STIFFNESS / 2 * ((u * away) ** 2 + (u * along) ** 2)
+                         * ds(_any(self.spots["hinge", n].faces)))
+
+    def add_inertia(self, load):
+        """The body force of every body: its density times the acceleration of
+        the field there, a0 + angular x (x - about); a mass of the body is
+        spread over its volume. self.inertial is the largest force, N."""
+        a0 = np.array(load.accel_g or (0, 0, 0), float) * G
+        alpha = CF(tuple(map(float, load.angular_rad_s2 or (0, 0, 0))))
+        field = CF(tuple(a0)) + ng.Cross(alpha, P - CF(tuple(map(float, load.about))))
+        for b, name in enumerate(self.names):
+            if self.job["bodies"][name]["fixed"]:
+                continue
+            where = self.mesh.Materials(f"m{b}")
+            rho = self.job["bodies"][name]["mass_t"] / ng.Integrate(CF(1), self.mesh,
+                                                                    definedon=where)
+            self.a += Variation(-rho * field * self.u * dx(definedon=where))
+            self.inertial += ng.Integrate(rho * ng.Norm(field), self.mesh, definedon=where)
 
     def bind(self, n, form):
         """The energy of one joint into a form; the pairs of a contact are
@@ -516,9 +554,9 @@ class Solved:
 
     def total_load(self):
         """The forces of the loads, and their moments as forces on a 10 mm arm."""
-        return sum(np.linalg.norm(load.force_n)
-                   + np.linalg.norm(load.moment_n_mm or 0) / 10
-                   for load in self.job["loads"].values() if load)
+        return self.model.inertial + sum(
+            np.linalg.norm(load.force_n) + np.linalg.norm(load.moment_n_mm or 0) / 10
+            for load in self.job["loads"].values() if load)
 
     def check(self):
         """Every body is held, and no body passed through another."""
@@ -527,10 +565,14 @@ class Solved:
                  if ng.Integrate(SPRING * ng.Norm(self.U), self.mesh,
                                  definedon=self.material(name))
                  > HELD_SHARE * total > 0]
+        turning = [name for name in loose if name in self.turns()]
         if loose:
             raise Unsettled(f"the load on the body {', '.join(map(repr, loose))} is not "
                             "held: the joints and the stops, which bear in compression "
-                            "only, cannot balance it")
+                            "only, cannot balance it"
+                            + (f"; {', '.join(map(repr, turning))} is held only by hinges on "
+                               "one line and turns about it: hold it with a support, a stop "
+                               "or a hinge off the line" if turning else ""))
         stops = {frozenset(pair) for pair in self.model.pairs.values()}
         for one, other in combinations(self.model.names, 2):
             stop = frozenset((one, other)) in stops
@@ -558,6 +600,23 @@ class Solved:
         while found := set().union(*(ends for ends in rigid if ends & held)) - held:
             held |= found
         return [name for name in self.model.names if name not in held]
+
+    def turns(self):
+        """body -> the axis it can turn about: held by hinges on one line only."""
+        found = {}
+        for name in self.model.names:
+            mine = [joint for joint in self.job["joints"]
+                    if joint.kind != "stop" and name in (joint.a, joint.b)]
+            if not mine or any(joint.kind != "hinge" for joint in mine):
+                continue
+            way = np.array(mine[0].axis, float) / np.linalg.norm(mine[0].axis)
+            on_line = all(
+                np.linalg.norm(np.cross(way, np.array(joint.axis, float))) < 1e-6 * np.linalg.norm(joint.axis)
+                and np.linalg.norm(np.cross(way, np.subtract(joint.at[0], mine[0].at[0]))) < LINE_MM
+                for joint in mine)
+            if on_line:
+                found[name] = [round(float(v), 3) + 0.0 for v in way]
+        return found
 
     def resultant(self, residual, name):
         """(force, moment about the origin) of a residual on one body."""
@@ -788,7 +847,7 @@ def calculate(job, folder, out):
             joints = solved.joints()
             results = {name: dict(solved.fields(name), joints=joints[name])
                        for name, part in job["bodies"].items() if not part["fixed"]}
-            return dict(results=results, free=solved.free(), setting=setting,
+            return dict(results=results, free=solved.free(), turns=solved.turns(), setting=setting,
                         straight=straight, by_chance=late)
     except Exception as error:  # NGSolve says it in more than one class
         if not isinstance(error, MemoryError) and "allocate" not in str(error):

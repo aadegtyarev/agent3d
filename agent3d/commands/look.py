@@ -46,7 +46,7 @@ def _cases(scene):
     return [{"case": case,
              "limit_mpa": scene.limits[case][0] if case in scene.limits else None,
              "bodies": list(scene.limits[case][1]) if case in scene.limits else [],
-             "loaded": sorted({load.on for load in scene.loads if load.case == case})}
+             "loaded": sorted({load.on for load in scene.loads if load.case == case and load.on})}
             for case in sorted({*scene.limits, *(load.case for load in scene.loads)})]
 
 

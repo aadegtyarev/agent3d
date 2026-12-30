@@ -15,7 +15,7 @@ MADE = ("printed", "bought", "machined", "virtual")
 """the allowed values of Body.made"""
 PROCESSES = ("filament",)
 """the allowed values of Body.process: what the numbers and rules for printed bodies know"""
-KINDS = ("rigid", "stop", "support")
+KINDS = ("rigid", "stop", "support", "hinge")
 """the allowed values of Joint.kind"""
 PATTERNS = ("grid", "gyroid", "cubic", "triangles", "rectilinear", "concentric")
 """the allowed values of PrintSettings.pattern: infill names that slicers share"""
@@ -291,12 +291,17 @@ class Joint:
     b: str = None
     """the ID of the second instance; None means the ground"""
     kind: str = "rigid"
-    """rigid, stop or support; a support and a rigid joint hold alike"""
+    """rigid, stop, support or hinge; a support and a rigid joint hold alike; a
+    hinge holds a body against the ground along the radius and the axis, and lets
+    it turn about the axis"""
     at: tuple = None
     """((x, y, z), r): the faces of a and b within r mm of the point; a stop
     between two bodies needs none, its contact comes from their geometry"""
     gap_mm: float = None
     """a stop against the ground: the gap before it touches"""
+    axis: tuple = None
+    """a vector: the way a screw goes (a rigid joint then reports its force along
+    and across it), the axis of a hinge, which needs it"""
 
 
 @dataclass(frozen=True)
@@ -304,11 +309,11 @@ class Load:
     """A force applied to a body in one case of loading."""
     case: str
     """the name of the case: "a step down of 22 cm\""""
-    on: str
-    """the ID of the instance"""
-    at: tuple
+    on: str = None
+    """the ID of the instance; none for an inertial load, which acts on every body of the state"""
+    at: tuple = None
     """((x, y, z), r): the spot of the contact, mm"""
-    force_n: tuple
+    force_n: tuple = None
     """the vector of the force, N, in the coordinates of the scene"""
     state: str = None
     """the state of the scene in which it acts"""
@@ -318,6 +323,12 @@ class Load:
     """the vector of the moment about the spot centre, N·mm; None when the load is a bare force"""
     window: dict = None
     """the faces that carry the load instead of the spot: {"axis", "centre" (a point of it), "r_mm" (the inner and the outer radius about the axis), "along_mm" (the range along the axis from the centre)}; None means the spot ball"""
+    accel_g: tuple = None
+    """an inertial load instead of on, at and force_n: the acceleration of the field in g, a0; the body force of every body is its density times a(x) = a0 + angular x (x - about), like gravity"""
+    angular_rad_s2: tuple = None
+    """the angular part of an inertial load, rad/s2, about the point `about`"""
+    about: tuple = (0.0, 0.0, 0.0)
+    """the point (x, y, z), mm, that the angular acceleration turns about"""
 
 
 @dataclass(frozen=True)
