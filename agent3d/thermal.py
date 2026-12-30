@@ -181,7 +181,7 @@ def enclosure(parts, covered):
                    float(size[0] * size[1] / (2 * (size[0] + size[1]))), thickness, k,
                    emissivity)
     facts = dict(area_cm2={s: round(v * 1e4) for s, v in total.items()},
-                 covered=list(covered) if set(covered.values()) == {1.0} else covered, height_mm=round(size[2] * 1000),
+                 covered=list(covered) if all(v == 1.0 for v in covered.values()) else covered, height_mm=round(size[2] * 1000),
                  wall_mm=round(thickness * 1000, 1), conductivity_w_mk=k,
                  hull_cm3=round(volume))
     return box, facts, (points, normals), areas.sum() > HULL_EXCESS * surface / 2
