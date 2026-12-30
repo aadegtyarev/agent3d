@@ -10,7 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from agent3d.scene import Body, Instance, Joint, Load, Scene
+from agent3d.scene import Body, Instance, Joint, Load, Scene, State
 
 from agent3d import cli
 from agent3d.strength import core, runner
@@ -236,6 +236,42 @@ class WholeProjectCommandTest(unittest.TestCase):
                          (["steady/beam"], ["steady/beam"]))
         self.assertEqual(self.run_all("--body", "ghost")[0], 1)
         self.assertEqual(second["results"], first["results"])
+
+
+class TheStateOfACase(unittest.TestCase):
+    """Only the bodies installed in the state of the case are computed."""
+
+    def stand_in(self):
+        """The beam, held by a support and loaded, and a pad stopped by it that
+        nothing loads or holds."""
+        beam = Instance("beam", (0, 100, 0, 10, 0, 10), body=PETG)
+        pad = Instance("pad", (0, 100, 10, 12, 0, 10), body=PETG)
+        load = Load(case="push", on="beam", at=SPOT, force_n=(0, 0, -1.0), state="s")
+        return Scene(model="m", instances=(beam, pad), loads=(load,),
+                     limits={"push": (12.0, ("beam",))},
+                     joints=(Joint(a="beam", kind="support", at=SPOT),
+                             Joint(a="pad", b="beam", kind="stop")))
+
+    def test_a_body_that_is_not_installed_is_left_out_with_its_joints(self):
+        scene = self.stand_in()
+        there = core.in_case(scene, {"s": State("s", installed=("beam",))}, "push")
+        self.assertEqual([one.id for one in there.instances], ["beam"])
+        self.assertEqual([joint.a for joint in there.joints], ["beam"])
+        self.assertEqual(core.together(there, "beam"), ["beam"])
+        self.assertIs(core.in_case(scene, {}, "push"), scene)
+        self.assertIs(core.in_case(scene, {"s": State("s")}, "other"), scene)
+
+    def test_a_body_nothing_presses_is_named_not_left_to_fail_to_converge(self):
+        scene = self.stand_in()
+        answer = core.check(scene, "push", "beam")
+        self.assertEqual(answer["status"], core.UNKNOWN)
+        self.assertIn("'pad' is neither fixed nor loaded", answer["reason"])
+        loads = scene.loads
+        self.assertTrue(core._floating(scene, "pad", loads))
+        self.assertFalse(core._floating(scene, "pad", (replace(loads[0], on="pad"),)))
+        self.assertFalse(core._floating(scene, "beam", loads))
+        both = replace(scene, joints=(*scene.joints, Joint(a="pad", kind="stop")))
+        self.assertFalse(core._floating(both, "pad", loads))
 
 
 if __name__ == "__main__":

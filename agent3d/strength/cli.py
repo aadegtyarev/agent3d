@@ -71,7 +71,7 @@ def _run_model(core, runner, module, args):
         kept = fields.read(args.fields) if args.fields.exists() else {}
         kept = {name: entry for name, entry in kept.items() if name in runner.pairs(scene)}
     current = dict(project.head(args, scene), params=args.params, **runner.run(
-        scene, args.mesh_mm, since, workers=args.workers or 1, only=names, fields=kept))
+        scene, args.mesh_mm, since, workers=args.workers or 1, only=names, fields=kept, states=states))
     records = current["results"]
     cases = {record["case"] for record in records.values()} if names else None
     unjudged = [dict(case=case, bodies=bodies) for case, bodies in core.unjudged(scene).items()

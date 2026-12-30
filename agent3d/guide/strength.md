@@ -48,6 +48,8 @@ def load():
 | `window` | faces that carry the load instead of the spot: a band `{"axis": (x, y, z), "centre": a point of the axis, "r_mm": (inner, outer), "along_mm": (from, to)}` |
 
 - `limits` is `{case: (limit in MPa, (body IDs))}`.
+- A case is computed with the bodies **installed in the state of its loads** (`Load.state`) and the joints between them; bodies the state lacks are not meshed. A body of the state that is neither fixed nor loaded and touches one body through one `stop` (a stop bears in compression only, nothing presses it) is named in `reason` of `unknown`: leave it out of the state or load it.
+- A load can be scaled afterwards (calculate at 100 N, multiply the stress by 23) only while the contacts stay the same: stops without gaps, the same patches. With a gap that closes at some force, or a contact that lifts off, the stress is not proportional to the force: calculate at the true force.
 - `Joint.kind` is `rigid`, `stop` or `support`.
 - A body has one load in one case; every support must take faces.
 - `nominal_mpa` is the largest stress not closer than `nominal_margin_mm` to a clamp, a load, a contact and re-entrant corners. The peak `max_principal_mpa` takes what is closer too, and grows with a finer mesh.
@@ -105,6 +107,7 @@ The field is `status`.
 `unknown` of the calculation names the reason and what to do:
 
 - it did not converge;
+- a body of the state is held by nothing and pressed by nothing (named);
 - nothing can hold the load;
 - bodies overlap as drawn (more than 0.05 mm);
 - after solving, bodies with a stop went another 0.01 mm or more into each other (a contact was missed), bodies without a stop 0.05 mm (declare a stop); the answer names where (`at`: the point between the two faces as drawn, not after the bending; and how far apart they are drawn), so you see which pad of the model to move;

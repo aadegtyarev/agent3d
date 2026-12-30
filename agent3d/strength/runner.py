@@ -36,29 +36,32 @@ def pairs(scene):
     return named
 
 
-def run(scene, size_mm=None, base=None, workers=1, only=None, fields=None):
+def run(scene, size_mm=None, base=None, workers=1, only=None, fields=None, states=None):
     """The report of the whole project, or of the pairs named in only; base is
     an earlier report. fields is {pair: entry} of the stress fields to keep up
-    to date: it is changed in place, and a pair without its field is computed."""
+    to date: it is changed in place, and a pair without its field is computed.
+    states is {name: State}: a case is computed with the bodies installed in
+    the state of its loads only."""
     if base:
         same_model(base, dict(model=scene.model))
     size_mm = core.MESH_MM if size_mm is None else size_mm
     asked_with = computed_with(size_mm)
     known = base.get("fingerprints", {}) if base else {}
     declared = pairs(scene)
+    scenes = {case: core.in_case(scene, states or {}, case) for case, _ in declared.values()}
     if only is not None:
         declared = {name: declared[name] for name in only}
     results, prints, carried, groups = {}, {}, [], {}
     for name, (case, body) in declared.items():
-        prints[name] = fingerprint(scene, case, body, asked_with)
+        prints[name] = fingerprint(scenes[case], case, body, asked_with)
         if prints[name] and known.get(name) == prints[name] and (
                 fields is None or fields.get(name, {}).get("fingerprint") == prints[name]):
             results[name] = base["results"][name]
             carried.append(name)
         else:  # the pairs that share a solution are computed by one worker
-            key = case, tuple(core.together(scene, body))
+            key = case, tuple(core.together(scenes[case], body))
             groups.setdefault(key, []).append((name, case, body))
-    for name, (answer, repeatable) in _computed(scene, size_mm, list(groups.values()),
+    for name, (answer, repeatable) in _computed(scenes, size_mm, list(groups.values()),
                                                 workers, fields is not None).items():
         results[name] = answer
         if fields is not None:
@@ -87,7 +90,7 @@ def _keep(fields, name, answer, asked, size_mm):
             displacement_mm=answer.get("displacement_mm"))
 
 
-def _computed(scene, size_mm, groups, workers, keep):
+def _computed(scenes, size_mm, groups, workers, keep):
     """{name: (answer, repeatable)} of every pair of the groups. With more than
     one worker the groups are computed in forked processes, and each calculation
     gets its share of the threads."""
@@ -97,19 +100,19 @@ def _computed(scene, size_mm, groups, workers, keep):
         done = []
         for group in groups:
             progress(len(done), len(groups), "solutions")
-            done.append(_answers(scene, size_mm, group, threads, workers, keep))
+            done.append(_answers(scenes, size_mm, group, threads, workers, keep))
         if groups:
             progress(len(done), len(groups), "solutions")
     else:
-        done = forked(lambda index: _answers(scene, size_mm, groups[index], threads, workers, keep),
+        done = forked(lambda index: _answers(scenes, size_mm, groups[index], threads, workers, keep),
                       range(len(groups)), workers=workers, what="solutions").values()
     return {name: answer for answers in done for name, answer in answers.items()}
 
 
-def _answers(scene, size_mm, group, threads, workers, keep):
+def _answers(scenes, size_mm, group, threads, workers, keep):
     """The answers of the pairs of one group, computed once for all of them."""
     solved = {}
-    return {name: _answer(scene, case, body, size_mm, solved, threads, workers, keep)
+    return {name: _answer(scenes[case], case, body, size_mm, solved, threads, workers, keep)
             for name, case, body in group}
 
 
