@@ -67,20 +67,10 @@ def evaluate(scene, state, group, operation, *, limit, probe=None):
                        if frozenset((row["moving"], row["obstacle"])) not in touching]
         not_judged += len(risks) - len(found[RISK])
     else:
-        mates = _mates(scene, state, group)
-        tilted = _tilted(operation)
-        if tilted:
-            moving, obstacles = (frame.turned(parts, tilted) for parts in (moving, obstacles))
-            walked = replace(operation, steps=(replace(operation.steps[0],
-                                                       axis=nearest_axis(tilted)),))
-        found, not_judged = _walk(moving, obstacles, walked if tilted else operation,
-                                  limit, probe, mates, touching, lambda index, one, other:
-                                  unscrews(scene, one, other, operation.steps[index - 1].axis))
-        if tilted:
-            for row in (row for rows in found.values() for row in rows):
-                row["axis"] = tilted
-                if "at" in row:
-                    row["at"] = frame.back(row["at"], tilted)
+        found, not_judged = _walk(moving, obstacles, operation, limit, probe,
+                                  _mates(scene, state, group), touching,
+                                  lambda index, one, other: unscrews(
+                                      scene, one, other, operation.steps[index - 1].axis))
         gaps = None
     found = {kind: rows for kind, rows in found.items() if rows or kind not in (SEATS, MATED)}
     found[RISK], accepted = accept(scene, found[RISK])
@@ -96,12 +86,6 @@ def evaluate(scene, state, group, operation, *, limit, probe=None):
                 **found, **({} if gaps is None else {"gaps": gaps}),
                 **({"wires_not_seen": unseen} if unseen else {}),
                 clearance_not_evaluated=not_judged)
-
-
-def _tilted(operation):
-    """The direction of a path of one straight move that is no signed axis, or None."""
-    axis = operation.steps[0].axis if len(operation.steps) == 1 else None
-    return None if axis in AXES else axis
 
 
 def accept(scene, rows):
@@ -178,9 +162,16 @@ def _walk(moving, obstacles, operation, limit, probe, mates, by_design, turns_ou
     """(evidence, pairs not judged) along a path of straight steps."""
     found = {kind: [] for kind in EVIDENCE}
     not_judged = 0
-    for index, step, offset, distance in _sweeps(operation):
-        for drawn, part in zip(moving, _placed(moving, offset)):
-            for fixed in obstacles:
+    for index, tilted_step, tilted_offset, distance in _sweeps(operation):
+        # A step along no axis is judged in a frame turned so that it is one.
+        way = None if tilted_step.axis in AXES else tilted_step.axis
+        here, there, step, offset = (
+            (moving, obstacles, tilted_step, tilted_offset) if way is None else
+            (*(frame.turned(parts, way) for parts in (moving, obstacles)),
+             replace(tilted_step, axis=nearest_axis(way)),
+             tuple(map(float, frame.rotation(way) @ tilted_offset))))
+        for drawn, part in zip(here, _placed(here, offset)):
+            for fixed in there:
                 pair = frozenset((part.id, fixed.id))
                 why, touch = mates.get(pair), by_design.get(pair)
                 if why or touch:
@@ -202,7 +193,9 @@ def _walk(moving, obstacles, operation, limit, probe, mates, by_design, turns_ou
                         row.update(narrowest(part, fixed, step, offset, row))
                 if kind is FREE:
                     continue
-                row.update(step=index, axis=step.axis)
+                row.update(step=index, axis=tilted_step.axis)
+                if way and "at" in row:
+                    row["at"] = frame.back(row["at"], way)
                 if "offset_mm" in row:
                     # Only a confirmed pose has a place on the path.
                     row["path_mm"] = distance + row["offset_mm"]

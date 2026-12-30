@@ -12,7 +12,7 @@ from agent3d.checks.engine import _mates
 from agent3d.checks.runner import _fingerprint
 from agent3d.checks.tilted import Tilted as Frames
 from agent3d.commands.check import _problems
-from agent3d.project import _apart
+from agent3d.project import _apart, declared
 from agent3d.checks.pairs import Kept, Pairs
 from agent3d.boxes import AXES
 from agent3d.operation import Operation, Step
@@ -311,6 +311,13 @@ class Knots(unittest.TestCase):
                                       requested=[("service:cup", ("cup",), way)])
         self.assertEqual((stuck, steps[0]["request"], steps[0]["moves"][0]),
                          ({}, "service:cup", ["+X", 1]))
+
+    def test_a_path_of_one_move_is_declared_to_the_order_only_along_no_axis(self):
+        request = dict(group=("a",), paths=[Operation("slanted", (Step((0.1, 0, -1), 3),)),
+                                            Operation("straight", (Step("-Z", 3),)),
+                                            Operation("two", (Step("-Z", 3), Step("+X", 3)))])
+        self.assertEqual([path.name for _, _, path in declared({"service:a": request})],
+                         ["slanted", "two"])
 
     def test_what_is_glued_leaves_only_with_its_base(self):
         parts = {"shell": shell(), "core": (3, 7, 3, 7, 3, 7), "plate": (0, 10, 0, 10, 10, 12)}

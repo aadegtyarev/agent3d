@@ -77,7 +77,7 @@ A part, or declared `group`, that leaves the finished product by a straight way 
 ### The moves it tries
 
 - A straight move along each axis, of a tilted [frame](disassemble.md#a-tilted-product), and along the axis of a tilted screw that holds it (`disassemble` tries every such axis for every body). A tilted face without a tilted screw gives no direction.
-- A path of your requests with several straight moves (`sweep`, no turn), judged again against what stands then; the step names it in `request`.
+- A path of your requests with several straight moves, or one move along no axis (a vector), without a turn, judged again against what stands then; the step names it in `request`. A path that is `clear`, `at_risk` or accepted takes its body out of the knots of `apart:`; each step along a vector is judged in a frame turned onto its nearest axis, so a path of a tilted product is declared in its own model, as `disassemble` finds it (a model never borrows the paths of another).
 - In `disassemble`, the page of `view` and `picture --assembly` only: for a held body, a shift of up to 20 mm past what is in the way, then out.
 
 A turn, three undeclared moves or a part that gives way are not found: declare the path or the pair.

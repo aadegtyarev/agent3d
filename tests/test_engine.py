@@ -2,6 +2,7 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import unittest
+from math import cos, radians, sin
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -105,6 +106,31 @@ class Path(unittest.TestCase):
         out = self.move(Operation("out and back", (Step("+X", 2), Step("-X", 2))), (STOP,))
         self.assertEqual(out["result"], "blocked")
         self.assertEqual(out["witnesses"][0]["path_mm"], 2.0)
+
+
+class TiltedPath(unittest.TestCase):
+    """A path of several steps along the axes of a tilted product (issue 32)."""
+    X, Z = (cos(radians(1.5)), 0, -sin(radians(1.5))), (sin(radians(1.5)), 0, cos(radians(1.5)))
+
+    def way(self, narrow=False):
+        """A tray with a slot open at both ends and a block in it: out of the
+        slot down 0.5 mm, then along X; with `narrow` a rib in the slot stops it."""
+        import build123d as bd
+        tray = bd.Box(60, 40, 10) - bd.Pos(0, 0, 2) * bd.Box(60, 14, 8)
+        if narrow:
+            tray += bd.Pos(20, 0, 2) * bd.Box(4, 14, 4)
+        turn = bd.Rot(0, 1.5, 0)
+        body = Body(material="petg", made="printed")
+        built = Scene("t", (cad.solid("tray", turn * tray, body),
+                            cad.solid("mic", turn * (bd.Pos(0, 0, 1.5) * bd.Box(19, 9, 3)), body)))
+        operation = Operation("down, out", (Step(tuple(-v for v in self.Z), 0.5), Step(self.X, 42.0)))
+        return evaluate(built, State("all", installed=("tray", "mic")), ("mic",), operation, limit=0)
+
+    def test_steps_along_a_tilted_axis_are_judged_one_by_one(self):
+        free, stopped = self.way(), self.way(narrow=True)
+        self.assertEqual((free["result"], free["unresolved"]), ("clear", []))
+        self.assertEqual((stopped["result"], stopped["witnesses"][0]["step"]), ("blocked", 2))
+        self.assertEqual(stopped["witnesses"][0]["axis"], self.X)
 
 
 class Refused(unittest.TestCase):

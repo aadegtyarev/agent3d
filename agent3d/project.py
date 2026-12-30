@@ -306,11 +306,12 @@ def _decides(state, bodies):
 
 
 def declared(requests):
-    """(request, group, path) of the paths of several straight moves: the order
-    of disassembly may take them (checks/paths.py)."""
+    """(request, group, path) of the paths of several straight moves, or of one
+    along no axis: the order of disassembly may take them (checks/paths.py)."""
     return tuple((name, tuple(one["group"]), path)
                  for name, one in sorted(requests.items()) if "scene" not in one
-                 for path in one.get("paths", ()) if len(path.steps) > 1
+                 for path in one.get("paths", ())
+                 if (len(path.steps) > 1 or path.steps[0].axis not in AXES)
                  and all(step.mode == "sweep" and not step.angle_deg for step in path.steps))
 
 

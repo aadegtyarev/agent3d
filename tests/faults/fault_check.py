@@ -356,7 +356,24 @@ def lipped_cup_tilted(declared):
                    pairs=(Pair("cup", "case", "held", "its weight"),))
 
 
+def tilted_slot(rib):
+    """A block in a slot of a tray, all turned 1.5 degrees: down 0.5 mm, then out
+    along the slot, both steps along vectors; `rib` mm high stands in the slot."""
+    turn = Rotation(0, 1.5, 0)
+    t = math.radians(1.5)
+    tray = cad.box(-30, 30, -20, 20, 0, 10) - cad.box(-30, 30, -7, 7, 0, 8)
+    if rib:
+        tray += cad.box(16, 20, -7, 7, 0, rib)
+    block = cad.box(-9.5, 9.5, -4.5, 4.5, 2, 5)
+    down, out = (-math.sin(t), 0.0, -math.cos(t)), (math.cos(t), 0.0, -math.sin(t))
+    return product([solid("tray", tray.moved(turn)), solid("block", block.moved(turn))],
+                   move("block out", ("block",), [Step(down, 0.5), Step(out, 42)]),
+                   pairs=(Pair("block", "tray", "held", "its weight"),))
+
+
 CASES = [
+    Case("tilted_path_of_two_vectors", "check", tilted_slot, 0, 4,
+         hit("block out", "blocked", "block", "tray")),
     Case("tilted_way_not_declared", "check", lipped_cup_tilted, True, False,
          ("apart:closed", "unknown", frozenset({"cup", "case"}))),
     Case("declared_overlap_named", "check", declared_switch, -2, 0.8, ("declared", "switch")),
