@@ -45,7 +45,7 @@ docked = State("docked", installed=("box", "lid", "charger", "servo_l"),
 
 `State.power_w` stands over `Body.power_w` in that state; a body it does not name keeps its own, so say `0` for what rests. `State.peak_min` stands over `Enclosure.peak_min`: driving may have a peak of 5 minutes and charging none, `State("docked", …, peak_min=FOR_GOOD)` (`from agent3d import FOR_GOOD`; not `0`, which is a peak of no length, and not `None`, which is the enclosure's own).
 
-A dock or a stand that lands inside the hull of the walls goes into `Enclosure.outside` (the tool cannot tell it from a part inside an open housing). Otherwise its volume is taken from the air: when bodies that give no heat take a tenth of the hull or more, `enclosure.unpowered_in_air_cm3` and `notes` name them with their cm³ — a station among them is the sign.
+A dock or a stand that lands inside the hull of the walls goes into `Enclosure.outside` (the tool cannot tell it from a part inside an open housing). Otherwise its volume is taken from the air: when a single body that gives no heat takes a tenth of the hull or more, `enclosure.unpowered_in_air_cm3` and `notes` name it with its cm³ — a station is the sign. A station drawn as several small bodies is not seen this way: name all of them.
 
 ## Heat through touching
 

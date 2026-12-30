@@ -158,7 +158,7 @@ def picture(args):
     else:
         name, parts = shown(args, "picture", scene, states)
     parts, hidden = _drawn(args, scene, parts, pair)
-    layer = _stress(args, scene, parts, told) if args.fields else None
+    layer = _stress(args, scene, states, parts, told) if args.fields else None
     if layer:
         told.update(_drawn_only(states, name, layer["fields"]))
     names = [one.name for one in scene.sights]
@@ -249,11 +249,11 @@ def _wires(scene, state):
             if part.wire and part.id in state.installed and part.id not in state.excluded}
 
 
-def _fields(args, scene):
+def _fields(args, scene, states):
     """(the fields of --fields that answer for the model, chosen by --case; the
     pairs older than it)."""
     from agent3d.strength import fields
-    fresh, stale = fields.current(args.fields, scene)
+    fresh, stale = fields.current(args.fields, scene, states)
     cases = select(dict.fromkeys(entry["case"] for entry in [*fresh.values(), *stale.values()]),
                    args.case, "case")
     fresh = {name: entry for name, entry in fresh.items() if entry["case"] in cases}
@@ -265,10 +265,10 @@ def _fields(args, scene):
     return fresh, stale
 
 
-def _stress(args, scene, parts, told):
+def _stress(args, scene, states, parts, told):
     """The stress layer of the picture of one case; told gets what it shows."""
     from agent3d.visual import layers
-    fresh, stale = _fields(args, scene)
+    fresh, stale = _fields(args, scene, states)
     cases = sorted({entry["case"] for entry in fresh.values()})
     if len(cases) > 1:
         raise Refusal(BAD_REQUEST, "a picture shows one case: name it with --case", cases=cases)
@@ -323,7 +323,7 @@ def _over(args, scene, states, requests, drawn, name):
     from agent3d.visual import findings, layers
     data, stale, unused = {}, [], None
     if args.fields:
-        fresh, stale = _fields(args, scene)
+        fresh, stale = _fields(args, scene, states)
         data["surfaces"], data["layers"] = layers.for_page(fresh, drawn)
         shaped = _drawn_only(states, name, [entry["body"] for entry in fresh.values()])
         unused = shaped.get("shapes_not_used")

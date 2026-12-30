@@ -22,14 +22,16 @@ SOLVING = ("ngsolve", "netgen-mesher", "numpy", "scipy", "manifold3d")
 """the installed packages whose version an answer depends on"""
 
 
-def pairs(scene):
+def pairs(scene, states=None):
     """"case/body" -> (case, body): every load, every body that a limit
     names, with or without a load, and every body with a limit that a load
-    reaches through joints."""
-    declared = {(load.case, load.on) for load in scene.loads}
-    declared |= {(case, body) for case, (_, bodies) in scene.limits.items()
-                 for body in bodies}
-    declared |= core.reached(scene)
+    reaches through joints; each case as the state of its loads has it."""
+    declared = set()
+    for case in {load.case for load in scene.loads} | set(scene.limits):
+        view = core.in_case(scene, states, case)
+        declared |= {(case, load.on) for load in view.loads if load.case == case}
+        declared |= {(case, body) for body in view.limits.get(case, (0, ()))[1]}
+        declared |= {pair for pair in core.reached(view) if pair[0] == case}
     named = {f"{case}/{body}": (case, body) for case, body in sorted(declared)}
     if len(named) < len(declared):
         raise ValueError('two pairs of case and body have one name: "/" in the names')
@@ -47,13 +49,13 @@ def run(scene, size_mm=None, base=None, workers=1, only=None, fields=None, state
     size_mm = core.MESH_MM if size_mm is None else size_mm
     asked_with = computed_with(size_mm)
     known = base.get("fingerprints", {}) if base else {}
-    declared = pairs(scene)
-    scenes = {case: core.in_case(scene, states or {}, case) for case, _ in declared.values()}
+    declared = pairs(scene, states)
+    scenes = {case: core.in_case(scene, states, case) for case, _ in declared.values()}
     if only is not None:
         declared = {name: declared[name] for name in only}
     results, prints, carried, groups = {}, {}, [], {}
     for name, (case, body) in declared.items():
-        prints[name] = fingerprint(scenes[case], case, body, asked_with)
+        prints[name] = fingerprint(scene, states, case, body, asked_with)
         if prints[name] and known.get(name) == prints[name] and (
                 fields is None or fields.get(name, {}).get("fingerprint") == prints[name]):
             results[name] = base["results"][name]
@@ -116,11 +118,12 @@ def _answers(scenes, size_mm, group, threads, workers, keep):
             for name, case, body in group}
 
 
-def fingerprint(scene, case, body, computed_with):
-    """The hash of what the answer of a pair is asked and computed with; None
-    when it cannot be said, so the pair is computed."""
+def fingerprint(scene, states, case, body, computed_with):
+    """The hash of what the answer of a pair is asked and computed with, in the
+    scene as the state of its case has it; None when it cannot be said, so the
+    pair is computed."""
     try:
-        asked = [computed_with, core.question(scene, case, body)]
+        asked = [computed_with, core.question(core.in_case(scene, states, case), case, body)]
         text = json.dumps(asked, sort_keys=True, default=lambda value: value.tolist())
     except Exception:  # whatever is wrong with the pair, the check will say it
         return None

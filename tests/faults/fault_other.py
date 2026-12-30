@@ -330,12 +330,9 @@ def warm_covered(share):
 
 def peak_of_a_state(minutes):
     """peak_through_a_pad() with its peak given by the state, over the box's own
-    unlimited peak; 600: the state says the peak lasts for good."""
+    5 minutes; FOR_GOOD: the state says the peak lasts for good."""
     scene, states, requests = peak_through_a_pad(5)
-    scene = replace(scene, heat=replace(scene.heat, peak_min=None))
-    for state in states.values():
-        states = {state.name: replace(state, peak_min=minutes if minutes < 600 else FOR_GOOD)}
-    return scene, states, requests
+    return scene, {name: replace(state, peak_min=minutes) for name, state in states.items()}, requests
 
 
 def beam_with_a_stand_in(present):
@@ -417,9 +414,9 @@ CASES = [
     Case("chip_without_way_out", "heat", on_heatsink, 5, 200, ("chip", "exceeded")),
     Case("vents_into_a_slit", "heat", behind_slit, 20, 0.5, ("chip", "at_risk")),
     Case("covered_side_share", "heat", warm_covered, 0.2, 1.0, ("chip", "at_risk")),
-    Case("peak_of_a_state", "heat", peak_of_a_state, 5, 600, ("chip", "at_risk")),
+    Case("peak_of_a_state", "heat", peak_of_a_state, 5, FOR_GOOD, ("chip", "at_risk")),
     Case("stand_in_not_in_the_state", "strength", beam_with_a_stand_in, False, True,
-         ("push/beam", "unknown")),
+         ("push/beam", "floating")),
     Case("robot_head_more_walls", "rest", filled_head, 1, 10, ("tips",)),
     Case("slope_near_45", "printing", slope, 46, 49, ("part", "overhang")),
 ]

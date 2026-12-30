@@ -290,9 +290,10 @@ def _wall_faces(box, rise, t0_k, end, cooling):
 
 
 def _outer_share(cover, radius, kt, inner):
-    """The share of a spot's fin that has an outer face, beyond a side of radius
-    `edge` of which `covered` is covered (cover is the pair, or None): where it
-    is covered, r·K1(m·r) there over that at the spot; the rest is open."""
+    """The share of a spot's fin that has an outer face. cover: None, or the
+    radius of the covered side the spot is on and the share of that side covered.
+    Where it is covered the fin has a face only beyond the side, r·K1(m·r) there
+    over that at the spot; where it is open, everywhere."""
     if cover is None or cover[0] <= radius:
         return 1.0
     (edge, covered), m = cover, math.sqrt(inner / kt)
@@ -304,8 +305,8 @@ def _outer_share(cover, radius, kt, inner):
 def _spot(wall, rise, room, inner, outer):
     """(K/W to it, W/K from it, the share of that which goes to the air inside,
     the temperature °C the wall has there without it)."""
-    given, radius, kt, edge, area = wall
-    h = inner + outer * _outer_share(edge, radius, kt, inner)
+    given, radius, kt, cover, area = wall
+    h = inner + outer * _outer_share(cover, radius, kt, inner)
     return given, min(spot_w_k(radius, kt, h), h * area), inner / h, room + rise * inner / h
 
 

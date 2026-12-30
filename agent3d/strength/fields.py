@@ -39,26 +39,26 @@ def read(path):
                                    "agent3d strength --fields FILE") from None
 
 
-def current(path, scene):
+def current(path, scene, states):
     """(the entries that answer for the scene as it is, those that are older
     than the model)."""
     fresh, stale = {}, {}
     for name, entry in read(path).items():
-        (fresh if answers(scene, entry, entry.get("fingerprint")) else stale)[name] = entry
+        (fresh if answers(scene, states, entry, entry.get("fingerprint")) else stale)[name] = entry
     return fresh, stale
 
 
-def answers(scene, record, asked):
+def answers(scene, states, record, asked):
     """Whether what was asked with this fingerprint is what the pair of the
     record would be asked now. No fingerprint is never an answer."""
-    return bool(asked) and asked_now(scene, record) == asked
+    return bool(asked) and asked_now(scene, states, record) == asked
 
 
-def asked_now(scene, record):
+def asked_now(scene, states, record):
     """The fingerprint the pair of a stored record would have now; None when it
     is not a pair of this scene any more."""
     case, body = record.get("case"), record.get("body")
-    if (case, body) not in runner.pairs(scene).values():
+    if (case, body) not in runner.pairs(scene, states).values():
         return None
     size = record.get("mesh_mm") or core.MESH_MM
-    return runner.fingerprint(scene, case, body, runner.computed_with(size))
+    return runner.fingerprint(scene, states, case, body, runner.computed_with(size))

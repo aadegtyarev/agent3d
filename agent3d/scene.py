@@ -235,8 +235,9 @@ class Enclosure:
     """the openings and fans as built; None: closed"""
     options: dict = None
     """name -> Cooling to compare with; None: the tool's own"""
-    covered: tuple = ("-Z",)
-    """the sides that give off no heat, such as the one on a table"""
+    covered: tuple | dict = ("-Z",)
+    """the sides that give off no heat, such as the one on a table: a tuple of
+    whole sides, or {side: the share of it covered, above 0 up to 1}"""
     max_air_c: float = None
     """the highest temperature the air inside may reach, °C"""
     outside: tuple = ()

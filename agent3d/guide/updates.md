@@ -6,7 +6,7 @@
 
 ## 30.12.2026: heat and strength by state
 
-- `heat`: `Enclosure.covered` may be a dict, `{"-Z": 1, "+Y": 0.64}`, for a side covered in part (the tuple stays); the answer says `unpowered_in_air_cm3` and a note when bodies that give no heat take a tenth of the hull's air or more (a station inside the hull: name it in `Enclosure.outside`).
+- `heat`: `Enclosure.covered` may be a dict, `{"-Z": 1, "+Y": 0.64}`, for a side covered in part (the tuple stays); the answer says `unpowered_in_air_cm3` and a note when one body that gives no heat takes a tenth of the hull's air or more (a station inside the hull: name it in `Enclosure.outside`).
 - `heat`: `State.peak_min` over `Enclosure.peak_min`; `FOR_GOOD` (`from agent3d import FOR_GOOD`) is no limit in that state.
 - `strength` computes a case with the bodies installed in the state of its loads only, and names a body of the state that nothing holds or presses (a lone stop) instead of failing to converge; [scaling a load](strength.md#declaring-loads) after the solve is honest for contacts without gaps only.
 

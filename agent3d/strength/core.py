@@ -79,7 +79,8 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
     otherwise. workers calculations share the memory. The scene is one that project.read() has checked.
     """
     if _instance(scene, body) is None:
-        raise Refusal(NOT_FOUND, f"no body {body!r} in the scene")
+        raise Refusal(NOT_FOUND, f"no body {body!r} in the scene, or it is not installed in the "
+                                 f"state of the case {case!r}")
     bodies = together(scene, body)
     loads = _case_loads(scene, case, bodies)
     if not loads:
@@ -181,7 +182,7 @@ def in_case(scene, states, case):
     and the joints between them; as it is when the loads of the case name no
     one state."""
     names = {load.state for load in scene.loads if load.case == case}
-    state = states.get(names.pop()) if len(names) == 1 else None
+    state = (states or {}).get(names.pop()) if len(names) == 1 else None
     if state is None:
         return scene
     there = set(state.installed)
@@ -203,17 +204,20 @@ def reached(scene):
             if _limit(scene, load.case, body) is not None}
 
 
-def unjudged(scene):
+def unjudged(scene, states=None):
     """case -> the bodies computed with a loaded group that no limit of the
-    case names and no load of it is on: nothing says whether they hold."""
-    named = {(load.case, load.on) for load in scene.loads}
-    named |= {(case, body) for case, (_, bodies) in scene.limits.items() for body in bodies}
+    case names and no load of it is on: nothing says whether they hold. Each
+    case is looked at as the state of its loads has it."""
     found = {}
-    for load in scene.loads:
-        for body in together(scene, load.on):
-            if (load.case, body) not in named:
-                found.setdefault(load.case, set()).add(body)
-    return {case: sorted(bodies) for case, bodies in sorted(found.items())}
+    for case in sorted({load.case for load in scene.loads}):
+        view = in_case(scene, states, case)
+        named = {(load.case, load.on) for load in view.loads}
+        named |= {(c, body) for c, (_, bodies) in view.limits.items() for body in bodies}
+        for load in view.loads:
+            for body in together(view, load.on):
+                if load.case == case and (case, body) not in named:
+                    found.setdefault(case, set()).add(body)
+    return {case: sorted(bodies) for case, bodies in found.items()}
 
 
 def question(scene, case, body):
@@ -264,10 +268,10 @@ def _case_loads(scene, case, bodies):
 
 
 def _floating(scene, body, loads):
-    """Is the body pressed by nothing: no load, no rigid joint or support, at
-    most one stop, which bears in compression only and so needs a push from
-    the far side?"""
-    joints = _joints(scene, body)
+    """Is the body pressed by nothing: no load, no rigid joint or support, and
+    one contact (stops of one pair are one), which bears in compression only
+    and so needs a push from the far side?"""
+    joints = _once(_joints(scene, body))
     return (not any(load.on == body for load in loads)
             and all(joint.kind == "stop" for joint in joints) and len(joints) == 1)
 

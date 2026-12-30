@@ -13,7 +13,8 @@ from unittest import mock
 from agent3d.scene import Body, Instance, Joint, Load, Scene, State
 
 from agent3d import cli
-from agent3d.strength import core, runner
+from agent3d.answer import Refusal
+from agent3d.strength import core, fields, runner
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 PETG = Body(material="petg")
@@ -260,6 +261,26 @@ class TheStateOfACase(unittest.TestCase):
         self.assertEqual(core.together(there, "beam"), ["beam"])
         self.assertIs(core.in_case(scene, {}, "push"), scene)
         self.assertIs(core.in_case(scene, {"s": State("s")}, "other"), scene)
+
+    def test_the_pairs_and_the_judged_are_those_of_the_state(self):
+        scene, states = self.stand_in(), {"s": State("s", installed=("beam",))}
+        self.assertEqual(list(runner.pairs(scene, states)), ["push/beam"])
+        self.assertEqual(core.unjudged(scene, states), {})
+        self.assertEqual(core.unjudged(scene), {"push": ["pad"]})
+        named = replace(scene, limits={"push": (12.0, ("beam", "pad"))})
+        with self.assertRaisesRegex(Refusal, "not installed in the state"):
+            core.check(core.in_case(named, states, "push"), "push", "pad")
+        both = {"s": State("s", installed=("beam", "pad"))}
+        self.assertEqual(core.unjudged(scene, both), {"push": ["pad"]})
+
+    def test_the_fingerprint_of_a_field_is_what_the_readers_ask_again(self):
+        scene, states = self.stand_in(), {"s": State("s", installed=("beam",))}
+        asked = runner.fingerprint(scene, states, "push", "beam", runner.computed_with(4.0))
+        record = dict(case="push", body="beam", mesh_mm=4.0)
+        self.assertEqual(fields.asked_now(scene, states, record), asked)
+        self.assertTrue(fields.answers(scene, states, record, asked))
+        self.assertNotEqual(runner.fingerprint(scene, {}, "push", "beam",
+                                               runner.computed_with(4.0)), asked)
 
     def test_a_body_nothing_presses_is_named_not_left_to_fail_to_converge(self):
         scene = self.stand_in()
