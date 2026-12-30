@@ -19,7 +19,7 @@ One meaning, one name in every command.
 | `--chain PATTERN` | tolerance chains | `stack` |
 | `--case PATTERN` | cases of loading | `strength` |
 | `--out PATH` | where to write; without it a name made of the model (for `picture --problem` also of the request) in the current folder, given in the answer | `drawings` (a folder), `picture`, `view`, `parts` (CSV), `export` (a `.3mf` file or a folder) |
-| `--report FILE`, `--since FILE` | JSON reports | `check`, `strength` |
+| `--report FILE`, `--since FILE` | JSON reports; with `--model` of `check` a folder is `FOLDER/NAME.json` | `check`, `strength` |
 
 - **The project.** `model3d.py` is looked for in the current folder; otherwise `--project folder` or `--project file.py`.
 - **No selection means everything:** `check`, `challenge`, `strength`, `drawings` take all requests, pairs and printed bodies, as do `printing` and `export`.

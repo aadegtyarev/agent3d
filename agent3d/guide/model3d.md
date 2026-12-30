@@ -219,6 +219,6 @@ Many models of one kind: `MODELS = {n: partial(assemble, {"concept": n}) for n i
 - `changes` of all models with a `model` column (with `--report` or `--since`), `report` (the folder of reports), and `notes`: what not every model has (`never_installed`, `recalculated_all`, `no_earlier_report`, `old_report`);
 - the evidence is in the model's report, or in the answer with `--model` and `--request`.
 
-**Reports:** `--report FOLDER` writes `NAME.json` per model, `--since FOLDER` reads them. The answer and report of one model name it in `model_name`. A new model has no report in the `--since` folder: it is computed whole, with `no_earlier_report` in `notes`. With `--model` it is a file as usual: `--model tight --report reports/tight.json`.
+**Reports:** `--report FOLDER` writes `NAME.json` per model, `--since FOLDER` reads them. The answer and report of one model name it in `model_name`. A new model has no report in the `--since` folder: it is computed whole, with `no_earlier_report` in `notes`. With `--model` it is a file, `--model tight --report reports/tight.json`, or the same folder: `--model tight --since reports` reads `reports/tight.json`.
 
 **A model that did not build** does not stop the others: it is in `failed` and in `problems` with the reason, and the exit code is 2. Its report of the previous run in the `--report` folder is renamed to `NAME.json.old` (`old_report` in `notes`), so that it does not pass for a fresh one.

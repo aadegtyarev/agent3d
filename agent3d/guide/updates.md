@@ -4,6 +4,10 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up.
 
+## 30.12.2026: fixes of check
+
+- `check --model NAME --since FOLDER` (and `--report FOLDER`) takes `FOLDER/NAME.json`, as a full run writes it; a file works as before.
+
 ## 29.12.2026: short questions
 
 - **Every command answers in text, also to a pipe;** JSON only with `--json` (`--report FILE` still writes JSON). A script that read the JSON of a pipe adds `--json`.

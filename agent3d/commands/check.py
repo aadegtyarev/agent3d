@@ -75,6 +75,7 @@ def check(args):
     module = project.open_project(args.project)
     args.brief = brief  # the text is short; --json has every row and, with --request, the details
     if args.model is not None or not hasattr(module, "MODELS"):
+        report.in_folder(args)
         return run_model(module, args)[0]
     one_model(module, args, "request", "variant")
     record, code = report.each_model(

@@ -297,6 +297,14 @@ class SeveralModels(_Project):
                 self.assertEqual((code, out["model"], out["model_name"]),
                                  (0, "pet-bad", "bad"))
 
+    def test_one_model_reads_and_writes_its_file_in_a_folder_of_reports(self):
+        folder = self.folder / "reports"
+        self.assertEqual(self.run_command("--report", str(folder))[0], 2)  # all the models, one does not build
+        self.assertTrue((folder / "good.json").exists())
+        code, out = self.run_command("--model", "good", "--since", str(folder),
+                                     "--report", str(folder))
+        self.assertEqual((code, out["model_name"], out["carried_over"] > 0), (0, "good", True))
+
     def test_what_needs_a_model_says_their_names(self):
         for args, command, expected in (
                 (("--request", "assembled:s"), "check", 2),

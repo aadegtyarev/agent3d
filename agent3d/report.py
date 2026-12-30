@@ -80,6 +80,15 @@ def each_model(module, args, run, verdicts, failed_row, why):
     return record, BAD_REQUEST if failed else ANSWERED
 
 
+def in_folder(args):
+    """--model with a folder of reports (what a full run writes) is that model's
+    file in it: FOLDER/NAME.json."""
+    for key in ("report", "since"):
+        path = getattr(args, key)
+        if path and args.model is not None and path.is_dir():
+            setattr(args, key, path / f"{args.model}.json")
+
+
 def make_folder(file):
     """The folder of a file of the answer, made before the computing."""
     if not file:
