@@ -108,6 +108,18 @@ class Depth(unittest.TestCase):
         self.assertEqual(_depth(solid("lid", lid), solid("tray", cad.box(0, 2, 0, 40, 0, 8.1)),
                                 "+Z", 30), 0.0)
 
+    def test_a_ring_stretched_on_a_hub_gives_its_radial_depth_not_its_box(self):
+        """Issue 28: a tyre pulled off a hub along its axis, over a 1 mm ridge."""
+        from build123d import Cylinder, Pos, Rot
+
+        from agent3d import Body, cad
+        from agent3d.checks.disassemble import _depth
+        solid = lambda name, shape: cad.solid(name, shape, Body(material="tpu", made="printed"))
+        axis = Rot(90, 0, 0)  # the rings stand along Y
+        hub = axis * (Cylinder(50, 10) + Cylinder(51, 2))
+        tyre = axis * (Cylinder(60, 10) - Cylinder(50, 10) - Cylinder(51, 2))
+        self.assertEqual(_depth(solid("tyre", tyre), solid("hub", hub), "+Y", 30), 1.0)
+
 
 class States(unittest.TestCase):
     def test_the_deepest_state_speaks_for_the_pair(self):
