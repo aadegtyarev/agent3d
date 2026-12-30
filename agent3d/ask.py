@@ -612,7 +612,7 @@ def _spans(shape, way, at):
 
 def thin(model, body=None, under=0.8):
     """The walls thinner than under mm: rows with body, mm (the thinnest there), across (the
-    axes the wall is thin along: Z a floor, a roof or the cap over a blind hole), area_mm2 (of
+    axes the wall is thin along at its thinnest point), area_mm2 (of
     surface that thin, on both faces), size_mm (extents of the region) and at (the middle
     of the wall at its thinnest), the thinnest first. A ray goes into the material from
     points spread over the surface; where the opposite face is near, parallel to this one

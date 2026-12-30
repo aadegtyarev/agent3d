@@ -19,7 +19,7 @@ from agent3d import ask, cli
 MODEL = """
 from agent3d import *
 from agent3d import cad
-from build123d import Pos
+from build123d import Pos, Rot
 
 def load():
     {parts}
@@ -361,6 +361,9 @@ class Thin(unittest.TestCase):
                 '- Pos(1.9, 10, 0) * cad.cylinder(3, -1, 11)),)')
         rows = agent3d.thin(agent3d.load(project(self, neck)), "b")
         self.assertTrue(any(abs(row["mm"] - 0.4) < 0.02 and row["across"] == "X" for row in rows), rows)
+        slope = 'parts = (cad.solid("s", Rot(0, 45, 0) * cad.box(-15, 15, -15, 15, 0, 0.5)),)'
+        row, = agent3d.thin(agent3d.load(project(self, slope)))
+        self.assertEqual(row["across"], "XZ")
 
 
     def test_a_sound_box_and_a_knife_edge_have_no_thin_wall(self):
