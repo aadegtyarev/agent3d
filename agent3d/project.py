@@ -19,7 +19,7 @@ from time import monotonic
 
 from . import fastening, journal, wires
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal
-from .boxes import AXES, along, is_number, validate_box
+from .boxes import AXES, along, is_number, unit, validate_box
 from .forking import say
 from .operation import is_axis, is_point
 from .scene import Drop, KINDS, MADE, PAIRS, PROCESSES, Soft
@@ -335,6 +335,12 @@ def _check_scene(scene, states):
             _contained(part)
     for joint in scene.joints:
         _allowed(f"kind of a joint of {joint.a!r}", joint.kind, KINDS)
+        if joint.axis is not None:
+            try:
+                unit(joint.axis)
+            except (ValueError, ZeroDivisionError, TypeError):
+                raise ValueError(f"axis of a joint of {joint.a!r} is a signed axis or a "
+                                 f"vector that is not zero: {joint.axis!r}") from None
     for part in scene.instances:
         if unknown := set(part.body and part.body.base_mm or ()) - ids:
             raise ValueError(f"base_mm of {part.id!r} names what the scene does not have: "
@@ -346,6 +352,30 @@ def _check_scene(scene, states):
         raise ValueError(f"drop: {wrong}")
     for load in scene.loads:
         _allowed(f"state of a load of the case {load.case!r}", load.state, (None, *states))
+        if problem := _load_problem(load):
+            raise ValueError(f"load of the case {load.case!r}: {problem}")
+    fields = [load.case for load in scene.loads if load.on is None]
+    if twice := sorted({case for case in fields if fields.count(case) > 1}):
+        raise ValueError(f"two inertial loads in one case: {twice}; add the fields into one")
+
+
+def _load_problem(load):
+    """Why a load is neither a force (on, at, force_n) nor a field (accel_g or
+    angular_rad_s2, with about for the second), or None."""
+    force = {"on": load.on, "at": load.at, "force_n": load.force_n}
+    field = {"accel_g": load.accel_g, "angular_rad_s2": load.angular_rad_s2}
+    if load.on is None:
+        if any(value is not None for value in force.values()) or load.moment_n_mm or load.window:
+            return ("a force needs on, at and force_n together; an inertial load "
+                    "(accel_g, angular_rad_s2) has none of them, nor moment_n_mm or window")
+        if all(value is None for value in field.values()):
+            return "give on, at and force_n for a force, accel_g or angular_rad_s2 for a field"
+        if load.angular_rad_s2 is not None and load.about is None:
+            return "angular_rad_s2 needs about, the point it turns about"
+    elif any(value is None for value in force.values()) \
+            or any(value is not None for value in field.values()):
+        return "a force needs on, at and force_n and no field; an inertial load has no on"
+    return None
 
 
 def _check_shapes(scene, own, states):

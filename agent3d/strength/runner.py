@@ -29,7 +29,10 @@ def pairs(scene, states=None):
     declared = set()
     for case in {load.case for load in scene.loads} | set(scene.limits):
         view = core.in_case(scene, states, case)
-        declared |= {(case, load.on) for load in view.loads if load.case == case and load.on}
+        # a field loads every body, but only the bodies of a limit are judged; with no limit
+        # at all each gets its pair (unknown, no limit), as a force on a body does
+        declared |= {(case, on) for load in view.loads if load.case == case
+                     for on in core.loaded(view, load) if load.on or case not in view.limits}
         declared |= {(case, body) for body in view.limits.get(case, (0, ()))[1]}
         declared |= {pair for pair in core.reached(view) if pair[0] == case}
     named = {f"{case}/{body}": (case, body) for case, body in sorted(declared)}

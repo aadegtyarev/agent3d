@@ -300,7 +300,7 @@ class Joint:
     gap_mm: float = None
     """a stop against the ground: the gap before it touches"""
     axis: tuple = None
-    """a vector: the way a screw goes (a rigid joint then reports its force along
+    """a signed axis ("+Y") or a vector: the way a screw goes (a rigid joint then reports its force along
     and across it), the axis of a hinge, which needs it"""
 
 
@@ -327,8 +327,8 @@ class Load:
     """an inertial load instead of on, at and force_n: the acceleration of the field in g, a0; the body force of every body is its density times a(x) = a0 + angular x (x - about), like gravity"""
     angular_rad_s2: tuple = None
     """the angular part of an inertial load, rad/s2, about the point `about`"""
-    about: tuple = (0.0, 0.0, 0.0)
-    """the point (x, y, z), mm, that the angular acceleration turns about"""
+    about: tuple = None
+    """the point (x, y, z), mm, that the angular acceleration turns about; needed with it"""
 
 
 @dataclass(frozen=True)

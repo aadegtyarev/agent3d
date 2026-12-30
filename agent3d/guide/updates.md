@@ -8,7 +8,7 @@
 
 - `strength`: `Joint(a, kind="hinge", at=(point on the axis, r), axis=(x, y, z))` is a support that does not hold the turn about its axis (a wheel on its sleeves); no `b`.
 - `strength`: a rigid joint with `at` says `along_n` and `across_n` (with `Joint.axis`; a `Screw` gives its own) or `magnitude_n`: the force it carries.
-- `strength`: `Load(case, accel_g=(…), angular_rad_s2=(…), about=(…))` with no `on` is an inertial load of every body of the state; bodies need a mass (`mass_g`, or `fill` and the material's density).
+- `strength`: `Load(case, accel_g=(…), angular_rad_s2=(…), about=(…))` with no `on` is an inertial load of every body of the state; bodies need a mass (`mass_g`, or `fill` and the material's density); a load that is neither a force (`on`, `at`, `force_n`) nor a field is refused when the model is read.
 
 ## 30.12.2026: fixes of check
 

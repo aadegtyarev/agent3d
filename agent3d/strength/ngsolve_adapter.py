@@ -410,7 +410,8 @@ class Model:
         spread over its volume. self.inertial is the largest force, N."""
         a0 = np.array(load.accel_g or (0, 0, 0), float) * G
         alpha = CF(tuple(map(float, load.angular_rad_s2 or (0, 0, 0))))
-        field = CF(tuple(a0)) + ng.Cross(alpha, P - CF(tuple(map(float, load.about))))
+        about = CF(tuple(map(float, load.about or (0, 0, 0))))
+        field = CF(tuple(a0)) + ng.Cross(alpha, P - about)
         for b, name in enumerate(self.names):
             if self.job["bodies"][name]["fixed"]:
                 continue
@@ -565,7 +566,8 @@ class Solved:
                  if ng.Integrate(SPRING * ng.Norm(self.U), self.mesh,
                                  definedon=self.material(name))
                  > HELD_SHARE * total > 0]
-        turning = [name for name in loose if name in self.turns()]
+        turns = self.turns()
+        turning = [name for name in loose if name in turns]
         if loose:
             raise Unsettled(f"the load on the body {', '.join(map(repr, loose))} is not "
                             "held: the joints and the stops, which bear in compression "
@@ -591,7 +593,18 @@ class Solved:
                 + (f"so a contact was missed: faces that meet at more than 60 degrees, "
                    f"or slide over {LATERAL_MM} mm along each other onto an edge, are "
                    "not found" if stop
-                   else "and no stop between them is declared"), at=at)
+                   else "and no stop between them is declared") + self.hinged(), at=at)
+
+    def hinged(self):
+        """What to add to a pass-through when bodies hang on hinges: they turn, and
+        a contact is looked for on the drawn bodies, so only small motions are followed."""
+        names = sorted({j.a for j in self.job["joints"] if j.kind == "hinge"})
+        if not names:
+            return ""
+        moved = ", ".join(f"{name!r} {self.moved(name):.1f} mm" for name in names)
+        return (f"; the bodies on hinges moved up to: {moved}. The contact search follows "
+                "only small motions: after a large turn about a hinge a contact is missed, "
+                "so give the bodies a stop that holds them or a hinge off that line")
 
     def free(self):
         """The bodies with no rigid path to the ground: they may slide."""
@@ -602,20 +615,22 @@ class Solved:
         return [name for name in self.model.names if name not in held]
 
     def turns(self):
-        """body -> the axis it can turn about: held by hinges on one line only."""
+        """body -> the axis it can turn about: a group of rigidly joined bodies
+        held to the ground by hinges on one line only. A group that also has a
+        support, a rigid joint to the ground or a stop to a body outside is left
+        to the solve."""
+        joints, groups = self.job["joints"], {name: {name} for name in self.model.names}
+        for joint in joints:
+            if joint.kind == "rigid" and joint.b in groups:
+                merged = groups[joint.a] | groups[joint.b]
+                groups.update(dict.fromkeys(merged, merged))
         found = {}
-        for name in self.model.names:
-            mine = [joint for joint in self.job["joints"]
-                    if joint.kind != "stop" and name in (joint.a, joint.b)]
-            if not mine or any(joint.kind != "hinge" for joint in mine):
-                continue
-            way = np.array(mine[0].axis, float) / np.linalg.norm(mine[0].axis)
-            on_line = all(
-                np.linalg.norm(np.cross(way, np.array(joint.axis, float))) < 1e-6 * np.linalg.norm(joint.axis)
-                and np.linalg.norm(np.cross(way, np.subtract(joint.at[0], mine[0].at[0]))) < LINE_MM
-                for joint in mine)
-            if on_line:
-                found[name] = [round(float(v), 3) + 0.0 for v in way]
+        for group in map(set, {frozenset(g) for g in groups.values()}):
+            held = [j for j in joints if {j.a, j.b} & group
+                    and not ({j.a, j.b} <= group and j.kind != "hinge")]
+            if held and all(j.kind == "hinge" for j in held) and _one_line(held):
+                way = np.array(held[0].axis, float) / np.linalg.norm(held[0].axis)
+                found.update({name: [round(float(v), 3) + 0.0 for v in way] for name in group})
         return found
 
     def resultant(self, residual, name):
@@ -813,6 +828,23 @@ def _cap(workers):
     if soft != resource.RLIM_INFINITY:  # a limit set from outside stays
         cap = min(cap, soft)
     resource.setrlimit(resource.RLIMIT_AS, (cap, hard))
+
+
+def _one_line(hinges):
+    """Do the hinges turn about one line? Each one's axis, followed over the
+    span of the hinges (100 mm at least), stays within LINE_MM of the first."""
+    first = hinges[0]
+    way = np.array(first.axis, float) / np.linalg.norm(first.axis)
+    points = [np.array(j.at[0], float) for j in hinges]
+    span = max(100.0, *(np.linalg.norm(p - points[0]) for p in points))
+
+    def off(point):
+        d = point - points[0]
+        return np.linalg.norm(d - (d @ way) * way)
+
+    return all(off(p) < LINE_MM and off(p + span * np.array(j.axis, float)
+                                        / np.linalg.norm(j.axis)) < LINE_MM
+               for p, j in zip(points, hinges))
 
 
 def _any(faces):

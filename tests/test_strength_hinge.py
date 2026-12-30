@@ -6,7 +6,9 @@ from dataclasses import replace
 
 import numpy as np
 
-from agent3d.scene import Body, Joint, Load
+from agent3d.project import _load_problem
+from agent3d.scene import Body, Instance, Joint, Load, Scene
+from agent3d.strength import runner
 from tests.test_strength import E, NU, bar, computed, core, face, scene
 
 ROUND = 1.27e-3
@@ -20,7 +22,7 @@ MID = Load("c", "bar", ((50.0, 5.0, 10.0), 3.0), (0.0, 0.0, -20.0))
 def hinge(x):
     """Holds the end face at x across the bar and along its axis y: it only
     does not hold the turn of the end about y."""
-    return Joint("bar", kind="hinge", at=((x, 5.0, 5.0), 5.2), axis=(0.0, 1.0, 0.0))
+    return Joint("bar", kind="hinge", at=((x, 5.0, 5.0), 5.2), axis=(0.0, 1.0, 0.0) if x else "+Y")
 
 
 def clamp(x):
@@ -58,6 +60,25 @@ class HingeTest(unittest.TestCase):
                 else:  # a moment about the axis has nothing to balance it
                     self.assertEqual(answer["status"], "unknown")
                     self.assertIn(word, answer["reason"])
+
+    def test_a_group_of_joined_bodies_on_hinges_turns_unless_something_else_holds_it(self):
+        def group(second, *more):
+            cap = bar("cap", 100.0, 120.0)
+            first = Joint("bar", kind="hinge", at=((0.0, 5.0, 5.0), 5.2), axis=(1.0, 0.0, 0.0))
+            second = replace(first, at=((50.0, 5.0 + second, 5.0), 5.2))
+            sce = scene([bar("bar", 0.0, 100.0), cap],
+                        [first, second, Joint("cap", "bar", at=((100.0, 5.0, 5.0), 8.0)), *more],
+                        [Load("c", "cap", ((110.0, 5.0, 10.0), 3.0), (0.0, 0.0, -1.0))], limit=50.0)
+            return core.check(sce, "c", "cap", 5.0)
+
+        for what, answer, turns in (("one line", group(0.0), True),
+                                    ("0.3 mm off the line", group(0.3), True),
+                                    ("0.8 mm off the line", group(0.8), False),
+                                    ("and a stop to the ground",
+                                     group(0.0, Joint("cap", kind="stop", at=((110.0, 5.0, 0.0), 3.0))),
+                                     False)):
+            with self.subTest(what):
+                self.assertEqual("turns" in answer, turns, answer.get("reason"))
 
     def test_a_hinge_needs_an_axis_and_no_second_body(self):
         for what, joint in (("axis", replace(hinge(0.0), axis=None)),
@@ -124,6 +145,15 @@ class ScrewForceTest(unittest.TestCase):
         self.assertAlmostEqual(screws[0]["across_n"], screws[1]["across_n"], delta=0.05)
         self.assertAlmostEqual(sum(j["force_n"][0] for j in screws), 0.0, delta=0.05)
 
+    def test_a_smaller_spot_brings_the_axial_force_to_the_lever_rule(self):
+        # the pads carry moments, so a wide spot takes part of the lever's tension as a moment
+        small = self.plate((0.0, 0.0, 1.0))
+        small = replace(small, joints=tuple(replace(j, at=(j.at[0], 1.2)) if j.kind == "rigid" else j
+                                            for j in small.joints))
+        screws = [j for j in core.check(small, "c", "arm", 1.5)["joints"] if j["kind"] == "rigid"]
+        self.assertAlmostEqual(screws[0]["along_n"], -42.0, delta=3.0)
+        self.assertAlmostEqual(screws[1]["along_n"], 52.0, delta=3.0)
+
     def test_without_an_axis_the_force_and_its_magnitude_are_given(self):
         answer = core.check(self.plate(None), "c", "arm", 4.0)
         screws = [joint for joint in answer["joints"] if joint["kind"] == "rigid"]
@@ -134,3 +164,38 @@ class ScrewForceTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DeclaredLoadTest(unittest.TestCase):
+
+    def test_a_load_is_a_force_or_a_field_and_nothing_between(self):
+        force = Load("c", "bar", ((0.0, 0.0, 0.0), 1.0), (0.0, 0.0, -1.0))
+        field = Load("c", accel_g=(0.0, 0.0, -1.0))
+        for what, load, ok in (
+                ("force", force, True), ("field", field, True),
+                ("angular with about", Load("c", angular_rad_s2=(0, 1, 0), about=(0, 0, 0)), True),
+                ("force without on", replace(force, on=None), False),
+                ("force with a field", replace(force, accel_g=(0, 0, -1)), False),
+                ("field on a body", Load("c", "bar", accel_g=(0, 0, -1)), False),
+                ("field with a force", replace(field, force_n=(0, 0, 1)), False),
+                ("nothing", Load("c"), False),
+                ("angular without about", Load("c", angular_rad_s2=(0, 1, 0)), False)):
+            with self.subTest(what):
+                self.assertEqual(_load_problem(load) is None, ok, _load_problem(load))
+
+    def scene(self, limits):
+        one, two = bar("one", 0.0, 50.0), bar("two", 50.0, 100.0)
+        return Scene(model="m", instances=(one, two),
+                     joints=(Joint("one", kind="support", at=((0.0, 5.0, 5.0), 5.2)),
+                             Joint("one", "two", at=((50.0, 5.0, 5.0), 5.0))),
+                     loads=(Load("c", accel_g=(0.0, 0.0, -1.0)),), limits=limits)
+
+    def test_the_bodies_a_field_loads_without_a_limit_are_not_judged(self):
+        sce = self.scene({"c": (30.0, ("one",))})
+        self.assertEqual(core.unjudged(sce), {"c": ["two"]})
+        self.assertEqual(sorted(runner.pairs(sce)), ["c/one"])
+
+    def test_a_field_without_a_limit_gives_a_pair_of_each_body_that_says_so(self):
+        sce = self.scene({})
+        self.assertEqual(core.unjudged(sce), {})
+        self.assertEqual(sorted(runner.pairs(sce)), ["c/one", "c/two"])
