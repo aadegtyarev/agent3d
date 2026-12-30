@@ -7,6 +7,7 @@
 ## 30.12.2026: fixes of check
 
 - `check --model NAME --since FOLDER` (and `--report FOLDER`) takes `FOLDER/NAME.json`, as a full run writes it; a file works as before.
+- `parts` says `glued to BASE: why` of a part that a `Pair(…, "glued", why)` glues into another (list and CSV).
 
 ## 29.12.2026: short questions
 

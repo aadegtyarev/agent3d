@@ -46,7 +46,14 @@ def counted(group, states):
     return made, name if len(made) < len(group) else None
 
 
-def _row(group, state):
+def _glued(group, glue):
+    """"glued to B: why" of a line whose bodies a Pair glues to others, else None."""
+    found = [one for part in group for one in glue.get(part.id, ())]
+    return found and (f"glued to {', '.join(dict.fromkeys(to for to, _ in found))}: "
+                      f"{'; '.join(dict.fromkeys(why for _, why in found))}") or None
+
+
+def _row(group, state, glue):
     """One line of the list."""
     first = group[0]
     body = first.body
@@ -59,7 +66,8 @@ def _row(group, state):
                 total_g=round(float(sum(masses)), 1) if known else None,
                 size_mm=[round(edges[i], 1) for i in (1, 3, 5)],
                 bodies=[part.id for part in group], counted_in=state,
-                **({"print_settings": _told(settings)} if settings else {}))
+                **({"print_settings": _told(settings)} if settings else {}),
+                **({"glued": text} if (text := _glued(group, glue)) else {}))
 
 
 def _told(s):
@@ -110,10 +118,14 @@ def lists(scene, states, state=None):
     present = [part for part in scene.instances
                if made(part) != "virtual" and (there is None or part.id in there)]
     kept = [part for part in present if part.id not in screwed and not part.wire]
+    glue = {}
+    for pair in scene.pairs:
+        if pair.kind == "glued":
+            glue.setdefault(pair.part, []).append((pair.to, pair.why))
 
     def of(*kinds):
         groups = same([p for p in kept if made(p) in kinds])
-        return [_row(*((group, None) if state else counted(group, states))) for group in groups]
+        return [_row(*((group, None) if state else counted(group, states)), glue) for group in groups]
 
     screws_of = [one for one in scene.screws if there is None or one.id in there]
     laid = _wires([part for part in present if part.wire], None if state else states)
@@ -130,8 +142,9 @@ def write_csv(path, found):
     """One table of all the lists, for a spreadsheet."""
     # utf-8-sig: a spreadsheet then reads the letters as they are.
     with open(path, "w", newline="", encoding="utf-8-sig") as file:
-        settings = any("print_settings" in row for rows in found.values() for row in rows)
-        table = csv.DictWriter(file, COLUMNS + ("print_settings",) * settings)
+        more = tuple(key for key in ("print_settings", "glued")
+                     if any(key in row for rows in found.values() for row in rows))
+        table = csv.DictWriter(file, COLUMNS + more)
         table.writeheader()
         for name, rows in found.items():
             for row in rows:

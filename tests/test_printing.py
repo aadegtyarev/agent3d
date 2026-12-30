@@ -209,6 +209,21 @@ class Parts(unittest.TestCase):
         made, state = parts.counted(copies, {"all": State("all", installed=("stow", "out", "spare"))})
         self.assertEqual((len(made), state), (3, None))
 
+    def test_a_glued_part_says_to_what_and_why_in_the_list_and_the_csv(self):
+        import csv, tempfile
+        from agent3d import Pair, Scene
+        body = Body(material="tpu", made="printed", fill=1.0)
+        scene = Scene("m", tuple(solids.solid(n, box(x, x + w, 0, 5, 0, 2), body)
+                                 for n, x, w in (("a", 0, 5), ("b", 10, 5), ("base", 20, 9))),
+                      pairs=(Pair("a", "base", "glued", "tape"), Pair("b", "base", "glued", "tape")))
+        found = parts.lists(scene, {})
+        self.assertEqual({row["name"]: row.get("glued") for row in found["print"]},
+                         {"a": "glued to base: tape", "base": None})
+        with tempfile.TemporaryDirectory() as temp:
+            parts.write_csv(f"{temp}/p.csv", found)
+            rows = list(csv.DictReader(open(f"{temp}/p.csv", encoding="utf-8-sig")))
+        self.assertEqual([row["glued"] for row in rows], ["glued to base: tape", ""])
+
     def test_a_child_that_dies_is_a_refusal_with_the_part(self):
         part = solids.solid("big", box(0, 1, 0, 1, 0, 1))
         with (patch("agent3d.commands.printing.analysed", lambda *_: os._exit(11)),
