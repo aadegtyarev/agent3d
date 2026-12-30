@@ -50,8 +50,8 @@ def load():
 - `limits` is `{case: (limit in MPa, (body IDs))}`.
 - A case is computed with the bodies **installed in the state of its loads** (`Load.state`) and the joints between them; bodies the state lacks are not meshed. A body of the state that is neither fixed nor loaded and touches one body through one `stop` (a stop bears in compression only, nothing presses it) is named in `reason` of `unknown`: leave it out of the state or load it.
 - A load can be scaled afterwards (calculate at 100 N, multiply the stress by 23) only while the contacts stay the same: stops without gaps, the same patches. With a gap that closes at some force, or a contact that lifts off, the stress is not proportional to the force: calculate at the true force.
-- `Joint.kind` is `rigid`, `stop` or `support`.
-- A body has one load in one case; every support must take faces.
+- `Joint.kind` is `rigid`, `stop`, `support` or `hinge`.
+- A body has one load in one case (an [inertial load](#inertial-load) is not one of them); every support must take faces.
 - `nominal_mpa` is the largest stress not closer than `nominal_margin_mm` to a clamp, a load, a contact and re-entrant corners. The peak `max_principal_mpa` takes what is closer too, and grows with a finer mesh.
 
 ## Joined bodies
@@ -67,8 +67,36 @@ Joint(a="base", kind="support", at=((0.0, 10.0, 5.0), 12.0))  # the ground
 - **A stop on the ground** (`b` not given): `at` names the face, `gap_mm` is the gap to the ground.
 - **A rigid joint** moves a patch on each body as one hard pad: the stress under it and right next to it is not computed, **so draw a wide glued area as one body**. A patch takes all faces within the radius, side faces too; a face that two joints reach (two sides of a thin layer) goes to the nearer one. Two joints on one area, and a joint on the patch of a support, are `unknown`.
 - **In the answer** (`joints`): `with`, `kind`, `force_n`, `moment_n_mm` about the point `at`: what the joint does to this body. For a stop `at` is the centre of pressure, with `bears`, `direction` (the outward normal the body leans along) and `gap`. **`free`**: bodies that can slide although the load is balanced: check that this is intended.
+- **A rigid joint with a point carries a force, and the answer says it** (`joints` of each of its two bodies, with opposite signs): `force_n`, and `along_n` (signed, along `Joint.axis`) with `across_n` (the shear), or `magnitude_n` when no axis is given. A [`Screw`](declare.md#screws) hands its axis to its joints; for a joint you write, `axis` (a signed axis `"+Z"` or a vector, not zero) is the direction the screw goes in. `along_n` is the way the joint pushes this body: a head that holds a lid shows it on the lid, the pull on the thread on the body that has it. The forces of the joints of one body add up to its loads (statics).
+- **Read `along_n` as the force of the spot, not the tension of the screw.** The spot is one rigid pad, and it also carries a moment (`moment_n_mm`, listed beside the force), so a lever on two screws shows less tension than the lever rule (a test: −29.7 and +39.7 N against −42 and +52, the pads take 123 of 420 N·mm), and `across_n` is a shear that the pad locks in (30 N for a 10 N load). The smaller the radius of the spot, the less moment it carries and the nearer the lever rule (radius 1.2 mm in the same test: −40.2 and +50.2 N, shear 13 N). Take the radius of a screw's seat, not of a wide glued area, and add `moment_n_mm` of the joint to the judgment.
 - **Groups with dozens of screws:** use `--mesh-mm 3` or coarser. A 120×80 lid on a box at 2 mm takes about 2 minutes.
 - Strength does not check the thickness in `Screw.through`: first `screw:ID` in [`check`](declare.md#screws) must be `clear`.
+
+## Hinges
+
+```python
+Joint(a="body", kind="hinge", at=((0.0, 5.0, 5.0), 6.0), axis=(1.0, 0.0, 0.0))  # a wheel on its sleeves
+```
+
+- A hinge holds a body against the ground the way a bearing does: on the faces within `r` of the point the radial displacement (from the axis line through `at`, so `at` must be on the axis) and the one along the axis are held, the turn about the axis is free. It carries no moment about the axis. `axis` is a signed axis (`"+Y"`) or a vector, not zero.
+- **Take the bore, or the axle's cylindrical face.** On a flat ring (a cheek around the axis) the hinge holds the axial and the in-plane radial displacement, and only the slip along the circle is free: it still carries a tilt of the cheek, and the stresses there look like a clamp's. On a face that contains the axis only the displacement in that plane is held.
+- This is not [`Hinge`](declare.md) of a moving mechanism (`about`, `turn_axis`, [declared here](declare.md)): a `Joint` hinge is a support of the calculation, nothing moves.
+- No `b`: a hinge between two bodies is `unknown`. No `axis` is `unknown` too.
+- **Bodies joined rigidly and held to the ground only by hinges on one line are a mechanism:** they turn about that line. The answer has `turns` while the loads give no moment about the axis; a moment about it is `unknown` (not held). Add a support, a rigid joint to the ground or a second hinge off the line. A group that also has a support, such a joint or a stop to a body outside is not flagged: the solve decides.
+- Hinges are one line if the axis of each, followed over 100 mm (or the span of the hinges, if more), stays within 0.5 mm of the first. Hinges farther apart hold the turn through the lever.
+- A body on one line of hinges that moved over 1000 mm (a small moment about the line turned it) is `unknown`, not held. After a large turn about a hinge, the contact between bodies is lost: the contact search follows only small motions, and a stop that has to bear after the turn gives `unknown` (passing through). The answer names the bodies on hinges and how far they moved.
+
+## Inertial load
+
+```python
+Load(case="nose", accel_g=(0, 0, -750), angular_rad_s2=(0, 4000, 0), about=(100, 0, 40), state="loaded")
+```
+
+- With no `on` (and no `at`, `force_n`, `moment_n_mm` or `window`): it acts on **every body of the state** that is joined to the ground. Declare at most one in a case; `angular_rad_s2` needs `about`. The bodies that no limit of the case names are in `not_judged`; a case with no limit at all gives a pair `unknown` for each.
+- The body force of a body is its density times `a(x) = a0 + α × (x − about)`, `a0 = accel_g` in g, `α = angular_rad_s2`, `about` in mm. The sign is that of gravity: the field is what pulls the mass.
+- A drop: the robot is stopped by the ground with an acceleration `a_robot` (up, for a body that lands). The field is **minus** `a_robot`: `a_robot = +750 g` up is `accel_g = (0, 0, -750)`. For an acceleration that differs along the body (0.36 of 750 g at the rear edge, 1.66 at the nose) take it along z as `a_z(x)` at two points on the x axis, in the sign of the field: about the y axis `α_y = −(a_z(nose) − a_z(rear)) / (x_nose − x_rear)` in rad/s2 with `a` in mm/s2 (1 g = 9806.65 mm/s2), `about` a point of the line where `a_z` is the `a0` you give.
+- The mass of a body is `mass_g`, else volume × `fill` × density of the material (the same as [`rest`](rest.md)), spread over its volume; a body with no known mass is `unknown`. Only the bodies of the group are loaded; a neighbour that stands immovable has no stress.
+- It joins the loads on bodies of the case; supports and joints balance it. The answer repeats it in `inertia`.
 
 ## Running
 

@@ -162,6 +162,43 @@ def thinner_beam(height):
     return beam(5, height)
 
 
+def hinged_beam(height):
+    """A beam 100 x 10 x height on a hinge at each end, 20 N down at mid-span: the
+    stress at mid-span is 6 * (20 * 100 / 4) / (10 * height^2), limit 30 MPa; held
+    by clamps it would be half of that."""
+    hinge = lambda x: Joint(a="beam", kind="hinge", at=((x, 5, height / 2), 5.2),
+                            axis=(0, 1, 0))
+    scene = Scene("fault", (box("beam", 0, 100, 0, 10, 0, height, PRINTED),),
+                  joints=(hinge(0), hinge(100)),
+                  loads=(Load(case="push", on="beam", at=((50, 5, height), 3),
+                              force_n=(0, 0, -20), state="closed", source="case"),),
+                  limits={"push": (30.0, ("beam",))})
+    return scene, {"closed": State("closed", installed=("beam",))}, {}
+
+
+def inertial_cantilever(g):
+    """A cantilever 100 x 10 x 10 under its own weight at `g` g: the stress at the
+    root is 0.0374 * g MPa, limit 12 MPa."""
+    scene, states, requests = beam(0)
+    scene = replace(scene,
+                    instances=(box("beam", 0, 100, 0, 10, 0, 10, replace(PRINTED, fill=1.0)),),
+                    loads=(Load(case="push", accel_g=(0, 0, -g), state="closed"),))
+    return scene, states, requests
+
+
+def hinges_about_one_line(offset):
+    """A bar on two hinges about x, 100 mm apart, the second one `offset` mm aside
+    the line of the first, and a moment of 10 N*mm about x: with both on one line
+    nothing holds the turn."""
+    hinge = lambda x, y: Joint(a="beam", kind="hinge", at=((x, y, 5), 5.2), axis=(1, 0, 0))
+    scene = Scene("fault", (box("beam", 0, 100, 0, 10, 0, 10, PRINTED),),
+                  joints=(hinge(0, 5), hinge(100, 5 + offset)),
+                  loads=(Load(case="push", on="beam", at=((50, 5, 10), 3), force_n=(0, 0, 0),
+                              moment_n_mm=(10, 0, 0), state="closed", source="case"),),
+                  limits={"push": (40.0, ("beam",))})
+    return scene, {"closed": State("closed", installed=("beam",))}, {}
+
+
 def printed(shape, **printer):
     return product([solid("part", shape, Body(material="petg", made="printed",
                                               print_down="-Z"))]), printer
@@ -402,6 +439,11 @@ CASES = [
     Case("cell_cooked", "heat", warm_cell, 0.3, 12, ("cell", "exceeded")),
     Case("beam_overloaded", "strength", beam, 4, 30, ("push/beam", "exceeded")),
     Case("beam_too_thin", "strength", thinner_beam, 10, 4, ("push/beam", "exceeded")),
+    # Simply supported, 300 / height^2 = 3.3 and 33.3 MPa; clamped, half of it.
+    Case("beam_on_hinges", "strength", hinged_beam, 9.5, 3, ("push/beam", "exceeded")),
+    Case("beam_under_its_weight", "strength", inertial_cantilever, 20, 600,
+         ("push/beam", "exceeded")),
+    Case("hinges_on_one_line", "strength", hinges_about_one_line, 4, 0, ("push/beam", "unknown")),
     Case("thin_wall", "printing", thin_wall, 0.9, 0.7, ("part", "thin_wall")),
     Case("narrow_slot", "printing", narrow_slot, 0.38, 0.22, ("part", "narrow_gap")),
     Case("ledge_overhang", "printing", ledge, 2.3, 2.7, ("part", "overhang")),

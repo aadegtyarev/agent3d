@@ -217,7 +217,7 @@ def _joints(scene):
             point = tuple(p + depth * w for p, w in zip(screw.at, way))
             radius = screw.head_mm[0] / 2
             if not _joined(scene.joints, {one, other}, point, radius):
-                found.append(Joint(one, other, at=(point, radius)))
+                found.append(Joint(one, other, at=(point, radius), axis=way))
     return tuple(found)
 
 

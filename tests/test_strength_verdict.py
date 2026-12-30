@@ -70,7 +70,7 @@ class RefusalTest(unittest.TestCase):
     def test_straight_edges_are_said(self):
         found = dict(results={"beam": dict(result(1.0, 1.0), at=[0, 0, 0], joints={},
                                            displacement_mm=0.0)},
-                     free=[], setting=0, straight=True, by_chance=False)
+                     free=[], turns={}, setting=0, straight=True, by_chance=False)
         sce = scene([bar("beam", 0.0, 80.0)], [face("beam", 0, (0.0, 5.0, 5.0))],
                     [end_load("beam", (80.0, 5.0, 5.0), (0.0, 0.0, -5.0))])
         with mock.patch.object(core, "compute", return_value=found):

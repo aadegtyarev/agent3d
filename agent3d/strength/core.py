@@ -27,7 +27,7 @@ import numpy as np
 
 from agent3d.answer import NOT_FOUND, Refusal
 from agent3d import materials
-from agent3d.boxes import box_gap
+from agent3d.boxes import box_gap, unit
 from .nominal import NOMINAL_MM
 
 if find_spec("ngsolve") is None:  # not installed on an unsupported platform
@@ -88,14 +88,16 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
     load, limit = _load(scene, case, body), _limit(scene, case, body)
     size_mm = MESH_MM if size_mm is None else size_mm
     found = None
+    masses = {one: _mass_g(_instance(scene, one)) for one in bodies
+              if _inertia(scene, case) and _instance(scene, one)}
     reason = (f"the case {case!r} has no limit for the body {body!r}" if limit is None
-              else _unfit(scene, bodies, loads))
+              else _unfit(scene, bodies, loads, masses))
     if not reason:
         solved = {} if solved is None else solved
         found, reason, by_chance = _remembered(
             solved, (case, tuple(bodies), size_mm),
             lambda: _solve_group(scene, case, bodies, size_mm, threads or THREADS, workers,
-                                 keep_field))
+                                 keep_field, masses))
         if by_chance:
             solved["by_chance"] = True
     states = {one.state for one in loads}
@@ -104,6 +106,8 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
                   case=case, body=body, joint=None, limit_mpa=limit, mesh_mm=None,
                   **(_load_conditions(load) if load else {}), status=UNKNOWN,
                   joints=[], note=LIMITATION)
+    if inertia := _inertia(scene, case):
+        answer["inertia"] = _inertia_conditions(inertia)
     joined = _connected(scene, body)
     if len(bodies) > 1:
         answer["together"] = bodies
@@ -120,6 +124,11 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
         return answer
     if found["free"]:
         answer["free"] = found["free"]
+    if body in found["turns"]:
+        answer["turns"] = (f"the body is held only by hinges on one line, about {found['turns'][body]}: "
+                           "it can turn about it, so the answer holds only while the loads "
+                           "give no moment about that axis; add a support, a stop or a second "
+                           "hinge off the line")
     meshing = []
     if found["setting"]:
         meshing.append(f"the default mesh failed, setting {found['setting'] + 1} was used")
@@ -200,7 +209,7 @@ def together(scene, body):
 def reached(scene):
     """(case, body) for every body with a limit that a load of the case reaches."""
     return {(load.case, body) for load in scene.loads
-            for body in together(scene, load.on)
+            for on in loaded(scene, load) for body in together(scene, on)
             if _limit(scene, load.case, body) is not None}
 
 
@@ -211,10 +220,12 @@ def unjudged(scene, states=None):
     found = {}
     for case in sorted({load.case for load in scene.loads}):
         view = in_case(scene, states, case)
-        named = {(load.case, load.on) for load in view.loads}
+        named = {(load.case, load.on) for load in view.loads if load.on}
         named |= {(c, body) for c, (_, bodies) in view.limits.items() for body in bodies}
+        if case not in view.limits:  # an inertial load without a limit: each body has its pair
+            named |= {(case, on) for load in view.loads for on in loaded(view, load)}
         for load in view.loads:
-            for body in together(view, load.on):
+            for body in (b for on in loaded(view, load) for b in together(view, on)):
                 if load.case == case and (case, body) not in named:
                     found.setdefault(case, set()).add(body)
     return {case: sorted(bodies) for case, bodies in found.items()}
@@ -236,6 +247,8 @@ def question(scene, case, body):
                 joined=_connected(scene, body), limit=_limit(scene, case, body),
                 loads=[asdict(load) for load in _case_loads(scene, case, bodies)],
                 joints=[asdict(joint) for joint in joints],
+                masses=[_mass_g(_instance(scene, one)) for one in bodies
+                        if _inertia(scene, case)],
                 gaps=[_gap_finding(scene, joint) for joint in joints
                       if joint.kind == "stop"])
 
@@ -263,8 +276,22 @@ def _grounded(scene, bodies):
     return any(joint.b is None and joint.a in bodies for joint in scene.joints)
 
 
+def loaded(scene, load):
+    """The bodies a load acts on: the one it names, or every body of an inertial
+    load that is computed (joined to the ground, alone or through others)."""
+    if load.on is not None:
+        return [load.on]
+    return [one.id for one in scene.instances if _grounded(scene, _connected(scene, one.id))]
+
+
 def _case_loads(scene, case, bodies):
-    return [load for load in scene.loads if load.case == case and load.on in bodies]
+    return [load for load in scene.loads if load.case == case
+            and (load.on is None or load.on in bodies)]
+
+
+def _inertia(scene, case):
+    """The inertial load of the case, or None."""
+    return next((load for load in scene.loads if load.case == case and load.on is None), None)
 
 
 def _floating(scene, body, loads):
@@ -272,11 +299,11 @@ def _floating(scene, body, loads):
     one contact (stops of one pair are one), which bears in compression only
     and so needs a push from the far side?"""
     joints = _once(_joints(scene, body))
-    return (not any(load.on == body for load in loads)
+    return (not any(load.on in (body, None) for load in loads)
             and all(joint.kind == "stop" for joint in joints) and len(joints) == 1)
 
 
-def _unfit(scene, bodies, loads):
+def _unfit(scene, bodies, loads, masses):
     """Why the bodies cannot be computed, or None."""
     for body in bodies:
         if _floating(scene, body, loads):
@@ -288,12 +315,20 @@ def _unfit(scene, bodies, loads):
             return f"the body {body!r} of a joint is not in the scene"
         if _elasticity(instance) is None:
             return f"the material of the body {body!r} is not known"
+        if isinstance(masses.get(body), str):
+            return (f"the mass of the body {body!r} is not known, and an inertial load "
+                    f"needs it: {masses[body]}")
         if not _joints(scene, body):
             return f"the body {body!r} is held by nothing: no joint is declared for it"
     for joint in _joints(scene, *bodies):
         if joint.at is None and (joint.kind != "stop" or joint.b is None):
             return (f"the {joint.kind} joint of the body {joint.a!r} has no point and "
                     "radius: only a stop between two bodies does without them")
+        if joint.kind == "hinge" and (joint.b is not None or not joint.axis
+                                      or not any(joint.axis)):
+            return (f"the hinge of the body {joint.a!r} holds a body against the ground "
+                    "(b is not given) and needs an axis, a vector: a hinge between two "
+                    "bodies is not computed")
         if joint.kind != "stop":
             continue
         if joint.b is not None:
@@ -321,7 +356,7 @@ def _remembered(solved, key, compute):
     return solved[key]
 
 
-def _solve_group(scene, case, bodies, size_mm, threads, workers, keep_field):
+def _solve_group(scene, case, bodies, size_mm, threads, workers, keep_field, masses):
     """(what was found, None) or (where it is, why there is no answer), and whether
     another run might differ.
 
@@ -335,10 +370,13 @@ def _solve_group(scene, case, bodies, size_mm, threads, workers, keep_field):
             fixed |= outside
         elif outside:
             joint = replace(joint, a=joint.a if joint.a in bodies else joint.b, b=None)
-        joints.append(joint)
+        joints.append(replace(joint, axis=joint.axis and unit(joint.axis)))
     loads = {body: _load(scene, case, body) for body in bodies}
+    inertia = _inertia(scene, case)
     found = compute(dict(
+        inertia=inertia,
         bodies={body: dict(instance=_instance(scene, body), fixed=body in fixed,
+                           mass_t=masses[body] * 1e-6 if inertia and body not in fixed else None,
                            elasticity=_elasticity(_instance(scene, body))
                            or _elasticity(_instance(scene, bodies[0])))
                 for body in [*bodies, *sorted(fixed)]},
@@ -361,8 +399,8 @@ def _spots(joints, loads):
         if joint.kind == "stop" and joint.b is not None:
             continue
         sides = ([("a", joint.a), ("b", joint.b)] if joint.b is not None else
-                 [("stop" if joint.kind == "stop" else "clamp", joint.a)])
-        what = "support" if joint.kind == "support" else f"{joint.kind} joint"
+                 [(joint.kind if joint.kind in ("stop", "hinge") else "clamp", joint.a)])
+        what = joint.kind if joint.kind in ("support", "hinge") else f"{joint.kind} joint"
         for side, body in sides:
             spots[side, n] = (body, joint.at, None,
                               f"{what} of the body {body!r} at {list(joint.at[0])}")
@@ -415,6 +453,12 @@ def _source(instance, path):
     return path
 
 
+def _mass_g(instance):
+    """The mass of a body in grams, or why it is not known."""
+    from agent3d import rest  # it loads the CAD kernel
+    return rest.mass_of(instance)
+
+
 def _record(scene, joint, body, found=None):
     """A joint of a body, and what it does to it when that is found: the force
     and the moment about its point. A stop between two bodies has its point
@@ -433,6 +477,8 @@ def _record(scene, joint, body, found=None):
         force, moment, bears, normal, centre = found
         record.update(force_n=_digits(force),
                       moment_n_mm=_digits(moment, float(np.abs(force).max())))
+        if joint.kind == "rigid":
+            record.update(_screw_force(force, joint.axis))
         if centre is not None:
             record["at"] = [round(float(value), 2) + 0.0 for value in centre]  # no -0.0
         if joint.kind == "stop":
@@ -440,6 +486,17 @@ def _record(scene, joint, body, found=None):
             if normal is not None:
                 record["direction"] = _direction(normal)
     return record
+
+
+def _screw_force(force, axis):
+    """What a rigid joint with a point carries: along its axis (the sign is
+    the way it pushes this body) and across it; the magnitude when no axis is known."""
+    if not axis:
+        return {"magnitude_n": float(f"{np.linalg.norm(force):.4g}")}
+    way = np.array(unit(axis))
+    along = float(force @ way)
+    return {"along_n": float(f"{along:.4g}"),
+            "across_n": float(f"{np.linalg.norm(force - along * way):.4g}")}
 
 
 def _digits(vector, floor=0.0):
@@ -466,6 +523,14 @@ def _load_conditions(load):
     if load.window is not None:
         extra["window"] = {key: list(value) for key, value in load.window.items()}
     return extra
+
+
+def _inertia_conditions(load):
+    """The conditions of an inertial load."""
+    return {"accel_g": list(load.accel_g or (0, 0, 0)),
+            "angular_rad_s2": list(load.angular_rad_s2 or (0, 0, 0)),
+            "about": list(load.about) if load.about else None, "state": load.state,
+            **({"source": load.source} if load.source else {})}
 
 
 def _gap_finding(scene, stop):
