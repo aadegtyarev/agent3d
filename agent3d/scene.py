@@ -510,6 +510,10 @@ class Scene:
     """the Pairs: what bodies are to each other"""
 
 
+FOR_GOOD = float("inf")
+"""State.peak_min: the peak lasts for good, whatever Enclosure.peak_min says"""
+
+
 @dataclass(frozen=True)
 class State:
     name: str
@@ -528,6 +532,9 @@ class State:
     power_w: dict = field(default_factory=dict, repr=False)
     """instance ID -> W or (typical, peak) in this state, over Body.power_w;
     read by `heat` only"""
+    peak_min: float = None
+    """minutes a peak lasts in this state, over Enclosure.peak_min; FOR_GOOD: no
+    limit; None: the enclosure's; read by `heat` only"""
 
 
 def in_state(scene, state):

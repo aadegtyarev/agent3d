@@ -78,8 +78,8 @@ class Node(NamedTuple):
     """(index of another node, W/K)"""
     walls: tuple
     """(K/W to the spot it touches, radius m of the spot, k·thickness W/K of
-    that wall, radius m of the covered side the spot is on or None, m² of the
-    wall that is this spot's to use)"""
+    that wall, (radius m of the covered side the spot is on, the share of that
+    side covered) or None, m² of the wall that is this spot's to use)"""
 
 
 def _air(t_k):
@@ -289,14 +289,16 @@ def _wall_faces(box, rise, t0_k, end, cooling):
             _outside(box, surface, t0_k, end) / surface / sum(box.area.values()))
 
 
-def _outer_share(edge, radius, kt, inner):
-    """The share of a spot's fin that reaches beyond a covered side of radius
-    `edge` and so has an outer face: r·K1(m·r) there over that at the spot."""
-    if edge is None or edge <= radius:
+def _outer_share(cover, radius, kt, inner):
+    """The share of a spot's fin that has an outer face, beyond a side of radius
+    `edge` of which `covered` is covered (cover is the pair, or None): where it
+    is covered, r·K1(m·r) there over that at the spot; the rest is open."""
+    if cover is None or cover[0] <= radius:
         return 1.0
-    m = math.sqrt(inner / kt)
-    return min(1.0, edge * k1e(m * edge) / (radius * k1e(m * radius))
-               * math.exp(-m * (edge - radius)))
+    (edge, covered), m = cover, math.sqrt(inner / kt)
+    reach = min(1.0, edge * k1e(m * edge) / (radius * k1e(m * radius))
+                * math.exp(-m * (edge - radius)))
+    return 1 - covered * (1 - reach)
 
 
 def _spot(wall, rise, room, inner, outer):

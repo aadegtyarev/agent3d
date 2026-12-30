@@ -15,9 +15,11 @@ from .boxes import AXES, is_number
 from .checks import triangles
 from .printing import fill
 from .rest import _hull, centroid_of, mass_of
-from .scene import Cooling, in_state
+from .scene import FOR_GOOD, Cooling, in_state
 
 TOUCH_MM = 0.5
+AIR_SHARE = 0.1
+"""the share of the hull's volume that one unpowered body inside may take before the answer says it"""
 HULL_EXCESS = 1.3
 """the hull's area over half the walls' surface, above which it is doubted"""
 NO_POWER_W = 1e-3
@@ -92,14 +94,23 @@ def _checked(scene, state):
     low, high = spec.ambient_c
     if not (is_number(low) and is_number(high) and low <= high):
         raise ValueError(f"Enclosure.ambient_c is (lowest, highest): {spec.ambient_c!r}")
-    if set(spec.covered) - set(AXES) or set(spec.covered) >= set(AXES):
-        raise ValueError(f"Enclosure.covered holds some of the sides {list(AXES)}, "
-                         f"not all: {spec.covered!r}")
-    if spec.peak_min is not None:
-        materials.nonnegative(spec.peak_min, "peak_min")
+    covered = covers(spec.covered)
+    if set(covered) - set(AXES) or not all(is_number(v) and 0 < v <= 1 for v in covered.values()) \
+            or sum(covered.values()) >= len(AXES):
+        raise ValueError(f"Enclosure.covered holds some of the sides {list(AXES)}, not all, "
+                         f"whole (a tuple) or by a share above 0 to 1 (a dict): {spec.covered!r}")
+    for peak in (spec.peak_min, state.peak_min):
+        if peak is not None and peak != FOR_GOOD:
+            materials.nonnegative(peak, "peak_min")
     for cooling in (spec.vents, *(spec.options or {}).values()):
         _check_cooling(cooling or Cooling())
     return spec
+
+
+def covers(covered):
+    """{side: the share of it that is covered} of Enclosure.covered, a tuple of
+    whole sides or that dict."""
+    return dict(covered) if isinstance(covered, dict) else dict.fromkeys(covered, 1.0)
 
 
 def _check_cooling(cooling):
@@ -165,11 +176,12 @@ def enclosure(parts, covered):
     thickness, k, emissivity, surface = walls
     points, normals, areas, sides, size, volume = _hull_of(parts)
     total = {side: float(areas[sides == side].sum()) for side in AXES}
-    box = heat.Box({s: 0.0 if s in covered else v for s, v in total.items()}, float(size[2]),
+    covered = covers(covered)
+    box = heat.Box({s: v * (1 - covered.get(s, 0.0)) for s, v in total.items()}, float(size[2]),
                    float(size[0] * size[1] / (2 * (size[0] + size[1]))), thickness, k,
                    emissivity)
     facts = dict(area_cm2={s: round(v * 1e4) for s, v in total.items()},
-                 covered=list(covered), height_mm=round(size[2] * 1000),
+                 covered=list(covered) if set(covered.values()) == {1.0} else covered, height_mm=round(size[2] * 1000),
                  wall_mm=round(thickness * 1000, 1), conductivity_w_mk=k,
                  hull_cm3=round(volume))
     return box, facts, (points, normals), areas.sum() > HULL_EXCESS * surface / 2
@@ -289,8 +301,8 @@ def _wall(part, walls_parts, spots):
 
 
 def _covered_edge(part, wall, covered):
-    """The radius m of the covered side the spot of `part` is on, or None. The
-    side: the nearest of those the wall reaches."""
+    """(the radius m of the covered side the spot of `part` is on, the share of
+    that side covered), or None. The side: the nearest of those the wall reaches."""
     body, outer = np.reshape(part.bounds, (3, 2)), wall["outer"]
     away = {side: np.abs(body[i] - outer[i][end]).min()
             for i, axis in enumerate("XYZ") for end, side in enumerate(("-" + axis, "+" + axis))
@@ -300,7 +312,7 @@ def _covered_edge(part, wall, covered):
     if not near:
         return None
     sizes = np.delete(np.diff(outer).ravel(), "XYZ".index(near[0][1])) / 1000
-    return math.sqrt(sizes[0] * sizes[1] / math.pi)
+    return math.sqrt(sizes[0] * sizes[1] / math.pi), covered[near[0]]
 
 
 def _node(one, ids, edges, walls, covered, level, e, kw):
@@ -346,7 +358,7 @@ def _network(bodies, spec, open_m2):
         return (), ()
     kws = range(1 + any(low != high for _, _, (low, high) in edges))
     return ids, tuple(tuple(tuple(
-        [_node(records[i], ids, edges, walls, spec.covered, level, e, kw) for i in ids]
+        [_node(records[i], ids, edges, walls, covers(spec.covered), level, e, kw) for i in ids]
         for level in (0, 1)) for kw in kws) for e in (0, 1))
 
 
@@ -647,7 +659,7 @@ def _peak_note(load):
     if load.total[1] <= load.total[0]:
         return None
     if load.peak_s is None:
-        return ("the peak is taken as lasting for good; Enclosure.peak_min says how long "
+        return ("the peak is taken as lasting for good; Enclosure.peak_min or State.peak_min says how long "
                 "it lasts")
     if load.walls_kg is None:
         return ("peak_min is not used, the peak is taken as lasting: the walls have no "
@@ -656,9 +668,22 @@ def _peak_note(load):
             "reaches from the typical state; a body with a mass warms with it")
 
 
-def _notes(spec, bodies, load, over_built, doubtful_hull):
+def _takes_air(bodies, hull_cm3):
+    """{ID: cm³} of the bodies inside the hull that give no heat and are each a
+    tenth of it or more: a station or a stand that was not named in outside."""
+    sizes = {one["id"]: _shape(one["part"]).volume / 1000 for one in bodies
+             if one["inside"] and not one["wall"] and not any(one["power"] or ())}
+    return {key: round(size) for key, size in sizes.items() if size >= AIR_SHARE * hull_cm3}
+
+
+def _notes(spec, bodies, load, over_built, doubtful_hull, takes):
     built = spec.vents or Cooling()
     notes = [_peak_note(load)]
+    if takes:
+        notes.append("bodies that give no heat take much of the air inside the hull of the walls "
+                     f"(cm³): {', '.join(f'{key} {size}' for key, size in takes.items())}; if one "
+                     "stands outside the housing (a station, a table), name it in "
+                     "Enclosure.outside")
     heavy = [one["id"] for one in bodies if _short(load) and not one["wall"] and one["power"]
              and one["power"][1] > one["power"][0] and not one["j_k"]]
     if heavy:
@@ -729,10 +754,14 @@ def answer(scene, state):
     total = tuple(sum(one["power"][i] for one in bodies if one["power"] and one["inside"])
                   for i in (0, 1))
     solids = sum(_shape(one["part"]).volume for one in bodies if one["inside"])
-    facts["free_air_cm3"] = round(max(facts.pop("hull_cm3") - solids / 1000, 0))
+    hull_cm3 = facts.pop("hull_cm3")
+    facts["free_air_cm3"] = round(max(hull_cm3 - solids / 1000, 0))
+    if takes := _takes_air(bodies, hull_cm3):
+        facts["unpowered_in_air_cm3"] = takes
     ids, nodes = _network(bodies, spec, sum(box.area.values()))
     mass, why = _mass(bodies, ids)
-    peak_s = None if spec.peak_min is None else spec.peak_min * 60
+    peak = spec.peak_min if state.peak_min is None else state.peak_min
+    peak_s = None if peak in (None, FOR_GOOD) else peak * 60
     walls_kg = _mass([one for one in bodies if one["wall"]], ())[0]
     j_k = {one["id"]: one.get("j_k") for one in bodies}
     load = Load(box, total, peak_s, mass, ids, nodes, walls_kg, tuple(j_k[i] for i in ids))
@@ -794,7 +823,8 @@ def _answer(spec, load, bodies, why_no_mass, doubtful, known):
         temperatures_c=_table(bodies, limits, solved, load.total[1] > load.total[0]),
         needed=_needed(load, bodies, {k: v[0] for k, v in limits.items()}, spec),
         time_constant=_minutes(load_built, built, why_no_mass, spec.ambient_c), **known, why_ranges=WHY,
-        notes=_notes(spec, bodies, load, over, doubtful), limitation=LIMITATION)
+        notes=_notes(spec, bodies, load, over, doubtful, known["enclosure"].get("unpowered_in_air_cm3")),
+        limitation=LIMITATION)
 
 
 def _over(rows, judged):
