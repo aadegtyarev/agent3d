@@ -51,6 +51,9 @@ THIN = """parts = (cad.solid("plate", cad.box(0, 20, 0, 1, 0, 20)),
 RUBBED = """parts = (cad.solid("tray", cad.box(0, 20, 0, 40, 0, 5)),
              cad.solid("bar", cad.box(0, 20, 10, 14, 4, 8)),
              cad.solid("frame", cad.box(0, 20, 10, 14, 4, 8) + cad.box(0, 20, 60, 61, 0, 8)))"""
+# A tray with an opening 10 mm wide in x, and a switch 9.6 wide in it, the middle of the opening at 10.
+TRAY = "tray = cad.box(0, 20, 0, 20, 0, 10) - cad.box(5, 15, -1, 21, -1, 11)"
+SWITCH = '    parts = (cad.solid("tray", tray), cad.solid("switch", cad.box({x0}, {x1}, 2, 18, 0, 10)))'
 STATES = """
 def load():
     parts = (cad.solid("a", cad.box(0, 10, 0, 10, 0, 10)), cad.solid("b", cad.box(5, 15, 0, 10, 0, 10)))
@@ -127,8 +130,21 @@ class Overlaps(unittest.TestCase):
         row, = agent3d.overlaps(agent3d.load(project(self, PIN)))
         self.assertEqual((row["a"], row["b"]), ("plate", "pin"))
         self.assertGreater(row["mm3"], 1)
-        self.assertEqual(row["clears"].split()[:3], ["move", "pin", "-X"])
+        self.assertEqual(row["clears"].split()[:4], ["off-centre:", "move", "pin", "-X"])
         self.assertIsNone(row["declared"])
+
+    def switch(self, x0, x1):
+        row, = agent3d.overlaps(agent3d.load(project(self, TRAY + "\n" + SWITCH.format(x0=x0, x1=x1))))
+        return row["clears"]
+
+    def test_a_switch_off_centre_in_its_opening_is_not_a_fit(self):
+        self.assertEqual(self.switch(6.1, 15.7), "off-centre: move switch -X 0.9 mm")
+
+    def test_a_body_that_overlaps_one_side_only_and_a_fit_on_both_sides(self):
+        row, = agent3d.overlaps(agent3d.load(project(self, """parts = (cad.solid("wall", cad.box(0, 5, 0, 20, 0, 10)),
+             cad.solid("switch", cad.box(4.2, 8, 2, 18, 0, 10)))""")))
+        self.assertEqual(row["clears"], "move switch +X 0.8 mm")
+        self.assertIsNone(self.switch(4.8, 15.2))
 
     def test_a_declared_pair_is_marked_and_stays_in_the_list(self):
         folder = project(self, SNAP, 'Pair("a", "b", "snaps", "a clip"),')
@@ -310,6 +326,19 @@ class Screws(unittest.TestCase):
         self.assertEqual(row["faults"], ["nearest hole 1.3 mm off, at 11.3, 10, 0"])
         row, = self.screws(8, "cad.cylinder(2.5, -6, 1)", "cad.cylinder(4.0, -6, 1)")
         self.assertEqual(row["faults"], ["hole 4.0 mm for M3: clearance or insert"])
+
+    def test_a_thin_wall_round_the_thread_is_a_fault_and_a_thick_boss_and_an_insert_are_not(self):
+        row, = self.screws(8)
+        self.assertIsNone(row["wall_mm"])
+        row, = self.screws(8, "cad.box(0, 20, 0, 20, -12, 0)", "cad.box(8.15, 11.85, 8.15, 11.85, -12, 0)")
+        self.assertEqual(row["wall_mm"], 0.6)
+        self.assertRegex(row["faults"][0], r"^wall 0\.60 mm beside the thread at .*: the screw splits it$")
+        folder = project(self, SCREW.replace("cad.box(0, 20, 0, 20, -12, 0)", "cad.box(8.15, 11.85, 8.15, 11.85, -12, 0)")
+                         .replace("cad.solid(\"block\", block)", "cad.solid(\"block\", block, Body(thread=True))"))
+        text = (folder / "model3d.py").read_text().replace('Scene("t", parts,', 'Scene("t", parts, screws=SCREWS,')
+        (folder / "model3d.py").write_text("from agent3d import Screw\n" + text + SCREWS.format(length=8))
+        row, = ask.screws(agent3d.load(folder))
+        self.assertIsNone(row["wall_mm"])
 
     def test_no_screw_says_how_to_declare_one(self):
         code, text = say("screws", "--project", str(project(self, SCREW)))

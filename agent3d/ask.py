@@ -50,6 +50,10 @@ BLOCK = 16
 """poses tried together: the parts of the bodies that can meet in them are cut out once"""
 STALE_DAYS = 3
 """a mesh file not used for this long is deleted"""
+THIN_MM = 0.8
+"""a wall thinner than this splits (beside a self-tapping thread) or is under `thin`'s default"""
+WALL_CAP_MM = 2.0
+"""`screws` measures the wall round a thread up to this"""
 SPACING_MM = 0.5
 """how far apart the points are that `thin` feels the wall at"""
 MIN_PATCH_MM2 = 1.0
@@ -182,10 +186,15 @@ def _overlap(model, found):
         return dict(a=a, b=b, mm3=None, declared=None, unknown=found.get("reason", "?"))
     one, other = model.bodies[a], model.bodies[b]
     fix = probe.clears(one, other, LEAST_MM3)
+    move = fix and f"move {fix['body']} {fix['axis']} {fix['mm']} mm"
+    if fix:  # a gap on the far side too: it sits off-centre in an opening, not in a fit
+        small, big = (one, other) if one.id == fix["body"] else (other, one)
+        middle = probe.centred(small, big, fix["axis"], fix["mm"], LEAST_MM3)
+        move = move if middle is None else f"off-centre: move {fix['body']} {fix['axis']} {middle} mm"
     meant = (found.get("declared") or "mated") if "why" in found else None
     return dict(a=one.id, b=other.id, mm3=round(found["overlap_mm3"], 2),
                 depth_mm=probe.rest_depth(one, other), at=found["at"],
-                clears=fix and f"move {fix['body']} {fix['axis']} {fix['mm']} mm",
+                clears=move,
                 declared=meant and f"{meant}: {found['why']}")
 
 
@@ -476,18 +485,57 @@ def _hole(shape, group, near):
 def screws(model):
     """Every Screw the model declares: rows with screw, into, engaged_mm (thread in the hole),
     tip_mm (free depth left under the tip, negative: how far it is in solid material, None:
-    open through) and faults (what is wrong, with what was measured: a hole that is too deep or
+    open through), wall_mm (the thinnest wall of the body round the thread, none: 2 mm or
+    more, or not measured) and faults (what is wrong, with what was measured: a hole that is too deep or
     too narrow, a hole off the axis, a head that does not rest); the screws with faults first."""
-    rows = []
+    rows, trees = [], {}
     for screw in model.scene.screws:
         bad = fastening.faults(model.scene, screw, fastening.screw_part(cad, screw))
         engaged, tip, met = _engaged(model, screw)
         faults = [_measured(model, screw, body, why) for body, why in bad]
         if tip is not None and tip < 0 and not faults:  # e.g. under a heat-set insert
             faults = [f"the tip goes {-tip:g} mm into {met}, past the hole of {screw.into}"]
+        wall, at = _wall(model.bodies[screw.into], screw, engaged, trees)
+        if wall is not None and wall < THIN_MM:
+            faults.append(f"wall {wall:.2f} mm beside the thread at "
+                          f"{', '.join(f'{v:.2f}' for v in at)}: the screw splits it")
         rows.append(dict(screw=screw.id, into=screw.into, engaged_mm=engaged, tip_mm=tip,
-                         faults=faults))
+                         wall_mm=wall and round(wall, 2), faults=faults))
     return sorted(rows, key=lambda row: not row["faults"])
+
+
+def _wall(part, screw, engaged, trees):
+    """(mm, middle) of the thinnest wall of a printed body round the thread: rays across the
+    axis along the engaged length, the first hit entering the material and the wall to the
+    second; None when 2 mm or more, no hole, or a body that is not printed (an insert, a
+    bought part). The trees are kept in `trees` by body."""
+    if part.body and (part.body.made in ("bought", "machined", "virtual") or part.body.thread):
+        return None, None
+    if screw.into not in trees:
+        mesh = part.mesh.to_mesh64()
+        corners = mesh.vert_properties[:, :3][mesh.tri_verts]
+        normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+        tree = vtk.vtkOBBTree()
+        tree.SetDataSet(pv.PolyData.from_regular_faces(mesh.vert_properties[:, :3], mesh.tri_verts))
+        tree.BuildLocator()
+        trees[screw.into] = tree, normals
+    tree, normals = trees[screw.into]
+    axis, at = np.array(along(screw.axis, 1.0)), np.array(screw.at)
+    across = np.cross(axis, [1, 0, 0] if abs(axis[0]) < 0.9 else [0, 1, 0])
+    across /= np.linalg.norm(across)
+    best, middle = WALL_CAP_MM, None
+    start = sum(screw.through.values())
+    for height in np.arange(start + 0.25, start + engaged, 0.5):
+        for angle in np.radians(np.arange(0, 360, 7.5)):
+            way = np.cos(angle) * across + np.sin(angle) * np.cross(axis, across)
+            origin, hits, cells = at + axis * height, vtk.vtkPoints(), vtk.vtkIdList()
+            tree.IntersectWithLine(origin, origin + way * (screw.thread_mm + WALL_CAP_MM), hits, cells)
+            if hits.GetNumberOfPoints() < 2 or normals[cells.GetId(0)] @ way > 0:
+                continue
+            near, far = np.array(hits.GetPoint(0)), np.array(hits.GetPoint(1))
+            if (width := np.linalg.norm(far - near)) < best:
+                best, middle = width, (near + far) / 2
+    return (None, None) if middle is None else (best, middle.tolist())
 
 
 def _measured(model, screw, body, why):
@@ -548,7 +596,7 @@ def _spans(shape, way, at):
     return [(min(t), max(t)) for t in ends]
 
 
-def thin(model, body=None, under=0.8):
+def thin(model, body=None, under=THIN_MM):
     """The walls thinner than under mm: rows with body, mm (the thinnest there), area_mm2 (of
     surface that thin, on both faces), size_mm (extents of the region) and at (the middle
     of the wall at its thinnest), the thinnest first. A ray goes into the material from

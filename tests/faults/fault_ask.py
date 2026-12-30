@@ -9,6 +9,22 @@ def two_boxes(second_x):
     return product([box("a", 0, 10, 0, 10, 0, 10), box("b", second_x, second_x + 10, 0, 10, 0, 10)])
 
 
+def switch_in_cutout(x):
+    """A switch 9.6 wide in a cutout 10 wide (x 5 to 15), its left side at x: 5.2 is centred."""
+    tray = cad.box(0, 20, 0, 20, 0, 10) - cad.box(5, 15, -1, 21, -1, 11)
+    return product([solid("tray", tray), solid("switch", cad.box(x, x + 9.6, 2, 18, 0, 10))])
+
+
+def boss_of(width):
+    """A screw M3 into a boss of this width, a blind hole of 2.5 mm in the middle."""
+    block = cad.box(10 - width / 2, 10 + width / 2, 10 - width / 2, 10 + width / 2, -12, 0) \
+        - cad.cylinder(2.5, -6, 1).moved(cad.cad.Location((10, 10, 0)))
+    plate = cad.box(0, 20, 0, 20, 0, 3) - cad.cylinder(3.4, -1, 4).moved(cad.cad.Location((10, 10, 0)))
+    screw = Screw("s", thread_mm=3, length_mm=8, head_mm=(5.5, 2), at=(10, 10, 3), axis="-Z",
+                  through={"plate": 3}, into="block", tool_mm=(6, 60), state="closed")
+    return product([solid("plate", plate), solid("block", block)], screws=(screw,))
+
+
 def rib_ahead(rib_y):
     """A tray pushed along +Y meets a rib standing at rib_y (it reaches 30 mm)."""
     return product([box("tray", 0, 20, 0, 40, 0, 5), box("rib", 5, 10, rib_y, rib_y + 2, 0, 8)])
@@ -99,6 +115,7 @@ def arm_of(radius):
 
 CASES = [
     Case("overlap_of_two", "overlaps", two_boxes, 10.5, 9, ("overlap", "a", "b")),
+    Case("switch_off_centre", "overlaps", switch_in_cutout, 5.2, 6.1, ("off_centre", "tray", "switch")),
     Case("rib_on_the_way", "sweep", rib_ahead, 80, 45, ("meets", "rib"),
          args=("tray", "--along", "+Y", "--mm", "30")),
     Case("stop_on_a_rubbed_rail", "sweep", stop_on_rail, 95, 60, ("meets", "stop"),
@@ -111,6 +128,7 @@ CASES = [
     Case("hole_off_its_mate", "holes", hole_at, 10, 11.3, ("off",),
          args=("plate", "--near", "10,10,5")),
     Case("screw_too_long", "screws", screw_of, 8, 11, ("tip_in_solid", "s")),
+    Case("wall_round_the_thread", "screws", boss_of, 8, 3.7, ("splits", "s")),
     Case("wall_too_thin", "thin", wall, 1.0, 0.5, ("thin", "wall"), args=("--under", "0.8")),
     Case("ready_screw", "ready", screw_of, 8, 11, ("screws",)),
     Case("ready_project_check", "ready", plate_of, 12, 8, ("plate_width",)),

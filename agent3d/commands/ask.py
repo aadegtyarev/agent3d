@@ -123,7 +123,10 @@ def overlaps(args):
       depth_mm   how far one has to give
       at         x, y, z of a point inside the overlap
       clears     the smallest shift of the smaller body along an axis that frees it, if
-                 there is one up to twice the depth (a fit that holds both sides has none)
+                 there is one up to twice the depth (a fit that holds both sides has none).
+                 "off-centre: move switch -X 0.9 mm": the body sits between two faces of the
+                 other and overlaps the nearer one, so it is drawn off, not a fit (a snap
+                 or press fit overlaps both sides); that move centres it
       declared   the Pair or mated pair that says it is meant (glued, slides, snaps, mated)
     A pair that could not be told (a CAD error, a body in no state) is a line with mm3 none
     and `unknown`: what is not known; take it as not checked, not as clear.
@@ -278,10 +281,13 @@ def screws(args):
       tip_mm      the free depth under the tip; negative: how far the tip is in solid
                   material of any body, past the bottom of the hole (the boss under
                   an insert too); none: no material under it
+      wall_mm     the thinnest wall of a printed body round the thread, over its engaged
+                  length; none: 2 mm or more, no hole there, an insert or bought body
       faults      what is wrong, with what was measured: "hole 6 mm deep; the tip goes 3 mm
                   past it", "nearest hole 1.3 mm off, at X, Y, Z", "hole 4.0 mm for M3:
                   clearance or insert", "head floats: no seat within 0.2 mm", "hole 1.5 mm,
-                  narrow for M3", the declared thickness off. No faults: it is fine
+                  narrow for M3", "wall 0.41 mm beside the thread at X, Y, Z: the screw splits
+                  it" (under 0.8 mm), the declared thickness off. No faults: it is fine
     The same as agent3d.screws(model)."""
     model = _load(args)
     none = ["no screw is declared: add Screw(...) to SCREWS in model3d.py "

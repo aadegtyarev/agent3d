@@ -18,7 +18,8 @@ sys.path.insert(0, str(FOLDER))
 
 
 ASKED = {
-    "overlaps": lambda rows: {("overlap", r["a"], r["b"]) for r in rows if not r["declared"]},
+    "overlaps": lambda rows: {("off_centre" if (r["clears"] or "").startswith("off-centre") else "overlap",
+                               r["a"], r["b"]) for r in rows if not r["declared"]},
     "sweep": lambda rows: {("meets", r["meets"]) for r in rows if r["mm"] > 0},  # not a rub
     "fit": lambda rows: {("meets", r["meets"]) for r in rows},
     "near": lambda rows: {("near", r["a"], r["b"]) for r in rows},
@@ -27,7 +28,8 @@ ASKED = {
         if o["loop"] == "outer" and o["d_mm"]) else set(),
     "holes": lambda rows: {("off",)} if rows and rows[0]["dist_mm"] > 0.5 else set(),
     "screws": lambda rows: {("tip_in_solid", r["screw"]) for r in rows
-                            if r["tip_mm"] is not None and r["tip_mm"] < 0},
+                            if r["tip_mm"] is not None and r["tip_mm"] < 0}
+    | {("splits", r["screw"]) for r in rows if any("splits" in f for f in r["faults"])},
     "thin": lambda rows: {("thin", r["body"]) for r in rows},
     "ready": lambda found: {(r["source"],) for r in found},
     "run": lambda found: {("found",)} if found else set(),

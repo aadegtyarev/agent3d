@@ -133,6 +133,19 @@ def clears(first, second, limit):
         return dict(body=small.id, axis=axis, mm=round(n * CLEARS_STEP_MM, 1))
 
 
+@kept
+def centred(moving, fixed, axis, cleared, limit):
+    """The shift (mm along axis, from where it is drawn) that centres the moving body between
+    two faces of the fixed one: it was freed at `cleared` mm, and a further shift of up to
+    CLEARS_MAX_MM meets the fixed body again, so it sits in an opening and overlaps the near
+    side only. The middle of the free stretch; None when nothing is met."""
+    start = round(cleared / CLEARS_STEP_MM)
+    ways = [along(axis, n * CLEARS_STEP_MM) for n in range(start + 1, start + 1 + round(CLEARS_MAX_MM / CLEARS_STEP_MM))]
+    for n, (common, _, inexact) in enumerate(shared_at(moving, fixed, ways), start=start + 1):
+        if common - 4 * inexact > limit:
+            return round((cleared + (n - 1) * CLEARS_STEP_MM) / 2, 1)
+
+
 def rest_depth(first, second):
     """mm one of the two must give where they stand."""
     return thickness(_mesh(first)[0] ^ _mesh(second)[0])
