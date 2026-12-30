@@ -12,8 +12,8 @@ import numpy as np
 from scipy.linalg import expm
 from scipy.optimize import fsolve
 
-from agent3d import (Body, Cooling, Enclosure, Instance, Scene, State, cad, conduction, heat,
-                     thermal)
+from agent3d import (FOR_GOOD, Body, Cooling, Enclosure, Instance, Scene, State, cad, conduction,
+                     heat, thermal)
 from agent3d.answer import Refusal
 from agent3d.checks.incremental import versions
 from agent3d.cli import main
@@ -338,8 +338,38 @@ class Paths(unittest.TestCase):
         side, floor = (chip_with(sink={"box": 5}), chip_with(sink={"box": 5}))
         self.assertEqual(side, floor)
         kt, inner = 4e-4, 10
-        self.assertLess(heat._outer_share(.055, .017, kt, inner), .01)
-        self.assertGreater(heat._outer_share(.055, .017, .3, inner), .7)
+        self.assertLess(heat._outer_share((.055, 1.0), .017, kt, inner), .01)
+        self.assertGreater(heat._outer_share((.055, 1.0), .017, .3, inner), .7)
+
+    def test_a_big_body_that_heats_nothing_inside_the_hull_is_said(self):
+        scene, state = model()
+        dock = Instance("dock", (5, 95, 5, 75, 2, 36), body=Body(material="bought_generic"))
+        scene = replace(scene, instances=(*scene.instances, dock))
+        state = replace(state, installed=(*state.installed, "dock"))
+        said = thermal.answer(scene, state)
+        self.assertEqual(list(said["enclosure"]["unpowered_in_air_cm3"]), ["dock"])
+        self.assertIn("Enclosure.outside", " ".join(said["notes"]))
+        named = thermal.answer(replace(scene, heat=replace(scene.heat, outside=("dock",))), state)
+        self.assertNotIn("unpowered_in_air_cm3", named["enclosure"])
+        self.assertGreater(named["enclosure"]["free_air_cm3"], said["enclosure"]["free_air_cm3"])
+        self.assertNotIn("unpowered_in_air_cm3", thermal.answer(*model())["enclosure"])
+
+    def test_a_side_covered_in_part(self):
+        facts = lambda covered: thermal.answer(*model(covered=covered))
+        self.assertEqual(facts({"-Z": 1.0})["enclosure"], facts(("-Z",))["enclosure"])
+        self.assertEqual(facts(("-Z",))["enclosure"]["covered"], ["-Z"])
+        self.assertEqual(facts({"-Z": 1, "+Y": 0.5})["enclosure"]["covered"], {"-Z": 1, "+Y": 0.5})
+        air = {name: facts(covered)["options"][0]["air_c"][1] for name, covered in (
+            ("open", {"-Z": 1}), ("half", {"-Z": 1, "+Y": 0.5, "-Y": 0.5}),
+            ("whole", ("-Z", "+Y", "-Y")))}
+        self.assertTrue(air["open"] < air["half"] < air["whole"], air)
+
+    def test_a_spot_on_a_half_covered_side_has_half_an_outer_face(self):
+        kt, inner = 4e-4, 10
+        whole = heat._outer_share((.055, 1.0), .017, kt, inner)
+        half = heat._outer_share((.055, 0.5), .017, kt, inner)
+        self.assertAlmostEqual(half, 1 - 0.5 * (1 - whole))
+        self.assertEqual(heat._outer_share((.055, 0.0), .017, kt, inner), 1.0)
 
     def test_fins(self):
         bare, fins = chip_with(), chip_with(surface_cm2=200)
@@ -532,6 +562,25 @@ class Answers(unittest.TestCase):
         typical = thermal.answer(scene, state)["options"][0]["air_c"][1]
         self.assertTrue(typical < peaks[0] < peaks[1] < peaks[2], (typical, peaks))
 
+    def test_a_state_says_how_long_the_peak_lasts(self):
+        scene, state = model(peak_min=1)
+        parts = tuple(replace(p, body=replace(p.body, mass_g=50, power_w=(1, 8)
+                                              if p.id == "chip" else p.body.power_w))
+                      for p in scene.instances)
+        scene = replace(scene, instances=parts)
+        peak = {name: thermal.answer(scene, replace(state, peak_min=minutes))
+                ["options"][0]["air_peak_c"][1]
+                for name, minutes in (("enclosure", None), ("one", 1), ("five", 5),
+                                      ("good", FOR_GOOD))}
+        self.assertEqual(peak["enclosure"], peak["one"])
+        self.assertTrue(peak["one"] < peak["five"] < peak["good"], peak)
+        loose = replace(scene, heat=replace(scene.heat, peak_min=None))
+        self.assertEqual(thermal.answer(loose, replace(state, peak_min=FOR_GOOD))
+                         ["options"][0]["air_peak_c"], thermal.answer(loose, state)
+                         ["options"][0]["air_peak_c"])
+        with self.assertRaises(ValueError):
+            thermal.answer(scene, replace(state, peak_min=-1))
+
     def test_a_body_of_a_mass_warms_over_a_short_peak(self):
         # 10 g of 800 J/(kg K) is 8 J/K; 2 cm² give 0.003 W/K: τ over half an hour.
         scene, state = model(peak_min=1)
@@ -550,7 +599,9 @@ class Answers(unittest.TestCase):
 
     def test_what_cannot_be_is_refused(self):
         for spec in (dict(vents=Cooling(fan_m3_h=5)),
-                     dict(covered=("+X", "-X", "+Y", "-Y", "+Z", "-Z"))):
+                     dict(covered=("+X", "-X", "+Y", "-Y", "+Z", "-Z")),
+                     dict(covered=dict.fromkeys(("+X", "-X", "+Y", "-Y", "+Z", "-Z"), 1)),
+                     dict(covered={"-Z": 0}), dict(covered={"-Z": 1.2}), dict(covered={"up": 1})):
             with self.subTest(spec), self.assertRaises(ValueError):
                 thermal.answer(*model(**spec))
         scene, state = model()

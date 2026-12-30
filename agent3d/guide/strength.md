@@ -48,6 +48,8 @@ def load():
 | `window` | faces that carry the load instead of the spot: a band `{"axis": (x, y, z), "centre": a point of the axis, "r_mm": (inner, outer), "along_mm": (from, to)}` |
 
 - `limits` is `{case: (limit in MPa, (body IDs))}`.
+- A case is computed with the bodies **installed in the state of its loads** (`Load.state`) and the joints between them; bodies the state lacks are not meshed. A body of the state that is neither fixed nor loaded and touches one body through one `stop` (a stop bears in compression only, nothing presses it) is named in `reason` of `unknown`: leave it out of the state or load it.
+- A load can be scaled afterwards (calculate at 100 N, multiply the stress by 23) only while the contacts stay the same: stops without gaps, the same patches. With a gap that closes at some force, or a contact that lifts off, the stress is not proportional to the force: calculate at the true force.
 - `Joint.kind` is `rigid`, `stop` or `support`.
 - A body has one load in one case; every support must take faces.
 - `nominal_mpa` is the largest stress not closer than `nominal_margin_mm` to a clamp, a load, a contact and re-entrant corners. The peak `max_principal_mpa` takes what is closer too, and grows with a finer mesh.
@@ -71,7 +73,7 @@ Joint(a="base", kind="support", at=((0.0, 10.0, 5.0), 12.0))  # the ground
 ## Running
 
 - **A pair** `case/part` exists for every load, every part named in the limits of a case, and every part of a group of [joined bodies](#joined-bodies) under load. A part without a load outside such a group is `unknown`.
-- **`not_judged`** lists per case the bodies that were computed with a loaded group, but that no limit of the case names and no load is on: nothing says whether they hold. Name them in the limit of the case. It is not a failure code; over all models it is in `notes`.
+- **`not_judged`** lists per case the bodies that were computed with a loaded group, but that no limit of the case names and no load is on: nothing says whether they hold. Name them in the limit of the case. A body the state of the case lacks is neither a pair nor in `not_judged`; a limit or a load that names it gives `unknown`: not installed in that state. It is not a failure code; over all models it is in `notes`.
 - **The answer** is `summary`, then `problems`: a row per pair that is not `within_limit` (`pair`, `status`, `peak_mpa`, `limit_mpa`, `reason`), and `results` by pair. With `--case` or `--body` also `details`: the whole records of the chosen pairs (stresses, place of the peak, forces in joints). All records are in the `--report` file.
 - **`--since`** recomputes a pair if any of these changed: the shape of the part or of the other body of its stop (the measured gap), the load, the joints, the limit, the elastic properties of the material (for [joined bodies](#joined-bodies) all of this over the whole group), `--mesh-mm`, the tool itself or the calculation packages (ngsolve, netgen-mesher, numpy, scipy, manifold3d). Other answers are carried over. A part whose version cannot be told, and a pair that failed with an error, are always computed.
 - **`--since` does not change the report.** Add `--report strength.json`, and the next run compares with the new one.
@@ -105,6 +107,7 @@ The field is `status`.
 `unknown` of the calculation names the reason and what to do:
 
 - it did not converge;
+- a body of the state is held by nothing and pressed by nothing (named);
 - nothing can hold the load;
 - bodies overlap as drawn (more than 0.05 mm);
 - after solving, bodies with a stop went another 0.01 mm or more into each other (a contact was missed), bodies without a stop 0.05 mm (declare a stop); the answer names where (`at`: the point between the two faces as drawn, not after the bending; and how far apart they are drawn), so you see which pad of the model to move;

@@ -136,7 +136,7 @@ def random_case(rng, sinks=None):
                 links[j].append((i, g))
     total_area = sum(area.values())
     walls = [((lu(.3, 50), math.sqrt(areas[i] / 6 / math.pi), thick * k,
-               None if rng.random() < .7 else .1, total_area / 2 / m),)
+               None if rng.random() < .7 else (.1, 1.0), total_area / 2 / m),)
              if rng.random() < .6 else () for i in range(m)]
 
     def nodes(e, level):

@@ -10,10 +10,11 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from agent3d.scene import Body, Instance, Joint, Load, Scene
+from agent3d.scene import Body, Instance, Joint, Load, Scene, State
 
 from agent3d import cli
-from agent3d.strength import core, runner
+from agent3d.answer import Refusal
+from agent3d.strength import core, fields, runner
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 PETG = Body(material="petg")
@@ -236,6 +237,62 @@ class WholeProjectCommandTest(unittest.TestCase):
                          (["steady/beam"], ["steady/beam"]))
         self.assertEqual(self.run_all("--body", "ghost")[0], 1)
         self.assertEqual(second["results"], first["results"])
+
+
+class TheStateOfACase(unittest.TestCase):
+    """Only the bodies installed in the state of the case are computed."""
+
+    def stand_in(self):
+        """The beam, held by a support and loaded, and a pad stopped by it that
+        nothing loads or holds."""
+        beam = Instance("beam", (0, 100, 0, 10, 0, 10), body=PETG)
+        pad = Instance("pad", (0, 100, 10, 12, 0, 10), body=PETG)
+        load = Load(case="push", on="beam", at=SPOT, force_n=(0, 0, -1.0), state="s")
+        return Scene(model="m", instances=(beam, pad), loads=(load,),
+                     limits={"push": (12.0, ("beam",))},
+                     joints=(Joint(a="beam", kind="support", at=SPOT),
+                             Joint(a="pad", b="beam", kind="stop")))
+
+    def test_a_body_that_is_not_installed_is_left_out_with_its_joints(self):
+        scene = self.stand_in()
+        there = core.in_case(scene, {"s": State("s", installed=("beam",))}, "push")
+        self.assertEqual([one.id for one in there.instances], ["beam"])
+        self.assertEqual([joint.a for joint in there.joints], ["beam"])
+        self.assertEqual(core.together(there, "beam"), ["beam"])
+        self.assertIs(core.in_case(scene, {}, "push"), scene)
+        self.assertIs(core.in_case(scene, {"s": State("s")}, "other"), scene)
+
+    def test_the_pairs_and_the_judged_are_those_of_the_state(self):
+        scene, states = self.stand_in(), {"s": State("s", installed=("beam",))}
+        self.assertEqual(list(runner.pairs(scene, states)), ["push/beam"])
+        self.assertEqual(core.unjudged(scene, states), {})
+        self.assertEqual(core.unjudged(scene), {"push": ["pad"]})
+        named = replace(scene, limits={"push": (12.0, ("beam", "pad"))})
+        with self.assertRaisesRegex(Refusal, "not installed in the state"):
+            core.check(core.in_case(named, states, "push"), "push", "pad")
+        both = {"s": State("s", installed=("beam", "pad"))}
+        self.assertEqual(core.unjudged(scene, both), {"push": ["pad"]})
+
+    def test_the_fingerprint_of_a_field_is_what_the_readers_ask_again(self):
+        scene, states = self.stand_in(), {"s": State("s", installed=("beam",))}
+        asked = runner.fingerprint(scene, states, "push", "beam", runner.computed_with(4.0))
+        record = dict(case="push", body="beam", mesh_mm=4.0)
+        self.assertEqual(fields.asked_now(scene, states, record), asked)
+        self.assertTrue(fields.answers(scene, states, record, asked))
+        self.assertNotEqual(runner.fingerprint(scene, {}, "push", "beam",
+                                               runner.computed_with(4.0)), asked)
+
+    def test_a_body_nothing_presses_is_named_not_left_to_fail_to_converge(self):
+        scene = self.stand_in()
+        answer = core.check(scene, "push", "beam")
+        self.assertEqual(answer["status"], core.UNKNOWN)
+        self.assertIn("'pad' is neither fixed nor loaded", answer["reason"])
+        loads = scene.loads
+        self.assertTrue(core._floating(scene, "pad", loads))
+        self.assertFalse(core._floating(scene, "pad", (replace(loads[0], on="pad"),)))
+        self.assertFalse(core._floating(scene, "beam", loads))
+        both = replace(scene, joints=(*scene.joints, Joint(a="pad", kind="stop")))
+        self.assertFalse(core._floating(both, "pad", loads))
 
 
 if __name__ == "__main__":

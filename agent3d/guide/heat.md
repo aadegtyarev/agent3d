@@ -43,7 +43,9 @@ docked = State("docked", installed=("box", "lid", "charger", "servo_l"),
                power_w={"charger": (2.5, 3.3), "servo_l": 0.05})
 ```
 
-`State.power_w` stands over `Body.power_w` in that state; a body it does not name keeps its own, so say `0` for what rests. A dock or a stand that lands inside the hull of the walls goes into `Enclosure.outside` (the tool cannot tell it from a part inside an open housing).
+`State.power_w` stands over `Body.power_w` in that state; a body it does not name keeps its own, so say `0` for what rests. `State.peak_min` stands over `Enclosure.peak_min`: driving may have a peak of 5 minutes and charging none, `State("docked", …, peak_min=FOR_GOOD)` (`from agent3d import FOR_GOOD`; not `0`, which is a peak of no length, and not `None`, which is the enclosure's own).
+
+A dock or a stand that lands inside the hull of the walls goes into `Enclosure.outside` (the tool cannot tell it from a part inside an open housing). Otherwise its volume is taken from the air: when a single body that gives no heat takes a tenth of the hull or more, `enclosure.unpowered_in_air_cm3` and `notes` name it with its cm³ — a station is the sign. A station drawn as several small bodies is not seen this way: name all of them.
 
 ## Heat through touching
 
@@ -79,11 +81,11 @@ A body with `sink` can be `exceeded` when all it touches is named in the paths. 
 |---|---|
 | `bodies` | the IDs of the walls, all installed in the state. Every other body whose centre is inside their convex hull heats their air |
 | `outside` | IDs of bodies that do not heat the air, wherever they are |
-| `peak_min` | how long a peak lasts, minutes; left out: it lasts for good |
+| `peak_min` | how long a peak lasts, minutes; left out: it lasts for good; [a state](#loads-of-a-state) may say its own |
 | `ambient_c` | `(lowest, highest)` temperature around; default `(20, 30)` |
 | `vents` | the openings, narrowest section and fan **as built**; left out: closed. Openings are not looked for in the geometry |
 | `options` | name → `Cooling` to compare with; left out: `fan_inside` (closed), openings of 2 % of the outer area low and high, a fan of 5 m³/h through such openings |
-| `covered` | sides that give off no heat: `("-Z",)` (default, stands on a table), `()` for a thing on wheels or legs; not all six |
+| `covered` | sides that give off no heat: `("-Z",)` (default, stands on a table), `()` for a thing on wheels or legs; not all six. A side covered in part: `{"-Z": 1, "+Y": 0.64}` (shares above 0 up to 1; wheels hiding 64 % of a side wall): the open share of the side gives off heat, and a spot on it has an outer face in that share too, taken at the middle of the side |
 | `max_air_c` | a limit for the air itself |
 
 `Cooling(low_cm2, high_cm2, height_mm, fan_m3_h, stir, slot_mm, fan_pa, fan_w)`: the **open** area of the openings low and high (holes, not the grille around them); `height_mm` from the low ones up to the high ones (default 0.8 of the height); `fan_m3_h` the free-air rating of a fan that blows through; `stir` a fan that only moves the air inside. `slot_mm=(width, gap, length)` is the narrowest slit of the air's way (behind a grille, a gap to a wheel), `length` along the flow. It counts in series with the openings, pressure drops added: its cross-section as one more orifice, and the laminar friction between its two walls, Δp = 12·µ·L·Q/(width·gap³) (plane Poiseuille flow). A 2 mm slit passes several times less than its cross-section would say. `fan_w` is the heat of the fan's motor in that cooling; leave it out when the fan is a body with `power_w`.

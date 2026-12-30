@@ -22,43 +22,48 @@ SOLVING = ("ngsolve", "netgen-mesher", "numpy", "scipy", "manifold3d")
 """the installed packages whose version an answer depends on"""
 
 
-def pairs(scene):
+def pairs(scene, states=None):
     """"case/body" -> (case, body): every load, every body that a limit
     names, with or without a load, and every body with a limit that a load
-    reaches through joints."""
-    declared = {(load.case, load.on) for load in scene.loads}
-    declared |= {(case, body) for case, (_, bodies) in scene.limits.items()
-                 for body in bodies}
-    declared |= core.reached(scene)
+    reaches through joints; each case as the state of its loads has it."""
+    declared = set()
+    for case in {load.case for load in scene.loads} | set(scene.limits):
+        view = core.in_case(scene, states, case)
+        declared |= {(case, load.on) for load in view.loads if load.case == case}
+        declared |= {(case, body) for body in view.limits.get(case, (0, ()))[1]}
+        declared |= {pair for pair in core.reached(view) if pair[0] == case}
     named = {f"{case}/{body}": (case, body) for case, body in sorted(declared)}
     if len(named) < len(declared):
         raise ValueError('two pairs of case and body have one name: "/" in the names')
     return named
 
 
-def run(scene, size_mm=None, base=None, workers=1, only=None, fields=None):
+def run(scene, size_mm=None, base=None, workers=1, only=None, fields=None, states=None):
     """The report of the whole project, or of the pairs named in only; base is
     an earlier report. fields is {pair: entry} of the stress fields to keep up
-    to date: it is changed in place, and a pair without its field is computed."""
+    to date: it is changed in place, and a pair without its field is computed.
+    states is {name: State}: a case is computed with the bodies installed in
+    the state of its loads only."""
     if base:
         same_model(base, dict(model=scene.model))
     size_mm = core.MESH_MM if size_mm is None else size_mm
     asked_with = computed_with(size_mm)
     known = base.get("fingerprints", {}) if base else {}
-    declared = pairs(scene)
+    declared = pairs(scene, states)
+    scenes = {case: core.in_case(scene, states, case) for case, _ in declared.values()}
     if only is not None:
         declared = {name: declared[name] for name in only}
     results, prints, carried, groups = {}, {}, [], {}
     for name, (case, body) in declared.items():
-        prints[name] = fingerprint(scene, case, body, asked_with)
+        prints[name] = fingerprint(scene, states, case, body, asked_with)
         if prints[name] and known.get(name) == prints[name] and (
                 fields is None or fields.get(name, {}).get("fingerprint") == prints[name]):
             results[name] = base["results"][name]
             carried.append(name)
         else:  # the pairs that share a solution are computed by one worker
-            key = case, tuple(core.together(scene, body))
+            key = case, tuple(core.together(scenes[case], body))
             groups.setdefault(key, []).append((name, case, body))
-    for name, (answer, repeatable) in _computed(scene, size_mm, list(groups.values()),
+    for name, (answer, repeatable) in _computed(scenes, size_mm, list(groups.values()),
                                                 workers, fields is not None).items():
         results[name] = answer
         if fields is not None:
@@ -87,7 +92,7 @@ def _keep(fields, name, answer, asked, size_mm):
             displacement_mm=answer.get("displacement_mm"))
 
 
-def _computed(scene, size_mm, groups, workers, keep):
+def _computed(scenes, size_mm, groups, workers, keep):
     """{name: (answer, repeatable)} of every pair of the groups. With more than
     one worker the groups are computed in forked processes, and each calculation
     gets its share of the threads."""
@@ -97,27 +102,28 @@ def _computed(scene, size_mm, groups, workers, keep):
         done = []
         for group in groups:
             progress(len(done), len(groups), "solutions")
-            done.append(_answers(scene, size_mm, group, threads, workers, keep))
+            done.append(_answers(scenes, size_mm, group, threads, workers, keep))
         if groups:
             progress(len(done), len(groups), "solutions")
     else:
-        done = forked(lambda index: _answers(scene, size_mm, groups[index], threads, workers, keep),
+        done = forked(lambda index: _answers(scenes, size_mm, groups[index], threads, workers, keep),
                       range(len(groups)), workers=workers, what="solutions").values()
     return {name: answer for answers in done for name, answer in answers.items()}
 
 
-def _answers(scene, size_mm, group, threads, workers, keep):
+def _answers(scenes, size_mm, group, threads, workers, keep):
     """The answers of the pairs of one group, computed once for all of them."""
     solved = {}
-    return {name: _answer(scene, case, body, size_mm, solved, threads, workers, keep)
+    return {name: _answer(scenes[case], case, body, size_mm, solved, threads, workers, keep)
             for name, case, body in group}
 
 
-def fingerprint(scene, case, body, computed_with):
-    """The hash of what the answer of a pair is asked and computed with; None
-    when it cannot be said, so the pair is computed."""
+def fingerprint(scene, states, case, body, computed_with):
+    """The hash of what the answer of a pair is asked and computed with, in the
+    scene as the state of its case has it; None when it cannot be said, so the
+    pair is computed."""
     try:
-        asked = [computed_with, core.question(scene, case, body)]
+        asked = [computed_with, core.question(core.in_case(scene, states, case), case, body)]
         text = json.dumps(asked, sort_keys=True, default=lambda value: value.tolist())
     except Exception:  # whatever is wrong with the pair, the check will say it
         return None

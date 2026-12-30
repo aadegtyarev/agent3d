@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from build123d import Polyline, Pos, extrude, make_face
 
-from agent3d import Body, Chain, Cooling, Enclosure, Joint, Load, PrintSettings, Scene, Sight, State
+from agent3d import FOR_GOOD, Body, Chain, Cooling, Enclosure, Joint, Load, PrintSettings, Scene, Sight, State
 from agent3d.scene import Pair
 
 from fault_base import BOUGHT, Case, PRINTED, UP, box, cad, hit, move, product, solid
@@ -317,6 +317,35 @@ def peak_through_a_pad(minutes):
                     heat=replace(scene.heat, peak_min=minutes)), states, requests)
 
 
+def warm_covered(share):
+    """The 0.5 W chip of warm(), allowed 71 °C (70 and 72 at its peak with the
+    long sides 0.2 and wholly covered): the floor covered, the long sides by `share`."""
+    scene, states, requests = warm(0.5)
+    shell, chip = scene.instances
+    chip = replace(chip, body=replace(chip.body, max_c=71))
+    covered = {"-Y": share, "+Y": share, "-Z": 1.0}
+    return replace(scene, instances=(shell, chip),
+                   heat=replace(scene.heat, covered=covered)), states, requests
+
+
+def peak_of_a_state(minutes):
+    """peak_through_a_pad() with its peak given by the state, over the box's own
+    5 minutes; FOR_GOOD: the state says the peak lasts for good."""
+    scene, states, requests = peak_through_a_pad(5)
+    return scene, {name: replace(state, peak_min=minutes) for name, state in states.items()}, requests
+
+
+def beam_with_a_stand_in(present):
+    """beam(4) with a pad of PETG on its side, stopped by it, neither loaded nor
+    fixed: in the state of the case or not."""
+    scene, states, requests = beam(4)
+    pad = box("pad", 0, 100, 10, 12, 0, 10, PRINTED)
+    scene = replace(scene, instances=(*scene.instances, pad),
+                    joints=(*scene.joints, Joint(a="pad", b="beam", kind="stop")))
+    installed = ("beam", "pad") if present else ("beam",)
+    return scene, {"closed": State("closed", installed=installed)}, requests
+
+
 def printed_instruction(gap):
     """A printed block in a printed tray, `gap` mm aside: the order of assembly is
     drawn only of a gap that is enough."""
@@ -384,6 +413,10 @@ CASES = [
     Case("long_peak_through_a_pad", "heat", peak_through_a_pad, 0.5, 600, ("chip", "at_risk")),
     Case("chip_without_way_out", "heat", on_heatsink, 5, 200, ("chip", "exceeded")),
     Case("vents_into_a_slit", "heat", behind_slit, 20, 0.5, ("chip", "at_risk")),
+    Case("covered_side_share", "heat", warm_covered, 0.2, 1.0, ("chip", "at_risk")),
+    Case("peak_of_a_state", "heat", peak_of_a_state, 5, FOR_GOOD, ("chip", "at_risk")),
+    Case("stand_in_not_in_the_state", "strength", beam_with_a_stand_in, False, True,
+         ("push/beam", "floating")),
     Case("robot_head_more_walls", "rest", filled_head, 1, 10, ("tips",)),
     Case("slope_near_45", "printing", slope, 46, 49, ("part", "overhang")),
 ]

@@ -235,8 +235,9 @@ class Enclosure:
     """the openings and fans as built; None: closed"""
     options: dict = None
     """name -> Cooling to compare with; None: the tool's own"""
-    covered: tuple = ("-Z",)
-    """the sides that give off no heat, such as the one on a table"""
+    covered: tuple | dict = ("-Z",)
+    """the sides that give off no heat, such as the one on a table: a tuple of
+    whole sides, or {side: the share of it covered, above 0 up to 1}"""
     max_air_c: float = None
     """the highest temperature the air inside may reach, °C"""
     outside: tuple = ()
@@ -510,6 +511,10 @@ class Scene:
     """the Pairs: what bodies are to each other"""
 
 
+FOR_GOOD = float("inf")
+"""State.peak_min: the peak lasts for good, whatever Enclosure.peak_min says"""
+
+
 @dataclass(frozen=True)
 class State:
     name: str
@@ -528,6 +533,9 @@ class State:
     power_w: dict = field(default_factory=dict, repr=False)
     """instance ID -> W or (typical, peak) in this state, over Body.power_w;
     read by `heat` only"""
+    peak_min: float = None
+    """minutes a peak lasts in this state, over Enclosure.peak_min; FOR_GOOD: no
+    limit; None: the enclosure's; read by `heat` only"""
 
 
 def in_state(scene, state):

@@ -58,7 +58,7 @@ def _run_model(core, runner, module, args):
     """(the answer about one build, the number of its bodies): the pairs not
     within the limit, and their whole records when --case or --body asks."""
     scene, states, _ = build(module, args)
-    names = _chosen(runner.pairs(scene), args)
+    names = _chosen(runner.pairs(scene, states), args)
     report.make_folder(args.report)
     report.make_folder(args.fields)
     since, earlier = report.earlier(args.since, args.report, "results")
@@ -70,12 +70,12 @@ def _run_model(core, runner, module, args):
     if args.fields:
         from . import fields  # numpy is not needed to answer without it
         kept = fields.read(args.fields) if args.fields.exists() else {}
-        kept = {name: entry for name, entry in kept.items() if name in runner.pairs(scene)}
+        kept = {name: entry for name, entry in kept.items() if name in runner.pairs(scene, states)}
     current = dict(project.head(args, scene), params=args.params, **runner.run(
-        scene, args.mesh_mm, since, workers=args.workers or 1, only=names, fields=kept))
+        scene, args.mesh_mm, since, workers=args.workers or 1, only=names, fields=kept, states=states))
     records = current["results"]
     cases = {record["case"] for record in records.values()} if names else None
-    unjudged = [dict(case=case, bodies=bodies) for case, bodies in core.unjudged(scene).items()
+    unjudged = [dict(case=case, bodies=bodies) for case, bodies in core.unjudged(scene, states).items()
                 if cases is None or case in cases]
     if unjudged:
         current["not_judged"] = unjudged

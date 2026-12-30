@@ -79,7 +79,8 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
     otherwise. workers calculations share the memory. The scene is one that project.read() has checked.
     """
     if _instance(scene, body) is None:
-        raise Refusal(NOT_FOUND, f"no body {body!r} in the scene")
+        raise Refusal(NOT_FOUND, f"no body {body!r} in the scene, or it is not installed in the "
+                                 f"state of the case {case!r}")
     bodies = together(scene, body)
     loads = _case_loads(scene, case, bodies)
     if not loads:
@@ -88,7 +89,7 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
     size_mm = MESH_MM if size_mm is None else size_mm
     found = None
     reason = (f"the case {case!r} has no limit for the body {body!r}" if limit is None
-              else _unfit(scene, bodies))
+              else _unfit(scene, bodies, loads))
     if not reason:
         solved = {} if solved is None else solved
         found, reason, by_chance = _remembered(
@@ -176,6 +177,19 @@ def _verdict(result, limit):
     return dict(status=AT_RISK, risk=f"{rule}: {finer}")
 
 
+def in_case(scene, states, case):
+    """The scene as the state of the case has it: the bodies installed there
+    and the joints between them; as it is when the loads of the case name no
+    one state."""
+    names = {load.state for load in scene.loads if load.case == case}
+    state = (states or {}).get(names.pop()) if len(names) == 1 else None
+    if state is None:
+        return scene
+    there = set(state.installed)
+    return replace(scene, instances=tuple(one for one in scene.instances if one.id in there),
+                   joints=tuple(joint for joint in scene.joints if {joint.a, joint.b} - {None} <= there))
+
+
 def together(scene, body):
     """The bodies computed together with this one: all joined to it through
     joints, if any of them has a joint to the ground; else the body alone."""
@@ -190,17 +204,20 @@ def reached(scene):
             if _limit(scene, load.case, body) is not None}
 
 
-def unjudged(scene):
+def unjudged(scene, states=None):
     """case -> the bodies computed with a loaded group that no limit of the
-    case names and no load of it is on: nothing says whether they hold."""
-    named = {(load.case, load.on) for load in scene.loads}
-    named |= {(case, body) for case, (_, bodies) in scene.limits.items() for body in bodies}
+    case names and no load of it is on: nothing says whether they hold. Each
+    case is looked at as the state of its loads has it."""
     found = {}
-    for load in scene.loads:
-        for body in together(scene, load.on):
-            if (load.case, body) not in named:
-                found.setdefault(load.case, set()).add(body)
-    return {case: sorted(bodies) for case, bodies in sorted(found.items())}
+    for case in sorted({load.case for load in scene.loads}):
+        view = in_case(scene, states, case)
+        named = {(load.case, load.on) for load in view.loads}
+        named |= {(c, body) for c, (_, bodies) in view.limits.items() for body in bodies}
+        for load in view.loads:
+            for body in together(view, load.on):
+                if load.case == case and (case, body) not in named:
+                    found.setdefault(case, set()).add(body)
+    return {case: sorted(bodies) for case, bodies in found.items()}
 
 
 def question(scene, case, body):
@@ -250,9 +267,22 @@ def _case_loads(scene, case, bodies):
     return [load for load in scene.loads if load.case == case and load.on in bodies]
 
 
-def _unfit(scene, bodies):
+def _floating(scene, body, loads):
+    """Is the body pressed by nothing: no load, no rigid joint or support, and
+    one contact (stops of one pair are one), which bears in compression only
+    and so needs a push from the far side?"""
+    joints = _once(_joints(scene, body))
+    return (not any(load.on == body for load in loads)
+            and all(joint.kind == "stop" for joint in joints) and len(joints) == 1)
+
+
+def _unfit(scene, bodies, loads):
     """Why the bodies cannot be computed, or None."""
     for body in bodies:
+        if _floating(scene, body, loads):
+            return (f"the body {body!r} is neither fixed nor loaded and touches one body "
+                    "through one stop: nothing presses it, the calculation has no solution; "
+                    "leave it out of the state of the case, or load or fix it")
         instance = _instance(scene, body)
         if instance is None:
             return f"the body {body!r} of a joint is not in the scene"

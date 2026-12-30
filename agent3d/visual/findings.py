@@ -281,7 +281,7 @@ def _strength(report, scene, states, requests, drawn):
     same_model(report, dict(model=scene.model))
     findings, old = [], 0
     for name, record in report["results"].items():
-        fresh = fields.answers(scene, record, report["fingerprints"].get(name))
+        fresh = fields.answers(scene, states, record, report["fingerprints"].get(name))
         old += not fresh
         if record["status"] == "within_limit":
             continue
