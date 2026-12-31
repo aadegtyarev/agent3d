@@ -168,7 +168,10 @@ def _epilog(name):
 def version():
     """`agent3d 0.2.0`, and the commit when it was installed from git."""
     from importlib import metadata
-    dist = metadata.distribution("agent3d")
+    try:
+        dist = metadata.distribution("agent3d")
+    except metadata.PackageNotFoundError:  # run from the sources, not installed
+        return "agent3d (not installed)"
     try:
         commit = json.loads(dist.read_text("direct_url.json") or "{}").get("vcs_info", {})["commit_id"]
     except KeyError:
