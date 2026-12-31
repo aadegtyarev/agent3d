@@ -72,14 +72,16 @@ def answer(scene, state, groups, *, requested=(), kept=None, whole=True, workers
 
 
 def disassemble(scene, state, groups, *, requested=(), workers=WORKERS, timeout=None, whole=False):
-    """(the steps in order, what blocks the bodies that are left, the knots); of a whole
-    product also, as a fourth, what nothing holds. requested is (name, group, operation) of
-    the paths of the project."""
+    """(the steps in order, what blocks the bodies that are left, the knots); whole: a fourth,
+    what nothing holds, judged as `ready` does (straight moves, no search). requested is
+    (name, group, operation) of the paths of the project."""
     scene = in_state(scene, state)
-    order, steps, stuck, found, pairs, paths = _taken(
-        scene, state, groups, requested, None, True, workers=workers, timeout=timeout)
-    kept = (steps, stuck, found)
-    return (*kept, _not_held(scene, state, order, groups, pairs, paths)) if whole else kept
+    running = dict(workers=workers, timeout=timeout)
+    _, steps, stuck, found, _, _ = _taken(scene, state, groups, requested, None, True, **running)
+    if not whole:
+        return steps, stuck, found
+    order, _, _, _, pairs, paths = _taken(scene, state, groups, requested, None, False, **running)
+    return steps, stuck, found, _not_held(scene, state, order, groups, pairs, paths)
 
 
 def _taken(scene, state, groups, requested, kept, search, **running):

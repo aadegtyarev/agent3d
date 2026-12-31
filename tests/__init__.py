@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 """Commands answer in text; most tests read JSON, so what they run asks for it once, here:
 `--json` is added after the command of every run of agent3d.cli unless the test says --text, --json or --help."""
+import os
 import subprocess
+import tempfile
 
 from agent3d import cli
 
@@ -20,3 +22,6 @@ _main, _run = cli.main, subprocess.run
 cli.main = lambda argv=None: _main(None if argv is None else _with_json(argv))
 subprocess.run = lambda args, *rest, **kw: _run(
     _with_json(args) if isinstance(args, list) and "agent3d.cli" in args else args, *rest, **kw)
+
+# The lock of heavy runs (forking.py) is in the user cache: a test never waits for another run.
+os.environ["XDG_CACHE_HOME"] = tempfile.mkdtemp(prefix="agent3d-test-cache-")

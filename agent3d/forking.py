@@ -138,7 +138,7 @@ def _alone_if_heavy(workers):
     """One heavy run of this machine at a time (two of them ran it out of memory): a lock in
     the user cache, taken by the top process only (a child never waits), and only when the
     workers together may take over HEAVY of the memory. Small runs do not wait. A waiting
-    run says who has the lock; the lock goes with its process, a note of a dead one is ignored."""
+    run says who has the lock; the lock goes with its process (a POSIX one: a forked worker does not keep it), a note of a dead one is ignored."""
     memory = _memory()
     if multiprocessing.parent_process() or not memory or workers * memory[2] <= HEAVY * memory[0]:
         yield
@@ -147,11 +147,11 @@ def _alone_if_heavy(workers):
     folder.mkdir(parents=True, exist_ok=True)
     note = folder / "heavy.holder"
     with open(folder / "heavy.lock", "w") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+        try:  # lockf, not flock: the workers inherit the file and would keep an flock when the parent dies
+            fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:  # held (EACCES or EAGAIN)
             say("waiting", _holder(note))
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            fcntl.lockf(lock, fcntl.LOCK_EX)
         note.write_text(json.dumps([os.getpid(), " ".join([Path(sys.argv[0]).name, *sys.argv[1:]])[:80],
                                     time.strftime("%H:%M")]))
         try:

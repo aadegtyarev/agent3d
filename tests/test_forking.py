@@ -1,6 +1,7 @@
 """Workers that the free memory holds (issue 41)."""
 import io
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -112,6 +113,22 @@ class OneHeavyRun(unittest.TestCase):
         self.assertIn(f"waiting: another agent3d run (pid {first.pid}, `-c", error)
         self.assertIn("since ", error)
         self.assertFalse(note.exists())
+
+    def test_the_lock_goes_with_the_parent_though_its_workers_live_on(self):
+        first = subprocess.Popen([sys.executable, "-c", RUN, self.machine(1000), "30"], env=self.env,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        self.addCleanup(os.killpg, first.pid, signal.SIGKILL)  # the orphans wait for work for ever
+        note = Path(self.folder.name, "agent3d", "heavy.holder")
+        for _ in range(100):
+            if note.exists():
+                break
+            time.sleep(0.1)
+        time.sleep(1)  # the workers are forked
+        first.kill()
+        first.wait()
+        second = self.start(1000, 0)
+        self.assertEqual(second.communicate(timeout=20)[1].count("Traceback"), 0)
+        self.assertEqual(second.returncode, 0)
 
     def test_a_small_run_neither_waits_nor_takes_the_lock(self):
         first = self.start(10**12, 3)

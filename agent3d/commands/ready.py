@@ -137,7 +137,7 @@ def _overlaps(model, here):
             + (f", declared {row['declared']}: is it meant? measure or confirm" if row["kind"] == "mated"
                else f", declared {row['declared']}: it may not overlap where it stands; a meant "
                     "press fit goes into State.mated with its depth in mm" if row["kind"] else ""),
-             here(f"overlaps {row['a'] or ''} {row['b'] or ''}"))
+             here("overlaps", *filter(None, (row["a"], row["b"]))))
             for row in ask.overlaps(model) if not _accepted(row)]
 
 
@@ -149,7 +149,7 @@ def _thin(model, here):
     """Thin walls of the bodies that are made here, a bought one has its own."""
     made = lambda name: getattr(model.bodies[name].body, "made", None) != "bought"
     return [(f"{row['body']}: wall {row['mm']} mm over {row['area_mm2']} mm2 at "
-             f"{', '.join(f'{v:g}' for v in row['at'])}", here(f"thin {row['body']}"))
+             f"{', '.join(f'{v:g}' for v in row['at'])}", here("thin", row["body"]))
             for row in ask.thin(model) if made(row["body"])]
 
 
@@ -170,7 +170,7 @@ def _apart(here, text):
     """The check of a text that names a state taken apart (apart:STATE, or --state STATE at its
     end): `disassemble` of it; none when it names none (a declared way, a screw)."""
     named = re.search(r"apart:([^\] +]+)|--state (\S+)$", text)
-    return named and here("disassemble", named[1] or named[2])
+    return named and here("disassemble", state=named[1] or named[2])
 
 
 def _held(answer, here):
@@ -222,7 +222,7 @@ def _printing(args, here):
              + (f" x{row['count']}" if row["count"] > 1 else "")
              + (f" at {', '.join(f'{v:g}' for v in row['at'])}" if row.get("at") else "")
              + _down(*down.get(row["body"], (None, None))),
-             here(f"printing --body {row['body']}", args.state))
+             here("printing", state=args.state, options=(("--body", row["body"]),)))
             for row in answer["problems"] if row["kind"] not in ("small_overhangs", "thin_wall")]
 
 
@@ -239,14 +239,15 @@ def _sources(args, own, model, answer):
     of the command, whatever its state, own those of this state (what the requests say and the
     printing are of all states). `answer` is what the requests of the project said, run once;
     None when they were refused."""
-    here = lambda command, state=own.state: command_line(own, command, ("--state", state))
+    here = lambda command, *rest, state=own.state, options=(): command_line(
+        own, command, ("--state", state), *options, rest=rest)
     sources = {"overlaps": lambda: _overlaps(model, here)}
     if answer:
         sources |= {"ways": lambda: _ways(answer, here), "held": lambda: _held(answer, here),
                     "snaps": lambda: _snaps(answer, model, here)}
     sources |= {"screws": lambda: _screws(model, here), "thin": lambda: _thin(model, here),
                 "printing": lambda: _printing(args, here)}
-    sources |= {name: lambda name=name, file=file: [(line, f"{here('run')} {name}")
+    sources |= {name: lambda name=name, file=file: [(line, here("run", name))
                                                      for line in _checked(model, file)[1]]
                 for name, file in _files(model.cache.parent).items()}
     return sources
@@ -272,7 +273,7 @@ def ready(args):
     each state taken apart (every part must come out by a straight move, else `disassemble`)
     and the parts that nothing declared holds (`held`). A project with several states is run in
     each, one with several MODELS (no --model) in each model; a finding of several states is
-    given once, with them. It prints only findings, a line each, `source [states]: finding`;
+    given once, with them. It prints only findings, a line each, `source [states]: finding → check` (the command that checks its fix);
     the last line says what was not checked (nothing declared to check, sizes that are not
     known). --json has the rows of the requests too; --report FILE writes the run of the
     requests for `view --show` (`picture --problem` runs its request again); with several
@@ -358,12 +359,14 @@ def _one(args, module):
 
 
 def _merged(found):
-    """One row per source and finding, with every state it was found in; its check is the first's."""
+    """One row per source and finding, with every state it was found in and the check of each."""
     rows = {}
     for row in found:
-        one = rows.setdefault((row["source"], row["what"]), dict(row, states=[]))
+        one = rows.setdefault((row["source"], row["what"]), dict(row, states=[], check=[]))
         one["states"] += row["states"]
-    return [{key: value for key, value in row.items() if value or key != "check"} for row in rows.values()]
+        one["check"] += [row["check"]] * bool(row.get("check"))
+    return [dict(row, check="; ".join(dict.fromkeys(row["check"]))) if row["check"] else
+            {key: value for key, value in row.items() if key != "check"} for row in rows.values()]
 
 
 def _label(names):

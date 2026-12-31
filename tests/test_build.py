@@ -305,6 +305,27 @@ class Cache(unittest.TestCase):
                 self.assertNotEqual(same, key(source.replace("= GAP", "= 0.5")))  # an attribute
                 self.assertNotEqual(same, key(source.replace("(1.0)", "(2.0)")))  # a value built in the part
 
+    def test_a_class_key_has_the_metaclass_and_slots_but_not_the_path_of_the_project(self):
+        script = ("import sys\nfrom agent3d.project import open_project\n"
+                  "from agent3d.part_key import part_key\nprint(part_key(open_project(sys.argv[1]).p))")
+        meta = ("class Meta(type):\n    def __call__(cls, *a):\n        return super().__call__(*a)\n\n\n"
+                "class Fit(metaclass=Meta):\n    pass\n\n\ndef p():\n    return Fit()\n")
+        slots = ("from dataclasses import dataclass\n\n\nclass A:\n    __slots__ = ('x',)\n\n\n"
+                 "@dataclass(slots=True)\nclass B:\n    y: int = 1\n\n\ndef p():\n    return A(), B()\n")
+
+        def key(source):
+            folder = Path(tempfile.mkdtemp(dir=self.root))
+            (folder / "model3d.py").write_text(source + "\ndef load():\n    pass\n")
+            return subprocess.run([sys.executable, "-c", script, str(folder)], check=True, capture_output=True,
+                                  text=True, cwd=Path(__file__).parents[1]).stdout
+
+        self.assertEqual(key(meta), key(meta))  # another folder
+        self.assertNotEqual(key(meta), key(meta.replace("super().__call__(*a)", "super().__call__()")))
+        self.assertEqual(key(slots), key(slots))
+        dataclass = ("from dataclasses import dataclass\n\n\n@dataclass\nclass B:\n    y: int = 1\n\n\n"
+                     "def p():\n    return B()\n")
+        self.assertEqual(key(dataclass), key(dataclass))
+
     def test_the_first_build_returns_what_the_file_holds(self):
         """A later run reads the file, and a solid's version must not differ."""
         made = ["built"]

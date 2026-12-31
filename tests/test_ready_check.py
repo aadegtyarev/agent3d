@@ -1,4 +1,4 @@
-"""Each finding of `ready` ends with the command that checks its fix (R-ASK-018): run, it
+"""Each finding of `ready` ends with the command that checks its fix (R-RUN-006): run, it
 reports the same finding."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
@@ -77,3 +77,43 @@ class Check(unittest.TestCase):
         self.assertFalse([row for row in found if row["source"] == "held" and row["what"].startswith("wall")])
         out = json.loads(say("disassemble", "--project", str(folder), "--state", "s", "--json")[1])
         self.assertNotIn("wall", [body for row in out.get("not_held", ()) for body in row["bodies"]])
+
+
+HELD_STATES = """
+def load():
+    big = cad.solid("big", cad.box(0, 100, 0, 100, 0, 10))
+    parts = (big, cad.solid("b", cad.box(200, 210, 0, 10, 0, 10)), cad.solid("c", cad.box(300, 310, 0, 10, 0, 10)))
+    return Scene("t", parts), {"full": State("full", tuple(p.id for p in parts)),
+                               "part": State("part", ("big", "b"))}, {}
+"""
+SPACED = """
+def load():
+    parts = (cad.solid("left side", cad.box(0, 10, 0, 10, 0, 10)), cad.solid("-right", cad.box(9, 19, 0, 10, 0, 10)))
+    return Scene("t", parts), {"s1": State("s1", ("left side", "-right")), "s2": State("s2", ("left side", "-right"))}, {}
+"""
+
+
+class Several(unittest.TestCase):
+    def test_disassemble_and_ready_agree_on_what_nothing_holds(self):
+        folder = model_file(self, HELD_STATES)
+        held = {body for row in json.loads(say("ready", "--project", str(folder), "--json")[1])["findings"]
+                if row["source"] == "held" for body in re.findall(r"^(\w+)", row["what"])}
+        out = {state: json.loads(say("disassemble", "--project", str(folder), "--state", state, "--json")[1])
+               for state in ("full", "part")}
+        self.assertEqual(held, {"b", "c"})
+        self.assertEqual({body for row in out["full"]["not_held"] for body in row["bodies"]}, held)
+        self.assertNotIn("not_held", out["part"])  # bodies are taken off: ready does not ask
+
+    def test_a_name_with_a_space_or_a_dash_is_quoted_and_a_finding_of_two_states_has_a_command_each(self):
+        folder = model_file(self, SPACED)
+        row, = [row for row in json.loads(say("ready", "--project", str(folder), "--json")[1])["findings"]
+                if row["source"] == "overlaps"]
+        self.assertEqual(row["states"], ["s1", "s2"])
+        commands = row["check"].split("; ")
+        self.assertEqual(len(commands), 2, commands)
+        for command, state in zip(commands, ("s1", "s2")):
+            words = shlex.split(command)
+            self.assertIn("left side", words)
+            self.assertEqual(words[words.index("--state") + 1], state)
+            out = json.loads(say(words[1], "--json", *words[2:])[1])
+            self.assertEqual({out["rows"][0]["a"], out["rows"][0]["b"]}, {"left side", "-right"})

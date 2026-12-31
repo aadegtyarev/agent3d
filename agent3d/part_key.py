@@ -7,7 +7,7 @@ the key, and a function found this way is searched in turn, until nothing new
 is found. A name that only happens to be the same costs a needless rebuild,
 never an outdated part.
 
-A class of the project is followed like a function: its module and qualname,
+A class of the project is followed like a function: its metaclass and qualname,
 its own namespace (functions by their code, plain values) and its bases; an
 object of it by pickle's usual reduce. What a dataclass or a NamedTuple makes
 for itself is code like any other.
@@ -103,11 +103,12 @@ def _own(function):
 
 
 def _shape(cls):
-    """What a class of the project is: where it is named, its bases and its own namespace, but
-    not what Python adds that changes from run to run or tells nothing (its docstring, the line
-    it stands on, the registers of ABC and of weak references)."""
-    skipped = ("__doc__", "__dict__", "__weakref__", "__firstlineno__", "_abc_impl")
-    return (cls.__module__, cls.__qualname__, cls.__bases__,
+    """What a class of the project is: its metaclass, name, bases and own namespace, but not
+    what Python adds that changes from run to run or tells nothing (its docstring, the line it
+    stands on, the registers of ABC and of weak references) and not its module, which is named
+    by the path of the project: a function does not depend on it either."""
+    skipped = ("__doc__", "__dict__", "__weakref__", "__firstlineno__", "_abc_impl", "__module__")
+    return (type(cls), cls.__qualname__, cls.__bases__,
             sorted((name, value) for name, value in vars(cls).items() if name not in skipped))
 
 
@@ -171,13 +172,15 @@ class _Content(pickle.Pickler):
         if isinstance(thing, types.FunctionType):
             if _library(thing.__code__.co_filename):
                 # A decorator of a library holds the function it decorates.
-                return tuple, ([thing.__module__, thing.__qualname__, _own(thing)],)
+                return tuple, ([thing.__code__.co_qualname, _own(thing)],)
             return str, (f"function {self._number(thing)}",)
         if isinstance(thing, (staticmethod, classmethod)):  # in a namespace of a class
             return tuple, ([type(thing).__name__, thing.__func__],)
         if isinstance(thing, (property, functools.cached_property)):
             return tuple, ([type(thing).__name__, *(getattr(thing, name) for name in (
                 "fget", "fset", "fdel", "func", "attrname") if hasattr(thing, name))],)
+        if isinstance(thing, types.MemberDescriptorType):  # a slot of a class
+            return str, (thing.__name__,)
         if isinstance(thing, types.MappingProxyType):
             return dict, (dict(thing),)
         if isinstance(thing, types.MethodType):

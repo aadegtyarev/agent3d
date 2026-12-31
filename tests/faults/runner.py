@@ -83,7 +83,7 @@ def findings(command, answer):
     if command == "printing":
         return {(r["body"], r["kind"]) for r in problems if r["kind"] != "small_overhangs"}
     if command == "ready_check":  # the line and the command that checks its fix
-        return {(r["source"], r["check"].split()[1]) for r in answer["findings"]}
+        return {(r["source"], r.get("check", "- none").split()[1]) for r in answer["findings"]}
     if command in ("ready", "run"):
         return ASKED[command](answer["findings"])
     if command in ASKED:
