@@ -2,13 +2,15 @@
 bodies, the free body; the pairs and the questions, computed with nothing."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import contextlib
+import io
 import unittest
 from dataclasses import replace
 
 from agent3d.strength import core, runner
 
 from tests.test_strength import bar, computed, end_load, face, scene as bar_scene
-from tests.test_strength_run import no_computing, scene
+from tests.test_strength_run import ALL, found, no_computing, scene
 
 
 class LimitPerBodyTest(unittest.TestCase):
@@ -51,6 +53,43 @@ class LoadsAddUpTest(unittest.TestCase):
         self.assertAlmostEqual(parts["bar"]["displacement_mm"], found["bar"]["displacement_mm"],
                                delta=1e-4)
         self.assertAlmostEqual(split["nominal_mpa"], whole["nominal_mpa"], delta=0.01)
+
+
+class LackOfMemoryTest(unittest.TestCase):
+    """A pair that lacked memory among parallel workers is computed again alone."""
+
+    @staticmethod
+    def solver(job):
+        if job["workers"] > 1:
+            return dict(unknown="the calculation of 9 tetrahedra did not fit in the free memory",
+                        by_chance=True)
+        return found(job)
+
+    def test_such_a_group_is_asked_again_alone_and_others_are_not(self):
+        with no_computing() as solver, contextlib.redirect_stderr(io.StringIO()) as said:
+            solver.side_effect = self.solver
+            report = runner.run(scene(), workers=2)
+            self.assertEqual(sorted(report["results"]), ALL)
+            self.assertEqual(report["summary"], {"within_limit": 4})
+            self.assertNotIn(None, report["fingerprints"].values())  # an answer, not a chance
+            self.assertIn("again alone", said.getvalue())
+            solver.side_effect = lambda job: dict(unknown="memory", by_chance=True)
+            report = runner.run(scene(), workers=2)
+        self.assertEqual(report["summary"], {"unknown": 4})  # still short alone: say so
+        self.assertEqual(set(report["fingerprints"].values()), {None})
+
+    def test_an_error_is_not_asked_again(self):
+        asked = []
+
+        def broken(job):
+            asked.append(job["workers"])
+            raise ValueError("the support holds no face")
+
+        with no_computing() as solver, contextlib.redirect_stderr(io.StringIO()):
+            solver.side_effect = broken
+            answers, again = runner._answers({"one": scene()}, 2.0, [("one/b", "one", "b")], 1, 2,
+                                             False)
+        self.assertEqual((answers["one/b"][0]["status"], again, asked), ("unknown", False, [2]))
 
 
 if __name__ == "__main__":

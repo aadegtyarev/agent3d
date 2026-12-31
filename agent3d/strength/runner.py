@@ -8,8 +8,10 @@ the other answers are carried over and named in the report.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
 import os
+import sys
 import traceback
 from hashlib import sha256
+from concurrent.futures.process import BrokenProcessPool
 from importlib import metadata
 
 from agent3d.answer import Refusal
@@ -99,27 +101,45 @@ def _keep(fields, name, answer, asked, size_mm):
 def _computed(scenes, size_mm, groups, workers, keep):
     """{name: (answer, repeatable)} of every pair of the groups. With more than
     one worker the groups are computed in forked processes, and each calculation
-    gets its share of the threads."""
+    gets its share of the threads and of the memory; a group that has an unknown
+    answer for lack of memory or time, which another run might not, is computed
+    again alone, with all of them, once the others are done."""
     workers = max(1, min(workers, len(groups)))
     threads = max(1, min(core.THREADS, os.cpu_count() // workers))
     if workers == 1:
         done = []
         for group in groups:
             progress(len(done), len(groups), "solutions")
-            done.append(_answers(scenes, size_mm, group, threads, workers, keep))
+            done.append(_answers(scenes, size_mm, group, threads, workers, keep)[0])
         if groups:
             progress(len(done), len(groups), "solutions")
     else:
-        done = forked(lambda index: _answers(scenes, size_mm, groups[index], threads, workers, keep),
-                      range(len(groups)), workers=workers, what="solutions").values()
+        try:
+            run = forked(lambda index: _answers(scenes, size_mm, groups[index], threads,
+                                                workers, keep),
+                         range(len(groups)), workers=workers, what="solutions")
+        except BrokenProcessPool:  # a worker was killed: nothing of the run is kept
+            run = {}
+        done = []
+        for index, group in enumerate(groups):
+            answers, again = run.get(index, (None, True))
+            if again:
+                print(f"agent3d: {group[0][0]} again alone: it lacked memory or time among "
+                      "the others", file=sys.stderr, flush=True)
+                answers = _answers(scenes, size_mm, group, core.THREADS, 1, keep)[0]
+            done.append(answers)
     return {name: answer for answers in done for name, answer in answers.items()}
 
 
 def _answers(scenes, size_mm, group, threads, workers, keep):
-    """The answers of the pairs of one group, computed once for all of them."""
+    """(the answers of the pairs of one group, computed once for all of them;
+    whether one is unknown because of the machine, so that another run might
+    answer)."""
     solved = {}
-    return {name: _answer(scenes[case], case, body, size_mm, solved, threads, workers, keep)
-            for name, case, body in group}
+    answers = {name: _answer(scenes[case], case, body, size_mm, solved, threads, workers, keep)
+               for name, case, body in group}
+    return answers, any(answer["status"] == core.UNKNOWN and not repeatable
+                        and solved.get("by_chance") for answer, repeatable in answers.values())
 
 
 def fingerprint(scene, states, case, body, computed_with):

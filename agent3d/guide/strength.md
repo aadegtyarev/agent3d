@@ -106,7 +106,7 @@ Load(case="nose", accel_g=(0, 0, -750), angular_rad_s2=(0, 4000, 0), about=(100,
 - **`--since`** recomputes a pair if any of these changed: the shape of the part or of the other body of its stop (the measured gap), the load, the joints, the limit, the elastic properties of the material (for [joined bodies](#joined-bodies) all of this over the whole group), `--mesh-mm`, the tool itself or the calculation packages (ngsolve, netgen-mesher, numpy, scipy, manifold3d). Other answers are carried over. A part whose version cannot be told, and a pair that failed with an error, are always computed.
 - **`--since` does not change the report.** Add `--report strength.json`, and the next run compares with the new one.
 - **An error in one pair** (a load patch without faces) does not stop the others: the pair is `unknown` with the reason. `--case` and `--body` compute only the chosen pairs.
-- **Pairs run one after another** (`--workers 1`): the solver itself takes up to 8 threads (`OMP_NUM_THREADS` sets another number), and a large body takes gigabytes of memory. `--workers 4` computes independent pairs at once and shares the threads among them; pairs of one group of joined bodies are computed once. Free memory is shared among them: a pair that lacks it is `unknown` with the reason, and is worth computing again without `--workers`. An answer that depends on the machine (not enough memory or time for the mesh) is not carried over by `--since`.
+- **Pairs run one after another** (`--workers 1`): the solver itself takes up to 8 threads (`OMP_NUM_THREADS` sets another number), and a large body takes gigabytes of memory. `--workers 4` computes independent pairs at once and shares the threads among them; pairs of one group of joined bodies are computed once. Free memory is shared among them: a pair that lacks memory or time among the others (the mesher's `bad_alloc`, a calculation killed by the system, no mesh in time) is **computed again alone, automatically, after the other pairs**, with all the threads and memory; it stays `unknown` only if it lacks them alone too (then a coarser `--mesh-mm`). An answer that depends on the machine (not enough memory or time for the mesh) is not carried over by `--since`.
 - **A long calculation was interrupted:** start again, the report is written at the end. One pair can be computed with `--case` and `--body`.
 
 ## The stress fields
@@ -140,7 +140,7 @@ The field is `status`.
 - bodies overlap as drawn (more than 0.05 mm);
 - after solving, bodies with a stop went another 0.01 mm or more into each other (a contact was missed), bodies without a stop 0.05 mm (declare a stop); the answer names where (`at`: the point between the two faces as drawn, not after the bending; and how far apart they are drawn), so you see which pad of the model to move;
 - a stop between bodies does not press and a body moved farther than 5 mm;
-- the calculation does not fit into free memory (the reason gives the size of the mesh: take a coarser `--mesh-mm` or fewer `--workers`);
+- the calculation does not fit into free memory (the reason gives the size of the mesh: take a coarser `--mesh-mm`; with `--workers` it was already tried alone);
 - the mesh could not be built.
 
 **`meshing`** says the mesh was built with other than the default setting; if the edges were taken as straight, a round hole or fillet is a polygon.

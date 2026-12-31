@@ -207,8 +207,8 @@ def _mesh_to(path, geo, size, settings):
 
 def meshed(geo, job, path):
     """(the mesh, the number of the setting that gave it, whether a setting ran
-    out of time, whether its edges are straight)."""
-    failed, late = [], False
+    out of time or memory, whether its edges are straight)."""
+    failed, chance = [], False
     for n, settings in enumerate(MESH_SETTINGS):
         say(f"meshing {', '.join(job['bodies'])} at {job['size']} mm, setting {n + 1}")
         child = multiprocessing.get_context("fork").Process(
@@ -218,8 +218,9 @@ def meshed(geo, job, path):
         if child.is_alive():
             child.kill()
             child.join()
-            late, why = True, f"no mesh in {MESH_SECONDS} s"
+            chance, why = True, f"no mesh in {MESH_SECONDS} s"
         elif child.exitcode < 0:
+            chance = chance or child.exitcode == -signal.SIGKILL  # the system's out-of-memory kill
             why = f"the mesher crashed, signal {-child.exitcode}"
         elif child.exitcode:
             raise RuntimeError(f"the meshing process ended with code {child.exitcode}")
@@ -227,11 +228,12 @@ def meshed(geo, job, path):
             with open(path, "rb") as file:
                 mesh, why, straight = pickle.load(file)
             if mesh:
-                return mesh, n, late, straight
+                return mesh, n, chance, straight
+            chance = chance or "bad_alloc" in why
         failed.append(f"setting {n + 1}: {why}")
     raise Unsettled(f"no mesh of {', '.join(job['bodies'])}: {'; '.join(failed)}; "
                     "simplify the small details of the solid or give another --mesh-mm",
-                    late)
+                    chance)
 
 
 # --- the surfaces ------------------------------------------------------------
@@ -866,7 +868,7 @@ def calculate(job, folder, out):
     removed once the mesh is read. The size of the mesh goes to out before the
     solve, so the parent can say it if the process dies."""
     geo, spots = geometry(job)
-    mesh, setting, late, straight = meshed(geo, job, os.path.join(folder, "mesh"))
+    mesh, setting, chance, straight = meshed(geo, job, os.path.join(folder, "mesh"))
     shutil.rmtree(folder)
     signal.signal(signal.SIGTERM, signal.SIG_DFL)  # nothing is left to remove
     size = f"{mesh.ne} tetrahedra at {job['size']:g} mm"
@@ -884,11 +886,17 @@ def calculate(job, folder, out):
             results = {name: dict(solved.fields(name), joints=joints[name])
                        for name, part in job["bodies"].items() if not part["fixed"]}
             return dict(results=results, free=solved.free(), turns=solved.turns(), setting=setting,
-                        straight=straight, by_chance=late)
+                        straight=straight, by_chance=chance)
     except Exception as error:  # NGSolve says it in more than one class
-        if not isinstance(error, MemoryError) and "allocate" not in str(error):
+        if not lacks_memory(error):
             raise
         raise Unsettled(out_of_memory(size), True) from None
+
+
+def lacks_memory(error):
+    """Is this how the libraries say that memory ran out?"""
+    return isinstance(error, MemoryError) or any(word in str(error)
+                                                 for word in ("allocate", "bad_alloc"))
 
 
 def main(job_path):
@@ -915,6 +923,10 @@ def main(job_path):
         answer = dict(unknown=str(why), by_chance=why.by_chance, at=why.at)
     except ValueError as why:
         answer = dict(refused=str(why))
+    except Exception as error:  # the bodies were not even imprinted or meshed
+        if not lacks_memory(error):
+            raise
+        answer = dict(unknown=out_of_memory("the bodies"), by_chance=True, at=None)
     pickle.dump(answer, out)
 
 

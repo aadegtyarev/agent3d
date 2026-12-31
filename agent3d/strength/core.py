@@ -15,6 +15,7 @@ is loaded comes from the scene.
 import io
 import os
 import pickle
+import signal
 import subprocess
 import sys
 import tempfile
@@ -435,6 +436,10 @@ def compute(job):
         if done.returncode < 0 and done.stdout:  # it died in the solve
             return dict(unknown=f"the solver died with signal {-done.returncode}; "
                         + out_of_memory(pickle.load(said)), by_chance=True)
+        if done.returncode == -signal.SIGKILL:  # the system's out-of-memory kill
+            return dict(unknown="the calculation process was killed, most likely by the "
+                        "system for lack of memory: " + out_of_memory("the bodies"),
+                        by_chance=True)
         if done.returncode:
             raise RuntimeError(f"the calculation process ended with code {done.returncode}")
         answer = pickle.load(said)
