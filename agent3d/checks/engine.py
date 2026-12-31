@@ -334,8 +334,8 @@ def assembled(scene, state, *, limit=0.0):
             row = dict(bodies=[first.id, second.id], **evidence)
             reason = why.get(frozenset(row["bodies"]))
             pair = declared.get(frozenset(row["bodies"]))
-            meant = (pair.kind, pair.why) if pair else (
-                ("mated", reason) if reason not in (None, THREAD) else None)
+            meant = ("mated", reason) if reason not in (None, THREAD) else (
+                (pair.kind, pair.why) if pair else None)  # a press fit of a snap is mated
             if meant and "overlap_mm3" in evidence:  # a declaration never hides a depth
                 from .probe import rest_depth
                 row.update(declared=meant[0], why=meant[1],

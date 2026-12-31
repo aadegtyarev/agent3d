@@ -23,7 +23,7 @@ Said once, in the scene: `Scene(…, pairs=(Pair("ski", "body", "glued", "PTFE t
 
 For each state `assembled:NAME` looks for installed bodies that overlap where they stand (touching is no error; `excluded` take no part). A state used only by requests with their own `scene` is not checked, and one that does not name all bodies is `unknown`.
 
-A meant overlap (a plug in its socket, a press fit) is named with the reason: `State("closed", installed=("board", "plug"), mated={("plug", "board"): "2 mm of the plug in the socket"})`. A [`Screw`](#screws) does this for its thread; a thread drawn by hand needs it. A sharp rise of the volume means more than the thread went in. A squeezed soft part is better given its [shape in the state](model3d.md#a-bodys-shape-in-a-state).
+A meant overlap (a plug in its socket, a press fit) is named with the reason: `State("closed", installed=("board", "plug"), mated={("plug", "board"): "2 mm of the plug in the socket"})`. A pair that is also declared `Pair(a, b, "snaps" or "slides", why)` may be named there too: `mated` wins at rest (the overlap is accepted when its depth is within the mm named), and the pair is still judged as a snap or a slide on the way apart. A `glued`, `slides` or `snaps` pair that overlaps and is not in `mated` is refused by `ready` ("a meant press fit goes into State.mated with its depth in mm"). A [`Screw`](#screws) does this for its thread; a thread drawn by hand needs it. A sharp rise of the volume means more than the thread went in. A squeezed soft part is better given its [shape in the state](model3d.md#a-bodys-shape-in-a-state).
 
 On a straight path a `mated` pair has no clearance and is judged by how its overlap changes (turning paths know no `mated`: the overlap blocks):
 

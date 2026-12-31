@@ -135,7 +135,8 @@ def _overlaps(model):
             f"{row['a']} / {row['b']}: {row['mm3']} mm3, {row['depth_mm']} mm deep, at "
             f"{', '.join(f'{v:g}' for v in row['at'])}" + (f", {row['clears']}" if row["clears"] else "")
             + (f", declared {row['declared']}: is it meant? measure or confirm" if row["kind"] == "mated"
-               else f", declared {row['declared']}: it may not overlap where it stands" if row["kind"] else "")
+               else f", declared {row['declared']}: it may not overlap where it stands; a meant "
+                    "press fit goes into State.mated with its depth in mm" if row["kind"] else "")
             for row in ask.overlaps(model) if not _accepted(row)]
 
 

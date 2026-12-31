@@ -492,6 +492,28 @@ class Accepted(unittest.TestCase):
 
 
 class Ready(unittest.TestCase):
+    def test_a_snap_with_a_meant_press_fit_is_accepted_at_rest_and_still_a_snap(self):
+        text = """
+from agent3d import *
+from agent3d import cad
+
+def load():
+    case = cad.box(0, 40, 0, 30, 0, 20) - cad.box(2, 38, 2, 28, 2, 30) + cad.box(2, 3, 2, 28, 15, 16)
+    parts = (cad.solid("case", case), cad.solid("core", cad.box(2.4, 37.6, 2.4, 27.6, 2, 12)),
+             cad.solid("a", cad.box(100, 110, 0, 10, 0, 10)), cad.solid("b", cad.box(109.7, 119.7, 0, 10, 0, 10)))
+    pairs = (Pair("a", "b", "snaps", "a clip"), Pair("core", "case", "snaps", "a clip"))
+    return Scene("t", parts, pairs=pairs), {"s": State("s", ("case", "core", "a", "b"),
+                                                       mated={("a", "b"): WHY})}, {}
+"""
+        def found(why):
+            folder = project(self, "parts = ()")
+            (folder / "model3d.py").write_text(text.replace("WHY", repr(why)))
+            return json.loads(say("ready", "--project", str(folder), "--json")[1])["findings"]
+        meant, unsaid = found("0.3 mm press fit"), found("a press fit")
+        self.assertFalse([f for f in meant if f["source"] == "overlaps"])
+        self.assertTrue([f for f in unsaid if f["source"] == "overlaps"])
+        self.assertTrue([f for f in meant if f["source"] == "snaps"])  # the way out is judged
+
     def test_it_says_when_the_project_declares_no_wire(self):
         folder = with_checks(self, SNAP, "clean.py")
         out = json.loads(say("ready", "--project", str(folder), "--json")[1])
