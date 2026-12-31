@@ -108,7 +108,7 @@ class JoinedRunTest(unittest.TestCase):
         edited = halves()
         edited = replace(edited, instances=(edited.instances[0], bar("right", 100.0, 190.0)))
         with mock.patch.object(core, "compute", return_value=dict(
-                results={"left": found, "right": found}, free=[], turns={}, setting=0, straight=False,
+                results={"left": found, "right": found}, free=[], free_motion=None, turns={}, setting=0, straight=False,
                 by_chance=False)) as compute:
             base = runner.run(halves())
             self.assertEqual(compute.call_count, 1)
