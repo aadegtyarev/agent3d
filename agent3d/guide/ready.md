@@ -107,7 +107,7 @@ A path takes the worst of its pairs: `blocked` (overlap above `limit_mm3`), `unk
 |---|---|
 | `helps_requests` | where measuring may remove the finding |
 | `may_grow_mm` | how much larger the real part may be towards `towards_body`; with `shared_with_other` the two together |
-| `also_measure`, `also_write_tol_mm` | bodies to measure too; `tol_mm` is needed as well |
+| `also_measure` | bodies to measure too |
 | `already_overlaps_in` | overlaps already at the size in the model |
 | `gap_mm` | of the order of coming apart: the smallest gap that waits for this size |
 

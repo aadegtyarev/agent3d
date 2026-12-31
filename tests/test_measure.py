@@ -45,10 +45,9 @@ class MeasureFirst(unittest.TestCase):
         self.assertFalse(waits_for_a_size(dict(row, gap_mm=0.0)))
         self.assertFalse(waits_for_a_size(dict(row, gap_mm=0.4)))  # short even measured
         rows = measure_first({"apart:s": dict(result="clear", unmeasured=[row])}, (one, two))
-        self.assertEqual([(r["body"], r["gap_mm"], r["towards_body"], r["helps_requests"],
-                           "also_write_tol_mm" in r) for r in rows],
-                         [("one", 0.7, "two", ["apart:s"], True),
-                          ("two", 0.7, "one", ["apart:s"], True)])
+        self.assertEqual([(r["body"], r["gap_mm"], r["towards_body"], r["helps_requests"])
+                          for r in rows],
+                         [("one", 0.7, "two", ["apart:s"]), ("two", 0.7, "one", ["apart:s"])])
 
     def test_two_guesses_on_one_gap_are_to_be_measured_together(self):
         rows = run(("mover", MOVER, GUESSED), ("near", beside(10.5), GUESSED))

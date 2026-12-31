@@ -56,7 +56,7 @@ def guessed(rows):
 
 def _waiting(results, held):
     """{body: (its smallest gap on a way out that waits for its size, with whom,
-    mm asked of the two once measured, the requests)}. Adds to held what a
+    the requests)}. Adds to held what a
     measurement alone would settle."""
     found = {}
     for request, record in results.items():
@@ -67,10 +67,10 @@ def _waiting(results, held):
             for side, other in zip(SIDES, SIDES[::-1]):
                 if sides[side]["model_mm"] > 0:
                     body = row[side]
-                    gap, towards, asks, requests = found.get(body, (inf, None, 0.0, set()))
+                    gap, towards, requests = found.get(body, (inf, None, set()))
                     if row["gap_mm"] < gap:
-                        gap, towards, asks = row["gap_mm"], row[other], _need(sides, *SIDES)
-                    found[body] = gap, towards, asks, requests | {request}
+                        gap, towards = row["gap_mm"], row[other]
+                    found[body] = gap, towards, requests | {request}
     return found
 
 
@@ -107,11 +107,9 @@ def _need(sides, *measured):
 def _entry(body, held, overlaps, waiting):
     entry = dict(body=body, helps_requests=sorted({request for *_, request in held}))
     if waiting:
-        gap, towards, asks, requests = waiting
+        gap, towards, requests = waiting
         entry.update(helps_requests=sorted({*entry["helps_requests"], *requests}),
                      gap_mm=round(gap, 3), towards_body=towards)
-        if asks > gap:  # the default tolerance is not enough
-            entry["also_write_tol_mm"] = f"measured with the default it still asks {asks:.2g} mm"
         held = [one for one in held if one[2] == towards]
     if held:
         spare, alone, towards, _ = min(held)  # of equals, the shared one
