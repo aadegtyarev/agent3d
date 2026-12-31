@@ -11,6 +11,7 @@
 - Gone with `check`: `--since`, `--stage`, `--request` of `ready`, the comparison with an earlier report (`changes`), `checked`/`carried_over`, `declared_overlaps` and `snapped` as keys (a declared overlap deeper than its `why` says is a line of `overlaps`), `summary`/`results`/`problems` (now `requests`, `findings`). What bodies meet is still kept in `.cache/`, so a rerun after a small edit is quick.
 - `ready --report FILE` writes the report that `view --show` reads (it replaces the report of `check`); `ready --json` has the rows of the requests (`requests`, `not_held`, `no_source`, `wires`, `checks`). A project of several `MODELS` is run model by model, one that does not build is a line.
 - `picture --assembly` wants the last full `ready` of this version of the model to have found nothing (it wanted `check`).
+- `ready` checks only what `model3d.py` declares, and `not checked` now also says `wires (none declared)`; the `screws` line `clearance or insert` says an insert is drawn as a body with `Body(made="bought", thread=True)` ([declare](declare.md#screws)); a `printing` line says the side that was down (`print_down` or the tool's choice) and gives mm.
 
 ## 31.12.2026: ready across states, thin at the limit
 
