@@ -4,6 +4,10 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
+## 0.3.0 (01.01.2027): a package by node
+
+- A large model is split by node (`layout.py`, a module per node, `assembly.py`), so that an edit reads one module; a piece that does not depend on the rest is kept through `build()` ([Parts](parts.md#a-large-model-a-package-by-node)). `build()` called from a module of a sub-folder keeps its pieces in the `.cache/` beside `model3d.py`, not in a `.cache/` of the sub-folder.
+
 ## 0.2.0 (01.01.2027): the loop of `ready`, a check command per finding, one heavy run per machine, a group judged in another model, a faster start, versions
 
 - `ready` runs once when all the changes are done and once more after its lines are fixed; then the owner gets what it still finds. A fix is checked with its line's question (seconds), not with `ready`, and a sub-agent's brief carries this rule, never "ready until clean" ([ready](ready.md)). Before, "run it again after the fixes" read as after each fix: agents ran the minutes-long gate a dozen times in one task. Update the line of the [block](../project-guide.md#the-block-for-a-projects-agentsmd) in the project's `AGENTS.md`.

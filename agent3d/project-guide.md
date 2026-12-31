@@ -37,6 +37,8 @@ Both lead here:
 5. **Before printing**, once the changes are done: [`agent3d ready`](guide/ready.md) (minutes on a large model; it prints only what it finds and what it did not check, and covers the ways, whether every part comes out and is held, screws, thin walls, printing and the plugins in `plugins/`); it checks [only what `model3d.py` declares](guide/ready.md#what-it-runs); then [fix its lines and run it once more](guide/ready.md); what it still finds goes to the owner as a list. Then [`agent3d challenge`](guide/challenge.md); measure the bodies that `ready` names in `not checked` (`measure them`) and find drawings for those without a source of their size, and let another agent compare the bought parts of the model with their drawings: the tool cannot; [`agent3d printing`](guide/printing.md) (which side down, what will not print), then `agent3d export 3mf` for the slicer and `agent3d parts` for what to buy; [`agent3d drawings`](guide/drawings.md) gives sheets to compare the print with.
 6. **Hand over**, if an engineer finishes the model in a CAD: [`agent3d export step`](guide/export.md#after-the-hand-over). From then on the CAD file is the source of the shape and agent3d only checks it.
 
+A model of more than about 500 lines: split it into a [package by node](guide/parts.md#a-large-model-a-package-by-node); an edit then reads one module, not the whole.
+
 The agent leads: it checks by itself, asks only what the person decides and offers the next step in time. What to offer when: [Take the initiative](guide/initiative.md).
 
 Do not change the outer look silently to make the layout work: that is the owner's decision. Skip the steps you do not need: a stand needs no calculation of falling.

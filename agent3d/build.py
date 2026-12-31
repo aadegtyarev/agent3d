@@ -25,11 +25,16 @@ from .forking import WORKERS, forked
 from .part_key import Unfollowable, part_key
 
 
+def _cache_of(file):
+    """.cache beside the model3d.py of the file's folder or one above it (a module of a package
+    by node), else beside the file."""
+    here = Path(file).resolve().parent
+    return next((folder for folder in (here, *here.parents) if (folder / "model3d.py").exists()), here) / ".cache"
+
+
 def build(parts, *, cache=None, workers=None):
     """{name: result} of the parts {name: function}."""
-    if cache is None:
-        cache = Path(sys._getframe(1).f_code.co_filename).resolve().parent / ".cache"
-    cache = Path(cache)
+    cache = Path(cache or _cache_of(sys._getframe(1).f_code.co_filename))
     files, results = {}, {}
     for name, function in parts.items():
         try:
