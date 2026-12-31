@@ -1,5 +1,6 @@
 """The question commands: overlaps, sweep, near, section, holes, screws, thin, fit."""
 from agent3d import Screw
+from agent3d.scene import Pair
 
 from fault_base import Case, box, cad, product, solid
 
@@ -55,7 +56,8 @@ def shelf_over_screw(height):
     screw = Screw("s", thread_mm=3, length_mm=8, head_mm=(5.5, 2), at=(10, 10, 3), axis="-Z",
                   through={"plate": 3}, into="block", tool_mm=(6, 60), state="closed")
     return product([solid("plate", plate), solid("block", block),
-                    solid("shelf", cad.box(-5, 25, -5, 25, height, height + 2))], screws=(screw,))
+                    solid("shelf", cad.box(-5, 25, -5, 25, height, height + 2))], screws=(screw,),
+                   pairs=(Pair("shelf", "block", "held", "its bracket"),))
 
 
 def pin_in_hole(hole):
@@ -113,6 +115,21 @@ def arm_of(radius):
     return product([solid("arm", cad.cad.fillet(root.filter_by_position(axis.Z, 4.99, 5.01), radius))])
 
 
+def cup_in_case(lip, held=True):
+    """A cup in a case open below, `lip` mm of a wall under its flange (no way out but a short
+    shift); the cup is held to the case by its weight, or by nothing."""
+    case = cad.box(0, 30, 0, 20, 0, 12) - cad.box(2, 28, 2, 18, -1, 10)
+    if lip:
+        case += cad.box(2, 2 + lip, 2, 18, 0, 1)
+    cup = cad.box(4, 26, 4, 16, 1, 6) + cad.box(3, 27, 4, 16, 1, 2)
+    return product([solid("case", case), solid("cup", cup)],
+                   pairs=(Pair("cup", "case", "held", "its weight"),) if held else ())
+
+
+def cup_held_by(declared):
+    return cup_in_case(0, bool(declared))
+
+
 CASES = [
     Case("overlap_of_two", "overlaps", two_boxes, 10.5, 9, ("overlap", "a", "b")),
     Case("switch_off_centre", "overlaps", switch_in_cutout, 5.2, 6.1, ("off_centre", "tray", "switch")),
@@ -141,6 +158,8 @@ CASES = [
     Case("angle_under_load", "run", angle_of, 4, 3, ("found",),
          args=("stress", "angle", "--at", "Y=30", "--force", "100", "--arm", "20", "--dir", "X",
                "--allowed", "8")),
+    Case("ready_apart", "ready", cup_in_case, 0, 1, ("ways",)),
+    Case("ready_held", "ready", cup_held_by, 1, 0, ("held",)),
     Case("ready_screwdriver", "ready", shelf_over_screw, 80, 15, ("ways",)),
     Case("case_wall_hot", "run", case_of, 80, 40, ("found",),
          args=("skin_heat", "case", "--power", "5", "--ambient", "30", "--h", "5..10",
