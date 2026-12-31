@@ -8,10 +8,12 @@
 
 A part is built every time if it uses:
 
-- a class of the project or its object;
 - `getattr`, `eval`, `dir`, `__doc__`;
 - files: `open`, `read_text`, `import_step` and the like;
-- environment variables, time, random numbers, external commands.
+- environment variables, time, random numbers, external commands;
+- a class or an object whose own content is one of these, or cannot be pickled (a lock, an open file).
+
+A class of the project is followed by its code like a function: its name, its bases and its own attributes and methods; a dataclass, a `NamedTuple` or a plain class of values returned by a part costs nothing.
 
 The tool writes the reason to stderr, a line per part, at the start of every command. Such a part is built again by every command. When its version changes from run to run (fillets, boolean operations), `ready` and `--since` cannot reuse what they keep about it either. Look for these lines when the tool is slow. These words count anywhere in the code of the part and in its texts, but not in the docstring of a function (one inside another function excepted).
 

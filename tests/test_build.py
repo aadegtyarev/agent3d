@@ -199,12 +199,11 @@ class Cache(unittest.TestCase):
 
     def test_what_cannot_be_followed_is_built_every_time(self):
         for what, old, new in (
-                ("a class of the project", "return WIDTH",
-                 "return Size.width\n\n\nclass Size:\n    width = 1\n\n\ndef unused():\n    pass"),
-                ("a subclass of a tuple", "WIDTH = 1",
-                 "class Size(tuple):\n    pass\n\n\nWIDTH = Size((1,))"),
-                ("an object of one", "WIDTH = 1",
-                 "class Size:\n    pass\n\n\nWIDTH = Size()"),
+                ("a class that uses getattr", "return WIDTH",
+                 "return Size().width()\n\n\nclass Size:\n    def width(self):\n"
+                 "        return getattr(self, 'x', 1)"),
+                ("an object that cannot be pickled", "WIDTH = 1",
+                 "import threading\n\n\nclass Size:\n    lock = threading.Lock()\n\n\nWIDTH = Size()"),
                 ("getattr", "return WIDTH", "return getattr(uuid, 'NAMESPACE_DNS')"),
                 ("a file", "return WIDTH",
                  "with open(__file__) as text:\n        return text.name"),
@@ -273,6 +272,38 @@ class Cache(unittest.TestCase):
                                env={**os.environ, "PYTHONHASHSEED": seed}).stdout
                 for seed in ("0", "7", "11")}
         self.assertEqual(len(keys), 1)
+
+    def test_a_class_of_the_project_is_followed_by_its_code(self):
+        """A dataclass, a NamedTuple and a plain class: the same key in two processes, and
+        another when a method or an attribute of the class changes."""
+        classes = {
+            "dataclass": "from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\n"
+                         "class Fit:\n    width: float\n    gap: float = GAP\n\n"
+                         "    def total(self):\n        return self.width + self.gap\n\n\n"
+                         "def p():\n    return Fit(1.0).total()\n",
+            "NamedTuple": "from typing import NamedTuple\n\n\nclass Fit(NamedTuple):\n"
+                          "    width: float\n    gap: float = GAP\n\n    def total(self):\n"
+                          "        return self.width + self.gap\n\n\ndef p():\n    return Fit(1.0).total()\n",
+            "plain": "class Fit:\n    gap = GAP\n\n    def __init__(self, width):\n"
+                     "        self.width = width\n\n    def total(self):\n"
+                     "        return self.width + self.gap\n\n\ndef p():\n    return Fit(1.0).total()\n"}
+        script = ("import sys\nfrom agent3d.project import open_project\n"
+                  "from agent3d.part_key import part_key\nprint(part_key(open_project(sys.argv[1]).p))")
+
+        folder = Path(tempfile.mkdtemp(dir=self.root))  # the module is named by its path
+
+        def key(source):
+            (folder / "model3d.py").write_text("GAP = 0.2\n" + source + "\ndef load():\n    pass\n")
+            return subprocess.run([sys.executable, "-c", script, str(folder)], check=True, capture_output=True,
+                                  text=True, cwd=Path(__file__).parents[1]).stdout
+
+        for name, source in classes.items():
+            with self.subTest(name):
+                same = key(source)
+                self.assertEqual(same, key(source))
+                self.assertNotEqual(same, key(source.replace("self.width + self.gap", "self.width - self.gap")))  # a method
+                self.assertNotEqual(same, key(source.replace("= GAP", "= 0.5")))  # an attribute
+                self.assertNotEqual(same, key(source.replace("(1.0)", "(2.0)")))  # a value built in the part
 
     def test_the_first_build_returns_what_the_file_holds(self):
         """A later run reads the file, and a solid's version must not differ."""

@@ -7,9 +7,14 @@ the key, and a function found this way is searched in turn, until nothing new
 is found. A name that only happens to be the same costs a needless rebuild,
 never an outdated part.
 
+A class of the project is followed like a function: its module and qualname,
+its own namespace (functions by their code, plain values) and its bases; an
+object of it by pickle's usual reduce. What a dataclass or a NamedTuple makes
+for itself is code like any other.
+
 A part has no key, and is built every time, when it uses what cannot be
-followed: a class of the project or an object of one, getattr() or eval(), a
-file, the environment, time or chance.
+followed: getattr() or eval(), a file, the environment, time or chance, a
+class or an object whose content is one of these or cannot be pickled.
 
 Not detected: a file read inside an installed package on the project's
 behalf, a setting deep inside such a package, and state that a part changes
@@ -64,11 +69,13 @@ def part_key(function):
                 if isinstance(one, types.FunctionType):
                     names |= _code(one.__code__, one.__globals__, digest, reached, one.__doc__)
                     digest.update(_content(_own(one), reached))
+                elif isinstance(one, type):
+                    digest.update(_content(_shape(one), reached))
             if names & _UNSEEN:
                 raise Unfollowable(f"it uses {', '.join(sorted(names & _UNSEEN))}")
-            for name, space in _found(names, reached):
-                if (name, id(space)) not in seen:
-                    seen.add((name, id(space)))
+            for name, place, space in _found(names, reached):
+                if (name, place) not in seen:
+                    seen.add((name, place))
                     digest.update(name.encode() + _content(space[name], reached))
     except Unfollowable:
         raise
@@ -78,19 +85,30 @@ def part_key(function):
 
 
 def _found(names, reached):
-    """Where the names are defined: (name, the namespace that has it)."""
-    spaces = [vars(module) for _, module in sorted(sys.modules.items())
+    """Where the names are defined: (name, the place of the namespace, the namespace)."""
+    owners = [module for _, module in sorted(sys.modules.items())
               if isinstance(module, types.ModuleType) and not _library_module(module)]
-    spaces += [one.__globals__ if isinstance(one, types.FunctionType) else vars(one)
-               for one in reached]
-    spaces.append(vars(builtins))
-    return [(name, space) for name in sorted(names) for space in spaces if name in space]
+    owners += reached + [builtins]
+    spaces = [(one, one.__globals__ if isinstance(one, types.FunctionType) else vars(one))
+              for one in owners]
+    # vars() of a class is a new object at each call: its owner is its place
+    return [(name, id(space) if type(space) is dict else id(owner), space)
+            for name in sorted(names) for owner, space in spaces if name in space]
 
 
 def _own(function):
     """The values a function carries itself."""
     return (function.__defaults__, function.__kwdefaults__, function.__dict__,
             [cell.cell_contents for cell in function.__closure__ or ()])
+
+
+def _shape(cls):
+    """What a class of the project is: where it is named, its bases and its own namespace, but
+    not what Python adds that changes from run to run or tells nothing (its docstring, the line
+    it stands on, the registers of ABC and of weak references)."""
+    skipped = ("__doc__", "__dict__", "__weakref__", "__firstlineno__", "_abc_impl")
+    return (cls.__module__, cls.__qualname__, cls.__bases__,
+            sorted((name, value) for name, value in vars(cls).items() if name not in skipped))
 
 
 def _code(code, space, digest, reached, doc=None):
@@ -128,9 +146,8 @@ def _content(value, reached):
 
 
 class _Content(pickle.Pickler):
-    """Pickles anything but code: a function of the project is replaced by its
-    number among those reached, a module by its name; a class of the project
-    is refused."""
+    """Pickles anything but code: a function or a class of the project is replaced by its
+    number among those reached (a class is then searched by `_shape`), a module by its name."""
 
     def __init__(self, buffer, reached):
         super().__init__(buffer, protocol=5)
@@ -156,6 +173,13 @@ class _Content(pickle.Pickler):
                 # A decorator of a library holds the function it decorates.
                 return tuple, ([thing.__module__, thing.__qualname__, _own(thing)],)
             return str, (f"function {self._number(thing)}",)
+        if isinstance(thing, (staticmethod, classmethod)):  # in a namespace of a class
+            return tuple, ([type(thing).__name__, thing.__func__],)
+        if isinstance(thing, (property, functools.cached_property)):
+            return tuple, ([type(thing).__name__, *(getattr(thing, name) for name in (
+                "fget", "fset", "fdel", "func", "attrname") if hasattr(thing, name))],)
+        if isinstance(thing, types.MappingProxyType):
+            return dict, (dict(thing),)
         if isinstance(thing, types.MethodType):
             return tuple, ([thing.__self__, thing.__func__],)
         if isinstance(thing, types.BuiltinMethodType) and not isinstance(
@@ -165,7 +189,7 @@ class _Content(pickle.Pickler):
             # A class of a compiled library may name a module that is not loaded.
             package = thing.__module__.partition(".")[0]
             if not _library_module(sys.modules.get(thing.__module__) or sys.modules[package]):
-                raise Unfollowable(f"it uses the class {thing.__qualname__} of the project")
+                return str, (f"class {self._number(thing)}",)
             return str, (f"{thing.__module__}.{thing.__qualname__}",)
         if type(thing).__name__ == "nb_func" and _library_module(sys.modules[thing.__module__]):
             # A function of the CAD kernel, which cannot be pickled.
