@@ -118,7 +118,7 @@ class Body:
     base_mm: dict = None
     """{ID of the other body: (mm, why)}: the length over which shrinkage and
     thermal growth act on the gap of that pair, shorter than the whole body.
-    The project's claim, not checked; `check` repeats it in `declared_bases`"""
+    The project's claim, not checked; `ready` repeats it in `declared_bases`"""
     print_down: object = field(default=None, repr=False, compare=False)
     """the side of a printed body that goes on the bed: "-Z", "+X"… or three
     numbers, in the axes of the scene; None: the tool proposes one"""

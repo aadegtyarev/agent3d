@@ -55,18 +55,13 @@ def load():
 `uv run agent3d ready` answers (shortened):
 
 ```text
-problems:
-  request            result   bodies        what
-  wire:led_lead      blocked  led_lead      on the way of 'lid up' of open its ends get 37.3 mm
-                                            apart in a straight line, the wire has 8.6 mm (a
-                                            lower bound: a routed wire needs more)
-  wire:battery_lead  at_risk  battery_lead  the legs are too short for the bend: inside radius
-                                            3.75 mm at (20, 15, 17); allowed 5 mm (assumed: ...)
-wires:
-  wire          result   path_mm  buy_mm  spare_mm  bend_mm  min_mm  apart_mm
-  battery_lead  at_risk  29.6     60      0         3.75     5
-  led_lead      blocked  8.6      39      0                  2.4     37.3
+ways: at_risk wire:battery_lead: battery_lead the legs are too short for the bend: inside radius 3.75 mm at (20, 15, 17); allowed 5 mm (assumed: ...) [wire:battery_lead]
+ways: blocked wire:led_lead: led_lead on the way of 'lid up' of open its ends get 37.3 mm apart in a straight line, the wire has 8.6 mm (a lower bound: a routed wire needs more) [wire:led_lead]
+held: lid + led: leaves by +Z and nothing declared holds it: draw the fastening or say it, Pair(part, to, "held", why)
+not checked: screws (none declared), sizes of 4 bought bodies with no source (battery, board, led +1), not run: rest (never), challenge (never)
 ```
+
+`ready --json` has the numbers of each wire under `wires`: `path_mm`, `buy_mm`, `spare_mm`, `bend_mm`, `min_mm`, `apart_mm`.
 
 - The LED lead is as long as the gap it spans: the lid cannot be lifted. Add `slack_mm=35` to it, and find room for the loop: the extra length is not drawn.
 - The battery lead rises 5 mm from the battery and turns: 2.5 mm wire does not turn that tightly. Start higher, or take a thinner wire, or give the radius your wire really has in `bend_mm`.

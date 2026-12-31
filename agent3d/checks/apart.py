@@ -1,4 +1,4 @@
-"""Does the product come apart? The question `check` asks by itself, of the
+"""Does the product come apart? The question `ready` asks by itself, of the
 states that hold most, and the order that `view` shows.
 
 The same naming as `disassemble` (knots.py) over the pairs of pairs.py. A knot

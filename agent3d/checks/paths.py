@@ -86,7 +86,7 @@ class Paths:
         """{(group, direction): way} of the groups along the axes of the frames
         they stand tilted in, then along the slants."""
         found = self.tilted.ways(groups)
-        # Without a search (`check`) only the groups that a tilted screw holds are
+        # Without a search (`ready`) only the groups that a tilted screw holds are
         # tried along it: the others take minutes and `disassemble` tries them all.
         asked = [(group, way) for group in groups
                  for way in self.slants(None if self.search else group) if (group, way) not in found]
@@ -163,7 +163,7 @@ class Paths:
         return replace(operation, steps=(*first, replace(last, stroke=max(last.stroke, out))))
 
     def _judged(self, group, operation):
-        """The way of a path past every body, judged as `check` judges a
+        """The way of a path past every body, judged as `ready` judges a
         request: what is gone by then does not count against it (knots.py)."""
         moves = _moves(operation)
         key = self._path(group, moves)

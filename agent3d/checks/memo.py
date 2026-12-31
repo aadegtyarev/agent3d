@@ -1,6 +1,6 @@
 """The answers of the pure functions of probe.py, kept between runs in a file.
 
-While a store is open (runner.py: a `check`, never a `challenge`) a function
+While a store is open (runner.py: a `ready`, never a `challenge`) a function
 under `@kept` asks the file first. Its key is the tool with the installed
 packages, the version of the shape and the bounds of every body, and every other
 argument. An error is not kept. A store that cannot be read or written means:

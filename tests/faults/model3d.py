@@ -1,4 +1,4 @@
-"""Every fault case as a model: agent3d check --project tests/faults --model lip_tight.bad"""
+"""Every fault case as a model: agent3d ready --project tests/faults --model lip_tight.bad"""
 from functools import partial
 
 from agent3d import Printer

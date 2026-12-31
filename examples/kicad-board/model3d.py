@@ -1,4 +1,4 @@
-"""A KiCad board on the floor of a tray: uv run agent3d check --project examples/kicad-board"""
+"""A KiCad board on the floor of a tray: uv run agent3d ready --project examples/kicad-board"""
 from agent3d import Body, Scene, State, cad, kicad
 from agent3d.scene import Pair
 

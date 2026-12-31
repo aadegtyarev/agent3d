@@ -82,7 +82,7 @@ class Pairs:
                 + (() if frozenset((one, other)) in self.always else ("overlap",)))
 
     def judge_gaps(self, wanted):
-        """The gaps of these (moving, obstacle, axis): judged as `check` judges a
+        """The gaps of these (moving, obstacle, axis): judged as `ready` judges a
         way, clearance and seats included."""
         known = set(map(frozenset, self.state.mated))  # no clearance is asked
         known |= {frozenset((p.part, p.to)) for p in self.scene.pairs if p.kind in TOUCH}
@@ -98,7 +98,7 @@ class Pairs:
         return self.matrix.get(("gap", one, other, axis))
 
     def _way(self, group, axis):
-        open_mates = _mates(self.scene, self.state, group)  # a thread holds as in `check`
+        open_mates = _mates(self.scene, self.state, group)  # a thread holds as in `ready`
         blocked, risked = {}, {}
         self._ask(self._ways((one, other) for one in group for other in self.order
                              if other not in group))
@@ -200,7 +200,7 @@ def _reversed(met, axis):
 
 
 def _gap(one, other, step):
-    """Is the gap of a free way short, as `check` would say of a path?"""
+    """Is the gap of a free way short, as `ready` would say of a path?"""
     # Up to twice the need the gap tells how the body leaves a seat (_leaving).
     need = _needs(one, other)["need"]
     probe = _probe() if need is None else _probe(upto=2 * need + 0.1)

@@ -212,4 +212,4 @@ Many models of one kind: `MODELS = {n: partial(assemble, {"concept": n}) for n i
 - **`--params` does not work with `MODELS`** (code 2): add the other build as a model.
 - **`--timeout`** is per model, not for the whole run.
 
-**The answer over all models** is that of one model, each line with the name of its model in front (`bad: overlaps: a / b: …`), and in `--json` each row with `model`. **A model that did not build** does not stop the others: it is the line `NAME: not built: reason`, and the exit code is 3.
+**The answer over all models** is that of one model, each finding with the name of its model after its source (`overlaps: bad: a / b: …`), and in `--json` each row with `model`. **A model that did not build** does not stop the others: it is the line `model: NAME: not built: reason` (`not asked: …` when the model refuses the request, as a state it has not), and the exit code is 3.

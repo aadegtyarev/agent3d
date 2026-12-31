@@ -14,9 +14,10 @@ While editing ask the question of the change (`overlaps`, `screws`, `thin`, `fit
 
 | Source | What it says |
 |---|---|
-| `overlaps` | bodies that overlap where they stand and are not declared to, those that could not be told, and declared ones that go deeper than their `why` says (`is it meant?`) |
+| `overlaps` | bodies that overlap where they stand (0.01 mm³ and more) unless the model accepts it, and those that could not be told. Only a [`mated`](declare.md#overlaps-as-assembled-and-mated) pair may overlap, and only as deep as its `why` says in mm |
 | `ways` | every request of the project except `assembled:`: its moves, [wires](wires.md), the access of the screwdriver to each [screw](declare.md#screws), and [whether each state comes apart](#does-it-come-apart) |
 | `held` | [parts that nothing holds](#is-every-part-held) |
+| `snaps` | a `snaps` pair that the order takes apart by hand deeper than it stands, and whose `why` gives no length that big: is it meant? |
 | `screws`, `thin` | the screws (thread in the hole, the tip) and walls of made bodies thinner than the limit |
 | `printing` | what the printer will not print (`printing`) |
 | a plugin | every `plugins/NAME.py` of the project (`run`) |
@@ -27,7 +28,7 @@ A project with several states is run in each, one with [`MODELS`](model3d.md#sev
 
 **The text** prints only findings, a line each, `source [states]: finding`, and last `not checked:`. A line of `ways` is one fault, not one request that meets it: `[request +N]` is the request it comes from and how many more meet it; `screw s1, s2 / tray` names the screws with the same trouble. Exit 3 when something is found, 0 when not.
 
-**`not checked`** says what the run could not look at: no screws declared, no printed body, no ways declared; `sizes of N bought bodies with no source (…)` ([below](#sizes-without-a-source)); `gaps short beside the guessed sizes of N bodies, measure them (…)` ([below](#what-to-measure-first)); `N bodies in no state, never asked about`; `N bodies left out of the question of taking apart` (excluded bodies, bodies without `Body`, wires).
+**`not checked`** says what the run could not look at: no screws declared, no printed body, no ways declared (`only straight moves were checked`), what was never run or is outdated (`not run: rest (never), …`, from [`checks`](#what-has-not-been-run)); `sizes of N bought bodies with no source (…)` ([below](#sizes-without-a-source)); `gaps short beside the guessed sizes of N bodies, measure them (…)` ([below](#what-to-measure-first)); `N bodies in no state, never asked about`; `N bodies left out of the question of taking apart` (excluded bodies, bodies without `Body`, wires).
 
 **JSON** (`--json`) has `findings` (`source`, `states`, `what`), `not_checked`, and the rows the requests found, one per pair and request, so a program can read them:
 
@@ -35,12 +36,14 @@ A project with several states is run in each, one with [`MODELS`](model3d.md#sev
 |---|---|
 | `requests` | rows `request`, `result` (`blocked`, `at_risk`, `unknown`), `bodies`, `at` (the path and the millimetre or angle of it; none for a state taken apart), `what`: `overlap_mm3`, or `gap_mm` and `required_mm` (`after_mm` for a seat), or `reason`, and `at` a point `[x, y, z]`, mm |
 | `not_held` | rows `bodies`, `leaves` |
+| `snapped` | rows `bodies`, `why`, `depth_mm`, `request`: the snaps taken by hand, the deepest of each pair |
+| `declared_bases` | the `base_mm` claims of the model, nothing proves them |
 | `measure_first` | [the bodies to measure](#what-to-measure-first), the most useful first |
 | `no_source`, `never_installed` | names of bodies |
 | `wires` | per wire: `path_mm`, `buy_mm`, `spare_mm`, `bend_mm`, `min_mm`, `apart_mm` ([wires](wires.md#the-answer-of-ready)) |
 | `checks` | [what has not been run](#what-has-not-been-run) |
 
-With `--model` a row has no `model`; of several models each has it. `--report FILE` (one model) writes the whole run, with the version of every body, for `view --show`; `--variant NAME` answers about the [edited build](model3d.md#variants-parameters-own-scenes). `clears` (in the line of an overlap): the named body moved by `mm` along `axis` frees it, so it is drawn off by that much, not a snap; a real fit overlaps on both sides and has none. No `clears` proves nothing. **A declaration does not make a depth right:** when the `why` of a `glued`, `slides`, `snaps` or [`mated`](declare.md#overlaps-as-assembled-and-mated) pair gives no length in mm as large as the depth, `overlaps` asks whether it is meant: find out with the person or by measuring, then write the length in `why`, or move the part.
+With `--model` a row has no `model`; of several models each has it. `--report FILE` (one model) writes the whole run of the requests, with the version of every body, for `view --show` (it marks the bad pairs of the requests, not the overlaps at rest: `overlaps` names them, `picture --problem` draws them); `--variant NAME` answers about the [edited build](model3d.md#variants-parameters-own-scenes). `clears` (in the line of an overlap): the named body moved by `mm` along `axis` frees it, so it is drawn off by that much, not a snap; a real fit overlaps on both sides and has none. No `clears` proves nothing. **A declaration does not make a depth right:** a `glued`, `slides` or `snaps` pair that overlaps where it stands is always a finding; a [`mated`](declare.md#overlaps-as-assembled-and-mated) pair is one when its `why` gives no length in mm as large as the depth (`is it meant?`). Find out with the person or by measuring, then write the length in `why` of a `mated` pair, or move the part.
 
 ## What has not been run
 
