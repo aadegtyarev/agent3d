@@ -71,10 +71,10 @@ def answer(scene, state, groups, *, requested=(), kept=None, whole=True, workers
     return record
 
 
-def disassemble(scene, state, groups, *, requested=(), workers=WORKERS, timeout=None):
+def disassemble(scene, state, groups, *, requested=(), closed=(), workers=WORKERS, timeout=None):
     """(the steps in order, what blocks the bodies that are left, the knots).
     requested is (name, group, operation) of the paths of the project."""
-    return _taken(in_state(scene, state), state, groups, requested, None, True,
+    return _taken(in_state(scene, state), state, groups, requested, None, True, closed,
                   workers=workers, timeout=timeout)[1:4]
 
 
@@ -87,7 +87,7 @@ def _taken(scene, state, groups, requested, kept, search, closed=(), **running):
     unit = knots.units(order, scene.pairs, closed)
     candidates = _candidates(order, groups, unit)
     kept = kept or Kept(None)
-    pairs = Pairs(scene, state, order, kept=kept, **running)
+    pairs = Pairs(scene, state, order, kept=kept, closed=closed, **running)
     paths = Paths(scene, state, order, requested, unit, prints=pairs.prints, kept=kept,
                   search=search, **running)
     taken = lambda: knots.solve(order, candidates, pairs.computed, giving(scene), unit, paths)

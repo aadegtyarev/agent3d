@@ -264,8 +264,10 @@ def disassemble(args):
               if "group" in r and "scene" not in r}
     loose = sorted(part.id for part in wires.installed(scene, state))
     state = replace(state, excluded={**state.excluded, **dict.fromkeys(loose, "a wire")})
-    steps, stuck, knots = take_apart(scene, state, groups,
-                                     requested=project.declared(requests), **options(args))
+    first = next((one for key, one in requests.items() if key.startswith(project.APART)), {})
+    steps, stuck, knots = take_apart(scene, state, groups, closed=first.get("closed", ()),
+                                     requested=first.get("paths_of", project.declared(requests)),
+                                     **options(args))
     # One move is said by axis and stroke_mm; a list of moves would break the table.
     steps = [{key: value for key, value in step.items()
               if key != "moves" or len(value) > 1} for step in steps]

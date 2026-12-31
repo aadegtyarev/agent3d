@@ -6,7 +6,7 @@
 
 ## 01.01.2027: a group taken apart in another model
 
-- `ready`: a request may say `apart_in="robot"` next to its `group`: the group's coming apart is judged in that other model of `MODELS`. In `apart:` of this model it still leaves as one step and is asked what holds it, but is not taken apart itself (before: a model that is another model plus a fixture took the whole inner model apart again). The last `not checked` line names it; a name that is not another model is refused. Nothing changes without `apart_in` ([ready](ready.md)).
+- `ready`: a request may say `apart_in="robot"` next to its `group`: the group's coming apart is judged in that other model of `MODELS`. In `apart:` of this model it is one body: it is not taken apart itself (when it is the biggest body it is the base and the rest is taken off it; otherwise it leaves as one step and is asked what holds it) (before: a model that is another model plus a fixture took the whole inner model apart again). The last `not checked` line names it; a name that is not another model is refused. Nothing changes without `apart_in` ([ready](ready.md)).
 
 ## 31.12.2026: several slits, a body in the jet
 

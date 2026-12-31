@@ -188,7 +188,7 @@ def _unsaid(answer):
     many = lambda names, one, more: f"{len(names)} {one if len(names) == 1 else more}"
     elsewhere = [f"{name}: in {model}" for record in answer["report"]["results"].values()
                  for name, model in record.get("apart_in", {}).items()]
-    return [*elsewhere,
+    return [*dict.fromkeys(elsewhere),
             *([] if answer["ways_declared"] else [
                   "ways (no ways declared" + (": only straight moves were checked)"
                                               if answer["report"]["results"] else ")")]),

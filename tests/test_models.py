@@ -373,7 +373,7 @@ class ApartIn(_Project):
         self.assertIn("nearest is 'robot'", self.refused("robt"))
 
     def test_a_model_cannot_name_itself(self):
-        self.assertIn("not another model", self.refused("dock"))
+        self.assertIn("this model itself", self.refused("dock"))
 
     def test_the_other_model_is_named_in_not_checked(self):
         self.assertIn("lift: in robot", self.refused("robot"))

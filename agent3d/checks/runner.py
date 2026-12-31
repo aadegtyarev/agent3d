@@ -140,7 +140,7 @@ def _fingerprint(scene, states, request):
         if "apart" in request:
             # What the question reads beside its bodies and the Pairs.
             asked += (request["apart"], request["paths_of"], request["stands_for"],
-                      request.get("whole"), request.get("closed"),
+                      request.get("whole"), request.get("closed"), request.get("elsewhere"),
                       tuple(replace(screw, shape=None) for screw in scene.screws),
                       tuple((part.id, part.wire) for part in scene.instances if part.wire))
         asked += pairs

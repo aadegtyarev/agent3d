@@ -285,12 +285,14 @@ def _apart(module, scene, states, requests, judged):
         left = [other for other in left if other not in stands[name]]
     own = [one for one in requests.values() if "group" in one and "scene" not in one]
     groups = sorted({tuple(one["group"]) for one in own})
-    elsewhere = {name: one["apart_in"] for name, one in sorted(requests.items())
-                 if "apart_in" in one and "scene" not in one}
     # A group is kept whole when every request that moves it says where it comes apart.
     closed = sorted(set(groups) - {tuple(one["group"]) for one in own if "apart_in" not in one})
+    elsewhere = {name: one["apart_in"] for name, one in sorted(requests.items())
+                 if "scene" not in one and tuple(one.get("group", ())) in closed}
     file = getattr(module, "__file__", None)  # none: nothing is kept
-    paths = declared(requests)
+    # A path of a part of a closed group is judged in the other model, not on the whole group.
+    paths = tuple(one for one in declared(requests)
+                  if not any(set(one[1]) < set(group) for group in closed))
     kept = file and Path(file).parent / ".cache" / re.sub(r"[^\w.-]", "_",
                                                          f"apart.{scene.model}.json")
     return {APART + name: dict(state=name, apart=groups, paths_of=paths, stands_for=stands[name],
@@ -663,10 +665,16 @@ def _apart_in_problem(module, model, request):
     """`apart_in` names another model of the project."""
     if "apart_in" not in request:
         return None
+    if "scene" in request:
+        return "apart_in goes with a request of the model's own scene, not one with a scene of its own"
     models = [one for one in getattr(module, "MODELS", {}) if one != model]
     name = request["apart_in"]
     if name in models:
         return None
+    if name == model:
+        return f"apart_in {name!r} is this model itself: name another one"
+    if not models:
+        return f"apart_in {name!r}: this project has no other model"
     near = get_close_matches(str(name), models, 1)
     return (f"apart_in {name!r} is not another model of this project"
             + (f"; the nearest is {near[0]!r}" if near else f"; the others are {models}"))
