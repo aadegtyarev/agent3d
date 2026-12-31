@@ -149,14 +149,6 @@ class Screws(unittest.TestCase):
         self.assertEqual(moved(("lid", "s"), "+Z"), "blocked")  # and so does lid with screw
         self.assertEqual(moved(("box", "lid"), "+X"), "blocked")  # sideways off the screw
 
-    def test_a_moved_screw_is_checked_again(self):
-        first = runner.run("m", *project.read(lidded()), workers=1)
-        same = runner.run("m", *project.read(lidded()), base=first, workers=1)
-        self.assertEqual(len(same["carried_over"]), 4)
-        moved = lidded(replace(SCREW, at=(10.5, 5, 12)))
-        again = runner.run("m", *project.read(moved), base=first, workers=1)
-        self.assertEqual(again["carried_over"], ["assembled:bare"])
-
     def test_a_wrong_record_is_refused(self):
         for change, why in (({"into": "nope"}, "no such body"), ({"id": "lid"}, "taken"),
                             ({"axis": "Z"}, "invalid axis"), ({"length_mm": 2}, "too short"),

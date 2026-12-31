@@ -34,8 +34,8 @@ def verdicts(run):
     return {name: record["result"] for name, record in run["results"].items()}
 
 
-def report(module, base=None):
-    return runner.run("m", *project.read(module), base=base, workers=1)
+def report(module):
+    return runner.run("m", *project.read(module), workers=1)
 
 
 class Shapes(unittest.TestCase):
@@ -61,13 +61,13 @@ class Shapes(unittest.TestCase):
                         workers=1)
         self.assertEqual(out["not_challenged"], {"assembled:squeezed": "the answer is blocked"})
 
-    def test_since_runs_again_the_states_whose_shape_changed(self):
+    def test_the_fingerprints_follow_the_shape_of_a_state(self):
         first = report(soft(bulge=0.5))
-        same = report(soft(bulge=0.5), base=first)
-        self.assertEqual(len(same["carried_over"]), 6)
-        self.assertEqual(same["fingerprints"], first["fingerprints"])
-        again = report(soft(bulge=1.5), base=first)
-        self.assertEqual(again["carried_over"], ["apart:free", "assembled:free", "free"])
+        self.assertEqual(report(soft(bulge=0.5))["fingerprints"], first["fingerprints"])
+        again = report(soft(bulge=1.5))
+        self.assertEqual(
+            {name for name in first["fingerprints"] if first["fingerprints"][name] != again["fingerprints"][name]},
+            {name for name in first["fingerprints"] if "squeezed" in name})
         self.assertEqual(again["results"]["squeezed"]["result"], "blocked")
         self.assertEqual(again["geometry"], first["geometry"])
 

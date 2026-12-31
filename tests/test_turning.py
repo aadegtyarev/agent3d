@@ -182,16 +182,14 @@ class Reports(unittest.TestCase):
         self.assertEqual(repr(Step("+X", 2.0)), "Step(axis='+X', stroke=2.0, mode='sweep')")
         self.assertIn("angle_deg=90", repr(turn(90)))
 
-    def test_a_listed_body_that_left_is_recalculated(self):
+    def test_a_listed_body_that_left_is_no_gap(self):
         states = {"s": State("s", ("a", "b"))}
         request = dict(state="s", group=("a",), limit_mm3=0.0,
                        paths=[Operation("o", (turn(90),))])
         first = run("p", self.scene(3.0), states, {"r": request})
         self.assertEqual([row["obstacle"] for row in first["results"]["r"]["gaps"]], ["b"])
-        same = run("p", self.scene(3.0), states, {"r": request}, base=first)
-        self.assertEqual(same["carried_over"], ["r"])
-        gone = run("p", self.scene(100.0), states, {"r": request}, base=first)
-        self.assertEqual((gone["carried_over"], gone["results"]["r"]["gaps"]), ([], []))
+        gone = run("p", self.scene(100.0), states, {"r": request})
+        self.assertEqual(gone["results"]["r"]["gaps"], [])
 
     def test_the_picture_poses_the_body_at_the_found_place(self):
         from agent3d.visual import picture

@@ -28,7 +28,7 @@ def command(args):
     one_model(module, args, "case", "body", "variant", "fields")
     record, code = report.each_model(
         module, args, run, (core.WITHIN, core.AT_RISK, core.EXCEEDED, core.UNKNOWN),
-        dict(pair=None, status="failed", peak_mpa=None, limit_mpa=None), "reason")
+        dict(pair=None, status="failed", peak_mpa=None, limit_mpa=None))
     record["limitation"] = core.LIMITATION
     return record, code
 

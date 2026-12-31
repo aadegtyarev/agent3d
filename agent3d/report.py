@@ -44,19 +44,19 @@ def other_build(compared, args):
     return other
 
 
-def each_model(module, args, run, verdicts, failed_row, why):
+def each_model(module, args, run, verdicts, failed_row):
     """(the answer about all MODELS, the exit code): one table of problems, one
     of models. --report and --since are folders with NAME.json per model; a
     model that fails is a problem and does not stop the others.
 
     run gives (answer, number of bodies); a failed model becomes failed_row
-    with its reason under why."""
+    with its reason under `reason`."""
     _prepare_folders(args)
     done = {name: _one_model(module, _of_model(args, name), run) for name in module.MODELS}
     answers = {name: one for name, one in done.items() if "failed" not in one}
     failed = [name for name in done if name not in answers]
     problems = [{"model": name, **failed_row,
-                 why: {"reason": done[name]["failed"]} if why == "what" else done[name]["failed"]}
+                 "reason": done[name]["failed"]}
                 for name in failed]
     problems += [{"model": name, **row}
                  for name, one in answers.items() for row in one["out"]["problems"]]
@@ -66,17 +66,12 @@ def each_model(module, args, run, verdicts, failed_row, why):
     changed = [{"model": name, **row} for name, one in answers.items()
                for row in one["out"].get("changes", {}).get("changed", ())]
     notes = {name: one["note"] for name, one in done.items() if one["note"]}
-    checks = {name: one["out"]["checks"] for name, one in answers.items() if "checks" in one["out"]}
-    listed = {key: [{"model": name, **row} for name, one in answers.items()
-                    for row in one["out"].get(key, ())] for key in _LISTED}
     record = {"project": args.project,
               **({"report": str(args.report)} if args.report else {}),
               "summary": {verdict: count for verdict, count in total.items() if count},
               "problems": problems, "failed": failed, "models": rows,
-              **{key: value for key, value in listed.items() if value},
               **({"changes": changed} if args.since or args.report else {}),
-              **({"notes": notes} if notes else {}),
-              **({"checks": checks} if checks else {})}
+              **({"notes": notes} if notes else {})}
     return record, BAD_REQUEST if failed else ANSWERED
 
 
@@ -138,11 +133,8 @@ def _model_row(name, one, verdicts):
                 **{verdict: one["out"]["summary"].get(verdict, 0) for verdict in verdicts})
 
 
-_LISTED = ("declared_overlaps", "snapped", "not_held")
-"""the rows of a model that the answer about all of them keeps, beside problems"""
-_NOTES = ("journal", "stage", "not_checked", "note", "never_installed", "no_source", "declared_bases", "not_judged",
-          "recalculated_all",
-          "compared_with_params", "compared_with_variant")
+_NOTES = ("journal", "not_judged", "recalculated_all", "compared_with_params",
+          "compared_with_variant")
 
 
 def _of_model(args, name):
