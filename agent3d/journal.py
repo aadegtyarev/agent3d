@@ -1,7 +1,7 @@
 """Which checks have been run for the model as it is.
 
 The result of every checking command is kept in .cache/journal/ beside
-model3d.py with the fingerprint of the model it was made for; the full `check`
+model3d.py with the fingerprint of the model it was made for; the full `ready`
 ends with what passed, what to look at and what to run.
 """
 # Copyright (C) 2026 the agent3d authors.
@@ -20,7 +20,7 @@ from .fastening import declared
 
 CHECKS = ("printing", "slice", "strength", "heat", "drop", "rest", "sight", "stack", "challenge")
 _PARTS = ("request", "state", "body", "case", "chain", "sight", "mesh_mm", "variant", "params",
-          "stage", "printer")
+          "printer")
 """the options that make a run one of a part, not of the whole"""
 _GOOD = ("passed", "read")
 """results that nothing speaks against; read: an answer without a verdict"""
@@ -35,9 +35,9 @@ def seen(module, model, scene, states, requests):
 
 
 def note(args, out):
-    """Keep the result of a checking command; end a full `check` with the list.
+    """Keep the result of a checking command; end a full `ready` with the list.
     A failure here never loses the answer: it says so in one word."""
-    if args.command not in ("check", *CHECKS) or args.model not in _READ:
+    if args.command not in ("ready", *CHECKS) or args.model not in _READ:
         return
     try:
         _note(args, out, *_READ.pop(args.model))
@@ -53,7 +53,7 @@ def _note(args, out, module, scene, states, requests):
     part = _part(args, states)
     if not _keep(kept, args.command, part, [now, _result(args.command, out)]):
         out["journal"] = "not_kept"
-    if args.command == "check" and not part:
+    if args.command == "ready" and not part:
         out["checks"] = _standing(kept, now, scene, states, requests,
                                   getattr(module, "NOT_NEEDED", {}),
                                   _printer(module),
@@ -83,7 +83,7 @@ def _result(command, out):
     if command == "printing":  # its rows are not verdicts
         found = sum(count for result, count in out["summary"].items() if result != "clear")
     else:
-        found = len(out.get("problems", ())) or "not_judged" * bool(out.get("not_judged"))
+        found = len(out.get("findings", out.get("problems", ()))) or "not_judged" * bool(out.get("not_judged"))
     if found:
         return str(found)
     verdict = out.get("verdict", out.get("result", "passed"))
@@ -186,14 +186,14 @@ def _undeclared(scene, states, requests, printer):
     return {command for command, one in given.items() if not one}
 
 
-def last_check(args):
-    """The result of the last full `check` of the very model that the running
+def last_ready(args):
+    """The result of the last full `ready` of the very model that the running
     command has read, of its --variant and --params: "passed", what was found,
     "missing" or "outdated"."""
     module, scene, states, requests = _READ[args.model]
     build = Namespace(variant=args.variant, params=args.params)
     runs = {} if getattr(module, "__file__", None) is None else _load(
-        Path(f"{_kept(module, args.model)}.check.json"))
+        Path(f"{_kept(module, args.model)}.ready.json"))
     if (run := runs.get(_part(build, states))) is None:
         return "missing"
     print_, result = run

@@ -25,6 +25,8 @@ class Case(NamedTuple):
     wrong: str = ""         # why the tool answers this case wrongly today
 
 
+NO_APART = "--without-apart"
+"""in the args of a case of `requests`: the rows of the order of taking apart are not looked at"""
 UP = Step("+Z", 30)
 
 

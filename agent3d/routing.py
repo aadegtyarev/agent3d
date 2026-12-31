@@ -1,6 +1,6 @@
 """Where a wire could run between two places the developer names: one search over
 a grid of small cubes, one straightening to a few points, holes through printed
-walls, then one judgement on the solids by what `check` judges a wire with. A
+walls, then one judgement on the solids by what `ready` judges a wire with. A
 proposal: nothing in the model changes. Said for a reader in guide/route.md.
 """
 # Copyright (C) 2026 the agent3d authors.

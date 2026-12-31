@@ -1,4 +1,4 @@
-"""The report of a whole run, the same for check and strength: its summary, the
+"""The report of a whole run, of strength: its summary, the
 changes against an earlier one and reading it back.
 
 A report has model, results (name -> record) and carried_over (names); the

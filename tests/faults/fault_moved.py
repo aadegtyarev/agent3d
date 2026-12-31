@@ -52,5 +52,5 @@ def faults(count, seed=1):
     return found
 
 
-CASES = [Case(f"moved_{n}", "check", grid, None, moved, fault)
+CASES = [Case(f"moved_{n}", "requests", grid, None, moved, fault)
          for n, (moved, fault) in enumerate(faults(10))]

@@ -233,7 +233,7 @@ def load():
             self.assertEqual(run("--out", f"{folder}/one", "--body", "c?ll")[1]["drawings"][0]["bodies"],
                              ["cell"])
             self.assertEqual(run("--out", f"{folder}/one", "--body", "NOPE")[0], 1)
-            self.assertEqual(run("--body", "cell", command="check")[0], 2)
+            self.assertEqual(run("--body", "cell", command="ready")[0], 2)
             self.assertEqual(run(f"{folder}/one")[0], 2)  # the folder is named by --out
             code, out = run("--out", f"{folder}/big", "--page", "A3")
             self.assertEqual((code, out["drawings"][0]["page"]), (0, "A3"))

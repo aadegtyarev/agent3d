@@ -118,13 +118,13 @@ class Pictures(unittest.TestCase):
     def show(self, name, *args):
         return self.run_command("picture", "--assembly", "--out", str(self.folder / name), *args)
 
-    def test_only_a_product_that_the_last_check_passed_is_drawn_the_group_first(self):
+    def test_only_a_product_that_the_last_ready_passed_is_drawn_the_group_first(self):
         code, out = self.show("all.pdf")
         self.assertEqual(code, 2, out)
-        self.assertIn("missing", out["check"][0])
-        self.assertTrue(out["next"][0].startswith("agent3d check"), out)
+        self.assertIn("missing", out["ready"][0])
+        self.assertTrue(out["next"][0].startswith("agent3d ready"), out)
         self.assertFalse((self.folder / "all.pdf").exists())
-        self.assertEqual(self.run_command("check")[0], 0)
+        self.assertEqual(self.run_command("ready")[0], 0)
         code, out = self.show("all.pdf")
         self.assertEqual(code, 0, out)
         self.assertEqual((out["good_to_print"], out["steps"][0]["group"]), (True, "A"))
@@ -136,16 +136,16 @@ class Pictures(unittest.TestCase):
         model = self.folder / "model3d.py"
         model.write_text(MODEL.replace("30, 38, 2, 3", "30, 37, 2, 3"), encoding="utf-8")
         self.addCleanup(model.write_text, MODEL, encoding="utf-8")
-        self.assertIn("outdated", self.show("all.pdf")[1]["check"][0])
+        self.assertIn("outdated", self.show("all.pdf")[1]["ready"][0])
 
     def test_a_product_not_good_to_print_is_refused_or_drawn_as_a_draft(self):
         tight = ("--params", '{"gap": 0.05}')
-        self.run_command("check", *tight)  # kept for this build alone
+        self.run_command("ready", *tight)  # kept for this build alone
         code, out = self.show("no.pdf", *tight)
         self.assertEqual(code, 2, out)
-        self.assertIn("findings", out["check"][0])
+        self.assertIn("findings", out["ready"][0])
         self.assertIn("tight", " ".join(out["short_gaps"]))
-        self.assertIn("apart:all", out["next"][1])
+        self.assertRegex(out["next"][1], r"disassemble .*--state")
         self.assertFalse((self.folder / "no.pdf").exists())
         code, out = self.show("draft.pdf", "--draft", *tight)
         self.assertEqual((code, out["good_to_print"]), (0, False), out)

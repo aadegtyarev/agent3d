@@ -6,6 +6,7 @@ it, on tests/faults/model3d.py.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,7 @@ from pathlib import Path
 
 FOLDER = Path(__file__).parent
 sys.path.insert(0, str(FOLDER))
+from fault_base import NO_APART  # noqa: E402
 
 
 ASKED = {
@@ -40,16 +42,13 @@ ASKED = {
 def findings(command, answer):
     """What the answer holds against the product."""
     problems = answer.get("problems", [])
-    if command == "check":
-        if "results" not in answer:  # the project is refused as it is read
+    if command == "requests":
+        if "requests" not in answer:  # the project is refused as it is read
             return {("refused", answer["reason"])}
-        return ({(r["request"], r["result"], frozenset(r.get("bodies", ()))) for r in problems}
-                | {("never_installed", body) for body in answer.get("never_installed", ())}
-                | {("no_source", body) for body in answer.get("no_source", ())}
-                | {("not_held", body) for row in answer.get("not_held", ())
-                   for body in row["bodies"]}
-                | {("declared", body) for row in answer.get("declared_overlaps", ())
-                   if "ask" in row for body in row["bodies"]})
+        return ({(r["request"], r["result"], frozenset(r.get("bodies", ()))) for r in answer["requests"]}
+                | {("never_installed", body) for body in answer["never_installed"]}
+                | {("no_source", body) for body in answer["no_source"]}
+                | {("not_held", body) for row in answer["not_held"] for body in row["bodies"]})
     if command == "picture":
         return set() if "file" in answer else {("refused", answer["reason"])}
     if command == "stack":
@@ -110,7 +109,7 @@ def load():
 
 
 def confirmed(case, side, answer):
-    """What `route` answers: no way, or what `check` then holds against the
+    """What `route` answers: no way, or what `ready` then holds against the
     model with the proposed wire and holes in it."""
     if answer["result"] == "none":
         return {("no_way",)}
@@ -118,36 +117,53 @@ def confirmed(case, side, answer):
         cuts = [(hole["body"], hole["cut"]) for hole in answer["holes"]]
         Path(folder, "model3d.py").write_text(ROUTED.format(
             folder=str(FOLDER), model=f"{case.name}.{side}", cuts=cuts, wire=answer["wire"]))
-        run = subprocess.run([sys.executable, "-m", "agent3d.cli", "check", "--project", folder,
+        run = subprocess.run([sys.executable, "-m", "agent3d.cli", "ready", "--project", folder,
                               "--json", "--workers", "1"], capture_output=True, text=True,
                              timeout=300)
     found = json.loads(run.stdout)
     assert [row["result"] for row in found["wires"]] == ["clear"], found["wires"]
-    return {("check", row["request"]) for row in found.get("problems", [])
+    return {("check", row["request"]) for row in found.get("requests", [])
             if "lead" in row.get("bodies", ())}
 
 
-def ask(case, side, *more):
-    command = [sys.executable, "-c", "from agent3d.cli import main; raise SystemExit(main())", case.command,
-               "--project", str(FOLDER), "--model", f"{case.name}.{side}", "--json", *case.args,
-               *more]
-    if case.command in ("check", "disassemble", "picture", "strength"):
+def call(case, side, verb, *more):
+    """The answer of a command on one side of a case, as JSON."""
+    args = [one for one in case.args if one != NO_APART] if verb != "overlaps" else []
+    command = [sys.executable, "-c", "from agent3d.cli import main; raise SystemExit(main())", verb,
+               "--project", str(FOLDER), "--model", f"{case.name}.{side}", "--json", *args, *more]
+    if verb in ("ready", "disassemble", "picture", "strength"):
         command += ["--workers", "1"]
     with tempfile.TemporaryDirectory() as drawn:  # where picture writes
-        if case.command == "picture":  # it asks what the last full check said
-            subprocess.run([*command[:3], "check", "--project", str(FOLDER), "--model",
+        if verb == "picture":  # it asks what the last full ready said
+            subprocess.run([*command[:3], "ready", "--project", str(FOLDER), "--model",
                             f"{case.name}.{side}", "--workers", "1"], capture_output=True,
                            timeout=300, env={**os.environ, "OMP_NUM_THREADS": "1"})
             command += ["--out", os.path.join(drawn, "a.pdf")]
         run = subprocess.run(command, capture_output=True, text=True, timeout=300,
                              env={**os.environ, "OMP_NUM_THREADS": "1"})
-    if run.returncode and (case.command, run.returncode) not in (
-            ("picture", 2), ("check", 2), ("ready", 3), ("run", 3)):
+    if run.returncode and (verb, run.returncode) not in (
+            ("picture", 2), ("ready", 2), ("ready", 3), ("run", 3)):
         raise AssertionError(f"exit {run.returncode}: {run.stdout[-2000:]}{run.stderr[-2000:]}")
-    if case.command == "route":
-        return confirmed(case, side, json.loads(run.stdout))
-    return findings(case.command, json.loads(run.stdout))
+    return json.loads(run.stdout)
 
+
+def ask(case, side):
+    """What the command holds against the product; of `requests`, what `ready` says of the
+    requests and `overlaps` of the bodies where they stand (the request `assembled:closed`)."""
+    if case.command == "route":
+        return confirmed(case, side, call(case, side, "route"))
+    if case.command != "requests":
+        return findings(case.command, call(case, side, case.command))
+    answer = call(case, side, "ready")
+    found = findings("requests", answer)
+    if NO_APART in case.args:  # the sound ones touch what they slide along when taken apart
+        found = {one for one in found if not str(one[0]).startswith("apart:")}
+    for row in answer.get("findings", ()):
+        pair = re.match(r"(?:[\w.]+: )?(\S+) / (\S+): [\d.]+ mm3", row["what"])
+        if row["source"] == "overlaps" and pair:  # the request `assembled:`, as it was
+            found |= {("assembled:" + state, "blocked", frozenset(pair.groups()))
+                      for state in row["states"] or ["closed"]}
+    return found
 
 class Pairs(unittest.TestCase):
     """One test per pair; all the answers are asked at once, a few at a time."""
@@ -157,20 +173,10 @@ class Pairs(unittest.TestCase):
     def setUpClass(cls):
         cls.pool = ThreadPoolExecutor(8)
         cls.folder = tempfile.TemporaryDirectory()
-        cls.answers, cls.since = {}, {}
+        cls.answers = {}
         for case in cls.cases:
-            report = str(Path(cls.folder.name) / f"{case.name}.json")
-            keep = ("--report", report) if case.command == "check" else ()
-            cls.answers[case.name, "good"] = cls.pool.submit(ask, case, "good", *keep)
-            cls.answers[case.name, "bad"] = cls.pool.submit(ask, case, "bad")
-            if case.command == "check":
-                cls.since[case.name] = cls.pool.submit(cls.ask_since, case, report)
-
-    @classmethod
-    def ask_since(cls, case, report):
-        """The broken one by `--since` the sound one: nothing stale may stay."""
-        cls.answers[case.name, "good"].result()  # submitted earlier: no deadlock
-        return ask(case, "bad", "--since", report)
+            for side in ("good", "bad"):
+                cls.answers[case.name, side] = cls.pool.submit(ask, case, side)
 
     @classmethod
     def tearDownClass(cls):
@@ -178,9 +184,6 @@ class Pairs(unittest.TestCase):
         cls.folder.cleanup()
 
     def judge(self, case):
-        if case.command == "check":
-            self.assertEqual(self.since[case.name].result(), self.answers[case.name, "bad"].result(),
-                             "--since answers otherwise than a full run")
         good = self.answers[case.name, "good"].result()
         bad = self.answers[case.name, "bad"].result()
         # Something comes off first in any product, and most cases leave a body out

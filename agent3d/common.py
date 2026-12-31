@@ -8,8 +8,14 @@ from fnmatch import fnmatch
 
 from . import project
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal  # noqa: F401 (callers)
-from .checks import variants
+from .checks import runner, variants
+from .forking import WORKERS
 
+
+
+def options(args):
+    """What runner takes from the command line."""
+    return dict(workers=args.workers or WORKERS, timeout=args.timeout or runner.TIMEOUT)
 
 
 def build(module, args):

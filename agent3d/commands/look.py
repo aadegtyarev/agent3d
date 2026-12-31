@@ -10,16 +10,15 @@ from agent3d import fastening, journal, project
 from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.checks import runner
 from agent3d.checks.engine import what_is_wrong
-from agent3d.common import build, command_line, select
+from agent3d.common import build, command_line, options, select
 from agent3d.pictures import sheets_of
-from agent3d.commands.check import options
 from agent3d.commands.moves import state_of
 from agent3d.forking import forked, say
 from agent3d.scene import in_state
 
 NOT_FOR_MAKING = ("Sheets to compare a print with: no tolerances, sections or title block, "
                  "and not every size; each sheet and not_dimensioned say what is left out.")
-SEEN = ("To look at, not to judge: overlaps and gaps are answered by check. Curved "
+SEEN = ("To look at, not to judge: overlaps and gaps are answered by overlaps and ready. Curved "
         "surfaces are drawn by triangles.")
 
 
@@ -180,7 +179,7 @@ def picture(args):
 
 
 def _assembly(args, module):
-    """`picture --assembly`: the order of `check`, reversed, as pictures."""
+    """`picture --assembly`: the order of taking apart, reversed, as pictures."""
     from agent3d.visual import booklet, model
     for option, flag in (("view", "--from"), ("cut", "--cut"), ("body", "--body"),
                          ("hide", "--hide"), ("problem", "--problem"), ("sheet", "--sheet"),
@@ -215,23 +214,20 @@ def _assembly(args, module):
 
 def _printable(args, requests, record):
     """What is not settled about the product, {} when its instruction may be
-    printed: the order itself and the last full check of this version of the
+    printed: the order itself and the last full ready of this version of the
     model. A refusal unless --draft asks for it anyway."""
     from agent3d.visual import findings
     if not record["steps"] and not record["stuck"]:
         raise Refusal(BAD_REQUEST, "nothing to assemble: the state holds one body")
-    order, checked = findings.unsettled(record), journal.last_check(args)
-    failed = {} if checked == "passed" else {"check": [
-        "the last full check of this version of the model is "
+    order, checked = findings.unsettled(record), journal.last_ready(args)
+    failed = {} if checked == "passed" else {"ready": [
+        "the last full ready of this version of the model is "
         f"{checked if checked in ('missing', 'outdated') else f'not passed: {checked} findings'}"]}
     if (order or failed) and not args.draft:
-        state = record["state"]
-        asked = [name for name, request in requests.items() if name.startswith(project.APART)
-                 and state in (request["state"], *request["stands_for"])]
-        about = [command_line(args, "check", ("--request", asked[0])) if asked else
-                 command_line(args, "disassemble", ("--state", state))] if order else []
         raise Refusal(BAD_REQUEST, "not good to print: settle these first", **failed, **order,
-                      next=[*([command_line(args, "check")] if failed else []), *about])
+                      next=[*([command_line(args, "ready")] if failed else []),
+                            *([command_line(args, "disassemble", ("--state", record["state"]))]
+                              if order else [])])
     return {**failed, **order}
 
 
@@ -347,7 +343,7 @@ def _over(args, scene, states, requests, drawn, name):
 
 
 def _orders(args, scene, states, requests, name):
-    """The apart: answers of the state shown, or of the states that `check` asks
+    """The apart: answers of the state shown, or of the states that `ready` asks
     about: the same answers, from what it kept."""
     asked = {key: one for key, one in requests.items() if key.startswith(project.APART)}
     if name and project.APART + name not in asked:  # a state that holds less

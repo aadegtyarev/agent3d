@@ -11,7 +11,7 @@ from agent3d.checks.apart import answer, disassemble
 from agent3d.checks.engine import _mates
 from agent3d.checks.runner import _fingerprint
 from agent3d.checks.tilted import Tilted as Frames
-from agent3d.commands.check import _problems
+from agent3d.commands.requests import _problems
 from agent3d.project import _apart, declared
 from agent3d.checks.pairs import Kept, Pairs
 from agent3d.boxes import AXES

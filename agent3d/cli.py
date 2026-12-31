@@ -8,7 +8,7 @@ import sys
 
 from agent3d import journal, project
 from agent3d.answer import BAD_REQUEST, PLATFORM, Refusal, emit, run_command
-from agent3d.commands import ask, check, export, look, moves, printing, ready, route, slicing
+from agent3d.commands import ask, challenge, export, look, moves, printing, ready, route, slicing
 from agent3d.options import GONE_COMMANDS, add, add_common, former
 from agent3d.strength import cli as strength
 
@@ -17,7 +17,7 @@ GROUPS = {"Ask": ("init", "overlaps", "sweep", "near", "section", "holes", "scre
                   "fit"),
           "Look": ("list", "picture", "view", "board"),
           "Before printing": ("ready",),
-          "Check": ("check", "sight", "stack", "disassemble", "rest", "drop"),
+          "Check": ("sight", "stack", "disassemble", "rest", "drop"),
           "Calculate": ("run", "strength", "heat", "route"),
           "Print": ("challenge", "drawings", "printing", "parts", "slice"),
           "Hand over": ("export",)}
@@ -55,8 +55,8 @@ COMMANDS = {
     "fit": (ask.fit, "does a box (a plug, a card) pass along a way from a point",
             ("size", "--at", "--along", "--mm", "--state"), "cassette",
             ("4x4x4 --at 10,5,3 --along +X --mm 30 --state with_stop",)),
-    "ready": (ready.ready, "the run before printing: only what is found, and what was not checked",
-              ("--state",), "cassette", ("", "--json")),
+    "ready": (ready.ready, "the gate before printing, once the changes are done: only what is found, and what was not checked",
+              ("--state", "--report"), "cassette", ("", "--json", "--report ready.json")),
     "run": (ready.run, "one body, nothing to declare: stress (a cut), fem (stress, strain), skin_heat (a closed case); the project's plugins/*.py",
             ("task", "--state"), "cassette",
             ("--state with_stop", "--state with_stop narrow --help", "--state with_stop narrow 2")),
@@ -73,9 +73,6 @@ COMMANDS = {
     "board": (look.board, "what is on a KiCad board: components, fields, nets, heights",
               ("--pcb", "--models", "--library"), "kicad-board",
               ("--pcb board.kicad_pcb", "--pcb board.kicad_pcb --json")),
-    "check": (check.check, "can the product be assembled and serviced (ready is the run before printing)",
-              ("--request", "--report", "--since", "--stage"), "cassette",
-              ("", "--request 'drawer+X*'", "--report checks.json")),
     "sight": (moves.sight, "is a field of view free, and where does its spot lie on the floor",
               ("--sight", "--state"), "rounded", ("", "--sight eye --json")),
     "stack": (moves.stack, "do the deviations of the parts add up to a jam or a rattle",
@@ -99,7 +96,7 @@ COMMANDS = {
                "--out"), "warm-box",
               ("--end board@80,35,11,+X --end battery@90,35,11,-X --diameter-mm 2",
                "--end board@80,35,11,+X --end=130,40,20 --diameter-mm 2 --out way.png")),
-    "challenge": (check.challenge, "doubt the clear and at_risk answers by a second calculation",
+    "challenge": (challenge.challenge, "doubt the clear and at_risk answers by a second calculation",
                   ("--request",), "rounded", ("", "--request battery")),
     "drawings": (look.drawings, "write a dimensioned SVG drawing of every printed body",
                ("--body", "--out", "--page"), "rounded", ("", "--body lid --out lid")),
@@ -123,7 +120,9 @@ def start():
     for group, names in GROUPS.items():
         lines.append(f"{group}:")
         lines += [f"  {name:12} {COMMANDS[name][1]}" for name in names]
-    lines += ["", "Begin with:", "  agent3d init", "  agent3d list", "  agent3d picture", "  agent3d ready", "",
+    lines += ["", "Work order:", "  agent3d init (a new project) or agent3d list, then agent3d picture",
+              "  after each edit: the question of what changed, a command of Ask (seconds)",
+              "  once the changes are done: agent3d ready (minutes); again after the fixes", "",
               "Help of a command: agent3d COMMAND --help", project.GUIDE]
     return "\n".join(lines) + "\n"
 

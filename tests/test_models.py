@@ -68,7 +68,7 @@ class _Project(unittest.TestCase):
         self.folder = Path(temp.name)
         (self.folder / "model3d.py").write_text(self.source)
 
-    def run_command(self, *args, command="check"):
+    def run_command(self, *args, command="ready"):
         done = subprocess.run(
             [sys.executable, "-B", "-m", "agent3d.cli", command, "--project",
              str(self.folder / "model3d.py"), *args],
@@ -84,36 +84,19 @@ class OneBuild(_Project):
     source = CONCEPTS
     params = ("--params", '{"concept": "kroha4"}')
 
-    def test_run_all_and_a_request_answer_about_the_same_build(self):
+    def test_the_report_is_of_the_build_of_params(self):
         report = str(self.folder / "r.json")
-        code, run = self.run_command(*self.params, "--report", report)
-        _, one = self.run_command(*self.params, "--request", "assembled:assembled")
-        self.assertEqual(code, 0)
-        for out in (run, one, self.read(report)):
-            self.assertEqual((out["model"], out["params"]),
-                             ("pet-kroha4", {"concept": "kroha4"}))
-        self.assertNotIn("assembly", run)
+        self.run_command(*self.params, "--report", report, "--json")
+        out = self.read(report)
+        self.assertEqual((out["model"], out["params"]), ("pet-kroha4", {"concept": "kroha4"}))
         self.assertEqual(self.run_command(*self.params, command="list")[1]["model"], "pet-kroha4")
 
-    def test_an_earlier_report_of_other_params(self):
-        report = str(self.folder / "r.json")
-        self.run_command("--report", report)
-        code, out = self.run_command(*self.params, "--since", report)
-        self.assertEqual(code, 2)
-        self.assertIn("is of the model", out["reason"])
-        # The same name: the changed body is computed again, not carried over.
-        code, out = self.run_command("--params", '{"gap": 5}', "--since", report)
-        self.assertEqual((out["checked"], out["results"], out["compared_with_params"]),
-                         (2, {"apart:assembled": "unknown", "assembled:assembled": "blocked"},
-                          "default build"))
-
     def test_a_variant_is_applied_to_the_build(self):
-        _, out = self.run_command("--params", '{"gap": 16}', "--variant", "closer")
-        self.assertEqual((out["variant"], out["results"]),
-                         ("closer", {"apart:assembled": "clear", "assembled:assembled": "clear"}))
-        _, out = self.run_command("--variant", "closer")
-        self.assertEqual(out["results"], {"apart:assembled": "unknown",
-                                          "assembled:assembled": "blocked"})
+        _, out = self.run_command("--params", '{"gap": 16}', "--variant", "closer", "--json")
+        self.assertEqual(out["requests"], [])
+        _, out = self.run_command("--variant", "closer", "--json")
+        self.assertEqual([(row["request"], row["result"]) for row in out["requests"]],
+                         [("apart:assembled", "unknown")])
 
     def test_every_command_takes_the_variant_and_answers_of_it(self):
         for command in ("list", "disassemble"):
@@ -161,13 +144,13 @@ def load():
 
     def said(self, source):
         (self.folder / "model3d.py").write_text(source)
-        done = subprocess.run([sys.executable, "-B", "-m", "agent3d.cli", "check", "--project",
-                               str(self.folder)], capture_output=True, text=True, cwd=ROOT)
+        done = subprocess.run([sys.executable, "-B", "-m", "agent3d.cli", "ready", "--json",
+                               "--project", str(self.folder)], capture_output=True, text=True, cwd=ROOT)
         return json.loads(done.stdout), done.stderr
 
     def test_a_body_in_no_state_is_named(self):
         self.assertEqual(self.said(self.source)[0]["never_installed"], ["lid"])
-        self.assertNotIn("never_installed", self.said(self.source.replace('("a",)', '("a", "lid")'))[0])
+        self.assertEqual(self.said(self.source.replace('("a",)', '("a", "lid")'))[0]["never_installed"], [])
 
     def test_a_model_drawn_long_without_build_is_told_of_it(self):
         slow = self.source.replace("    parts =", "    import time; time.sleep(3.1)\n    parts =")
@@ -180,7 +163,7 @@ def load():
         out, noise = self.said(self.source.replace("    parts =", "    1 / 0\n    parts ="))
         self.assertIn("ZeroDivisionError", out["reason"])
         self.assertIn("1 / 0", noise)
-        self.assertNotIn("commands/check.py", noise)
+        self.assertNotIn("commands/ready.py", noise)
         for wrong, seen in (("raise RuntimeError('outer') from ValueError('inner')", ("inner", "outer")),
                             ("raise RuntimeError('a') from KeyError('b')", ("'b'", "from KeyError")),
                             ("1 +", ("model3d.py", "1 +")), ("import nonesuch", ("nonesuch",))):
@@ -188,7 +171,7 @@ def load():
             self.assertIn("reason", out)
             for text in seen:
                 self.assertIn(text, noise)
-            self.assertNotIn("commands/check.py", noise)
+            self.assertNotIn("commands/ready.py", noise)
         out, _ = self.said(self.source.replace("5, 6)", '5, 6), body=Body(process="resin")'))
         self.assertIn("allowed: ['filament']", out["reason"])
         self.assertIn("tol_mm", out["reason"])
@@ -215,9 +198,10 @@ def load():
 """
 
     def test_a_base_in_a_scene_of_a_request_is_listed(self):
-        _, out = self.run_command()
-        self.assertEqual(out["results"]["off"], "clear")
-        self.assertEqual([row["why"] for row in out["declared_bases"]], ["the rib holds them"])
+        report = str(self.folder / "r.json")
+        self.run_command("--report", report)
+        self.assertEqual([row["why"] for row in self.read(report)["declared_bases"]],
+                         ["the rib holds them"])
 
     def test_a_cut_says_what_is_seen(self):
         _, out = self.run_command("--cut", "Y=5", "--from", "front", "--out",
@@ -229,34 +213,18 @@ class SeveralModels(_Project):
     """Issue 5: MODELS in place of load()."""
     source = MODELS
 
-    def test_all_models_one_after_another_with_a_folder_of_reports(self):
-        folder = self.folder / "reports"
-        code, out = self.run_command("--report", str(folder))
-        self.assertEqual((code, out["failed"], [(row["model"], row["result"]) for row in out["problems"]]),
-                         (2, ["broken"], [("broken", "failed"), ("bad", "blocked"), ("bad", "unknown")]))
-        models = {row["model"]: row for row in out["models"]}
-        self.assertEqual((models["good"]["clear"], models["good"]["bodies"]), (2, 2))
-        self.assertEqual((models["bad"]["blocked"], models["bad"]["unknown"]), (1, 1))
-        self.assertIn("no drawing", out["problems"][0]["what"]["reason"])
-        self.assertEqual(out["changes"], [])  # nothing to compare with
-        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["bad.json", "good.json"])
-        (folder / "good.json").rename(self.folder / "kept.json")
-        code, out = self.run_command("--since", str(folder))
-        self.assertEqual((out["changes"], out["notes"]["good"]["no_earlier_report"]), ([], True))
-        self.assertEqual(self.read(folder / "bad.json")["model_name"], "bad")
-
-    def test_the_old_report_of_a_model_that_fails_is_set_aside(self):
-        folder = self.folder / "reports"
-        folder.mkdir()
-        (folder / "broken.json").write_text("{}")
-        _, out = self.run_command("--report", str(folder))
-        self.assertEqual(out["notes"]["broken"]["old_report"], str(folder / "broken.json.old"))
-        self.assertFalse((folder / "broken.json").exists())
+    def test_all_models_one_after_another_and_one_that_fails_is_a_finding(self):
+        code, out = self.run_command("--json")
+        self.assertEqual(code, 3)
+        self.assertEqual([(row["model"], row["request"], row["result"]) for row in out["requests"]],
+                         [("bad", "apart:s", "unknown")])
+        self.assertIn("broken: not built: KeyError: 'no drawing'",
+                      [row["what"] for row in out["findings"] if row["source"] == "model"][0])
+        self.assertTrue(any(row["what"].startswith("bad: overlaps: ") or row["what"].startswith("bad: a / b")
+                            for row in out["findings"]), out["findings"])
 
     def test_what_is_refused_before_any_model_runs(self):
-        (self.folder / "file").write_text("x")
-        for args, reason in ((("--report", str(self.folder / "file")), "is a file"),
-                             (("--request", "x"), "--request is of one model"),
+        for args, reason in ((("--report", str(self.folder / "r.json")), "--report is of one model"),
                              (("--variant", "v"), "--variant is of one model")):
             with self.subTest(reason):
                 code, out = self.run_command(*args)
@@ -278,17 +246,17 @@ class SeveralModels(_Project):
             with self.subTest(models):
                 (self.folder / "model3d.py").write_text(
                     MODELS + f"from functools import partial\nMODELS = {models}\n")
-                self.assertEqual(self.run_command()[0], 0)
+                self.assertEqual(self.run_command()[0], 3)  # nothing holds a and b
 
     def test_the_exit_code_of_models_that_build(self):
         (self.folder / "model3d.py").write_text(MODELS.replace(', "broken": broken', ""))
-        code, out = self.run_command()
-        self.assertEqual((code, out["failed"]), (0, []))
+        code, out = self.run_command("--json")
+        self.assertEqual(code, 3)  # `bad` overlaps
+        self.assertNotIn("model", [row["source"] for row in out["findings"]])
 
     def test_one_model_by_name(self):
-        code, out = self.run_command("--model", "bad")
-        self.assertEqual((code, out["model"], out["results"]),
-                         (0, "pet-bad", {"apart:s": "unknown", "assembled:s": "blocked"}))
+        code, out = self.run_command("--model", "bad", "--json")
+        self.assertEqual((code, [row["request"] for row in out["requests"]]), (3, ["apart:s"]))
         self.assertEqual(self.run_command("--model", "good", command="disassemble")[0], 0)
         for command, file in (("picture", "p.png"), ("view", "v.html")):
             with self.subTest(command):
@@ -297,34 +265,25 @@ class SeveralModels(_Project):
                 self.assertEqual((code, out["model"], out["model_name"]),
                                  (0, "pet-bad", "bad"))
 
-    def test_one_model_reads_and_writes_its_file_in_a_folder_of_reports(self):
-        folder = self.folder / "reports"  # not made yet: a path without .json is a folder
-        self.assertEqual(self.run_command("--report", str(folder))[0], 2)  # all, one does not build
-        self.assertTrue((folder / "good.json").exists())
-        code, out = self.run_command("--model", "good", "--since", str(folder),
-                                     "--report", str(folder))
-        self.assertEqual((code, out["model_name"], out["carried_over"] > 0), (0, "good", True))
-        fresh = self.folder / "other"
-        code, out = self.run_command("--model", "bad", "--since", str(fresh), "--report", str(fresh))
-        self.assertEqual((code, out["carried_over"]), (0, 0))  # no file there yet: computed whole
-        self.assertTrue((fresh / "bad.json").exists())
+    def test_one_model_writes_its_report(self):
+        report = self.folder / "good.json"
+        self.assertEqual(self.run_command("--model", "good", "--report", str(report))[0], 3)
+        self.assertEqual(self.read(report)["model_name"], "good")
 
     def test_what_needs_a_model_says_their_names(self):
         for args, command, expected in (
-                (("--request", "assembled:s"), "check", 2),
                 ((), "rest", 2),
                 ((), "picture", 2),
                 (("--case", "c"), "strength", 2),
                 (("--model", "nope"), "list", 1),
-                (("--model", "nope"), "check", 1),
+                (("--model", "nope"), "ready", 1),
                 (("--model", "nope"), "strength", 1)):
             with self.subTest(args=args, command=command):
                 code, out = self.run_command(*args, command=command)
                 self.assertEqual((code, out["models"]), (expected, ["bad", "broken", "good"]))
         code, out = self.run_command("--params", '{"x": 1}')
         self.assertEqual(code, 2)
-        self.assertIn("MODELS", out["reason"])
-        self.assertEqual(self.run_command("--since", "no-such")[0], 2)
+        self.assertIn("--params is of one model", out["reason"])
 
     def test_load_and_models_together_are_refused(self):
         (self.folder / "model3d.py").write_text(MODELS + "\ndef load():\n    pass\n")

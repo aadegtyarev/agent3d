@@ -100,10 +100,8 @@ class Options(unittest.TestCase):
 
     def test_a_former_name_says_what_to_type(self):
         folder = ROOT / "examples/cassette"
-        for line, expected in (("check --run-all", "leave it out"),
-                               ("check --pattern 'd*'", "--request PATTERN"),
+        for line, expected in (("check --run-all", "check is now ready"),
                                ("picture --only body", "--body PATTERN"),
-                               ("check --list", "agent3d list"),
                                ("strength --list", "agent3d list"),
                                ("rest empty", "--state empty"),
                                ("disassemble with_stop", "--state with_stop"),
@@ -116,10 +114,10 @@ class Options(unittest.TestCase):
 
 
 class Start(unittest.TestCase):
-    def test_a_check_in_a_fresh_process_answers(self):
-        done = agent3d(copy_of(self, "cassette"), ["check"])
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("summary", json.loads(done.stdout))
+    def test_a_ready_in_a_fresh_process_answers(self):
+        done = agent3d(copy_of(self, "cassette"), ["ready"])
+        self.assertEqual(done.returncode, 3, done.stderr)
+        self.assertIn("findings", json.loads(done.stdout))
 
     def test_alone_and_help_print_the_start(self):
         for words in ([], ["--help"]):
@@ -144,9 +142,8 @@ class Examples(unittest.TestCase):
                     self.assertIn(done.returncode, (0, 3), done.stdout + done.stderr)
 
     def test_the_text_shows_every_scalar_of_the_json(self):
-        for example, line in (("cassette", "list"),  # check is said shorter, --request too: its JSON is whole
+        for example, line in (("cassette", "list"),
                               ("cassette", "disassemble --state with_stop"),
-                              ("cassette", "check --run-all"),
                               ("rounded", "rest"), ("rounded", "challenge"), ("rounded", "drawings"),
                               ("rounded", "picture"), ("rounded", "view"),
                               # carried over: two solutions differ a little
@@ -166,13 +163,13 @@ class Examples(unittest.TestCase):
                 self.assertNotIn("\x1b", shown)
 
     def test_the_answer_of_the_cassette_fits_a_screen(self):
-        done = run(copy_of(self, "cassette"), ["check", "--text"])
+        done = run(copy_of(self, "cassette"), ["ready", "--text"])
         self.assertLessEqual(len(done.stdout.splitlines()), 27)
 
     def test_what_next_suggests_runs(self):
         folder = copy_of(self, "cassette")
         tried = []
-        for line in ("check", "check --params '{\"tab_mm\": 8}'", "rest"):
+        for line in ("rest",):
             record = json.loads(run(folder, shlex.split(line)).stdout)
             self.assertLessEqual(len(record["next"]), 3)
             for command in record["next"]:
@@ -181,7 +178,7 @@ class Examples(unittest.TestCase):
                 done = run(folder, words[1:])
                 self.assertIn(done.returncode, (0, 3), command + done.stdout + done.stderr)
                 tried.append(words[1])
-        self.assertEqual(sorted(set(tried)), ["check", "picture", "rest"])
+        self.assertEqual(sorted(set(tried)), ["rest"])
 
 
 # A tray slides 50 mm past a post, 0.1 mm away from it.
@@ -254,18 +251,6 @@ class Answers(unittest.TestCase):
         self.assertEqual(out["without_faults"], ["-slide"])
         self.assertIn("assembled:all", out["not_challenged"])
 
-    def test_no_challenge_without_something_to_compare(self):
-        far = SLIDE.replace("5.1, 8", "25, 28")
-        self.assertNotIn("next", answer(project(self, far), "check")[1])
-
-    def test_the_next_commands_of_a_blocked_variant_are_about_it(self):
-        folder = project(self)
-        ready = answer(folder, "check --variant near")[1]["next"]
-        self.assertTrue(ready and all("--variant near" in one for one in ready), ready)
-        self.assertIn("--problem=-slide", ready[0])
-        for one in ready:
-            self.assertEqual(run(folder, shlex.split(one)[1:]).returncode, 0, one)
-
     def test_no_declared_case_is_said_and_every_load_is_listed(self):
         self.assertIn("no case", answer(project(self), "strength")[1]["note"])
         folder = copy_of(self, "beam")
@@ -302,7 +287,7 @@ def load():
 
 
 class SmallerState(unittest.TestCase):
-    def test_view_shows_a_state_that_check_does_not_take_apart(self):
+    def test_view_shows_a_state_that_ready_does_not_take_apart(self):
         folder = project(self, TWO_STATES)
         done = run(folder, ["view", "--state", "bare", "--out", "v.html"])
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)

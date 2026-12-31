@@ -681,7 +681,6 @@ class Several(unittest.TestCase):
 class Access(unittest.TestCase):
     def test_ready_says_what_check_says_of_the_screwdriver(self):
         folder = str(model_file(self, ACCESS))
-        self.assertIn("in the way of the screwdriver", say("check", "--project", folder)[1])
         code, text = say("ready", "--project", folder)
         self.assertEqual(code, 3, text)
         self.assertRegex(text, r"ways: .*screw s.*in the way of the screwdriver")

@@ -273,11 +273,10 @@ class Commands(unittest.TestCase):
                 main([*words, "--project", folder, "--json"])
             return json.loads(out.getvalue())
 
-    def test_check(self):
-        answer = self.ask("check")
-        self.assertEqual(answer["summary"], {"clear": 4})
+    def test_ready(self):
+        answer = self.ask("ready")
+        self.assertEqual(answer["requests"], [])
         self.assertEqual([one["buy_mm"] for one in answer["wires"]], [60, 60])
-        self.assertIn("A wire is a stiff tube", answer["limitation"])
 
     def test_disassemble_ignores_wires(self):
         answer = self.ask("disassemble")

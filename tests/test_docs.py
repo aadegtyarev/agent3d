@@ -16,6 +16,8 @@ import agent3d
 from agent3d import cli
 from agent3d.options import GONE, OPTIONS
 
+HISTORY = {"--stage": 0, "--run-all": 0, "--pattern": 0}
+"""options of `check` that the updates tell of"""
 ROOT = Path(__file__).resolve().parents[1]
 ENTRY = ROOT / "agent3d/project-guide.md"
 PAGES = [ENTRY, *sorted((ROOT / "agent3d/guide").glob("*.md")), ROOT / "README.md"]
@@ -68,6 +70,8 @@ def commands(path):
             line = line.split("|")[-2]  # the column of the current names
         found += re.findall(r"`((?:uv run )?agent3d [^`]*)`", line)
     found = [line.removeprefix("uv run ") for line in found]
+    if path.name == "updates.md":  # the history names the command that is gone
+        found = [line for line in found if not line.startswith("agent3d check")]
     return [line for line in found if line.startswith("agent3d ") and "…" not in line and "COMMAND" not in line]
 
 
@@ -101,7 +105,7 @@ class Documents(unittest.TestCase):
     def test_every_option_named_in_the_text_exists(self):
         for path in PAGES:
             # The updates name the options that are gone.
-            known = {*OPTIONS, "--help", *(GONE if path.name == "updates.md" else ())}
+            known = {*OPTIONS, "--help", *({*GONE, *HISTORY} if path.name == "updates.md" else ())}
             for flag in re.findall(r"`(--[a-z][\w-]*)", "\n".join(split(path)[0])):
                 with self.subTest(page=path.name, option=flag):
                     self.assertIn(flag, known)
@@ -124,22 +128,23 @@ class Documents(unittest.TestCase):
         # The product of STEP files, the falling block, the cart of the export, the cup on a
         # cushion, the two models, the cart with a sensor, the box of the chain, the
         # beam, the lamp with its wires.
-        expected = [{"clear": 8}, {"clear": 2}, {"clear": 2}, {"clear": 5},
-                    {"clear": 2, "blocked": 1, "unknown": 1},
-                    {"clear": 2}, {"at_risk": 1, "clear": 1}, {"clear": 1},
-                    {"clear": 3, "at_risk": 1, "blocked": 1}]
+        expected = [[], [], [], [], [("tight", "apart:closed", "unknown")], [],
+                    [(None, "apart:closed", "at_risk")], [],
+                    [(None, "wire:led_lead", "blocked"), (None, "wire:battery_lead", "at_risk")]]
         self.assertEqual(len(files), len(expected))
-        for code, summary in zip(files, expected):
+        for code, rows in zip(files, expected):
             with self.subTest(code.splitlines()[0]), tempfile.TemporaryDirectory() as folder:
                 Path(folder, "model3d.py").write_text(code, encoding="utf-8")
                 if "import_step" in code:
                     step_files(Path(folder, "bodies"))
-                run = subprocess.run([sys.executable, "-m", "agent3d.cli", "check",
+                run = subprocess.run([sys.executable, "-m", "agent3d.cli", "ready", "--json",
                                       "--project", folder], capture_output=True, encoding="utf-8",
                                      cwd=ROOT)
-                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertIn(run.returncode, (0, 3), run.stdout + run.stderr)
                 answer = json.loads(run.stdout)
-                self.assertEqual((answer["summary"], answer.get("failed", [])), (summary, []))
+                self.assertEqual([(row.get("model"), row["request"], row["result"])
+                                  for row in answer["requests"]], rows)
+                self.assertNotIn("model", [row["source"] for row in answer["findings"]])
                 if "chains=" in code:
                     stack = subprocess.run(
                         [sys.executable, "-m", "agent3d.cli", "stack", "--project", folder],

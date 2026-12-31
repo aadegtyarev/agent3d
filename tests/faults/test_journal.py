@@ -1,4 +1,4 @@
-"""Faults: what `check` says was run. A model edited after a passed run is not
+"""Faults: what `ready` says was run. A model edited after a passed run is not
 shown as passed, a run of a part is not shown as a full one."""
 import io
 import json
@@ -36,11 +36,11 @@ class Project(unittest.TestCase):
         out = io.StringIO()
         with redirect_stdout(out):
             code = main([*command, "--project", str(self.folder), "--json"])
-        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn(code, (0, 3), out.getvalue())
         return json.loads(out.getvalue())
 
     def checks(self):
-        return self.ask("check", "--workers", "1")["checks"]
+        return self.ask("ready", "--workers", "1")["checks"]
 
 
 class Faults(Project):

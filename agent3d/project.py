@@ -88,7 +88,7 @@ def _entry_problem(module):
 
 
 def _skipped(module):
-    """What is wrong with NOT_NEEDED = {check: why the product does not need it}."""
+    """What is wrong with NOT_NEEDED = {command: why the product does not need it}."""
     given, names = getattr(module, "NOT_NEEDED", {}), journal.CHECKS
     if isinstance(given, dict) and all(name in names and isinstance(why, str) and why.strip()
                                        for name, why in given.items()):

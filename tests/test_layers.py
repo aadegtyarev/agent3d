@@ -112,7 +112,7 @@ class Layers(unittest.TestCase):
         cls.checks = cls.folder / "check.json"
         cls.solved = cls.run_command("strength", "--mesh-mm", "5", "--fields", str(cls.npz),
                                      "--report", str(cls.report))[1]
-        cls.run_command("check", "--report", str(cls.checks))
+        cls.run_command("ready", "--report", str(cls.checks))
 
     @classmethod
     def write_model(cls, text):
@@ -179,7 +179,7 @@ class Layers(unittest.TestCase):
         self.write_model(SHUT)
         self.addCleanup(self.write_model, MODEL)
         report = str(self.folder / "shut.json")
-        self.run_command("check", "--report", report)
+        self.run_command("ready", "--report", report)
         _, data = self.view("--show", report)
         accepted, = [one for one in data["findings"] if one["result"] == "accepted"]
         self.assertIn("a sliding fit", accepted["text"])

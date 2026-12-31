@@ -403,12 +403,11 @@ class Listing(Folder):
 
 class Example(unittest.TestCase):
     def test_the_example_project_passes(self):
-        run = subprocess.run([sys.executable, "-m", "agent3d.cli", "check", "--project",
+        run = subprocess.run([sys.executable, "-m", "agent3d.cli", "ready", "--json", "--project",
                               "examples/kicad-board"], capture_output=True, encoding="utf-8",
                              cwd=ROOT)
         answer = json.loads(run.stdout)
-        self.assertEqual((answer["summary"], answer.get("not_held")), ({"clear": 2}, None),
-                         run.stdout + run.stderr)
+        self.assertEqual((answer["requests"], answer["not_held"]), ([], []), run.stdout + run.stderr)
 
 
 class Heat(unittest.TestCase):

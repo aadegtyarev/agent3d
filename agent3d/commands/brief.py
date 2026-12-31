@@ -1,5 +1,5 @@
-"""The answer of `check` as a person reads it: one line per fault, not per
-request that meets it, the most harmful first. --json keeps every row."""
+"""The problems of the requests as a person reads them in `ready`: one line per fault, not per
+request that meets it, the most harmful first."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from agent3d.checks.apart import NOT_SEARCHED
@@ -9,48 +9,8 @@ GAPS = 4  # thin gaps are many and do the least harm: the narrowest are named
 SAME_MM3 = 0.02  # of an overlap: one this near, of the same pair, is the same fault
 
 
-def brief(record):
-    """The record with its long lists as lines."""
-    out = dict(record)
-    if "details" in out:  # asked for with --request: the rows above tell it, --json has it whole
-        out["details"] = "left out of the text, --json has the whole evidence"
-    if out.get("problems"):
-        out["problems"] = lines(out["problems"])
-    if rows := out.get("measure_first"):  # the most useful first
-        said = ", ".join(row["body"] + (f" ({scalar(row['gap_mm'])} to {row['towards_body']})"
-                                        if "gap_mm" in row else "") for row in rows)
-        out["measure_first"] = [f"{len(rows)} bodies: {said}. --json says what each helps"]
-    if rows := out.get("not_held"):
-        parts = ", ".join(_model(row) + "+".join(row["bodies"]) for row in rows)
-        out["not_held"] = [f"{len(rows)} with a free way and nothing declared holding "
-                           f"them: {parts}"]
-    if declared := _declared(out.pop("declared_overlaps", []), out.pop("snapped", [])):
-        head = ("project", "model", "model_name", "summary")  # before the faults
-        out = {**{key: out[key] for key in head if key in out},
-               "declared_overlaps": declared, **out}
-    return out
-
-
 def _model(row):
     return f"{row['model']} " if row.get("model") else ""
-
-
-def _declared(standing, parted):
-    """A line per declaration: the pairs, how deep, and the question. A snap is
-    said again only when the way out takes it deeper than it stands."""
-    pair = lambda row: (_model(row), frozenset(row["bodies"]))
-    stands = {pair(row): row.get("depth_mm") or 0 for row in standing}
-    parted = [dict(row, declared="snaps") for row in parted
-              if (row.get("depth_mm") or 0) > stands.get(pair(row), -1)]
-    lines = {}
-    for row in [*standing, *parted]:
-        mm = "" if row.get("depth_mm") is None else f"{scalar(row['depth_mm'])} mm deep "
-        where = (f"{scalar(row['overlap_mm3'])} mm3 where they stand" if "overlap_mm3" in row
-                 else "parted by hand on the way out")
-        said = (f"{mm}{where}, declared {row['declared']} ({row['why']})"
-                + _clears(row) + (f": {row['ask']}" if row.get("ask") else ""))
-        lines.setdefault(said, []).append(_model(row) + " / ".join(row["bodies"]))
-    return [f"{', '.join(pairs)}: {said}" for said, pairs in lines.items()]
 
 
 def _clears(row):

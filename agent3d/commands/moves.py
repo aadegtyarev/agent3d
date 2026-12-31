@@ -9,9 +9,8 @@ from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.boxes import is_number, unit
 from agent3d.checks.clearance import declared_bases
 from agent3d.checks.apart import disassemble as take_apart
-from agent3d.common import build, command_line, select
+from agent3d.common import build, command_line, options, select
 from agent3d.operation import is_axis
-from agent3d.commands.check import options
 from agent3d.scene import in_state
 
 AT_REST = ("Slow tipping without a push or momentum: the bodies of the state as one rigid "

@@ -24,7 +24,7 @@ OPTIONS = {
     "--params": dict(metavar="JSON", help="another build of the model, for example "
                                           "'{\"RI\": 90}' (needs assemble() in model3d.py)"),
     "--variant": dict(metavar="NAME", help="a what-if question of the project (VARIANTS): the "
-                                           "build with its edits; check compares the two"),
+                                           "build with its edits"),
     "--state": dict(metavar="NAME", help="a state of the project; left out: the only one. With "
                                          "several, every body is drawn or asked about"),
     "--body": dict(REPEATED, metavar="PATTERN",
@@ -44,21 +44,19 @@ OPTIONS = {
                    help="case of loading or pattern; may be repeated"),
     "--out": dict(metavar="PATH", help="where to write (default: a name made of the model, in "
                                        "the current folder)"),
-    "--stage": dict(choices=["look", "layout"],
-                    help="how far the design is: look (only what overlaps where it stands), "
-                         "layout (also the requests of the project, wires, screws); left "
-                         "out: everything, whether it comes apart included"),
     "--report": dict(type=Path, metavar="FILE",
-                     help="write the run to this JSON file; an earlier run in it is compared "
-                          "first (all MODELS: a folder; with --model a folder, or a path not ending in .json, is FOLDER/NAME.json)"),
+                     help="write the run to this JSON file (ready: what view --show and picture "
+                          "--problem read; strength: an earlier run in it is compared first; "
+                          "all MODELS: a folder; with --model a folder, or a path not ending "
+                          "in .json, is FOLDER/NAME.json)"),
     "--since": dict(type=Path, metavar="FILE",
                     help="an earlier report: compute only what changed since it "
                          "(all MODELS: its folder; with --model a folder, or a path not ending in .json, is FOLDER/NAME.json)"),
     "--workers": dict(type=int, metavar="N",
                       help="parallel processes (default: up to 8; strength 1, a large body "
-                           "takes gigabytes); used by check, challenge, disassemble, strength"),
+                           "takes gigabytes); used by ready, challenge, disassemble, strength"),
     "--timeout": dict(type=float, metavar="SECONDS",
-                      help="how long a run may take (default 900); used by check, challenge, "
+                      help="how long a run may take (default 900); used by ready, challenge, "
                            "disassemble; export: each convex decomposition (default 120)"),
     "--from": dict(REPEATED, dest="view", metavar="VIEW",
                    help='front, back, left, right, top, bottom, iso (default) or '
@@ -67,12 +65,12 @@ OPTIONS = {
                      help="the stress fields (.npz): strength writes it, picture and view "
                           "draw it"),
     "--show": dict(REPEATED, type=Path, metavar="FILE",
-                   help="view: a report to show on the model: check --report, strength "
+                   help="view: a report to show on the model: ready --report, strength "
                         "--report, or the output of disassemble or heat --json; may be "
                         "repeated"),
     "--assembly": dict(action="store_true",
                        help="draw the order of assembly to print (.pdf); only of a "
-                            "product that check calls good to print"),
+                            "product that ready finds nothing in"),
     "--draft": dict(action="store_true",
                     help="--assembly of a product not good to print: every page says DRAFT"),
     "--sheet": dict(REPEATED, metavar="PATTERN",
@@ -131,12 +129,10 @@ WHICH_BUILD = ("--project", "--model", "--params", "--variant")
 RUNNING = ("--workers", "--timeout")
 OUTPUT = ("--json", "--text")
 
-GONE = {"--run-all": "leave it out, without a selection everything is done",
-        "--pattern": "write --request PATTERN",
-        "--only": "write --body PATTERN",
+GONE = {"--only": "write --body PATTERN",
         "--list": "type: agent3d list"}
 """former options -> what to type now"""
-GONE_COMMANDS = {"sheets": "drawings"}
+GONE_COMMANDS = {"sheets": "drawings", "check": "ready"}
 """former commands -> their names now"""
 WAS_POSITIONAL = {"rest": "--state", "disassemble": "--state", "drawings": "--out",
                   "picture": "--out", "view": "--out"}

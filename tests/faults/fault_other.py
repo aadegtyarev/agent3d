@@ -410,7 +410,7 @@ def printed_instruction(gap):
 CASES = [
     Case("assembly_of_a_bad_product", "picture", printed_instruction, 1.0, 0.1,
          ("refused", "not good to print: settle these first"), args=("--assembly",)),
-    Case("declared_base_too_close", "check", short_contact, 0.5, 0.42, hit("off", "at_risk", "rear", "strip")),
+    Case("declared_base_too_close", "requests", short_contact, 0.5, 0.42, hit("off", "at_risk", "rear", "strip")),
     # The window must reach 11 * tan(30) = 6.35 (and 11 * tan(20) = 4.0 upwards).
     Case("camera_sees_housing", "sight", lambda r: camera(r, cone_deg=60), 6.55, 6.15,
          ("cam", "wall")),

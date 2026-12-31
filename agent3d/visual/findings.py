@@ -1,5 +1,5 @@
 """What the reports of earlier runs say, placed on the model for a page: the
-findings of check and strength as marks, and the paths that check or
+findings of ready and strength as marks, and the paths that ready or
 disassemble verified as poses of the moving bodies.
 """
 # Copyright (C) 2026 the agent3d authors.
@@ -67,10 +67,7 @@ def _check(report, scene, states, requests, drawn):
                            f"{one['why']} ({one['request']}{f', {OLD}' if one['request'] in old else ''})",
                       at=None, result="accepted", bodies=one["bodies"])
                  for one in accepted_pairs(report["results"]).get("accepted", ())]
-    said = [f"{len(old)} answers of check are {OLD}"] if old else []
-    if report.get("stage"):
-        said.append(f"a report of check --stage {report['stage']}: not looked at: "
-                    f"{'; '.join(report['not_checked'])}")
+    said = [f"{len(old)} answers of ready are {OLD}"] if old else []
     said += _excluded(report, states, requests, drawn) + _based(report)
     said += _reshaped({requests[name]["state"] for name in report["results"] if name in requests},
                       states)
@@ -196,7 +193,7 @@ def orders(records, states, drawn):
         found = _order(f"order, {name}: {said}", record, states[name], drawn)
         paths += found
         if not found:  # else the title of the path says it
-            notes.append(f"order of {name}: {said} (agent3d check says why)")
+            notes.append(f"order of {name}: {said} (agent3d disassemble says why)")
     return paths, notes + _reshaped({record["state"] for record in records}, states)
 
 

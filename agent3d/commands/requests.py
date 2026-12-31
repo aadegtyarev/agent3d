@@ -1,0 +1,131 @@
+"""The requests of the project that `ready` runs: ways, screws, wires, the order of taking apart."""
+# Copyright (C) 2026 the agent3d authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+from pathlib import Path
+
+from agent3d import project
+from agent3d.checks import apart, runner
+from agent3d.checks.challenge import never_installed
+from agent3d.checks.clearance import declared_bases
+from agent3d.checks.engine import AT_RISK, BLOCKED, CLEAR, SHOWN_MM, UNKNOWN, bad_pairs, what_is_wrong
+from agent3d.checks.measure import measure_first, no_source
+from agent3d.boxes import opposite
+from agent3d.common import options
+from agent3d.render import scalar
+
+ORDER = (BLOCKED, UNKNOWN, AT_RISK, CLEAR)
+
+
+def run(args, module, scene, states, requests):
+    """The report of every request but `assembled:` (`overlaps` answers it), with what `ready`
+    says of it: problems, not_held, measure_first, no_source, never_installed, wires, left_out."""
+    chosen = {name: one for name, one in requests.items() if not name.startswith(project.ASSEMBLED)}
+    file = getattr(module, "__file__", None)  # none: nothing is kept
+    current = runner.run(args.project, scene, states, chosen, store=file and Path(file).parent
+                         / ".cache" / "meets.sqlite", **options(args))
+    current.update(project.head(args, scene), params=args.params,
+                   measure_first=measure_first(current["results"], scene.instances),
+                   no_source=no_source(scene.instances),
+                   declared_bases=declared_bases(scene, *(one["scene"] for one in chosen.values()
+                                                          if "scene" in one)))
+    results = current["results"]
+    left_out = {key: why for record in results.values() for key, why in record.get("left_out", {}).items()}
+    held = {key for record in results.values() for key in apart.unjudged(record)}
+    return dict(problems=_problems(results), **_not_held(results), left_out=left_out,
+                unjudged=sorted(held), measure_first=current["measure_first"],
+                no_source=current["no_source"], never_installed=never_installed(scene, states),
+                wires=[record["wire"] for _, record in sorted(results.items()) if "wire" in record],
+                report=current)
+
+
+def _not_held(records):
+    """The parts that nothing holds, each said once over the states."""
+    found = {}
+    for name, record in sorted(records.items()):
+        for row in record.get("not_held", ()):
+            found.setdefault(tuple(row["bodies"]), dict(request=name, **row))
+    return {"not_held": list(found.values())} if found else {}
+
+
+def _problems(records):
+    """One row per bad pair of every request that is not clear, the worst first.
+    Of states that are each taken apart, the same row is said once."""
+    said = _said(records)
+    rows = [row for name, record in sorted(records.items()) if record["result"] != CLEAR
+            for row in _rows(name, record, said if name.startswith(project.APART) else ())]
+    once = {}
+    for number, row in enumerate(rows):
+        what = tuple(sorted((key, value) for key, value in row["what"].items() if key not in ("also", "at")))
+        same = (row["result"], tuple(row["bodies"]), what)
+        once.setdefault(same if row["request"].startswith(project.APART) else number, row)
+    return sorted(once.values(), key=lambda row: ORDER.index(row["result"]))
+
+
+def _said(records):
+    """{(moving, obstacle, axis): the smallest gap} of the bad pairs of a
+    straight way of the project's own requests, seen from either body."""
+    found = {}
+    for name, record in records.items():
+        if name.startswith(project.APART):
+            continue
+        for _, bodies, row in bad_pairs(record):
+            axis = row.get("axis")
+            if len(bodies) == 2 and isinstance(axis, str) and "angle_deg" not in row:
+                (one, other), gap = bodies, _gap_of(row)
+                for key in ((one, other, axis), (other, one, opposite(axis))):
+                    if gap is not None:
+                        found[key] = min(gap, found.get(key, gap))
+    return found
+
+
+def _gap_of(row):
+    """The gap of a row, below any for an overlap; None when it tells neither."""
+    return -1.0 if "overlap_mm3" in row else row.get("gap_mm")
+
+
+def _named(said, bodies, row):
+    """Does a request of the project already say it, with a gap no larger?"""
+    axis = row.get("axis")  # a tilted one is a vector, never one of said
+    gap, named = _gap_of(row), said and said.get((*bodies, axis if isinstance(axis, str) else None))
+    return gap is not None and isinstance(named, float) and gap >= named - SHOWN_MM
+
+
+def _rows(name, record, said):
+    """A gap that a request of the project names on the same way, as small or
+    smaller, is not said twice. Of the order of disassembly, one row per move: its worst gap,
+    the other neighbours by name (the report keeps every pair)."""
+    found = bad_pairs(record)
+    kept = [one for one in found
+            if "knot" in one[2] or not _named(said, *one[1:])]
+    others = {}
+    if name.startswith(project.APART):
+        moves = {}
+        for one in kept:
+            key = tuple(one[2]["group"]) if "knot" not in one[2] else id(one[2])
+            moves.setdefault(key, []).append(one)
+        kept = []
+        for pairs in moves.values():
+            pairs.sort(key=lambda one: (ORDER.index(one[0]), one[2].get("gap_mm", 0.0)))
+            kept.append(pairs[0])
+            also = dict.fromkeys(one[1][1] for one in pairs[1:])
+            also.pop(pairs[0][1][1], None)
+            if also:
+                others[id(pairs[0][2])] = list(also)
+    rows = [dict(request=name, result=result, bodies=bodies, at=_at(record, row),
+                 what=dict(what_is_wrong(row),
+                           **({"also": others[id(row)]} if id(row) in others else {})))
+            for result, bodies, row in kept]
+    return rows if found else [dict(request=name, result=record["result"], bodies=[],
+                                    at=record.get("operation"), what={})]
+
+
+def _at(record, row):
+    """The path of a problem and how far along it, when that is known."""
+    if "angle_deg" in row:
+        shift = f", {scalar(row['offset_mm'])} mm" if row["offset_mm"] else ""
+        return (f"{record.get('operation')} step {row['step']} at "
+                f"{scalar(row['angle_deg'])} deg{shift}")
+    operation = row.get("operation", record.get("operation"))
+    if "path_mm" not in row:
+        return operation
+    return f"{operation} at {scalar(row['path_mm'])} mm"

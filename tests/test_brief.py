@@ -1,20 +1,19 @@
-"""The text of check: one line per fault, the most harmful first."""
+"""The text of the requests in ready: one line per fault, the most harmful first."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import re
 import unittest
 
 from agent3d.checks.apart import NOT_SEARCHED
-from agent3d.commands.brief import brief
-from agent3d.commands.check import _ask, _declared_overlaps, _snapped
+from agent3d.commands.brief import lines as told_in_lines
 
 
 def row(request, bodies, result="blocked", **what):
     return dict(request=request, result=result, bodies=bodies, at=None, what=what)
 
 
-def lines(*problems, **more):
-    return brief(dict(problems=list(problems), **more))
+def lines(*problems):
+    return dict(problems=told_in_lines(list(problems)))
 
 
 class Brief(unittest.TestCase):
@@ -42,14 +41,6 @@ class Brief(unittest.TestCase):
         said = lines(*(row(f"screw:s{n}", [f"s{n}", "tray"], reason="no hole") for n in (1, 2)))
         self.assertEqual(said["problems"], ["blocked screw s1, s2 / tray: no hole [screw:s1 +1]"])
 
-    def test_a_declared_overlap_comes_before_the_faults_as_a_question(self):
-        said = lines(row("assembled:a", ["s", "t"], overlap_mm3=1.0), summary={}, declared_overlaps=[
-            dict(bodies=["s", "t"], declared="snaps", why="rocker", depth_mm=0.8, overlap_mm3=1.0,
-                 ask="is it meant? measure or confirm")])
-        self.assertEqual(list(said), ["summary", "declared_overlaps", "problems"])
-        self.assertIn("0.8 mm deep", said["declared_overlaps"][0])
-        self.assertIn("measure or confirm", said["declared_overlaps"][0])
-
     def test_a_failed_model_is_a_line(self):
         said = lines(dict(model="bad", request=None, result="failed", bodies=[], at=None,
                           what={"reason": "no STEP"}))
@@ -72,15 +63,6 @@ class Brief(unittest.TestCase):
         self.assertIn("s1: no straight way out, in the way: tray 3 mm3", said[0] + said[1])
         mine = next(line for line in said if "s2:" in line)
         self.assertIn("tray 5 mm3; its declared path service:s2: out is blocked by mpu, face [", mine)
-
-    def test_a_snap_is_said_again_only_when_the_way_takes_it_deeper(self):
-        standing = dict(bodies=["lid", "tray"], declared="snaps", why="click", depth_mm=0.05,
-                        overlap_mm3=10.0)
-        for depth, count in ((1.5, 2), (0.0, 1)):
-            said = brief(dict(declared_overlaps=[standing], snapped=[
-                dict(bodies=["tray", "lid"], why="click", depth_mm=depth)]))
-            self.assertEqual(len(said["declared_overlaps"]), count, said)
-
 
 class Depth(unittest.TestCase):
     def test_the_depth_is_what_must_give(self):
@@ -140,28 +122,6 @@ class Depth(unittest.TestCase):
         self.assertEqual(_snap_depth(tyre, hub, "+X", 150), 1.0)  # sideways: not its box
 
 
-class States(unittest.TestCase):
-    def test_the_deepest_state_speaks_for_the_pair(self):
-        def record(depth):
-            return dict(witnesses=[dict(bodies=["a", "b"], declared="snaps", why="click 1 mm",
-                                        depth_mm=depth, overlap_mm3=depth)])
-        rows = _declared_overlaps({"assembled:up": record(0.1), "assembled:down": record(3.0)})
-        row, = rows["declared_overlaps"]
-        self.assertEqual((row["request"], row["depth_mm"], "ask" in row), ("assembled:down", 3.0, True))
-
-
-    def test_the_deepest_snap_speaks_for_the_pair(self):
-        def record(depth):
-            return dict(steps=[dict(snapped=[dict(bodies=["a", "b"], why="click 1 mm",
-                                                  depth_mm=depth)])])
-        row, = _snapped({"first": record(0.2), "second": record(1.5)})["snapped"]
-        self.assertEqual((row["request"], row["depth_mm"], "ask" in row), ("second", 1.5, True))
-
-    def test_a_decimal_comma_is_a_length(self):
-        self.assertEqual(_ask("press 0,3 mm", 0.3), {})
-        self.assertIn("ask", _ask("press 0,3 mm", 2.0))
-
-
 class Clears(unittest.TestCase):
     def pin_in_hole(self, radius, off, plate_z=6):
         from build123d import Align, Cylinder, Pos
@@ -208,27 +168,9 @@ class Clears(unittest.TestCase):
                           what=dict(overlap_mm3=3.0, clears=dict(body="switch", axis="-X", mm=0.4))))["problems"]
         self.assertIn("clears if switch moves 0.4 mm along -X", said[0])
 
-    def test_the_details_of_a_request_are_not_in_the_text_and_every_row_is_traced(self):
+    def test_every_row_of_a_way_is_traced(self):
         rows = [row("way", ["a", "b"], overlap_mm3=50.0), row("way", ["a", "c"], overlap_mm3=1.0)]
-        said = lines(*rows, details={"way": {"paths": []}})
-        self.assertEqual(untraced(rows, said["problems"]), [])
-        self.assertIsInstance(said["details"], str)
-
-
-class Shown(unittest.TestCase):
-    def test_no_line_of_the_text_is_cut(self):
-        import contextlib
-        import io
-
-        from agent3d.answer import emit
-        record = dict(declared_overlaps=[
-            dict(bodies=[f"m{i}", "plate"], declared="glued", why="glue", depth_mm=0.1 + i,
-                 overlap_mm3=1.0 + i) for i in range(30)])
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            emit(record, readable=True, brief=brief)
-        self.assertNotIn("more, --json", out.getvalue())
-        self.assertIn("m29 / plate", out.getvalue())
+        self.assertEqual(untraced(rows, lines(*rows)["problems"]), [])
 
 
 class Traced(unittest.TestCase):
