@@ -136,8 +136,8 @@ MESH_FACES = 100
 
 def _enclosing(id, shape):
     """The shape, refused by the name of its body when it encloses no volume."""
-    if not any(one.volume != 0 for one in shape.solids()):  # inside out is told later
-        hint = (": a mesh read with Mesher can come out open, try another tolerance of simplify"
+    if not shape.solids():  # a solid made of an open shell cannot be; inside out is told later
+        hint = (": a mesh read with Mesher can come out open, try another `simplify` tolerance"
                 if len(shape.faces()) > MESH_FACES else "")
         raise ValueError(f"{id}: a {type(shape).__name__} without a volume, not a solid{hint}")
     return shape

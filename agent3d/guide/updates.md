@@ -6,7 +6,7 @@
 
 ## 31.12.2026: a body that encloses no volume
 
-- `cad.solid` and what reshapes a body refuse a shape without a volume (an open shell, a face) as the model is read, with the name of the body: `moss: a Shell without a volume, not a solid`. Before, `list` passed and `printing`, `overlaps` and `export` stopped later with no name. A shape of many faces gets a hint: `Mesher` can read a sound mesh as an open shell; try another tolerance of `simplify`.
+- `cad.solid` and what reshapes a body refuse a shape without a volume (an open shell, a face) as the model is read, with the name of the body: `moss: a Shell without a volume, not a solid`. Before, `list` passed and `printing`, `overlaps` and `export` stopped later with no name. A shape of many faces gets a hint: `Mesher` can read a sound mesh as an open shell; try another `simplify` tolerance.
 
 ## 31.12.2026: printing a body made of a mesh
 
