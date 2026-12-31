@@ -7,6 +7,7 @@ import io
 import unittest
 from dataclasses import replace
 
+from agent3d.scene import Body, Instance, Joint, Load, Scene
 from agent3d.strength import core, runner
 
 from tests.test_strength import bar, computed, end_load, face, scene as bar_scene
@@ -90,6 +91,56 @@ class LackOfMemoryTest(unittest.TestCase):
             answers, again = runner._answers({"one": scene()}, 2.0, [("one/b", "one", "b")], 1, 2,
                                              False)
         self.assertEqual((answers["one/b"][0]["status"], again, asked), ("unknown", False, [2]))
+
+
+class BoughtBlockTest(unittest.TestCase):
+    """A battery of 20 g (no elastic data) on the tip of a bar, in a field of 100 g."""
+
+    BAR = Instance("bar", (0, 100, 0, 10, 0, 10), body=Body(
+        material_data={"force": {"youngs_mpa": 2000.0, "poisson": 0.35}}, mass_g=0.001))
+    BATTERY = Instance("battery", (100, 120, 0, 10, 0, 10), body=Body(
+        material="bought_generic", made="bought", mass_g=20.0))
+
+    def scene(self, load, battery=True):
+        joints = [Joint("bar", kind="support", at=((0, 5, 5), 8))]
+        if battery:
+            joints.append(Joint("bar", "battery", at=((100, 5, 5), 6)))
+        return Scene("t", (self.BAR, self.BATTERY), tuple(joints), (load,),
+                     {"c": (30.0, ("bar",))})
+
+    def test_without_an_inertial_load_the_battery_has_no_material(self):
+        load = Load(case="c", on="bar", at=((100, 5, 5), 6), force_n=(0, 0, -1.0))
+        answer = core.check(self.scene(load), "c", "bar")
+        self.assertEqual(answer["status"], "unknown")
+        self.assertIn("'battery' is not known", answer["reason"])
+
+    def test_the_battery_carries_its_mass_into_the_joint_and_is_not_judged(self):
+        load = Load(case="c", accel_g=(0, 0, -100.0))
+        scene = self.scene(load)
+        answer = core.check(scene, "c", "bar", 5.0)
+        weight = 0.02 * 100 * 9.80665
+        ground = next(joint for joint in answer["joints"] if joint["with"] == "ground")
+        self.assertAlmostEqual(ground["force_n"][2], weight, delta=0.01 * weight)
+        self.assertAlmostEqual(ground["moment_n_mm"][1], -110 * weight, delta=0.01 * 110 * weight)
+        self.assertEqual(answer["inertia"]["blocks"], ["battery"])
+        self.assertEqual(list(runner.pairs(scene)), ["c/bar"])
+        self.assertEqual(core.unjudged(scene), {})
+        self.assertIn("stiff block", core.check(scene, "c", "battery")["reason"])
+
+    def test_its_own_force_data_makes_it_a_body_like_the_others(self):
+        steel = replace(self.BATTERY, body=replace(self.BATTERY.body, material_data={
+            "force": {"youngs_mpa": 200000.0, "poisson": 0.3}}))
+        scene = replace(self.scene(Load(case="c", accel_g=(0, 0, -100.0))),
+                        instances=(self.BAR, steel))
+        self.assertFalse(core._block(scene, "c", "battery"))
+        self.assertEqual(core.unjudged(scene), {"c": ["battery"]})
+
+    def test_a_body_with_a_mass_that_nothing_holds_is_named(self):
+        scene = self.scene(Load(case="c", accel_g=(0, 0, -100.0)), battery=False)
+        self.assertEqual(core._unreached(scene), ["battery"])
+        with no_computing():
+            answer = core.check(scene, "c", "bar", 5.0)
+        self.assertEqual(answer["inertia"]["no_joint"], ["battery"])
 
 
 if __name__ == "__main__":

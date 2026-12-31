@@ -229,6 +229,21 @@ def two_loads(force):
     return replace(scene, loads=scene.loads * 2), states, requests
 
 
+def battery_on_a_bar(grams):
+    """A bar of PETG held at one end, a bought battery of `grams` (no elastic data)
+    joined to its tip, in a field of 100 g: its mass bends the bar, about 1 MPa per gram;
+    limit 30 MPa."""
+    scene, states, requests = beam(0)
+    battery = box("battery", 100, 120, 0, 10, 0, 10,
+                  Body(material="bought_generic", made="bought", mass_g=grams))
+    bar = replace(scene.instances[0], body=replace(PRINTED, mass_g=0.001))
+    return (replace(scene, instances=(bar, battery),
+                    joints=(*scene.joints, Joint(a="beam", b="battery", at=((100, 5, 5), 6))),
+                    loads=(Load(case="push", accel_g=(0, 0, -100), state="closed"),),
+                    limits={"push": (30.0, ("beam",))}),
+            {"closed": State("closed", installed=("beam", "battery"))}, requests)
+
+
 def printed(shape, **printer):
     return product([solid("part", shape, Body(material="petg", made="printed",
                                               print_down="-Z"))]), printer
@@ -479,6 +494,8 @@ CASES = [
     Case("support_of_a_case", "strength", support_of_a_case, ("push",), ("pull",),
          ("push/beam", "unknown")),
     Case("two_loads_on_a_body", "strength", two_loads, 2, 15, ("push/beam", "exceeded")),
+    Case("battery_mass_in_the_field", "strength", battery_on_a_bar, 5, 50,
+         ("push/beam", "exceeded")),
     Case("hinges_on_one_line", "strength", hinges_about_one_line, 4, 0, ("push/beam", "unknown")),
     Case("thin_wall", "printing", thin_wall, 0.9, 0.7, ("part", "thin_wall")),
     Case("narrow_slot", "printing", narrow_slot, 0.38, 0.22, ("part", "narrow_gap")),

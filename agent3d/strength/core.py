@@ -58,6 +58,11 @@ FEW_SMOOTH = 0.85
 """the share of a body away from the singular places below which its nominal is
 at risk from SMALL_BODY of the limit: there it read up to 45% low"""
 SMALL_BODY = 0.5
+BLOCK_STIFFER, BLOCK_POISSON = 10.0, 0.3
+"""a bought body with a mass and no elastic data is meshed as a block this many
+times stiffer than the stiffest body of its group: stiff enough to carry its
+inertia into the joints, soft enough to keep the matrix as well conditioned as
+the group's own"""
 UNKNOWN = "unknown"
 """the answer is not known: the material, the joints or the limit do not give one"""
 
@@ -94,7 +99,9 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
     found = None
     masses = {one: _mass_g(_instance(scene, one)) for one in bodies
               if _inertia(scene, case) and _instance(scene, one)}
-    reason = (_no_limit(scene, case, body) if limit is None else _unfit(scene, bodies, loads, masses))
+    reason = (_not_judged(body) if _block(scene, case, body)
+              else _no_limit(scene, case, body) if limit is None
+              else _unfit(scene, case, bodies, loads, masses))
     if not reason:
         solved = {} if solved is None else solved
         found, reason, by_chance = _remembered(
@@ -111,6 +118,10 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
                   joints=[], note=LIMITATION)
     if inertia := _inertia(scene, case):
         answer["inertia"] = _inertia_conditions(inertia)
+        if blocks := [one for one in bodies if _block(scene, case, one)]:
+            answer["inertia"]["blocks"] = blocks
+        if unreached := _unreached(scene):
+            answer["inertia"]["no_joint"] = unreached
     joined = _connected(scene, body)
     if len(bodies) > 1:
         answer["together"] = bodies
@@ -231,7 +242,7 @@ def unjudged(scene, states=None):
             named |= {(case, on) for load in view.loads for on in loaded(view, load)}
         for load in view.loads:
             for body in (b for on in loaded(view, load) for b in together(view, on)):
-                if load.case == case and (case, body) not in named:
+                if load.case == case and (case, body) not in named and not _block(view, case, body):
                     found.setdefault(case, set()).add(body)
     return {case: sorted(bodies) for case, bodies in found.items()}
 
@@ -254,6 +265,7 @@ def question(scene, case, body):
                 joints=[asdict(joint) for joint in joints],
                 masses=[_mass_g(_instance(scene, one)) for one in bodies
                         if _inertia(scene, case)],
+                no_joint=_unreached(scene) if _inertia(scene, case) else [],
                 gaps=[_gap_finding(scene, joint) for joint in joints
                       if joint.kind == "stop"])
 
@@ -283,15 +295,44 @@ def _grounded(scene, bodies):
 
 def loaded(scene, load):
     """The bodies a load acts on: the one it names, or every body of an inertial
-    load that is computed (joined to the ground, alone or through others)."""
+    load that is computed (joined to the ground, alone or through others); a stiff
+    block only carries the load, it is not one of them."""
     if load.on is not None:
         return [load.on]
-    return [one.id for one in scene.instances if _grounded(scene, _connected(scene, one.id))]
+    return [one for one in _held(scene) if not _block(scene, load.case, one)]
 
 
 def _case_loads(scene, case, bodies):
     return [load for load in scene.loads if load.case == case
             and (load.on is None or load.on in bodies)]
+
+
+def _block(scene, case, body):
+    """Is the body carried as a stiff block: it has a mass of its own, no elastic
+    data, and the case has an inertial load that spreads the mass?"""
+    instance = _instance(scene, body)
+    return (instance is not None and instance.body is not None
+            and instance.body.mass_g is not None and _elasticity(instance) is None
+            and _inertia(scene, case) is not None)
+
+
+def _not_judged(body):
+    return (f"the body {body!r} is carried as a stiff block: it has a mass_g and no elastic "
+            "data, so its inertia goes into the joints that hold it and it is not judged; "
+            "give it material_data with a force section to judge it")
+
+
+def _held(scene):
+    """The bodies joined to the ground, alone or through others."""
+    return [one.id for one in scene.instances if _grounded(scene, _connected(scene, one.id))]
+
+
+def _unreached(scene):
+    """The bodies with a mass_g of their own that no joint holds to the ground:
+    an inertial load does not reach them."""
+    held = _held(scene)
+    return [one.id for one in scene.instances
+            if one.body and one.body.mass_g is not None and one.id not in held]
 
 
 def _inertia(scene, case):
@@ -308,7 +349,7 @@ def _floating(scene, body, loads):
             and all(joint.kind == "stop" for joint in joints) and len(joints) == 1)
 
 
-def _unfit(scene, bodies, loads, masses):
+def _unfit(scene, case, bodies, loads, masses):
     """Why the bodies cannot be computed, or None."""
     for body in bodies:
         if _floating(scene, body, loads):
@@ -318,8 +359,9 @@ def _unfit(scene, bodies, loads, masses):
         instance = _instance(scene, body)
         if instance is None:
             return f"the body {body!r} of a joint is not in the scene"
-        if _elasticity(instance) is None:
-            return f"the material of the body {body!r} is not known"
+        if _elasticity(instance) is None and not _block(scene, case, body):
+            return (f"the material of the body {body!r} is not known (a bought body with "
+                    "mass_g is a stiff block, in a case with an inertial load)")
         if isinstance(masses.get(body), str):
             return (f"the mass of the body {body!r} is not known, and an inertial load "
                     f"needs it: {masses[body]}")
@@ -383,7 +425,7 @@ def _solve_group(scene, case, bodies, size_mm, threads, workers, keep_field, mas
         bodies={body: dict(instance=_instance(scene, body), fixed=body in fixed,
                            mass_t=masses[body] * 1e-6 if inertia and body not in fixed else None,
                            elasticity=_elasticity(_instance(scene, body))
-                           or _elasticity(_instance(scene, bodies[0])))
+                           or _block_elasticity(scene, case, bodies, body))
                 for body in [*bodies, *sorted(fixed)]},
         joints=joints, spots=_spots(joints, loads), loads=loads,
         size=size_mm, margin=NOMINAL_MM, threads=threads, workers=workers, keep=keep_field,
@@ -394,6 +436,15 @@ def _solve_group(scene, case, bodies, size_mm, threads, workers, keep_field, mas
     if "unknown" in found:
         return found.get("at"), found["unknown"], by_chance
     return found, None, by_chance
+
+
+def _block_elasticity(scene, case, bodies, body):
+    """(E, nu) of a stiff block: BLOCK_STIFFER times the stiffest body of the group;
+    of a fixed neighbour with no data: those of the first body."""
+    own = [e for one in bodies if (e := _elasticity(_instance(scene, one)))]
+    if _block(scene, case, body):
+        return BLOCK_STIFFER * max(e[0] for e in own), BLOCK_POISSON
+    return own[0]
 
 
 def _spots(joints, loads):
