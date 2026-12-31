@@ -37,11 +37,11 @@ def slice_plates(args):
     slicer, ready = _declared(printer, jobs, Path(module.__file__).parent)
     plates = _old(out / "plates")  # refused before the long part
     say("printed bodies judged for the printer", f": {len(jobs)}")
-    items, judged, risky, _ = _items(scene, jobs, printer)
+    items, judged, risky, _, places = _items(scene, jobs, printer)
     heights = _heights(judged, printer, ready["area"])
     laid = _plates(out / "plates", plates, items, printer, declared, ready["area"], named=True)
     rows = [_plate(ready, one, jobs, heights, risky, out) for one in laid["files"]]
-    problems = [found for row in rows for found in _problems(row, risky)]
+    problems = [found for row in rows for found in _problems(row, risky, places)]
     for row in rows:
         del row["warned"]
     return {**project.head(args, scene), "slicer": slicer.NAME,
@@ -116,10 +116,21 @@ def _heights(judged, printer, area):
     return {row["bodies"][0]: row["size_mm"][2] for row in judged}
 
 
-def _problems(row, risky):
-    """What the slicer warns of on a plate, and what printing finds there."""
+NO_PLACE = "printing finds no unsupported place: look in the slicer's preview"
+
+
+def _where(found):
+    """The places `printing` finds of one body, as one line."""
+    return "; ".join(f"{one['kind']} {one['value_mm']:g} mm at {', '.join(f'{v:g}' for v in one['at'])}"
+                     + (f" (x{one['count']})" if one["count"] > 1 else "") for one in found) or NO_PLACE
+
+
+def _problems(row, risky, places):
+    """What the slicer warns of on a plate with the places printing finds for each warned
+    body (its own layer check, the same side down), and what printing finds there."""
     if row["warning"]:
-        yield dict(plate=row["file"], what=row["warning"], bodies=row["warned"])
+        yield dict(plate=row["file"], what=row["warning"], bodies=row["warned"],
+                   places={name: _where(places[name]) for name in row["warned"]})
     for name in row["parts"]:
         if name in risky:
             yield dict(plate=row["file"], what=f"printing finds {', '.join(risky[name])}",

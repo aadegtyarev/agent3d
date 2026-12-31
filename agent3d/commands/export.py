@@ -50,7 +50,7 @@ def threemf(args):
     single = Path(out).suffix.lower() == ".3mf"
     old = [] if single else _old(out)  # refused before the long part
     say("printed bodies judged for the printer", f": {len(jobs)}")
-    items, rows, risky, tolerance = _items(scene, jobs, printer)
+    items, rows, risky, tolerance, _ = _items(scene, jobs, printer)
     say("writing the 3MF files")
     laid = _one_file(out, items, printer) if single else _plates(out, old, items, printer, declared)
     return {**project.head(args, scene), "out": out, "bodies": rows, **laid,
@@ -111,12 +111,16 @@ def _plates(out, old, items, printer, declared, area=None, named=False):
             "bed_mm": list(printer.bed_mm), "bed_declared": declared}
 
 
+UNSUPPORTED = ("in_air", "bridge", "overhang", "small_overhangs")
+"""the kinds of `printing` that have no layer under them: what a slicer warns of"""
+
+
 def _items(scene, jobs, printer):
     """(what to write, rows of the answer, {part printing does not pass: what it
-    finds}, the largest tolerance)."""
+    finds}, the largest tolerance, {part: its unsupported places})."""
     from agent3d.visual import model
     colours = model.colours(scene.instances)
-    items, rows, risky, tolerance = [], [], {}, 0.0
+    items, rows, risky, tolerance, places = [], [], {}, 0.0, {}
     for job, done in zip(jobs, analyses(jobs, printer)):
         first = job["copies"][0]
         tolerance = max(tolerance, done["error"])
@@ -133,7 +137,8 @@ def _items(scene, jobs, printer):
         if done["result"] != "clear":
             risky[first.id] = sorted({found["kind"] for found in done["rows"]
                                       if found["kind"] != "small_overhangs"})
-    return items, rows, risky, tolerance
+        places[first.id] = [found for found in done["rows"] if found["kind"] in UNSUPPORTED]
+    return items, rows, risky, tolerance, places
 
 
 def mujoco(args):
