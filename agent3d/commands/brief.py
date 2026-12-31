@@ -9,21 +9,8 @@ GAPS = 4  # thin gaps are many and do the least harm: the narrowest are named
 SAME_MM3 = 0.02  # of an overlap: one this near, of the same pair, is the same fault
 
 
-def _model(row):
-    return f"{row['model']} " if row.get("model") else ""
-
-
-def _clears(row):
-    """What a small shift would do to an overlap at rest, if it frees it."""
-    way = row.get("clears")
-    return f" (clears if {way['body']} moves {scalar(way['mm'])} mm along {way['axis']})" if way else ""
-
-
 def lines(problems):
-    """What harms most first: overlaps at rest, declared ways, screws, what
-    stays held, and thin gaps last."""
-    failed = [f"failed {_model(row)}{row['what']['reason']}" for row in problems
-              if row["request"] is None]
+    """What harms most first: declared ways, screws, what stays held, and thin gaps last."""
     knots = [row for row in problems if "knot" in row["what"]]
     # the order decides which request a fault is listed under
     rows = sorted((row for row in problems if row["request"] and "knot" not in row["what"]), key=lambda row: (
@@ -36,36 +23,33 @@ def lines(problems):
             faults.append(same := [])
             shown.setdefault(_pair(row), []).append(same)
         same.append(row)
-    ways, gaps = {}, {}
+    ways, gaps = {}, []
     for fault in faults:
         row, rank = fault[0], _rank(fault[0])
         if rank == 3:
-            gaps.setdefault(_model(row), []).append(fault)
+            gaps.append(fault)
         elif rank == 2:  # the screws with one trouble with one body
             screw = row["request"].removeprefix("screw:")
             tool = "in the way of the screwdriver: " * (f"tool:{screw}" in row["bodies"])
-            other = " and ".join(sorted(_pair(row)[1] - {screw}))
-            ways.setdefault((2, _model(row), other, tool + _cause(row)), []).append(fault)
+            other = " and ".join(sorted(_pair(row) - {screw}))
+            ways.setdefault((2, other, tool + _cause(row)), []).append(fault)
         else:
-            ways.setdefault((rank, _model(row), row["request"] if rank else id(fault)),
-                            []).append(fault)
-    return (failed + [_line(key, found) for key, found in ways.items()]
-            + _held(knots) + [_gaps(model, found) for model, found in gaps.items()])
+            ways.setdefault((rank, row["request"]), []).append(fault)
+    return [_line(key, found) for key, found in ways.items()] + _held(knots) + (
+        [_gaps(gaps)] if gaps else [])
 
 
 def _rank(row):
-    """0: at rest; 1: on a declared way; 2: of a screw; 3: a thin gap."""
+    """1: on a declared way; 2: of a screw; 3: a thin gap."""
     name, what = row["request"], row["what"]
-    if name.startswith("assembled:"):
-        return 0
     if name.startswith("screw:"):
         return 2
     return 3 if "gap_mm" in what and "overlap_mm3" not in what else 1
 
 
 def _pair(row):
-    """The model and the two bodies of a row, the tool of a screw as the screw."""
-    return _model(row), frozenset(body.removeprefix("tool:") for body in row["bodies"]) or row["request"]
+    """The two bodies of a row, the tool of a screw as the screw."""
+    return frozenset(body.removeprefix("tool:") for body in row["bodies"]) or row["request"]
 
 
 def _same(first, row):
@@ -93,18 +77,16 @@ def _source(rows, first):
 
 
 def _line(key, faults):
-    """The line of what stands at rest, of a declared way or of screws."""
-    rank, model = key[:2]
+    """The line of a declared way or of screws."""
+    rank = key[0]
     rows, row = [one for fault in faults for one in fault], faults[0][0]
     name = row["request"]
-    start = f"{row['result']} {model}"
+    start = f"{row['result']} "
     if rank == 2:
         screws = dict.fromkeys(fault[0]["request"].removeprefix("screw:") for fault in faults)
-        said = f"screw {', '.join(screws)} / {key[2]}: {key[3]}"
+        said = f"screw {', '.join(screws)} / {key[1]}: {key[2]}"
     elif not row["bodies"]:  # a request that says why it is not decided
         said = f"{name}: {_cause(row).removeprefix(f'{name} / ')}"
-    elif rank == 0:
-        said = f"{' / '.join(row['bodies'])}: at rest {_cause(row)}{_clears(row['what'])}"
     else:
         way = f", {row['at']}" if row.get("at") else ""
         said = f"{name}{way}: " + "; ".join(
@@ -117,22 +99,24 @@ def _held(rows):
     and what blocks the declared path of its body."""
     told = {}
     for row in rows:
-        told.setdefault((_model(row), row["what"]["knot"]), []).append(row)
+        told.setdefault(row["what"]["knot"], []).append(row)
     lines = []
-    for (model, knot), found in told.items():
+    for knot, found in told.items():
         worst = max(found, key=lambda row: row["what"].get("overlap_mm3", 0))
         held = ", ".join(dict.fromkeys(row["bodies"][0] for row in found))
         blockers = ", ".join(dict.fromkeys(row["bodies"][1] for row in found))
         paths = "".join(f"; its declared path {path.split(f'; {NOT_SEARCHED}')[0]}"
                         for path in knot.split("; its declared path ")[1:])
-        lines.append(f"{worst['result']} {model}{held}: no straight way out, in the way: "
+        lines.append(f"{worst['result']} {held}: no straight way out, in the way: "
                      f"{blockers} {_cause(worst)}{paths}{_source(found, worst['request'])}")
-    if any(NOT_SEARCHED in row["what"]["knot"] for row in rows):
-        lines.append(f"unknown: of what does not leave straight, {NOT_SEARCHED}")
+    states = dict.fromkeys(row["request"].removeprefix("apart:") for row in rows
+                           if NOT_SEARCHED in row["what"]["knot"])
+    lines += [f"unknown: of what does not leave straight, {NOT_SEARCHED} --state {state}"
+              for state in states]
     return lines
 
 
-def _gaps(model, faults):
+def _gaps(faults):
     """One line: the narrowest named, the rest counted, with the other
     neighbours of their moves."""
     faults = sorted(faults, key=lambda fault: fault[0]["what"]["gap_mm"])
@@ -142,5 +126,5 @@ def _gaps(model, faults):
              + f" [{row['request']}]" for row, *_ in faults[:GAPS]]
     also = sum(len(fault[0]["what"].get("also", ())) for fault in faults)
     more = f"; and {len(faults) - GAPS} more: --json" if len(faults) > GAPS else ""
-    return (f"at_risk {model}{len(faults) + also} pairs short of their clearance (gap of "
+    return (f"at_risk {len(faults) + also} pairs short of their clearance (gap of "
             f"required, mm): {'; '.join(named)}{more}")

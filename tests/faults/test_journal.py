@@ -49,18 +49,12 @@ class Faults(Project):
         model = MODEL.replace("20, 30), body", "20, 30), cad.box(0, 10, 0, 10, 20, 30), "
                               'geometry="v1", body').replace("import Body", "import cad, Body")
         self.file.write_text(model)
-        self.ask("printing")
-        self.assertEqual(self.checks()["passed"], "printing")
+        self.ask("rest")
+        self.assertEqual(self.checks()["passed"], "printing, rest (read it)")
         self.file.write_text(model.replace("cad.box(0, 10", "cad.box(1, 10"))
         found = self.checks()
-        self.assertNotIn("passed", found)
-        self.assertIn("printing (outdated)", found["run"])
-
-    def test_a_run_of_a_part(self):
-        self.ask("printing", "--body", "a")
-        found = self.checks()
-        self.assertIn("printing (only --body a)", found["run"])
-        self.assertNotIn("passed", found)
+        self.assertEqual(found["passed"], "printing")  # `ready` ran it again
+        self.assertIn("rest (outdated)", found["run"])
 
     def test_an_answer_that_is_not_decided(self):
         self.file.write_text(MODEL.replace(", mass_g=5", ""))
@@ -73,4 +67,4 @@ class Faults(Project):
         self.ask("rest", "--state", "closed")
         self.assertIn("rest (not run for open)", self.checks()["run"])
         self.ask("rest", "--state", "open")
-        self.assertEqual(self.checks()["passed"], "rest (read it)")
+        self.assertEqual(self.checks()["passed"], "printing, rest (read it)")

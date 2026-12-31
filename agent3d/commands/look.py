@@ -195,7 +195,7 @@ def _assembly(args, module):
         raise Refusal(BAD_REQUEST, f"--out {out}: the pictures of --assembly are a .pdf")
     say("the order of assembly")
     record, = _orders(args, scene, states, requests, state.name)
-    open_points = _printable(args, requests, record)
+    open_points = _printable(args, record)
     there, drawn = _assembled_bodies(scene, state)
     sequences = booklet.order(record, there, scene.screws, scene.pairs)
     solids = {part.id: model.solid(part) for part in there}
@@ -212,9 +212,9 @@ def _assembly(args, module):
             "limitation": f"{booklet.UNKNOWN} {SEEN}"}
 
 
-def _printable(args, requests, record):
+def _printable(args, record):
     """What is not settled about the product, {} when its instruction may be
-    printed: the order itself and the last full ready of this version of the
+    printed: the order itself and the assembly of the last full ready of this version of the
     model. A refusal unless --draft asks for it anyway."""
     from agent3d.visual import findings
     if not record["steps"] and not record["stuck"]:

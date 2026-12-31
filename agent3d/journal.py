@@ -22,6 +22,8 @@ CHECKS = ("printing", "slice", "strength", "heat", "drop", "rest", "sight", "sta
 _PARTS = ("request", "state", "body", "case", "chain", "sight", "mesh_mm", "variant", "params",
           "printer")
 """the options that make a run one of a part, not of the whole"""
+ASSEMBLY = ("overlaps", "ways", "held", "snaps")
+"""the sources of `ready` that decide whether the assembly may be printed as an instruction"""
 _GOOD = ("passed", "read")
 """results that nothing speaks against; read: an answer without a verdict"""
 
@@ -54,6 +56,11 @@ def _note(args, out, module, scene, states, requests):
     if not _keep(kept, args.command, part, [now, _result(args.command, out)]):
         out["journal"] = "not_kept"
     if args.command == "ready" and not part:
+        _keep(kept, "assembly", part, [now, _result("ready", dict(findings=[
+            row for row in out["findings"] if row["source"] in ASSEMBLY]))])
+        if not any(item.startswith("printing (") for item in out.get("not_checked", ())):
+            _keep(kept, "printing", part, [now, _result("ready", dict(findings=[
+                row for row in out["findings"] if row["source"] == "printing"]))])  # ready ran it
         out["checks"] = _standing(kept, now, scene, states, requests,
                                   getattr(module, "NOT_NEEDED", {}),
                                   _printer(module),
@@ -187,13 +194,13 @@ def _undeclared(scene, states, requests, printer):
 
 
 def last_ready(args):
-    """The result of the last full `ready` of the very model that the running
+    """The result of the assembly sources of the last full `ready` of the very model that the running
     command has read, of its --variant and --params: "passed", what was found,
     "missing" or "outdated"."""
     module, scene, states, requests = _READ[args.model]
     build = Namespace(variant=args.variant, params=args.params)
     runs = {} if getattr(module, "__file__", None) is None else _load(
-        Path(f"{_kept(module, args.model)}.ready.json"))
+        Path(f"{_kept(module, args.model)}.assembly.json"))
     if (run := runs.get(_part(build, states))) is None:
         return "missing"
     print_, result = run
