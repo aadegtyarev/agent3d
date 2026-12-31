@@ -160,4 +160,4 @@ def _said(state):
     if not state.shapes:
         return state
     from agent3d import cad
-    return state, sorted((key, cad.version(shape)) for key, shape in state.shapes.items())
+    return state, sorted((key, cad.version_of(shape)) for key, shape in state.shapes.items())

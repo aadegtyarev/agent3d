@@ -301,7 +301,7 @@ def _decides(state, bodies):
     shapes = {}
     if state.shapes:
         from agent3d import cad
-        shapes = {key: cad.version(shape) for key, shape in state.shapes.items() if key in bodies}
+        shapes = {key: cad.version_of(shape) for key, shape in state.shapes.items() if key in bodies}
     return shapes, {frozenset(pair) for pair in state.mated if set(pair) <= bodies}
 
 
@@ -634,7 +634,7 @@ def _allowed(what, value, allowed, hint=""):
 def _contained(part):
     """The bounds of a solid must hold it: pairs are first judged by them."""
     from . import cad
-    real = cad.bounds(part.shape)
+    real = cad.bounds_of(part.shape)
     if any(part.bounds[i] > real[i] + 1e-4 or part.bounds[i + 1] < real[i + 1] - 1e-4
            for i in (0, 2, 4)):
         raise ValueError(f"the bounds of {part.id!r} do not contain its shape, "

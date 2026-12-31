@@ -112,22 +112,35 @@ def version(shape):
     return sha256(repr(sorted(rows)).encode()).hexdigest()[:16]
 
 
-_VERSIONS = {}
-"""(id of a shape, its hash) -> (its version, the shape, kept so that the id stays
-its own); the hash follows a shape that is moved in place"""
+_KNOWN = {}
+"""(id of a shape, its hash) -> (the shape, kept so that the id stays its own,
+{measure: value}) for the whole run; the hash follows a shape that is moved in place"""
 
 
-def _noted(shape):
-    """version(shape), remembered for version_of."""
-    key = id(shape), hash(shape)
-    _VERSIONS[key] = version(shape), shape
-    return _VERSIONS[key][0]
+def _known(name, shape):
+    """version or bounds of a shape, measured once in a run, or given by the cache of parts."""
+    _, values = _KNOWN.setdefault((id(shape), hash(shape)), (shape, {}))
+    if name not in values:
+        values[name] = {"version": version, "bounds": bounds}[name](shape)
+    return values[name]
 
 
 def version_of(shape):
-    """version(shape), not measured again of the solid a body was built with."""
-    known = _VERSIONS.get((id(shape), hash(shape)))
-    return known[0] if known else _noted(shape)
+    return _known("version", shape)
+
+
+def bounds_of(shape):
+    return _known("bounds", shape)
+
+
+def measures(shape):
+    """What the cache of parts keeps of a shape beside it."""
+    return version_of(shape), bounds_of(shape)
+
+
+def remember(shape, kept):
+    """Take the measures of a shape from the cache of parts."""
+    _KNOWN[id(shape), hash(shape)] = shape, dict(zip(("version", "bounds"), kept))
 
 
 MESH_FACES = 100
@@ -145,7 +158,7 @@ def _enclosing(id, shape):
 
 def solid(id, shape, body=None):
     """The instance of a solid: its bounds and its version come from the shape."""
-    return Instance(id, bounds(_enclosing(id, shape)), shape, body=body, geometry=_noted(shape))
+    return Instance(id, bounds_of(_enclosing(id, shape)), shape, body=body, geometry=version_of(shape))
 
 
 def reshaped(instance, shape):
@@ -153,8 +166,8 @@ def reshaped(instance, shape):
     if instance.wire:  # its points would stay where they were
         raise ValueError(f"wire {instance.id!r} cannot be moved or reshaped: move its points "
                          "and call cad.wire again")
-    return replace(instance, shape=shape, bounds=bounds(_enclosing(instance.id, shape)),
-                   geometry=_noted(shape))
+    return replace(instance, shape=shape, bounds=bounds_of(_enclosing(instance.id, shape)),
+                   geometry=version_of(shape))
 
 
 def is_box(instance):

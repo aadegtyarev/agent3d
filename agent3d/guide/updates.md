@@ -8,6 +8,7 @@
 
 - `ready` runs once when all the changes are done and once more after its lines are fixed; then the owner gets what it still finds. A fix is checked with its line's question (seconds), not with `ready`, and a sub-agent's brief carries this rule, never "ready until clean" ([ready](ready.md)). Before, "run it again after the fixes" read as after each fix: agents ran the minutes-long gate a dozen times in one task. Update the line of the [block](../project-guide.md#the-block-for-a-projects-agentsmd) in the project's `AGENTS.md`.
 - The `[build] … is built every time` line says what it costs: the part is built in every command, and `ready` and `--since` lose what they keep about it when its version changes.
+- Every command starts faster on a large model: the version and the bounds of a body are measured once per run, and those of a part from the cache of parts are kept beside it (a 140-body model: `list` 30 s → 5 s, the start of `ready` 8 min → 1.5 min). No answer changes.
 - The skill says when to update agent3d: the session that leads the work, before its first edit (not a sub-agent, not in the middle of a series), and a problem is checked on the updated tool before it is reported.
 
 ## 31.12.2026: several slits, a body in the jet

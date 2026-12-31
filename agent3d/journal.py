@@ -143,7 +143,7 @@ def _plain(value):
         return [_plain(one) for one in value]
     if hasattr(value, "solids"):
         from . import cad
-        return cad.version(value)
+        return cad.version_of(value)
     return repr(value)
 
 
