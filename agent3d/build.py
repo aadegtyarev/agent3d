@@ -35,7 +35,9 @@ def build(parts, *, cache=None, workers=None):
         try:
             files[name] = cache / f"{_stem(name)}.{part_key(function)}.pkl"
         except Unfollowable as reason:
-            print(f"[build] {name} is built every time: {reason}", file=sys.stderr)
+            print(f"[build] {name} is built every time: {reason}. Every command builds it again, "
+                  "and a version that changes from run to run loses what ready and --since keep "
+                  "(guide: parts.md, the cache of parts)", file=sys.stderr)
     for name, file in files.items():
         try:
             results[name] = pickle.loads(file.read_bytes())

@@ -4,6 +4,12 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up.
 
+## 01.01.2027: the loop of `ready`, updating the tool
+
+- The fix of each line of `ready` is checked with that line's question (seconds); `ready` runs again only when every line is fixed or accepted, not after each fix, and a task does not end with it ([ready](ready.md)). Before, "run it again after the fixes" read as after each fix: agents ran the minutes-long gate a dozen times in one task. Update the line of the [block](../project-guide.md#the-block-for-a-projects-agentsmd) in the project's `AGENTS.md`.
+- The `[build] … is built every time` line says what it costs: the part is built in every command, and `ready` and `--since` lose what they keep about it when its version changes.
+- The skill says when to update agent3d: at the start of a session, before the first edit, and before reporting an issue; not in the middle of a series of edits.
+
 ## 31.12.2026: several slits, a body in the jet
 
 - `heat`: `Cooling(slot_mm=((120, 2, 3), (40, 4, 15)))`: several slits in series (a station wall near the gills is one more); one `(width, gap, length)` stays valid. The default options and `needed` keep all the slits of `vents` (before: one slit, the narrower won).

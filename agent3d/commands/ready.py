@@ -262,9 +262,10 @@ def ready(args):
     requests for `view --show` (`picture --problem` runs its request again); with several
     MODELS it needs --model.
     Exit 3 when something is found, 0 when not. It takes minutes on a large model: run it
-    once when a series of changes is done and again after the fixes, until it finds nothing
-    or the owner accepts each line in writing. While editing, ask the question of the change
-    (seconds)."""
+    once when a series of changes is done; check the fix of each line with that line's
+    question (seconds), and run it again only when every line is fixed or accepted, until it
+    finds nothing or the owner accepts each line in writing. While editing, ask the question
+    of the change."""
     module = project.open_project(args.project)
     report.make_folder(args.report)
     several = args.model is None and hasattr(module, "MODELS")

@@ -122,7 +122,8 @@ def start():
         lines += [f"  {name:12} {COMMANDS[name][1]}" for name in names]
     lines += ["", "Work order:", "  agent3d init (a new project) or agent3d list, then agent3d picture",
               "  after each edit: the question of what changed, a command of Ask (seconds)",
-              "  once the changes are done: agent3d ready (minutes); again after the fixes", "",
+              "  once the changes are done: agent3d ready (minutes)",
+              "  each line of it: fix, check with that line's question; ready again when all are done", "",
               "Help of a command: agent3d COMMAND --help", project.GUIDE]
     return "\n".join(lines) + "\n"
 
