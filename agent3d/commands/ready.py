@@ -364,7 +364,7 @@ def _merged(found):
     for row in found:
         one = rows.setdefault((row["source"], row["what"]), dict(row, states=[], check=[]))
         one["states"] += row["states"]
-        one["check"] += [row["check"]] * bool(row.get("check"))
+        one["check"] += filter(None, [row.get("check")])
     return [dict(row, check="; ".join(dict.fromkeys(row["check"]))) if row["check"] else
             {key: value for key, value in row.items() if key != "check"} for row in rows.values()]
 
