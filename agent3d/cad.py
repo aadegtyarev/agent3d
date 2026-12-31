@@ -130,9 +130,22 @@ def version_of(shape):
     return known[0] if known else _noted(shape)
 
 
+MESH_FACES = 100
+"""a shape with more faces is likely read from a mesh"""
+
+
+def _enclosing(id, shape):
+    """The shape, refused by the name of its body when it encloses no volume."""
+    if not any(one.volume != 0 for one in shape.solids()):  # inside out is told later
+        hint = (": a mesh read with Mesher can come out open, try another tolerance of simplify"
+                if len(shape.faces()) > MESH_FACES else "")
+        raise ValueError(f"{id}: a {type(shape).__name__} without a volume, not a solid{hint}")
+    return shape
+
+
 def solid(id, shape, body=None):
     """The instance of a solid: its bounds and its version come from the shape."""
-    return Instance(id, bounds(shape), shape, body=body, geometry=_noted(shape))
+    return Instance(id, bounds(_enclosing(id, shape)), shape, body=body, geometry=_noted(shape))
 
 
 def reshaped(instance, shape):
@@ -140,7 +153,8 @@ def reshaped(instance, shape):
     if instance.wire:  # its points would stay where they were
         raise ValueError(f"wire {instance.id!r} cannot be moved or reshaped: move its points "
                          "and call cad.wire again")
-    return replace(instance, shape=shape, bounds=bounds(shape), geometry=_noted(shape))
+    return replace(instance, shape=shape, bounds=bounds(_enclosing(instance.id, shape)),
+                   geometry=_noted(shape))
 
 
 def is_box(instance):
