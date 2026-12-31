@@ -155,8 +155,6 @@ class ChangedQuestionTest(unittest.TestCase):
                 runner.run(scene(model="other"), base=base)
 
     def test_a_wrong_pair_does_not_lose_the_others(self):
-        first = scene().loads[0]
-        twice = scene(loads=(first, *scene().loads))
         nowhere = scene(joints=(*scene().joints[:2],
                                 Joint(a="b", kind="support", at=((99.0, 0.0, 0.0), 1.0)),
                                 scene().joints[3]))
@@ -166,8 +164,7 @@ class ChangedQuestionTest(unittest.TestCase):
                 raise ValueError("the support holds no face")
             return found(job)
 
-        for edited, name, reason in ((twice, "one/a", "2 loads"),
-                                     (nowhere, "one/b", "holds no face")):
+        for edited, name, reason in ((nowhere, "one/b", "holds no face"),):
             with self.subTest(reason), no_computing() as solver, \
                     contextlib.redirect_stderr(io.StringIO()):
                 solver.side_effect = solve

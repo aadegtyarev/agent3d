@@ -87,7 +87,8 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
     loads = _case_loads(scene, case, bodies)
     if not loads:
         raise Refusal(NOT_FOUND, f"no load of the case {case!r} on the body {body!r}")
-    load, limit = _load(scene, case, body), _limit(scene, case, body)
+    own, limit = _loads(scene, case, body), _limit(scene, case, body)
+    load = own[0] if own else None
     size_mm = MESH_MM if size_mm is None else size_mm
     found = None
     masses = {one: _mass_g(_instance(scene, one)) for one in bodies
@@ -105,7 +106,7 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
     answer = dict(model=scene.model,
                   state=load.state if load else states.pop() if len(states) == 1 else None,
                   case=case, body=body, joint=None, limit_mpa=limit, mesh_mm=None,
-                  **(_load_conditions(load) if load else {}), status=UNKNOWN,
+                  **_load_conditions(own), status=UNKNOWN,
                   joints=[], note=LIMITATION)
     if inertia := _inertia(scene, case):
         answer["inertia"] = _inertia_conditions(inertia)
@@ -374,7 +375,7 @@ def _solve_group(scene, case, bodies, size_mm, threads, workers, keep_field, mas
         elif outside:
             joint = replace(joint, a=joint.a if joint.a in bodies else joint.b, b=None)
         joints.append(replace(joint, axis=joint.axis and unit(joint.axis)))
-    loads = {body: _load(scene, case, body) for body in bodies}
+    loads = {body: _loads(scene, case, body) for body in bodies}
     inertia = _inertia(scene, case)
     found = compute(dict(
         inertia=inertia,
@@ -407,11 +408,11 @@ def _spots(joints, loads):
         for side, body in sides:
             spots[side, n] = (body, joint.at, None,
                               f"{what} of the body {body!r} at {list(joint.at[0])}")
-    for body, load in loads.items():
-        if load:
+    for body, own in loads.items():
+        for n, load in enumerate(own):
             what = "spot" if load.window is None else "window"
-            spots["load", body] = (body, load.at, load.window,
-                                   f"{what} of the load on the body {body!r}")
+            spots["load", body, n] = (body, load.at, load.window,
+                                      f"{what} of the load {n + 1} on the body {body!r}")
     return spots
 
 
@@ -516,16 +517,23 @@ def _direction(normal):
     return [round(float(value), 3) + 0.0 for value in normal]
 
 
-def _load_conditions(load):
-    """The conditions of the load that are there only when declared."""
-    extra = {}
-    if load.source:
-        extra["source"] = load.source
-    if load.moment_n_mm is not None:
-        extra["moment_n_mm"] = [float(value) for value in load.moment_n_mm]
-    if load.window is not None:
-        extra["window"] = {key: list(value) for key, value in load.window.items()}
-    return extra
+def _load_conditions(loads):
+    """The conditions of the loads of the body that are there only when declared:
+    of one load as fields, of several as `loads`, a record each."""
+    def one(load):
+        extra = {}
+        if load.source:
+            extra["source"] = load.source
+        if load.moment_n_mm is not None:
+            extra["moment_n_mm"] = [float(value) for value in load.moment_n_mm]
+        if load.window is not None:
+            extra["window"] = {key: list(value) for key, value in load.window.items()}
+        return extra
+
+    if len(loads) > 1:
+        return {"loads": [dict(at=[float(v) for v in load.at[0]], force_n=list(load.force_n),
+                               **one(load)) for load in loads]}
+    return one(loads[0]) if loads else {}
 
 
 def _inertia_conditions(load):
@@ -576,12 +584,9 @@ def _instance(scene, body):
     return next((one for one in scene.instances if one.id == body), None)
 
 
-def _load(scene, case, body):
-    loads = [load for load in scene.loads if load.case == case and load.on == body]
-    if len(loads) > 1:
-        raise ValueError(f"{len(loads)} loads of the case {case!r} on the body {body!r}: "
-                         "only one load of a body in a case is computed")
-    return loads[0] if loads else None
+def _loads(scene, case, body):
+    """The loads of the body in the case; they add up."""
+    return [load for load in scene.loads if load.case == case and load.on == body]
 
 
 def _joints(scene, *bodies):

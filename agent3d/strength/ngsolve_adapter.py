@@ -298,7 +298,8 @@ class Model:
 
     def __init__(self, job, mesh, spots):
         self.job, self.mesh = job, mesh
-        self.loads = [spot for key, spot in spots.items() if key[0] == "load"]
+        self.loads = [(job["loads"][key[1]][key[2]], spot)
+                      for key, spot in spots.items() if key[0] == "load"]
         self.spots = spots = {key: spot for key, spot in spots.items() if key[0] != "load"}
         self.names = list(job["bodies"])
         self.faces = {name: sorted({f for f in mesh.GetBoundaries()
@@ -367,8 +368,8 @@ class Model:
         strain = Sym(Grad(u))
         self.a += Variation((mu * InnerProduct(strain, strain) + lam / 2 * Trace(strain) ** 2
                              + SPRING / 2 * u * u) * dx)
-        for name, faces, _ in self.loads:
-            self.a += Variation(-self.traction(name, faces) * u * ds(_any(faces)))
+        for load, spot in self.loads:
+            self.a += Variation(-self.traction(load, spot.faces) * u * ds(_any(spot.faces)))
         for i, n in enumerate(self.rigid):
             q = self.q[6 * i:6 * i + 6]
             moved = CF((q[0], q[1], q[2])) + ng.Cross(CF((q[3], q[4], q[5])),
@@ -439,10 +440,9 @@ class Model:
     def point(self, n):
         return CF(tuple(map(float, self.job["joints"][n].at[0])))
 
-    def traction(self, name, faces):
+    def traction(self, load, faces):
         """The force spread the way a rigid body would spread it: the tractions
         add up to the force, their moments about the point to the declared one."""
-        load = self.job["loads"][name]
 
         def total(cf):
             return ng.Integrate(cf, self.mesh, definedon=self.region(faces), order=5)
@@ -560,7 +560,7 @@ class Solved:
         """The forces of the loads, and their moments as forces on a 10 mm arm."""
         return self.model.inertial + sum(
             np.linalg.norm(load.force_n) + np.linalg.norm(load.moment_n_mm or 0) / 10
-            for load in self.job["loads"].values() if load)
+            for own in self.job["loads"].values() for load in own)
 
     def check(self):
         """Every body is held, and no body passed through another."""
@@ -765,7 +765,7 @@ class Solved:
         tets = np.array([[v.nr for v in el.vertices]
                          for el in self.mesh.Elements(ng.VOL) if el.mat == f"m{b}"])
         held = set().union(*(spot.faces
-                             for spot in [*self.model.spots.values(), *self.model.loads]
+                             for spot in [*self.model.spots.values(), *(spot for _, spot in self.model.loads)]
                              if spot.body == name))
         triangles = []
         for el in self.mesh.Elements(ng.BND):

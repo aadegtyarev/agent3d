@@ -156,14 +156,12 @@ class AnswerTest(unittest.TestCase):
                 self.assertIn(word, answer["reason"])
                 self.assertNotIn("nominal_mpa", answer)
 
-    def test_a_support_in_the_air_and_two_loads_are_refused(self):
+    def test_a_support_in_the_air_is_refused(self):
         sce = scene([bar("beam", 0.0, 100.0)],
                     [Joint("beam", kind="support", at=((-50.0, 5.0, 5.0), 8.0))],
                     [end_load("beam", (100.0, 5.0, 5.0), (0.0, 0.0, -5.0))])
         with self.assertRaisesRegex(ValueError, "support .* holds no face"):
             core.check(sce, "c", "beam", 5.0)
-        with self.assertRaisesRegex(ValueError, "2 loads"):
-            core.check(replace(sce, loads=sce.loads * 2), "c", "beam")
 
 
 class FailureTest(unittest.TestCase):

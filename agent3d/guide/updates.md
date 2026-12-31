@@ -8,6 +8,7 @@
 
 - `Scene.limits[case]` may be `{body ID: limit in MPa}`; the tuple `(limit, (IDs))` still works. The `unknown` of a body that no limit of its case names now says so and what to write.
 - `Joint(..., cases=("nose", "flat"))`: the joint exists only in those cases; without `cases` it is in every case (nothing changes for a project that does not write it). A case name that has no load or limit is refused.
+- Several `Load`s on one body in one case are no longer refused: they add up, and the answer lists them in `loads`.
 
 ## 31.12.2026: printing a body made of a mesh
 

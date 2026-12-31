@@ -7,6 +7,7 @@ from dataclasses import replace
 
 from agent3d.strength import core, runner
 
+from tests.test_strength import bar, computed, end_load, face, scene as bar_scene
 from tests.test_strength_run import no_computing, scene
 
 
@@ -36,6 +37,20 @@ class JointPerCaseTest(unittest.TestCase):
         self.assertNotEqual(*asked)
         # in the case that has no joint of b to the ground, b is alone, and so not that of "one"
         self.assertEqual(core.together(core.in_case(edited, {}, "two"), "b"), ["b"])
+
+
+class LoadsAddUpTest(unittest.TestCase):
+    def test_two_loads_of_a_body_are_their_sum(self):
+        def one(*forces):
+            loads = [end_load("bar", (100.0, 5.0, 5.0), (0.0, 0.0, -force)) for force in forces]
+            return computed(bar_scene([bar("bar", 0.0, 100.0)], [face("bar", 0, (0.0, 5.0, 5.0))],
+                                      loads, limit=12.0), "bar", 5.0)
+        (whole, found), (split, parts) = one(20.0), one(5.0, 15.0)
+        self.assertNotIn("loads", whole)
+        self.assertEqual([load["force_n"][2] for load in split["loads"]], [-5.0, -15.0])
+        self.assertAlmostEqual(parts["bar"]["displacement_mm"], found["bar"]["displacement_mm"],
+                               delta=1e-4)
+        self.assertAlmostEqual(split["nominal_mpa"], whole["nominal_mpa"], delta=0.01)
 
 
 if __name__ == "__main__":

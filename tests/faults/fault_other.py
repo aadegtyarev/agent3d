@@ -222,6 +222,13 @@ def support_of_a_case(cases):
                     limits={**scene.limits, "pull": (12.0, ("beam",))}), states, requests)
 
 
+def two_loads(force):
+    """beam(4) with two loads of `force` each on its tip: the stress of the sum, 0.6 * force
+    MPa, limit 12 MPa (one of them alone is not over it at 30 N)."""
+    scene, states, requests = beam(force)
+    return replace(scene, loads=scene.loads * 2), states, requests
+
+
 def printed(shape, **printer):
     return product([solid("part", shape, Body(material="petg", made="printed",
                                               print_down="-Z"))]), printer
@@ -471,6 +478,7 @@ CASES = [
          ("push/beam", "unknown")),
     Case("support_of_a_case", "strength", support_of_a_case, ("push",), ("pull",),
          ("push/beam", "unknown")),
+    Case("two_loads_on_a_body", "strength", two_loads, 2, 15, ("push/beam", "exceeded")),
     Case("hinges_on_one_line", "strength", hinges_about_one_line, 4, 0, ("push/beam", "unknown")),
     Case("thin_wall", "printing", thin_wall, 0.9, 0.7, ("part", "thin_wall")),
     Case("narrow_slot", "printing", narrow_slot, 0.38, 0.22, ("part", "narrow_gap")),
