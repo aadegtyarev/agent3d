@@ -503,6 +503,10 @@ def series(*curves):
     ends = [sum(travel(c, forces, side) for c in curves) for side in ("left", "right")]
     rows = np.c_[np.stack(ends, 1).ravel(), np.repeat(forces, 2)]
     keep = np.r_[True, np.abs(np.diff(rows, axis=0)).max(axis=1) > 1e-9]
+    if (np.diff(rows[keep][:, 0]) <= 1e-9).any():
+        raise ValueError("series: one spring is at the end of its curve (hard) before the next "
+                         "starts to give, a step in the force that Soft cannot take: "
+                         "give the curves a common range of force")
     return tuple((round(float(mm), 6), round(float(n), 6)) for mm, n in rows[keep])
 
 

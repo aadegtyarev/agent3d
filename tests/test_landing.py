@@ -71,6 +71,13 @@ class Flat(unittest.TestCase):
         found, rows = landings(plate(), Soft(("pad",), force=curve), tilt_deg=0, limit_g=40)
         self.assertEqual(flat(rows)["result"], "short")
 
+    def test_a_landing_cut_off_by_the_window_says_so(self):
+        found, rows = landings(plate(), Soft(("pad",), force=((0, 0), (40, 40))), tilt_deg=0, height_mm=50)
+        self.assertTrue(flat(rows).get("cut_off"))
+        self.assertGreaterEqual(found["landings_cut_off"], 1)
+        self.assertNotIn("cut_off", flat(landings(plate(), Soft(("pad",), force=((0, 0), (40, 4000))),
+                                                  tilt_deg=0)[1]))
+
     def test_no_tilt_asked_no_landings(self):
         found, rows = landings(plate(), Soft(("pad",), force=((0, 0), (40, 4000))))
         self.assertEqual(rows, [])
@@ -94,13 +101,22 @@ class Bar(unittest.TestCase):
         self.thing = landing.weigh(self.parts)
         self.stops = Stops(self.clouds, errors, drop)
 
-    def land(self, degrees):
+    def land(self, degrees, **kwargs):
         down = np.array([math.sin(math.radians(degrees)), 0, -math.cos(math.radians(degrees))])
         R = Rotation.align_vectors([[0, 0, -1.0]], [down])[0].as_matrix()
         floor = landing.contacts(self.thing, self.clouds, self.stops)
-        log, *left = landing.run(self.thing, floor, math.cos(math.radians(45)),
-                                 (R, np.zeros(3)), math.sqrt(2 * 9810 * 300))
-        return down, landing.record(self.thing, floor, log, *left, np.array([100, 5, 5.0]) - self.thing.centre)
+        ran = landing.run(self.thing, floor, math.cos(math.radians(45)),
+                          (R, np.zeros(3)), math.sqrt(2 * 9810 * 300), **kwargs)
+        return down, landing.record(self.thing, floor, ran, np.array([100, 5, 5.0]) - self.thing.centre)
+
+    def test_the_far_end_that_comes_down_after_the_pad_is_a_hit_of_its_own(self):
+        """corner, then face: the first hit gives way, the bare end then lands hard"""
+        for degrees in (10, 30):
+            _, early = self.land(degrees, window=0.003)
+            _, whole = self.land(degrees)
+            self.assertEqual(early["hard"], [])
+            self.assertEqual(whole["hard"], ["bar"])
+            self.assertGreater(whole["g"], 3 * early["g"])
 
     def test_the_inertia_of_the_bar(self):
         self.assertAlmostEqual(self.thing.inertia[1, 1], 0.1 * (200 ** 2 + 10 ** 2) / 12, places=3)
@@ -111,7 +127,7 @@ class Bar(unittest.TestCase):
         inertia = m * (length ** 2 + width ** 2) / 12
         for degrees in (30, 60):
             theta = math.radians(degrees)
-            down, found = self.land(degrees)
+            down, found = self.land(degrees, window=0.003)  # the pad's hit, before the far end comes
             up = -down
             centre = found["g"] * GRAVITY  # m/s2, the centre of mass
             # the pad's lowest corner, from the centre, across: x cos + z sin
@@ -153,6 +169,51 @@ class Turned(unittest.TestCase):
             self.assertEqual(flat(rows)["hard"], hard, wall)
 
 
+class Conserved(unittest.TestCase):
+    """What the springs give back is what the fall gave them: elastic means elastic."""
+
+    def energy(self, parts, soft, degrees, **kwargs):
+        drop = Drop(height_mm=300, travel_mm=1, soft=soft, tilt_deg=degrees)
+        clouds, errors = rest._clouds(parts)
+        clouds = {key: rest._hull(cloud)[0] for key, cloud in clouds.items()}
+        stops = Stops(clouds, errors, drop)
+        thing, floor = landing.weigh(parts), landing.contacts(landing.weigh(parts), clouds, stops)
+        down = np.array([math.sin(math.radians(degrees)), 0, -math.cos(math.radians(degrees))])
+        R = Rotation.align_vectors([[0, 0, -1.0]], [down])[0].as_matrix()
+        ran = landing.run(thing, floor, math.cos(math.radians(45)), (R, np.zeros(3)),
+                          math.sqrt(2 * 9810 * 300), **kwargs)
+        return ran
+
+    def test_a_hard_elastic_box_keeps_its_energy(self):
+        parts = [box("box", (-30, 30), (-20, 20), (0, 20), 500)]
+        for degrees in (10, 30):
+            start, end = self.energy(parts, (), degrees).energy
+            self.assertAlmostEqual(end / start, 1.0, delta=0.05, msg=degrees)
+
+    def test_a_spring_that_the_turn_takes_past_45_degrees_gives_no_energy(self):
+        parts = [box("block", (-30, 30), (-30, 30), (0, 30), 990), box("foot", (-5, 5), (-5, 5), (-20, 0), 10)]
+        foot = (Soft(("foot",), axis="+Z", force=((0, 0), (20, 2000))),)
+        for degrees in (40, 60):  # the foot gives, then the turn takes it out of its 45 degrees
+            start, end = self.energy(parts, foot, degrees).energy
+            self.assertLess(end / start, 1.05, degrees)
+
+    def test_a_soft_elastic_landing_keeps_its_energy(self):
+        parts = plate()
+        start, end = self.energy(parts, (Soft(("pad",), force=((0, 0), (40, 4000))),), 10).energy
+        self.assertAlmostEqual(end / start, 1.0, delta=0.05)
+
+
+class Spun(unittest.TestCase):
+    def test_a_positive_spin_tips_the_thing_further(self):
+        down = np.array([0, 0, -1.0])
+        for _, toward, axis, tilt in landing.arrivals(down, 30):
+            tipped = math.cos(math.radians(tilt)) * down + math.sin(math.radians(tilt)) * toward
+            R = Rotation.align_vectors([[0, 0, -1.0]], [tipped])[0].as_matrix()
+            low_side = 100 * toward  # the point on the side it is tipped to: the low end of a bar
+            velocity = np.cross(R @ axis, R @ low_side)
+            self.assertLess(velocity[2], 0)  # it moves down: the tilt grows
+
+
 class Series(unittest.TestCase):
     def test_two_linear_springs_are_one_softer(self):
         found = series(((0, 0), (2, 100)), ((0, 0), (3, 100)))
@@ -172,6 +233,10 @@ class Series(unittest.TestCase):
         found = series(((0, 8), (9, 600)), ((0, 0), (4, 100)))
         self.assertEqual(found[0], (0.0, 0.0))
         self.assertAlmostEqual(found[1][0], 0.32)  # the soft one gives first, at 8 N
+
+    def test_a_step_in_the_force_is_refused_with_its_reason(self):
+        with self.assertRaisesRegex(ValueError, "at the end of its curve"):
+            series(((0, 0), (2, 100)), ((0, 200), (3, 300)))
 
     def test_a_force_that_falls_is_refused(self):
         with self.assertRaises(ValueError):

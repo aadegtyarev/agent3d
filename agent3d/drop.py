@@ -363,13 +363,16 @@ def _landings(parts, clouds, stops, positions, drop):
         bad = max(one["g"] / drop.limit_g if drop.limit_g else 0,
                   1 + 1e-3 if one["hard"] or one["bottoms_out"] else 0)
         rows.append(dict(one, result="short" if bad > 1 + 1e-6 else "enough",
+                         toward=_round(one["toward"]), down=_round(one["down"]),
                          g=round(one["g"], 1), g_far=round(one["g_far"], 1),
                          load=dict(accel_g=_round(one["load"]["accel_g"], 1),
                                    angular_rad_s2=_round(one["load"]["angular_rad_s2"], 0),
                                    about=_round(one["load"]["about"], 2)),
                          soft_mm={k: round(v, 2) for k, v in one["soft_mm"].items()}, _bad=bad))
     rows.sort(key=lambda one: (-one["_bad"], -one["g"]))
+    cut = sum(bool(r.get("cut_off")) for r in rows)
     return dict(landings_run=len(rows), landings_short=sum(r["result"] == "short" for r in rows),
+                **({"landings_cut_off": cut} if cut else {}),
                 landings=[{k: v for k, v in one.items() if k != "_bad"} for one in rows[:_LANDINGS]])
 
 

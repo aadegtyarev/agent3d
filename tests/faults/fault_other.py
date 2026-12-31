@@ -432,7 +432,7 @@ def cap_behind_a_spring(capped):
 
 def spun_block(spin):
     """A core of 200 g in a soft block, a landing from 70 cm tilted up to 20 degrees, 480 g allowed:
-    the corner comes faster as the thing turns, 12.04 rad/s is the limit."""
+    the corner comes faster as the thing turns on (a positive spin tips it further): 121.5 rad/s is the limit, g rises 1.3 per rad/s."""
     core = Instance("core", (-20, 20, -20, 20, -20, 20), body=Body(mass_g=200))
     shell = Instance("shell", (-30, 30, -30, 30, -30, 30), body=Body(mass_g=20))
     soft = Soft(("shell",), force=((0, 0), (7, 2000)), wall_mm=3)
@@ -443,7 +443,7 @@ def spun_block(spin):
 CASES = [
     Case("wheel_across_its_axle", "drop", wheel_across_its_axle, "radial", "axis", ("short",)),
     Case("cap_behind_the_spring", "drop", cap_behind_a_spring, True, False, ("short",)),
-    Case("landing_with_a_spin", "drop", spun_block, 11.5, 12.6, ("short",)),
+    Case("landing_with_a_spin", "drop", spun_block, 105, 140, ("short",)),
     Case("assembly_of_a_bad_product", "picture", printed_instruction, 1.0, 0.1,
          ("refused", "not good to print: settle these first"), args=("--assembly",)),
     Case("declared_base_too_close", "requests", short_contact, 0.5, 0.42, hit("off", "at_risk", "rear", "strip")),

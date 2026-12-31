@@ -219,13 +219,16 @@ def _sight(args, fields, scene, states, one):
     return {**fields.answer(parts, one), "state": state.name}
 
 
-FELL = ("A flat hard floor, a fall without rotation (landings with a tilt only with tilt_deg): not a table edge, a step or a pebble, which "
+FELL = ("A flat hard floor and a fall without rotation: not a table edge, a step or a pebble, which "
         "reach deeper; not a second hit or the strength of parts. Soft bodies squash without "
         "spreading or pushing back what is behind them, sprung ones give without friction; "
         "a soft body's own thickness counts as travel unless its travel_mm or wall_mm says "
         "otherwise. The g is of one mass that stops at once: no rate effects of the material; "
         "with force curves it is taken in the directions of the hull faces, the axes, the "
         "rests and a 1.5° grid, not in all.")
+LANDED = (" Landings (tilt_deg): the assembly is one rigid body on a frictionless floor, 60 ms from "
+          "the first touch; a hard contact's g is of its order only; a soft body's force acts at "
+          "the middle of its corners under the floor; no second hit after a bounce.")
 NO_DROP = ('this model declares no fall. In model3d.py: Scene(…, drop=Drop(height_mm=700, '
            'travel_mm=7, soft=(Soft(("tyre_l", "tyre_r"), travel_mm=9),))); '
            f"see {project.PAGES / 'drop.md'}")
@@ -241,7 +244,8 @@ def drop(args):
     parts = [part for part in in_state(scene, state).instances if part.id in state.installed
              and not (part.body and part.body.made == "virtual")]
     return {**project.head(args, scene), "state": state.name,
-            **fall.answer(parts, scene.drop), "limitation": FELL}
+            **fall.answer(parts, scene.drop),
+            "limitation": FELL + (LANDED if scene.drop.tilt_deg is not None else "")}
 
 
 def _verdict(state, stuck):

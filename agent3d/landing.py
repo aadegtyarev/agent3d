@@ -9,16 +9,20 @@ reaches the thing in three ways:
   hard hit goes with its square root, so only the order of that g is meant; a
   hard touch is judged `short` whatever the number.
 - a squashed soft body: its `force` curve on how far the floor has gone into
-  it, applied at the middle of its corners that are under the floor.
+  it, applied at the middle of its deepest corners (the work of the force is then the
+  energy the curve holds).
 - a sprung (axis) or radial group: the same, but the depth is d = s · cos a and
   the force on the floor F(s) / cos a (a: the angle of the floor's push to the
-  axis, of a radial one to the plane across it), hard beyond 45°. A group has no
+  axis, of a radial one to the plane across it); beyond 45° it stays where it is and is
+  hard. A group has no
   mass of its own: its travel s follows the floor at once.
 
 Beyond its travel a soft thing is hard (the penalty again). A wall (`wall_mm`)
 sets a hard body back as the static analysis has it, but once, for the
-direction the thing arrives from. The run goes by symplectic Euler steps, each
-so short that the stiffest contact that is on has 30 steps in a period.
+direction it has (re-read when it has turned 2°). The run goes by symplectic Euler steps, each
+so short that the stiffest contact that is on has 30 steps in a period, and that no point
+sinks into the floor by more than 0.05 mm before a force acts on it. It goes on for 60 ms from
+the first touch, whether or not the thing has left the floor in between: a corner, then a face.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
@@ -34,9 +38,10 @@ K_HARD = 2e4
 """N/mm of a hard corner under the floor"""
 GRAVITY = 9.81
 _MM = 1000.0  # mm per m, and mN per N: a [mm/s2] = 1000 · F [N] / m [kg]
-_DT_MAX, _T_MAX = 5e-5, 0.05
-"""s: the longest step; the longest landing"""
-_PER_PERIOD = 30
+_DT_MAX, _WINDOW = 2e-4, 0.06
+"""s: the longest step; the run from the first touch"""
+_PER_PERIOD, _SINK_MM = 30, 0.05
+_WALL_DEG = 2
 _AZIMUTHS, _TILTS = 8, 3
 
 
@@ -66,7 +71,7 @@ def weigh(parts):
     return Thing(float(masses.sum()), centre, inertia)
 
 
-class Soft(NamedTuple):
+class Piece(NamedTuple):
     name: str
     where: slice
     """its corners among the points"""
@@ -79,15 +84,13 @@ class Soft(NamedTuple):
 class Contacts(NamedTuple):
     points: np.ndarray
     """the corners of all, from the centre of mass: the hard ones first"""
-    wall: np.ndarray
-    """of each hard corner: how much sooner than the body it is reached, mm"""
     hard: list
     """the body of each hard corner"""
     soft: list
 
 
-def contacts(thing, clouds, stops, walls=None):
-    """What the floor may meet. walls: {hard body: mm}."""
+def contacts(thing, clouds, stops):
+    """What the floor may meet."""
     softs = {key for spring in stops.springs for key in spring.ids}
     hard = [key for key in sorted(clouds) if key not in softs]
     points = [clouds[key] - thing.centre for key in hard]
@@ -98,23 +101,38 @@ def contacts(thing, clouds, stops, walls=None):
         for ids in groups:
             cloud = np.vstack([clouds[key] - thing.centre for key in ids])
             slope = float(np.max(np.diff(spring.curve[:, 1]) / np.diff(spring.curve[:, 0])))
-            pieces.append(Soft(ids[0], slice(start, start + len(cloud)), spring, max(slope, 1.0)))
+            pieces.append(Piece(ids[0], slice(start, start + len(cloud)), spring, max(slope, 1.0)))
             points.append(cloud)
             start += len(cloud)
-    wall = np.array([(walls or {}).get(key, 0.0) for key in named])
-    return Contacts(np.vstack(points), wall, named, pieces)
+    return Contacts(np.vstack(points), named, pieces)
 
 
-def _push(soft, depth, cos, cos_min):
-    """(N on the floor, the travel used, N/mm) of a soft thing the floor is `depth` deep in."""
-    spring = soft.spring
-    if cos < cos_min:  # beyond 45°: hard
-        return K_HARD * depth, 0.0, K_HARD
+def walls_at(stops, floor):
+    """The function: the way down in the body -> how much sooner each hard corner is reached,
+    or None when no body has a wall."""
+    if not any(s.wall for s in stops.springs):
+        return None
+
+    def wall(down):
+        found = {key: sum(o.wall * b[0] for o, b in stops.between(key, None, down[None]))
+                 for key in set(floor.hard)}
+        return np.array([found[key] for key in floor.hard])
+    return wall
+
+
+def _push(piece, depth, cos, cos_min, given):
+    """(N on the floor, the travel used, N/mm, how far it is hard into the floor) of a soft
+    thing the floor is `depth` deep in; `given` is the travel it has used. Beyond 45° the
+    group stays where it is and is hard from there."""
+    spring = piece.spring
+    if cos < cos_min:
+        pen = max(depth - min(given, spring.travel) * cos, 0.0)
+        return K_HARD * pen, given, K_HARD, pen
     used = depth / cos
     if used <= spring.travel:
-        return float(np.interp(used, *spring.curve.T)) / cos, used, soft.slope / cos ** 2
+        return float(np.interp(used, *spring.curve.T)) / cos, used, piece.slope / cos ** 2, 0.0
     return (float(np.interp(spring.travel, *spring.curve.T)) / cos
-            + K_HARD * (depth - spring.travel * cos), used, K_HARD)
+            + K_HARD * (depth - spring.travel * cos), used, K_HARD, 0.0)
 
 
 def _turn(w):
@@ -122,21 +140,45 @@ def _turn(w):
     return Rotation.from_rotvec(w).as_matrix() if w @ w > 1e-24 else np.eye(3)
 
 
-def run(thing, floor, cos_min, spin, speed):
-    """A landing from the arrival: spin = the matrix R (body to world) and the
-    angular velocity of the body, rad/s; speed in mm/s down. -> the record."""
+class Run(NamedTuple):
+    log: list
+    """(force N, angular acceleration, angular velocity, R) of each step with a force"""
+    deepest: np.ndarray
+    """of each hard corner: the most it was pressed, mm"""
+    used: np.ndarray
+    """of each soft piece: the travel it used, mm"""
+    hit: np.ndarray
+    """of each soft piece: how far it was hard into the floor, mm"""
+    energy: tuple
+    """J: at the start and at the end"""
+    cut: bool
+    """the window ended while the floor still pushed"""
+
+
+def _energy(thing, z, v, w, R):
+    turning = R @ thing.inertia @ R.T
+    return (0.5 * thing.mass * (v / _MM) ** 2 + 0.5 * w @ turning @ w / _MM ** 2
+            + thing.mass * GRAVITY * z / _MM)
+
+
+def run(thing, floor, cos_min, spin, speed, wall_at=None, window=_WINDOW):
+    """A landing from its arrival: spin = (R, angular velocity of the body, rad/s), R
+    from the body to the world; speed in mm/s down."""
     (R, w_body), inverse = spin, np.linalg.inv(thing.inertia)
-    points, hard = floor.points, len(floor.wall)
+    points, hard = floor.points, len(floor.hard)
     arm = (points ** 2).sum(axis=1).max()
     reach = 1 / thing.mass + arm / np.linalg.eigvalsh(thing.inertia)[0]
     z0 = -(points @ R[2]).min()
-    v, w, t = -speed, R @ w_body, 0.0
+    v, w, t, touched = -speed, R @ w_body, 0.0, None
     log, deepest = [], np.zeros(hard)
-    used = np.zeros(len(floor.soft))
-    hit = np.zeros(len(floor.soft))
-    while t < _T_MAX:
+    used, hit = np.zeros(len(floor.soft)), np.zeros(len(floor.soft))
+    last, wall = None, np.zeros(hard)
+    start, force = _energy(thing, z0, v, w, R), 0.0
+    while t < (touched or 0.0) + window:
         z = z0 + points @ R[2]
-        depth = np.maximum(floor.wall - z[:hard], 0.0)
+        if wall_at and (last is None or -R[2] @ last < math.cos(math.radians(_WALL_DEG))):
+            last, wall = -R[2], wall_at(-R[2])
+        depth = np.maximum(wall - z[:hard], 0.0)
         pressed = depth > 0
         force, torque, stiff = 0.0, np.zeros(2), K_HARD * pressed.sum()
         if pressed.any():
@@ -144,37 +186,43 @@ def run(thing, floor, cos_min, spin, speed):
             at = (R @ points[:hard][pressed].T)[:2]
             force, torque = f.sum(), np.array([at[1] @ f, -(at[0] @ f)])
             deepest = np.maximum(deepest, depth)
-        for i, soft in enumerate(floor.soft):
-            under = z[soft.where] < 0
-            if not under.any():
+        for i, piece in enumerate(floor.soft):
+            d = -z[piece.where].min()
+            if d <= 0:
                 continue
-            d = -z[soft.where].min()
-            cos = R[2] @ soft.spring.axis if soft.spring.axis is not None else 1.0
-            if soft.spring.radial:
+            cos = R[2] @ piece.spring.axis if piece.spring.axis is not None else 1.0
+            if piece.spring.radial:
                 cos = math.sqrt(max(1 - cos * cos, 0.0))
-            n, s, k = _push(soft, d, cos, cos_min)
-            at = R @ points[soft.where][under].mean(axis=0)
-            force, torque, stiff = force + n, torque + n * np.array([at[1], -at[0]]), stiff + k
+            n, s, k, pen = _push(piece, d, cos, cos_min, used[i])
             used[i] = max(used[i], s)
-            hit[i] = max(hit[i], d if s == 0 else 0.0)
-        if force == 0 and log:
-            break  # it has left the floor
-        inertia = R @ thing.inertia @ R.T
-        torque = np.array([*torque, 0.0]) * _MM
-        alpha = R @ inverse @ R.T @ (torque - np.cross(w, inertia @ w))
+            deepest_at = z[piece.where] <= z[piece.where].min() + rest.FLAT_MM
+            at = R @ points[piece.where][deepest_at].mean(axis=0)
+            force, torque, stiff = force + n, torque + n * np.array([at[1], -at[0]]), stiff + k
+            hit[i] = max(hit[i], pen)
+        if force and touched is None:
+            touched = t
+        turning = R @ thing.inertia @ R.T
+        alpha = R @ inverse @ R.T @ (np.array([*torque, 0.0]) * _MM - np.cross(w, turning @ w))
         if force:
             log.append((force, alpha, w, R))
-        dt = min(_DT_MAX, 1 / (_PER_PERIOD * math.sqrt(_MM * stiff * reach))) if stiff else _DT_MAX
+        # a step: 30 to the period of the stiffest contact, and no point sinks 0.05 mm unpushed
+        moving = abs(v) + np.linalg.norm(w) * math.sqrt(arm)
+        near = min(z[hard:].min() if len(z) > hard else math.inf,
+                   (z[:hard] - wall).min() if hard else math.inf)
+        dt = min(_DT_MAX, max(near, _SINK_MM) / moving) if moving else _DT_MAX
+        if stiff:
+            dt = min(dt, 2 * math.pi / (_PER_PERIOD * math.sqrt(_MM * stiff * reach)))
         v += (_MM * force / thing.mass - GRAVITY * _MM) * dt
         z0 += v * dt
         w = w + alpha * dt
         R = _turn(w * dt) @ R
         t += dt
-    return log, deepest, used, hit
+    return Run(log, deepest, used, hit, (start, _energy(thing, z0, v, w, R)), bool(force))
 
 
-def record(thing, floor, log, deepest, used, hit, far):
-    """The numbers of a landing from its log."""
+def record(thing, floor, ran, far):
+    """The numbers of a landing from its run."""
+    log = ran.log
     force = np.array([row[0] for row in log])
     alpha, omega, R = (np.array([row[i] for row in log]) for i in (1, 2, 3))
     peak = int(force.argmax())
@@ -187,10 +235,11 @@ def record(thing, floor, log, deepest, used, hit, far):
         load=dict(accel_g=(-force[peak] / weight * R[peak][2]).tolist(),
                   angular_rad_s2=(-R[peak].T @ alpha[peak]).tolist(),
                   about=thing.centre.tolist()),
-        hard=sorted({floor.hard[j] for j in np.flatnonzero(deepest > rest.TOUCH_MM)}
-                    | {s.name for s, d in zip(floor.soft, hit) if d > rest.TOUCH_MM}),
-        bottoms_out=[s.name for s, u in zip(floor.soft, used) if u > s.spring.travel],
-        soft_mm={s.name: float(min(u, s.spring.travel)) for s, u in zip(floor.soft, used) if u})
+        hard=sorted({floor.hard[j] for j in np.flatnonzero(ran.deepest > rest.TOUCH_MM)}
+                    | {p.name for p, d in zip(floor.soft, ran.hit) if d > rest.TOUCH_MM}),
+        bottoms_out=[p.name for p, u in zip(floor.soft, ran.used) if u > p.spring.travel],
+        soft_mm={p.name: float(min(u, p.spring.travel)) for p, u in zip(floor.soft, ran.used) if u},
+        **({"cut_off": True} if ran.cut else {}))
 
 
 def _basis(down):
@@ -201,41 +250,37 @@ def _basis(down):
 
 
 def arrivals(down, tilt_deg):
-    """[(the way down at arrival, the way it is tilted to, the axis it tips about, tilt)] from a rest."""
+    """[(the way down at arrival, the way it is tilted to, the axis a spin turns about, tilt)]
+    from a rest: a positive spin turns the thing further the way it is tilted."""
     one, two = _basis(down)
-    found = [(down, one, np.cross(down, one), 0.0)]
+    found = [(down, one, np.cross(one, down), 0.0)]
     for tilt in np.linspace(0, tilt_deg, _TILTS + 1)[1:]:
         for turn in np.arange(_AZIMUTHS) * 2 * math.pi / _AZIMUTHS:
             toward = math.cos(turn) * one + math.sin(turn) * two
             at = math.radians(tilt)
             found.append((math.cos(at) * down + math.sin(at) * toward, toward,
-                          np.cross(down, toward), float(tilt)))
+                          np.cross(toward, down), float(tilt)))
     return found if tilt_deg else found[:1]
 
 
 def land(parts, clouds, stops, positions, drop, cos_min):
-    """{"landings": …} of the worst landings, or why none were run."""
+    """{"rows": …} of the landings, or {"landings_not_known": why}."""
     if absent := [s.ids[0] for s in stops.springs if s.curve is None]:
         return dict(landings_not_known=f"no force curve of {', '.join(absent)}")
     thing = weigh(parts)
     far = np.vstack(list(clouds.values())) - thing.centre
     far = far[(far ** 2).sum(axis=1).argmax()]
     speed = math.sqrt(2 * GRAVITY * _MM * drop.height_mm)
+    floor = contacts(thing, clouds, stops)
+    wall_at = walls_at(stops, floor)
     rows = []
     for number, position in enumerate(positions):
         for down, toward, axis, tilt in arrivals(np.array(position["down"]), drop.tilt_deg):
             down = down / np.linalg.norm(down)
             R = Rotation.align_vectors([[0, 0, -1.0]], [down])[0].as_matrix()
-            walls = {key: sum(o.wall * b[0] for o, b in stops.between(key, None, down[None]))
-                     for key in clouds} if any(s.wall for s in stops.springs) else None
-            floor = contacts(thing, clouds, stops, walls)
-            log, deepest, used, hit = run(thing, floor, cos_min,
-                                          (R, drop.spin_rad_s * axis / np.linalg.norm(axis)), speed)
-            if log:  # else it did not reach the floor within the run
-                    rows.append(dict(rest=number, tilt_deg=round(tilt, 1), toward=_round(toward), down=_round(down),
-                                 **record(thing, floor, log, deepest, used, hit, far)))
+            ran = run(thing, floor, cos_min, (R, drop.spin_rad_s * axis / np.linalg.norm(axis)),
+                      speed, wall_at)
+            if ran.log:  # else it did not reach the floor within the run
+                rows.append(dict(rest=number, tilt_deg=round(tilt, 1), toward=toward, down=down,
+                                 **record(thing, floor, ran, far)))
     return dict(rows=rows)
-
-
-def _round(values, digits=3):
-    return [round(float(v), digits) + 0.0 for v in values]
