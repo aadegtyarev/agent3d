@@ -12,6 +12,12 @@
 - `ready --report FILE` writes the report that `view --show` reads (it replaces the report of `check`); `ready --json` has the rows of the requests (`requests`, `not_held`, `no_source`, `wires`, `checks`). A project of several `MODELS` is run model by model, one that does not build is a line.
 - `picture --assembly` wants the last full `ready` of this version of the model to have found nothing (it wanted `check`).
 
+## 31.12.2026: ready across states, thin at the limit
+
+- `screws` and `ready` measure a screw only in a state where it and every body it goes through and into are in place (a state that drops a nut no longer stops `ready`).
+- `ready` gives a finding of several states once, with them: `thin [assembled, open +3]: …`; `ways` and `printing` lines carry no state.
+- `thin` no longer counts a wall drawn exactly at the limit (0.8 mm by default) as thinner than it.
+
 ## 30.12.2026: strength, hinges, screw forces and inertia
 
 - `strength`: `Joint(a, kind="hinge", at=(point on the axis, r), axis=(x, y, z))` is a support that does not hold the turn about its axis (a wheel on its sleeves); no `b`.

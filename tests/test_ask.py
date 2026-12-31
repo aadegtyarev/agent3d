@@ -365,6 +365,8 @@ class Thin(unittest.TestCase):
         slab = 'parts = (cad.solid("slab", cad.box(0, 30, 0, 30, 0, 0.5)),)'
         row, = agent3d.thin(agent3d.load(project(self, slab)))
         self.assertEqual((row["body"], row["mm"], row["across"]), ("slab", 0.5, "Z"))
+        at_limit = 'parts = (cad.solid("slab", cad.box(0, 30, 0, 30, 0, 0.8)),)'
+        self.assertEqual(agent3d.thin(agent3d.load(project(self, at_limit))), [])
         neck = ('parts = (cad.solid("b", cad.box(0, 20, 0, 20, 0, 10) '
                 '- Pos(1.9, 10, 0) * cad.cylinder(3, -1, 11)),)')
         rows = agent3d.thin(agent3d.load(project(self, neck)), "b")
