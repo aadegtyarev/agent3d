@@ -55,12 +55,13 @@ def _note(args, out, module, scene, states, requests):
     part = _part(args, states)
     if not _keep(kept, args.command, part, [now, _result(args.command, out)]):
         out["journal"] = "not_kept"
-    if args.command == "ready" and not part:
+    if args.command == "ready" and not args.state:  # of all states: of this build too
         _keep(kept, "assembly", part, [now, _result("ready", dict(findings=[
             row for row in out["findings"] if row["source"] in ASSEMBLY]))])
         if not any(item.startswith("printing (") for item in out.get("not_checked", ())):
             _keep(kept, "printing", part, [now, _result("ready", dict(findings=[
                 row for row in out["findings"] if row["source"] == "printing"]))])  # ready ran it
+    if args.command == "ready" and not part:
         out["checks"] = _standing(kept, now, scene, states, requests,
                                   getattr(module, "NOT_NEEDED", {}),
                                   _printer(module),

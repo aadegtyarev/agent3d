@@ -29,7 +29,7 @@ class JournalTest(Project):
                              "\n\nMODELS = {'x': one, 'y': lambda: one()}\n")
         self.ask("rest", "--model", "x")
         found = self.checks()
-        self.assertEqual(found["x"]["passed"], "rest (read it)")
+        self.assertEqual(found["x"]["passed"], "printing, rest (read it)")
         self.assertIn("rest (never)", found["y"]["run"])
 
 

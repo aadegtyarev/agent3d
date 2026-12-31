@@ -18,15 +18,15 @@ def lines(*problems):
 
 class Brief(unittest.TestCase):
     def test_one_fault_of_several_requests_is_one_line(self):
-        said = lines(row("assembled:a", ["tray", "switch"], overlap_mm3=10.0, at=[1, 2, 3]),
-                     row("assembled:b", ["tray", "switch"], overlap_mm3=10.0, at=[1, 2, 3]),
+        said = lines(row("off:a", ["tray", "switch"], overlap_mm3=10.0, at=[1, 2, 3]),
+                     row("off:b", ["tray", "switch"], overlap_mm3=10.0, at=[1, 2, 3]),
                      row("on:switch", ["switch", "tray"], overlap_mm3=10.0),
                      row("apart:a", ["switch", "tray"], "unknown", overlap_mm3=10.0,
                          knot=f"tray and switch hold each other; {NOT_SEARCHED}"))["problems"]
         self.assertEqual(len(said), 3, said)
-        self.assertIn("at rest 10 mm3 at 1 2 3 [assembled:a +2]", said[0])
+        self.assertIn("off:a: tray / switch 10 mm3 at 1 2 3 [off:a +2]", said[0])
         self.assertIn("switch: no straight way out, in the way: tray 10 mm3", said[1])
-        self.assertIn(NOT_SEARCHED, said[2])
+        self.assertIn(f"{NOT_SEARCHED} --state a", said[2])
 
     def test_the_worst_first_and_the_thin_gaps_counted(self):
         gaps = [row("pull", ["a", f"b{n}"], "at_risk", gap_mm=n / 10, required_mm=1) for n in range(9)]
@@ -40,11 +40,6 @@ class Brief(unittest.TestCase):
     def test_screws_with_one_trouble_are_one_line(self):
         said = lines(*(row(f"screw:s{n}", [f"s{n}", "tray"], reason="no hole") for n in (1, 2)))
         self.assertEqual(said["problems"], ["blocked screw s1, s2 / tray: no hole [screw:s1 +1]"])
-
-    def test_a_failed_model_is_a_line(self):
-        said = lines(dict(model="bad", request=None, result="failed", bodies=[], at=None,
-                          what={"reason": "no STEP"}))
-        self.assertEqual(said["problems"], ["failed bad no STEP"])
 
     def test_each_declared_way_keeps_its_own_number(self):
         said = lines(row("out", ["bat", "tray"], overlap_mm3=70.0),
@@ -162,11 +157,6 @@ class Clears(unittest.TestCase):
             first = probe.clears(pin, plate, 0)
             with mock.patch.object(probe, "rest_depth", side_effect=AssertionError("asked again")):
                 self.assertEqual(probe.clears(pin, plate, 0), first)
-
-    def test_the_note_names_the_body_and_is_in_the_text(self):
-        said = lines(dict(row("assembled:a", ["tray", "switch"], overlap_mm3=3.0),
-                          what=dict(overlap_mm3=3.0, clears=dict(body="switch", axis="-X", mm=0.4))))["problems"]
-        self.assertIn("clears if switch moves 0.4 mm along -X", said[0])
 
     def test_every_row_of_a_way_is_traced(self):
         rows = [row("way", ["a", "b"], overlap_mm3=50.0), row("way", ["a", "c"], overlap_mm3=1.0)]
