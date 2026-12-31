@@ -43,13 +43,13 @@ def held(scene, state):
 
 
 def answer(scene, state, groups, *, requested=(), kept=None, whole=True, workers=WORKERS,
-           timeout=None, search=False):
+           timeout=None, search=False, closed=()):
     """The record of one state: steps, stuck and knots, and the bad pairs as
     rows of evidence; of a whole product also what nothing holds. scene is the
     one in the state."""
     order, steps, stuck, found, pairs, paths = _taken(
-        scene, state, groups, requested, kept, search, workers=workers, timeout=timeout)
-    loose = _not_held(scene, state, order, groups, pairs, paths) if whole else []
+        scene, state, groups, requested, kept, search, closed, workers=workers, timeout=timeout)
+    loose = _not_held(scene, state, order, groups, pairs, paths, closed) if whole else []
     left_out = _left_out(scene, state, order)
     gaps, accepted = _gap_rows(scene, order, steps, pairs, paths)
     # A gap that only a measurement settles is not a problem of the design.
@@ -71,28 +71,30 @@ def answer(scene, state, groups, *, requested=(), kept=None, whole=True, workers
     return record
 
 
-def disassemble(scene, state, groups, *, requested=(), workers=WORKERS, timeout=None, whole=False):
+def disassemble(scene, state, groups, *, requested=(), closed=(), workers=WORKERS, timeout=None,
+                whole=False):
     """(the steps in order, what blocks the bodies that are left, the knots); whole: a fourth,
     what nothing holds, judged as `ready` does (straight moves, no search). requested is
-    (name, group, operation) of the paths of the project."""
+    (name, group, operation) of the paths of the project; a group of `closed` is one body."""
     scene = in_state(scene, state)
     running = dict(workers=workers, timeout=timeout)
-    _, steps, stuck, found, _, _ = _taken(scene, state, groups, requested, None, True, **running)
+    _, steps, stuck, found, _, _ = _taken(scene, state, groups, requested, None, True, closed, **running)
     if not whole:
         return steps, stuck, found
-    order, _, _, _, pairs, paths = _taken(scene, state, groups, requested, None, False, **running)
-    return steps, stuck, found, _not_held(scene, state, order, groups, pairs, paths)
+    order, _, _, _, pairs, paths = _taken(scene, state, groups, requested, None, False, closed, **running)
+    return steps, stuck, found, _not_held(scene, state, order, groups, pairs, paths, closed)
 
 
-def _taken(scene, state, groups, requested, kept, search, **running):
-    """(the bodies asked about, steps, stuck, knots, their pairs, their paths)."""
+def _taken(scene, state, groups, requested, kept, search, closed=(), **running):
+    """(the bodies asked about, steps, stuck, knots, their pairs, their paths). A group of
+    `closed` is one body here: it is judged in another model how it comes apart."""
     order = held(scene, state)
     state = replace(state, excluded={**state.excluded, **dict.fromkeys(
         set(state.installed) - set(order) - set(state.excluded), "a wire")})
-    unit = knots.units(order, scene.pairs)
+    unit = knots.units(order, scene.pairs, closed)
     candidates = _candidates(order, groups, unit)
     kept = kept or Kept(None)
-    pairs = Pairs(scene, state, order, kept=kept, **running)
+    pairs = Pairs(scene, state, order, kept=kept, closed=closed, **running)
     paths = Paths(scene, state, order, requested, unit, prints=pairs.prints, kept=kept,
                   search=search, **running)
     taken = lambda: knots.solve(order, candidates, pairs.computed, giving(scene), unit, paths)
@@ -104,13 +106,13 @@ def _taken(scene, state, groups, requested, kept, search, **running):
     return order, steps, stuck, found, pairs, paths
 
 
-def _not_held(scene, state, order, groups, pairs, paths):
+def _not_held(scene, state, order, groups, pairs, paths, closed=()):
     """[{bodies, leaves}] of the units and groups that leave the complete state,
     with nothing taken off, and that nothing declared holds: a Pair of HOLDS or a
     mated one (a thread, an interference fit) with a body outside. The biggest
     unit is what the others are held to: it is not asked, nor is a group around
     one that is already named or around the biggest."""
-    unit = knots.units(order, scene.pairs)
+    unit = knots.units(order, scene.pairs, closed)
     biggest = lambda bodies: set(max((unit[key] for key in bodies), key=paths.size, default=()))
     base = biggest(order)
     ties = [{p.part, p.to} for p in scene.pairs if p.kind in HOLDS] + list(map(set, state.mated))

@@ -92,6 +92,20 @@ def walled_in_group(roof):
                    move("pull", ("core", "shell"), Step("+Z", 60)))
 
 
+def sealed_cup(elsewhere):
+    """A cup with a cover lifts out of a house as one group (the request `lift`). The cover could
+    leave the open cup alone, and nothing declared holds it: that is judged in the model
+    `elsewhere` (the group is one body here), or here (a line of `held`)."""
+    house = cad.box(0, 40, 0, 40, 0, 40) - cad.box(5, 35, 5, 35, 5, 41)
+    cup = cad.box(10, 30, 10, 30, 8, 30) - cad.box(12, 28, 12, 28, 10, 31)
+    scene, states, requests = product(
+        [solid("house", house), solid("cup", cup), box("cover", 13, 27, 13, 27, 11, 27)], move("lift", ("cup", "cover"), Step("+Z", 50)),
+        pairs=(Pair("cup", "house", "held", "its weight"),))
+    if elsewhere:
+        requests["lift"]["apart_in"] = elsewhere
+    return scene, states, requests
+
+
 def powered(name):
     """A state that gives power to a body by this name."""
     scene, states, requests = product([box("main.REL1", 0, 10, 0, 10, 0, 6)])
@@ -418,6 +432,7 @@ CASES = [
          args=(NO_APART,)),
     Case("walled_in_group", "requests", walled_in_group, 40, 33,
          hit("apart:closed", "unknown", "core", "shell")),
+    Case("sealed_cup_elsewhere", "ready", sealed_cup, "walled_in_group.good", None, ("held",)),
     Case("accepted_gap_narrower", "requests", accepted_gap, 0.5, 0.3,
          hit("out", "at_risk", "slider", "rib")),
     Case("slider_in_rail", "requests", drawn_into_rail, 0, 0.5,

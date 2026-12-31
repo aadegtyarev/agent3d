@@ -139,10 +139,13 @@ class _World:
         return self.add(sorted(joined, key=lambda group: list(map(self.order.index, group))))
 
 
-def units(order, pairs):
+def units(order, pairs, closed=()):
     """{body: the bodies that move as one with it}: itself and all that is glued
-    to it, directly or through another."""
+    to it, directly or through another; a group of `closed` (judged in another model) is one."""
     together = {key: {key} for key in order}
+    for group in closed:
+        joined = set().union(*(together[key] for key in group if key in together))
+        together.update(dict.fromkeys(joined, joined))
     for pair in pairs:
         if pair.kind == "glued" and {pair.part, pair.to} <= together.keys():
             joined = together[pair.part] | together[pair.to]

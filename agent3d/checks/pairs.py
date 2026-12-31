@@ -56,7 +56,7 @@ class Kept:
 class Pairs:
     """What the bodies of a state meet."""
 
-    def __init__(self, scene, state, order, *, kept, workers, timeout):
+    def __init__(self, scene, state, order, *, kept, workers, timeout, closed=()):
         self.scene, self.state, self.order, self.kept = scene, state, order, kept
         self.running = dict(workers=workers, timeout=timeout)
         self.parts = {part.id: part for part in scene.instances}
@@ -71,7 +71,7 @@ class Pairs:
         self.mated, self.always = mated, always
         # What is glued moves as one: of such a pair nothing is asked, unless a
         # group of the project parts them (_way asks then).
-        unit = units(order, scene.pairs)
+        unit = units(order, scene.pairs, closed)
         self._ask(self._ways(pair for pair in combinations(order, 2)
                              if pair[1] not in unit[pair[0]]))
 

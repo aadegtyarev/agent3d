@@ -95,7 +95,7 @@ def load():
 
 ## Requests
 
-A request is `dict(state, group, paths, limit_mm3)`: a state, the group that moves together, its paths, and the overlap volume that is not yet an obstacle (usually 0 or 1).
+A request is `dict(state, group, paths, limit_mm3)`: a state, the group that moves together, its paths, and the overlap volume that is not yet an obstacle (usually 0 or 1). Optional `apart_in="model"`: the group's coming apart is judged in that other model ([ready](ready.md#does-it-come-apart)).
 
 - **Servicing:** paths in order of preference, one free path is enough.
 - **A connector:** one request with six paths and `every_path=True`; the answer lists the free sides in `free_paths`.

@@ -348,9 +348,11 @@ def _orders(args, scene, states, requests, name):
     about: the same answers, from what it kept."""
     asked = {key: one for key, one in requests.items() if key.startswith(project.APART)}
     if name and project.APART + name not in asked:  # a state that holds less
-        groups = next((one["apart"] for one in asked.values()), [])
-        asked = {project.APART + name: dict(state=name, apart=groups, kept=None, whole=False,
-                                           paths_of=project.declared(requests))}
+        first = next(iter(asked.values()), {})
+        asked = {project.APART + name: dict(
+            state=name, apart=first.get("apart", []), kept=None, whole=False,
+            paths_of=first.get("paths_of", project.declared(requests)),
+            **({"closed": first["closed"]} if "closed" in first else {}))}
     elif name:
         asked = {project.APART + name: asked[project.APART + name]}
     # What is drawn is the whole order, so what `check` leaves out is searched here.

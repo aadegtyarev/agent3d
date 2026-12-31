@@ -342,6 +342,44 @@ class Knots(unittest.TestCase):
         self.assertEqual(sorted(stuck), ["hub_l", "hub_r", "rim_l", "rim_r"])
         self.assertEqual(sorted(knot["bodies"][0] for knot in knots), ["rim_l", "rim_r"])
 
+class ClosedGroup(unittest.TestCase):
+    def test_a_group_judged_elsewhere_is_one_unit_and_its_bodies_are_no_candidates(self):
+        from agent3d.checks import knots
+        from agent3d.checks.disassemble import _candidates
+        order = ["base", "a", "b", "c"]
+        unit = knots.units(order, (Pair("c", "b", "glued", "x"),), [("a", "b")])
+        self.assertEqual(unit["a"], ("a", "b", "c"))
+        self.assertEqual(unit["c"], ("a", "b", "c"))
+        self.assertEqual(_candidates(order, [("a", "b"), ("b", "c")], unit),
+                         [("base",), ("a", "b", "c")])
+        self.assertEqual(knots.units(order, (), ()), {key: (key,) for key in order})
+
+    def test_no_pair_inside_the_group_is_asked_and_the_answer_is_the_same(self):
+        scene, state = scene_of({"base": (0, 50, 0, 50, 0, 5), "a": (5, 15, 5, 15, 5, 15),
+                                 "b": (20, 30, 5, 15, 5, 15), "c": (35, 45, 5, 15, 5, 15)})
+        order, group = list(state.installed), ("a", "b", "c")
+        run = lambda closed: Pairs(scene, state, order, kept=Kept(None), workers=1,
+                                   timeout=None, closed=closed)
+        asked = lambda pairs: {key[1:3] for key in pairs.matrix}
+        self.assertTrue({("a", "b"), ("b", "c"), ("a", "c")} & asked(run(())))
+        self.assertFalse({frozenset(key) for key in asked(run([group]))}
+                         & {frozenset(pair) for pair in (("a", "b"), ("b", "c"), ("a", "c"))})
+        steps, stuck, _ = disassemble(scene, state, [group], closed=[group], workers=1)
+        self.assertEqual(([sorted(step["bodies"]) for step in steps], stuck, "within" in steps[0]),
+                         ([["a", "b", "c"]], {}, False))
+
+    def test_the_path_of_a_part_of_a_closed_group_is_not_declared_for_the_whole(self):
+        from agent3d.project import _apart
+        scene, state = scene_of({"base": (0, 50, 0, 50, 0, 5), "a": (5, 15, 5, 15, 5, 15),
+                                 "b": (20, 30, 5, 15, 5, 15)})
+        path = Operation("out", (Step("+Z", 10), Step("+X", 10)))
+        ask = lambda group, **more: dict(state="all", group=group, limit_mm3=0, paths=[path], **more)
+        requests = {"all": ask(("a", "b"), apart_in="x"), "part": ask(("a",), apart_in="x")}
+        row, = _apart(None, scene, {"all": state}, requests, ["all"]).values()
+        self.assertEqual({name for name, *_ in row["paths_of"]}, {"all"})
+        self.assertEqual(row["elsewhere"], {"all": "x", "part": "x"})
+
+
 class Review(unittest.TestCase):
     """What a review found: each a sound model beside the broken one."""
 
