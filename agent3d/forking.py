@@ -8,12 +8,15 @@ thread while children are forked.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import multiprocessing
 import os
+import resource
 import sys
 import time
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from contextlib import contextmanager
 
 WORKERS = min(8, os.cpu_count() or 1)
+RESERVE = 0.1
+"""the share of the machine's memory that workers leave free"""
 
 # Inherited by the children, so the function needs no pickling.
 _FUNCTION = None
@@ -54,7 +57,7 @@ def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
     _FUNCTION = function
     try:
         with _single_threaded_cad():
-            workers = max(1, min(workers, len(names)))
+            workers = _by_memory(max(1, min(workers, len(names))))
             pool = ProcessPoolExecutor(workers,
                                        mp_context=multiprocessing.get_context("fork"),
                                        initializer=_one_thread if workers > 1 else None)
@@ -74,6 +77,25 @@ def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
                 pool.shutdown(cancel_futures=True)
     finally:
         _FUNCTION = None
+
+
+def _by_memory(workers):
+    """As many workers as the free memory holds, each taken as large as this process
+    has grown: a forked child shares its pages until it writes them, so it takes
+    no more than that unless its own work is larger. Not known: as asked."""
+    try:
+        with open("/proc/meminfo") as file:
+            info = dict(line.split()[:2] for line in file
+                        if line.startswith(("MemTotal:", "MemAvailable:")))
+        room = int(info["MemAvailable:"]) - RESERVE * int(info["MemTotal:"])
+    except (OSError, ValueError, KeyError):
+        return workers
+    each = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss  # kB, the most so far
+    fits = max(1, int(room // each))
+    if fits < workers:
+        say(f"workers: {fits} of {workers}", f", as many as {max(room, 0) / 2**20:.1f} GB of free "
+                                             f"memory holds at up to {each / 2**20:.1f} GB each")
+    return min(workers, fits)
 
 
 def _as_they_end(runs, timeout, waiting):
