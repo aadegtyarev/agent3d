@@ -22,7 +22,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from . import rest
+from . import landing, rest
 from .printing import fill
 from .sight import vector
 
@@ -33,6 +33,7 @@ GRID = 20000  # directions for the share that is short, and for the force curves
 _CIRCLE = 18000  # directions on the edge of the cone of a sprung group
 _STEP_DEG = 0.05  # between directions on the edge of the cone of a wall
 _APART_DEG, _ROWS = 30, 10
+_LANDINGS = 5
 
 
 class Spring(NamedTuple):
@@ -351,6 +352,27 @@ def _weigh(parts):
     return (total, None) if total else (None, "the bodies weigh nothing")
 
 
+def _landings(parts, clouds, stops, positions, drop):
+    """The worst landings with a tilt and a turn (the rows of `landing.land`, judged),
+    or why there are none: {"landings": …} / {"landings_not_known": why}."""
+    found = landing.land(parts, clouds, stops, positions, drop, math.cos(math.radians(YIELD_DEG)))
+    if "rows" not in found:
+        return found
+    rows = []
+    for one in found["rows"]:
+        bad = max(one["g"] / drop.limit_g if drop.limit_g else 0,
+                  1 + 1e-3 if one["hard"] or one["bottoms_out"] else 0)
+        rows.append(dict(one, result="short" if bad > 1 + 1e-6 else "enough",
+                         g=round(one["g"], 1), g_far=round(one["g_far"], 1),
+                         load=dict(accel_g=_round(one["load"]["accel_g"], 1),
+                                   angular_rad_s2=_round(one["load"]["angular_rad_s2"], 0),
+                                   about=_round(one["load"]["about"], 2)),
+                         soft_mm={k: round(v, 2) for k, v in one["soft_mm"].items()}, _bad=bad))
+    rows.sort(key=lambda one: (-one["_bad"], -one["g"]))
+    return dict(landings_run=len(rows), landings_short=sum(r["result"] == "short" for r in rows),
+                landings=[{k: v for k, v in one.items() if k != "_bad"} for one in rows[:_LANDINGS]])
+
+
 def answer(parts, drop):
     """The answer about the bodies [Instance] in place."""
     mass, why = _weigh(parts)
@@ -385,6 +407,14 @@ def answer(parts, drop):
     if record["result"] == "unknown":
         record["why"] = ("the travel is enough, but g is not known: give force to every soft "
                          "body and the masses, or efficiency")
+    if drop.tilt_deg is not None:
+        record.update(_landings(parts, clouds, stops, positions, drop) if mass
+                      else dict(landings_not_known=why))
+        if record.get("landings_short") and record["result"] != "short":
+            record["result"] = "short"
+        elif "landings_not_known" in record and record["result"] == "enough":
+            record["result"] = "unknown"
+            record["why"] = f"the landings could not be run: {record['landings_not_known']}"
     if fall.curved:
         record["curved_mm"] = round(fall.curved, 3)
     return record
