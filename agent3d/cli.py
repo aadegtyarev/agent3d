@@ -216,9 +216,8 @@ def main(argv=None):
     argv = _attached(argv)
     _Parser.readable = "--json" not in argv
     if argv[0] in GONE_COMMANDS:
-        new = GONE_COMMANDS[argv[0]]
-        _Parser(prog="agent3d").error(f"{argv[0]} is now {new}: write "
-                                      f"{' '.join(['agent3d', new, *argv[1:]])}")
+        _Parser(prog="agent3d").error(f"{argv[0]} is gone: run agent3d {GONE_COMMANDS[argv[0]]}; "
+                                      "what changed is in the guide, updates.md")
     top = parser()
     args, unknown = top.parse_known_args(argv)
     if unknown:

@@ -100,7 +100,8 @@ class Options(unittest.TestCase):
 
     def test_a_former_name_says_what_to_type(self):
         folder = ROOT / "examples/cassette"
-        for line, expected in (("check --run-all", "check is now ready"),
+        for line, expected in (("check --run-all", "check is gone"),
+                               ("challenge --pattern 'd*'", "--request PATTERN"),
                                ("picture --only body", "--body PATTERN"),
                                ("strength --list", "agent3d list"),
                                ("rest empty", "--state empty"),

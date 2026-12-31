@@ -45,10 +45,10 @@ OPTIONS = {
     "--out": dict(metavar="PATH", help="where to write (default: a name made of the model, in "
                                        "the current folder)"),
     "--report": dict(type=Path, metavar="FILE",
-                     help="write the run to this JSON file (ready: what view --show and picture "
-                          "--problem read; strength: an earlier run in it is compared first; "
-                          "all MODELS: a folder; with --model a folder, or a path not ending "
-                          "in .json, is FOLDER/NAME.json)"),
+                     help="write the run to this JSON file. ready: one model, what view --show "
+                          "reads; strength: an earlier run in it is compared first, all MODELS: "
+                          "a folder, with --model a folder, or a path not ending in .json, is "
+                          "FOLDER/NAME.json"),
     "--since": dict(type=Path, metavar="FILE",
                     help="an earlier report: compute only what changed since it "
                          "(all MODELS: its folder; with --model a folder, or a path not ending in .json, is FOLDER/NAME.json)"),
@@ -129,7 +129,8 @@ WHICH_BUILD = ("--project", "--model", "--params", "--variant")
 RUNNING = ("--workers", "--timeout")
 OUTPUT = ("--json", "--text")
 
-GONE = {"--only": "write --body PATTERN",
+GONE = {"--pattern": "write --request PATTERN",
+        "--only": "write --body PATTERN",
         "--list": "type: agent3d list"}
 """former options -> what to type now"""
 GONE_COMMANDS = {"sheets": "drawings", "check": "ready"}
