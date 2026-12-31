@@ -187,6 +187,7 @@ def _unsaid(answer):
     return [*([] if answer["ways_declared"] else [
                   "ways (no ways declared" + (": only straight moves were checked)"
                                               if answer["report"]["results"] else ")")]),
+            *([] if answer["wires_declared"] else ["wires (none declared)"]),
             *(f"{what} {named(names)}" for names, what in (
                 (answer["never_installed"], many(answer["never_installed"], "body in no state, never asked about", "bodies in no state, never asked about")),
                 (answer["no_source"], f"sizes of {many(answer['no_source'], 'bought body', 'bought bodies')} with no source"),
@@ -196,13 +197,27 @@ def _unsaid(answer):
 
 
 def _printing(args):
-    """What `printing` finds; a short overhang is not one, and `thin` has the thin walls."""
+    """What `printing` finds; a short overhang is not one, and `thin` has the thin walls. A line
+    says the side that was taken down (chosen by the tool unless `print_down` says) and the
+    place, so the face can be found."""
     own = Namespace(**{**vars(args), "state": args.state, "body": [], "printer": None})
-    rows = printing.printing(own)["problems"]
+    answer = printing.printing(own)
+    down = {one["bodies"][0]: (one["orientations"][0]["down"], one["chosen_by"])
+            for one in answer["bodies"] if len(one["bodies"]) == 1 and one["orientations"]}
     return [f"{row['body']}: {row['kind']} {row.get('value_mm', row.get('value_mm2'))}"
+            + (" mm" if "value_mm" in row else " mm2")
             + (f" x{row['count']}" if row["count"] > 1 else "")
             + (f" at {', '.join(f'{v:g}' for v in row['at'])}" if row.get("at") else "")
-            for row in rows if row["kind"] not in ("small_overhangs", "thin_wall")]
+            + _down(*down.get(row["body"], (None, None)))
+            for row in answer["problems"] if row["kind"] not in ("small_overhangs", "thin_wall")]
+
+
+def _down(side, chosen):
+    """, printed -Y down (print_down says it) or (tool's choice; set print_down)."""
+    if side is None:
+        return ""
+    side = side if isinstance(side, str) else f"({', '.join(f'{v:g}' for v in side)})"
+    return f", printed with {side} down" + ("" if chosen == "print_down" else " (the tool's choice: set print_down)")
 
 
 def _sources(args, model, answer):

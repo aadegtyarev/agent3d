@@ -12,6 +12,8 @@ While editing ask the question of the change (`overlaps`, `screws`, `thin`, `fit
 
 ## What it runs
 
+**`ready` checks only what `model3d.py` declares.** Whatever the brief asks (a part taken out for service, a plug that reaches its socket through the cover, a wire exit from a chamber) is checked only when it is a request there ([ways](model3d.md), [wires](wires.md)); else `not checked` says `ways (no ways declared…)` or `wires (none declared)`, and a clean run proves nothing about it.
+
 | Source | What it says |
 |---|---|
 | `overlaps` | bodies that overlap where they stand (0.01 mm³ and more) unless the model accepts it, and those that could not be told. Only a [`mated`](declare.md#overlaps-as-assembled-and-mated) pair may overlap, and only as deep as its `why` says in mm |
@@ -28,7 +30,7 @@ A project with several states is run in each, one with [`MODELS`](model3d.md#sev
 
 **The text** prints only findings, a line each, `source [states]: finding`, and last `not checked:`. A line of `ways` is one fault, not one request that meets it: `[request +N]` is the request it comes from and how many more meet it; `screw s1, s2 / tray` names the screws with the same trouble. Exit 3 when something is found, 0 when not.
 
-**`not checked`** says what the run could not look at: no screws declared, no printed body, no ways declared (`only straight moves were checked`), what was never run or is outdated (`not run: rest (never), …`, from [`checks`](#what-has-not-been-run)); `sizes of N bought bodies with no source (…)` ([below](#sizes-without-a-source)); `gaps short beside the guessed sizes of N bodies, measure them (…)` ([below](#what-to-measure-first)); `N bodies in no state, never asked about`; `N bodies left out of the question of taking apart` (excluded bodies, bodies without `Body`, wires).
+**`not checked`** says what the run could not look at: no screws declared, no printed body, no ways declared (`only straight moves were checked`), no `wire:` request (`wires (none declared)`), what was never run or is outdated (`not run: rest (never), …`, from [`checks`](#what-has-not-been-run)); `sizes of N bought bodies with no source (…)` ([below](#sizes-without-a-source)); `gaps short beside the guessed sizes of N bodies, measure them (…)` ([below](#what-to-measure-first)); `N bodies in no state, never asked about`; `N bodies left out of the question of taking apart` (excluded bodies, bodies without `Body`, wires).
 
 **JSON** (`--json`) has `findings` (`source`, `states`, `what`), `not_checked`, and the rows the requests found, one per pair and request, so a program can read them:
 

@@ -34,7 +34,8 @@ def run(args, module, scene, states, requests):
     return dict(requests=_problems(results), **_not_held(results), snapped=_snapped(results),
                 unjudged=sorted(held), measure_first=current["measure_first"],
                 no_source=current["no_source"], never_installed=never_installed(scene, states),
-                declared_bases=current["declared_bases"], ways_declared=any(
+                declared_bases=current["declared_bases"], wires_declared=any(name.startswith("wire:") for name in chosen),
+                ways_declared=any(
                     not name.startswith((project.APART, "screw:", "wire:")) for name in chosen),
                 wires=[record["wire"] for _, record in sorted(results.items()) if "wire" in record],
                 report=current)

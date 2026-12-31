@@ -290,7 +290,7 @@ def screws(args):
                   machined and virtual bodies and inserts drawn as bodies are skipped
       faults      what is wrong, with what was measured: "hole 6 mm deep; the tip goes 3 mm
                   past it", "nearest hole 1.3 mm off, at X, Y, Z", "hole 4.0 mm for M3:
-                  clearance or insert", "head floats: no seat within 0.2 mm", "hole 1.5 mm,
+                  clearance or insert; an insert is drawn as the body the screw goes into", "head floats: no seat within 0.2 mm", "hole 1.5 mm,
                   narrow for M3", "wall 0.41 mm beside the thread at X, Y, Z: the screw splits
                   it" (under 0.8 mm), the declared thickness off. No faults: it is fine
     The same as agent3d.screws(model)."""

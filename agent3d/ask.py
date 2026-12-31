@@ -587,7 +587,8 @@ def _measured(model, screw, body, why):
         return (f"{who}hole {hole['depth_mm']:g} mm deep; "
                 f"the tip goes {round(screw.length_mm - bottom, 1):g} mm past it")
     if why == fastening.NO_THREAD:
-        return f"{who}hole {hole['d_mm']} mm for M{screw.thread_mm:g}: clearance or insert"
+        return (f"{who}hole {hole['d_mm']} mm for M{screw.thread_mm:g}: clearance or insert; an insert is drawn "
+                'as the body the screw goes into (Body(made="bought", thread=True))')
     return f"{who}{why}"
 
 

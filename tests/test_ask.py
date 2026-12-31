@@ -333,7 +333,8 @@ class Screws(unittest.TestCase):
         row, = self.screws(8, "Pos(10, 10, 0) * cad.cylinder(2.5", "Pos(11.3, 10, 0) * cad.cylinder(2.5")
         self.assertEqual(row["faults"], ["nearest hole 1.3 mm off, at 11.3, 10, 0"])
         row, = self.screws(8, "cad.cylinder(2.5, -6, 1)", "cad.cylinder(4.0, -6, 1)")
-        self.assertEqual(row["faults"], ["hole 4.0 mm for M3: clearance or insert"])
+        self.assertEqual(row["faults"], ["hole 4.0 mm for M3: clearance or insert; an insert is drawn as the body the screw goes into "
+                                       '(Body(made="bought", thread=True))'])
 
     def test_a_thin_wall_round_the_thread_is_a_fault_and_a_thick_boss_and_an_insert_are_not(self):
         row, = self.screws(8)
@@ -491,6 +492,11 @@ class Accepted(unittest.TestCase):
 
 
 class Ready(unittest.TestCase):
+    def test_it_says_when_the_project_declares_no_wire(self):
+        folder = with_checks(self, SNAP, "clean.py")
+        out = json.loads(say("ready", "--project", str(folder), "--json")[1])
+        self.assertIn("wires (none declared)", out["not_checked"])
+
     def test_it_prints_findings_by_source_and_what_it_did_not_check(self):
         folder = with_checks(self, SNAP, "width.py", "clean.py")
         code, text = say("ready", "--project", str(folder))

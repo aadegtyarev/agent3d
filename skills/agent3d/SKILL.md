@@ -11,6 +11,6 @@ agent3d is a command-line tool that measures the solids of a product described i
 - After each edit ask the question of what changed (`overlaps`, `screws`, `thin`, `fit`, `sweep`, `holes`, `near`, `section`: seconds). `uv run agent3d --help` lists the commands, `COMMAND --help` explains one. What is not found is not a pass.
 - Your own scripts use `agent3d.load()`.
 - Strength or heat of one part: `uv run agent3d run` lists the tool's tested plugins (stress, fem, skin_heat), with nothing to declare; `run NAME --help` says what it proves. Your own plugins go in `plugins/NAME.py`.
-- Once the changes are done, before printing, run `uv run agent3d ready` (minutes, not after every edit); fix what it finds and run it again, until it finds nothing or the owner accepts each line in writing.
+- Once the changes are done, before printing, run `uv run agent3d ready` (minutes, not after every edit). It checks what `model3d.py` declares: put each thing the brief asks for in it as a request (a part taken out for service, a plug that reaches its socket, the wires), else it is not checked. Fix what it finds and run it again, until it finds nothing or the owner accepts each line in writing.
 - Something is missing or wrong: say so and report it as an issue at https://github.com/aadegtyarev/agent3d/issues; do not work around it silently.
 - The rules for writing `model3d.py` are in the file `uv run agent3d --help` names, for the project's `AGENTS.md` too.
