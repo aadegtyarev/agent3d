@@ -86,6 +86,15 @@ def anchors(path):
     return found
 
 
+class Versions(unittest.TestCase):
+    def test_one_version_in_the_package_the_plugin_and_the_top_of_the_updates(self):
+        version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+        plugin = json.loads((ROOT / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
+        top = re.search(r"^## (\S+) \(", (ROOT / "agent3d/guide/updates.md").read_text(encoding="utf-8"), re.M)
+        self.assertEqual((plugin["version"], top[1]), (version, version))
+        self.assertTrue(cli.version().startswith(f"agent3d {version}"), cli.version())
+
+
 class Documents(unittest.TestCase):
     def test_every_command_parses(self):
         names = set(cli.COMMANDS)
@@ -94,7 +103,7 @@ class Documents(unittest.TestCase):
         for page, line in lines:
             words = shlex.split(line, comments=True)[1:]
             with self.subTest(page=page, line=line):
-                self.assertIn(words[0], names)
+                self.assertIn(words[0], names | {"--version"})
                 # A command named alone, or its help.
                 if words[1:] not in ([], ["--help"]):
                     args, unknown = cli.parser().parse_known_args(words)

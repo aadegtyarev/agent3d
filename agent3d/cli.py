@@ -124,7 +124,7 @@ def start():
               "  after each edit: the question of what changed, a command of Ask (seconds)",
               "  once the changes are done: agent3d ready (minutes)",
               "  its lines: fix, check each with its question (not ready); ready once more, then the owner", "",
-              "Help of a command: agent3d COMMAND --help", project.GUIDE]
+              "Help of a command: agent3d COMMAND --help; the version: agent3d --version", project.GUIDE]
     return "\n".join(lines) + "\n"
 
 
@@ -165,8 +165,20 @@ def _epilog(name):
                       project.GUIDE])
 
 
+def version():
+    """`agent3d 0.2.0`, and the commit when it was installed from git."""
+    from importlib import metadata
+    dist = metadata.distribution("agent3d")
+    try:
+        commit = json.loads(dist.read_text("direct_url.json") or "{}").get("vcs_info", {})["commit_id"]
+    except KeyError:
+        commit = None
+    return f"agent3d {dist.version}" + (f" (commit {commit[:7]})" if commit else "")
+
+
 def parser():
     top = _Top(prog="agent3d")
+    top.add_argument("--version", action="version", version=version())
     commands = top.add_subparsers(metavar="command", dest="command", required=True,
                                   parser_class=_Parser)
     for name, (run, about, own, _, _) in COMMANDS.items():

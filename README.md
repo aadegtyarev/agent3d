@@ -44,6 +44,8 @@ uv run agent3d overlaps   # a question, seconds: do bodies overlap
 uv run agent3d ready      # once the changes are done: the run before printing
 ```
 
+**Versions.** `agent3d --version` prints the version and, from git, the commit. A project follows `main` by default, or pins a release with `uv add "agent3d @ git+https://github.com/aadegtyarev/agent3d@v0.2.0"`. The plugin updates with `claude plugin marketplace update agent3d && claude plugin update agent3d@agent3d`.
+
 The [guide](agent3d/project-guide.md) has the rest: where to begin, the file, a page per command, [what changed after an update](agent3d/guide/updates.md).
 
 ## What is supported
