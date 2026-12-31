@@ -24,4 +24,5 @@ subprocess.run = lambda args, *rest, **kw: _run(
     _with_json(args) if isinstance(args, list) and "agent3d.cli" in args else args, *rest, **kw)
 
 # The lock of heavy runs (forking.py) is in the user cache: a test never waits for another run.
-os.environ["XDG_CACHE_HOME"] = tempfile.mkdtemp(prefix="agent3d-test-cache-")
+_CACHE = tempfile.TemporaryDirectory(prefix="agent3d-test-cache-")  # removed when the run ends
+os.environ["XDG_CACHE_HOME"] = _CACHE.name
