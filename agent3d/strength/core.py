@@ -28,6 +28,7 @@ import numpy as np
 from agent3d.answer import NOT_FOUND, Refusal
 from agent3d import materials
 from agent3d.boxes import box_gap, unit
+from agent3d.scene import limit_of, limited
 from .nominal import NOMINAL_MM
 
 if find_spec("ngsolve") is None:  # not installed on an unsupported platform
@@ -90,8 +91,7 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
     found = None
     masses = {one: _mass_g(_instance(scene, one)) for one in bodies
               if _inertia(scene, case) and _instance(scene, one)}
-    reason = (f"the case {case!r} has no limit for the body {body!r}" if limit is None
-              else _unfit(scene, bodies, loads, masses))
+    reason = (_no_limit(scene, case, body) if limit is None else _unfit(scene, bodies, loads, masses))
     if not reason:
         solved = {} if solved is None else solved
         found, reason, by_chance = _remembered(
@@ -221,7 +221,7 @@ def unjudged(scene, states=None):
     for case in sorted({load.case for load in scene.loads}):
         view = in_case(scene, states, case)
         named = {(load.case, load.on) for load in view.loads if load.on}
-        named |= {(c, body) for c, (_, bodies) in view.limits.items() for body in bodies}
+        named |= {(c, body) for c, entry in view.limits.items() for body in limited(entry)}
         if case not in view.limits:  # an inertial load without a limit: each body has its pair
             named |= {(case, on) for load in view.loads for on in loaded(view, load)}
         for load in view.loads:
@@ -602,9 +602,19 @@ def _once(joints):
 def _limit(scene, case, body):
     """The limit of the case for the body in MPa, or None."""
     entry = scene.limits.get(case)
-    if not entry or entry[1] and body not in entry[1]:
-        return None
-    return float(entry[0])
+    return limit_of(entry, body) if entry else None
+
+
+def _no_limit(scene, case, body):
+    """Why the body has no limit in the case, and what to write."""
+    named = limited(scene.limits[case]) if scene.limits.get(case) else ()
+    if not named:
+        return (f"the case {case!r} has no limit for the body {body!r}: add "
+                f"limits={{{case!r}: (limit_mpa, ({body!r},))}}")
+    return (f"no limit of the case {case!r} names the body {body!r} (it names "
+            f"{', '.join(map(repr, named))}), but the body is loaded or joined to a loaded one: "
+            f"add {body!r} to the bodies of the limit, or write the limits of the case as "
+            f"{{{body!r}: limit_mpa, ...}} with a limit for each body")
 
 
 def _elasticity(instance):

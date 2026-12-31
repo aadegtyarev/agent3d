@@ -15,6 +15,7 @@ from importlib import metadata
 from agent3d.answer import Refusal
 from agent3d.forking import forked, progress
 from agent3d.part_key import tool_hash
+from agent3d.scene import limited
 from agent3d.report import same_model, summary
 from . import core
 
@@ -33,7 +34,7 @@ def pairs(scene, states=None):
         # at all each gets its pair (unknown, no limit), as a force on a body does
         declared |= {(case, on) for load in view.loads if load.case == case
                      for on in core.loaded(view, load) if load.on or case not in view.limits}
-        declared |= {(case, body) for body in view.limits.get(case, (0, ()))[1]}
+        declared |= {(case, body) for body in limited(view.limits.get(case, ()))}
         declared |= {pair for pair in core.reached(view) if pair[0] == case}
     named = {f"{case}/{body}": (case, body) for case, body in sorted(declared)}
     if len(named) < len(declared):

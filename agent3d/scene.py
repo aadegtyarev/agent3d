@@ -510,7 +510,8 @@ class Scene:
     loads: tuple = ()
     """the Loads of the scene"""
     limits: dict = field(default_factory=dict)
-    """case of loading -> (the limit in MPa, the IDs of the bodies it is for)"""
+    """case of loading -> (the limit in MPa, the IDs of the bodies it is for), or
+    {body ID: limit in MPa} when the bodies have limits of their own"""
     screws: tuple = ()
     """the Screws of the model"""
     hinges: tuple = ()
@@ -525,6 +526,19 @@ class Scene:
     """the fall that `drop` answers about"""
     pairs: tuple = ()
     """the Pairs: what bodies are to each other"""
+
+
+def limited(entry):
+    """The IDs a `Scene.limits` entry names: the keys of {body: limit}, or the
+    second item of (limit, IDs), where none means every body."""
+    return tuple(entry) if isinstance(entry, dict) else tuple(entry[1])
+
+
+def limit_of(entry, body):
+    """The limit in MPa that an entry of `Scene.limits` sets for a body, or None."""
+    if isinstance(entry, dict):
+        return None if body not in entry else float(entry[body])
+    return None if entry[1] and body not in entry[1] else float(entry[0])
 
 
 FOR_GOOD = float("inf")

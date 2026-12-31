@@ -47,7 +47,7 @@ def load():
 | `moment_n_mm` | the moment about the centre of the spot, N·mm; left out for a bare force |
 | `window` | faces that carry the load instead of the spot: a band `{"axis": (x, y, z), "centre": a point of the axis, "r_mm": (inner, outer), "along_mm": (from, to)}` |
 
-- `limits` is `{case: (limit in MPa, (body IDs))}`.
+- `limits` is `{case: (limit in MPa, (body IDs))}`, or `{case: {body ID: limit in MPa, ...}}` when the bodies of a case have limits of their own (a frame along the layers 35, a shell across them 25). A body that is loaded or computed with a loaded group, and that no limit of its case names, is `unknown`, and `reason` says what to write.
 - A case is computed with the bodies **installed in the state of its loads** (`Load.state`) and the joints between them; bodies the state lacks are not meshed. A body of the state that is neither fixed nor loaded and touches one body through one `stop` (a stop bears in compression only, nothing presses it) is named in `reason` of `unknown`: leave it out of the state or load it.
 - A load can be scaled afterwards (calculate at 100 N, multiply the stress by 23) only while the contacts stay the same: stops without gaps, the same patches. With a gap that closes at some force, or a contact that lifts off, the stress is not proportional to the force: calculate at the true force.
 - `Joint.kind` is `rigid`, `stop`, `support` or `hinge`.

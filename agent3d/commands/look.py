@@ -14,7 +14,7 @@ from agent3d.common import build, command_line, options, select
 from agent3d.pictures import sheets_of
 from agent3d.commands.moves import state_of
 from agent3d.forking import forked, say
-from agent3d.scene import in_state
+from agent3d.scene import in_state, limited
 
 NOT_FOR_MAKING = ("Sheets to compare a print with: no tolerances, sections or title block, "
                  "and not every size; each sheet and not_dimensioned say what is left out.")
@@ -43,8 +43,9 @@ def listing(args):
 def _cases(scene):
     """Every case of loading that has a limit or a load."""
     return [{"case": case,
-             "limit_mpa": scene.limits[case][0] if case in scene.limits else None,
-             "bodies": list(scene.limits[case][1]) if case in scene.limits else [],
+             "limit_mpa": (scene.limits[case] if isinstance(scene.limits.get(case), dict)
+                           else scene.limits[case][0] if case in scene.limits else None),
+             "bodies": list(limited(scene.limits[case])) if case in scene.limits else [],
              "loaded": sorted({load.on for load in scene.loads if load.case == case and load.on})}
             for case in sorted({*scene.limits, *(load.case for load in scene.loads)})]
 

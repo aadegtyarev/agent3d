@@ -4,6 +4,10 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up.
 
+## 31.12.2026: strength, a limit per body, joints and loads per case, free body
+
+- `Scene.limits[case]` may be `{body ID: limit in MPa}`; the tuple `(limit, (IDs))` still works. The `unknown` of a body that no limit of its case names now says so and what to write.
+
 ## 31.12.2026: printing a body made of a mesh
 
 - `printing` and what uses it no longer hangs on a body read from an STL with `Mesher` (a face per triangle): ten bodies of about 10 000 triangles took more than 10 minutes; now the check takes about 30 s once the model is built.

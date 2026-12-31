@@ -199,6 +199,17 @@ def hinges_about_one_line(offset):
     return scene, {"closed": State("closed", installed=("beam",))}, {}
 
 
+def limit_of_a_body(limit, names="beam"):
+    """beam(4) with its limit written for the body: {body: MPa}; the stress is 2.4 MPa."""
+    scene, states, requests = beam(4)
+    return replace(scene, limits={"push": {names: limit}}), states, requests
+
+
+def limit_names_the_body(named):
+    """The same, the limit of the case naming the beam, or another body only."""
+    return limit_of_a_body(12.0, "beam" if named else "cover")
+
+
 def printed(shape, **printer):
     return product([solid("part", shape, Body(material="petg", made="printed",
                                               print_down="-Z"))]), printer
@@ -443,6 +454,9 @@ CASES = [
     Case("beam_on_hinges", "strength", hinged_beam, 9.5, 3, ("push/beam", "exceeded")),
     Case("beam_under_its_weight", "strength", inertial_cantilever, 20, 600,
          ("push/beam", "exceeded")),
+    Case("limit_of_a_body", "strength", limit_of_a_body, 12.0, 1.0, ("push/beam", "exceeded")),
+    Case("limit_names_the_body", "strength", limit_names_the_body, True, False,
+         ("push/beam", "unknown")),
     Case("hinges_on_one_line", "strength", hinges_about_one_line, 4, 0, ("push/beam", "unknown")),
     Case("thin_wall", "printing", thin_wall, 0.9, 0.7, ("part", "thin_wall")),
     Case("narrow_slot", "printing", narrow_slot, 0.38, 0.22, ("part", "narrow_gap")),
