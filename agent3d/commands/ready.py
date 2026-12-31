@@ -186,7 +186,10 @@ def _unsaid(answer):
     named = lambda names: f"({', '.join(names[:3])}{f' +{len(names) - 3}' if len(names) > 3 else ''})"
     first = [row["body"] for row in answer["measure_first"]]
     many = lambda names, one, more: f"{len(names)} {one if len(names) == 1 else more}"
-    return [*([] if answer["ways_declared"] else [
+    elsewhere = [f"{name}: in {model}" for record in answer["report"]["results"].values()
+                 for name, model in record.get("apart_in", {}).items()]
+    return [*elsewhere,
+            *([] if answer["ways_declared"] else [
                   "ways (no ways declared" + (": only straight moves were checked)"
                                               if answer["report"]["results"] else ")")]),
             *([] if answer["wires_declared"] else ["wires (none declared)"]),

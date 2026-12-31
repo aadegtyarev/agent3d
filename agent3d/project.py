@@ -33,7 +33,7 @@ SLOW_S = 3.0
 """a model drawn longer than this is worth keeping by build()"""
 
 _NEEDED = {"state", "group", "paths", "limit_mm3"}
-_OPTIONAL = {"scene", "every_path", "screw"}
+_OPTIONAL = {"scene", "every_path", "screw", "apart_in"}
 
 ASSEMBLED = "assembled:"
 """the requests the tool adds itself, one per state: do its bodies overlap?"""
@@ -200,7 +200,7 @@ def read(module, params=None, model=None):
     _check_power(scene, own, states)
     _check_drawn_twice(scene, requests, states)
     for name, request in requests.items():
-        problem = _problem(scene, states, request)
+        problem = _problem(scene, states, request) or _apart_in_problem(module, model, request)
         if problem:
             raise ValueError(f"request {name!r}: {problem}")
         if "screw" not in request:  # its way is the tool's own, maybe tilted
@@ -283,8 +283,12 @@ def _apart(module, scene, states, requests, judged):
     for name in most:
         stands[name] = [other for other in left if covers(name, other)]
         left = [other for other in left if other not in stands[name]]
-    groups = sorted({tuple(one["group"]) for one in requests.values()
-                     if "group" in one and "scene" not in one})
+    own = [one for one in requests.values() if "group" in one and "scene" not in one]
+    groups = sorted({tuple(one["group"]) for one in own})
+    elsewhere = {name: one["apart_in"] for name, one in sorted(requests.items())
+                 if "apart_in" in one and "scene" not in one}
+    # A group is kept whole when every request that moves it says where it comes apart.
+    closed = sorted(set(groups) - {tuple(one["group"]) for one in own if "apart_in" not in one})
     file = getattr(module, "__file__", None)  # none: nothing is kept
     paths = declared(requests)
     kept = file and Path(file).parent / ".cache" / re.sub(r"[^\w.-]", "_",
@@ -292,7 +296,8 @@ def _apart(module, scene, states, requests, judged):
     return {APART + name: dict(state=name, apart=groups, paths_of=paths, stands_for=stands[name],
                                # A state with bodies taken off is not asked what holds them.
                                whole=not any(held[name] < held[other] for other in names),
-                               kept=kept, states=len(most))
+                               kept=kept, states=len(most),
+                               **({"closed": closed, "elsewhere": elsewhere} if closed else {}))
             for name in most}
 
 
@@ -652,6 +657,19 @@ def _problem(scene, states, request):
     state = states[request["state"]]
     return (state_problem(request.get("scene", scene), state)
             or _group_problem(state, request["group"]))
+
+
+def _apart_in_problem(module, model, request):
+    """`apart_in` names another model of the project."""
+    if "apart_in" not in request:
+        return None
+    models = [one for one in getattr(module, "MODELS", {}) if one != model]
+    name = request["apart_in"]
+    if name in models:
+        return None
+    near = get_close_matches(str(name), models, 1)
+    return (f"apart_in {name!r} is not another model of this project"
+            + (f"; the nearest is {near[0]!r}" if near else f"; the others are {models}"))
 
 
 def state_problem(scene, state):

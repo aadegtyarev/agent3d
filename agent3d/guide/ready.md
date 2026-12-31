@@ -66,6 +66,8 @@ Any change of bodies, states, requests or other records of the scene, or an upda
 
 For each state that holds most the tool adds a request `apart:NAME`: it takes the state apart, one body or declared `group` at a time; assembly is the order reversed. A state whose bodies, `shapes` and `mated` another holds reads `in apart:…`. A group that leaves as one step is then taken apart itself (`within`); `after` of a step names what had to be off.
 
+**A model that is another model plus a fixture** (a robot, and the same robot posed on its station) would take the whole inner model apart again. Say `apart_in="robot"` in the request next to its `group`: the group's coming apart is judged in that model (a name of `MODELS` other than this one; anything else is refused with the nearest name). Here the group still leaves as one step, judged against the fixture, and whether something holds it is still asked, but it is not taken apart itself. The last line `not checked:` names it (`lift: in robot`), and the `apart:` row in `--json` has `apart_in`. A group is left whole only if every request that moves it says so. The tool does not check that the other model takes that group apart: that is the project's to see. A service path re-declared for the posed copy is then not needed.
+
 | Problem | What it says | What to do |
 |---|---|---|
 | `unknown` with `knot` | no straight way out along the axes and no declared path: what is in the way, a smallest set of pairs that lets the rest go on | make room; or declare the path, or [the pair](declare.md#how-two-bodies-part-anyway) |

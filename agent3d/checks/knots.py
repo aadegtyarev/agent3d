@@ -151,11 +151,12 @@ def units(order, pairs):
             for key, group in together.items()}
 
 
-def solve(order, candidates, computed, by_hand, unit, paths=None):
+def solve(order, candidates, computed, by_hand, unit, paths=None, closed=()):
     """(steps, stuck, knots). computed gives {(group, axis): way} of the groups.
 
     What leaves as one step though it is more than one unit is asked the same
-    once it is out, of its own bodies: those steps say `within` which."""
+    once it is out, of its own bodies: those steps say `within` which. A step of `closed`
+    (sets of bodies) is not taken apart."""
     world = _World(order, list(candidates), computed, by_hand, unit, paths)
     steps, stuck, knots, wholes = [], {}, [], [set(order)]
     for whole in wholes:  # grows while read
@@ -172,7 +173,8 @@ def solve(order, candidates, computed, by_hand, unit, paths=None):
         steps += [dict(step, within=within,
                        after=[key for key in step["after"] if key in whole]) if inside else step
                   for step in out]
-        wholes += [set(move["bodies"]) for move in moves if len(world.units(move["bodies"])) > 1]
+        wholes += [set(move["bodies"]) for move in moves if len(world.units(move["bodies"])) > 1
+                  and set(move["bodies"]) not in closed]
     return steps, stuck, knots
 
 

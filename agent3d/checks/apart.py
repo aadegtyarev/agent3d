@@ -43,12 +43,12 @@ def held(scene, state):
 
 
 def answer(scene, state, groups, *, requested=(), kept=None, whole=True, workers=WORKERS,
-           timeout=None, search=False):
+           timeout=None, search=False, closed=()):
     """The record of one state: steps, stuck and knots, and the bad pairs as
     rows of evidence; of a whole product also what nothing holds. scene is the
     one in the state."""
     order, steps, stuck, found, pairs, paths = _taken(
-        scene, state, groups, requested, kept, search, workers=workers, timeout=timeout)
+        scene, state, groups, requested, kept, search, closed, workers=workers, timeout=timeout)
     loose = _not_held(scene, state, order, groups, pairs, paths) if whole else []
     left_out = _left_out(scene, state, order)
     gaps, accepted = _gap_rows(scene, order, steps, pairs, paths)
@@ -78,8 +78,9 @@ def disassemble(scene, state, groups, *, requested=(), workers=WORKERS, timeout=
                   workers=workers, timeout=timeout)[1:4]
 
 
-def _taken(scene, state, groups, requested, kept, search, **running):
-    """(the bodies asked about, steps, stuck, knots, their pairs, their paths)."""
+def _taken(scene, state, groups, requested, kept, search, closed=(), **running):
+    """(the bodies asked about, steps, stuck, knots, their pairs, their paths). The groups of
+    `closed` leave as one step and are not taken apart: that is judged in another model."""
     order = held(scene, state)
     state = replace(state, excluded={**state.excluded, **dict.fromkeys(
         set(state.installed) - set(order) - set(state.excluded), "a wire")})
@@ -89,7 +90,8 @@ def _taken(scene, state, groups, requested, kept, search, **running):
     pairs = Pairs(scene, state, order, kept=kept, **running)
     paths = Paths(scene, state, order, requested, unit, prints=pairs.prints, kept=kept,
                   search=search, **running)
-    taken = lambda: knots.solve(order, candidates, pairs.computed, giving(scene), unit, paths)
+    closed = [set(group) for group in _candidates(order, closed, unit)]
+    taken = lambda: knots.solve(order, candidates, pairs.computed, giving(scene), unit, paths, closed)
     steps, stuck, found = taken()
     pairs.judge_gaps(_free_ways(order, steps, stuck, pairs))
     # Again: of the ways that are free, one without a short gap is taken first.

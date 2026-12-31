@@ -345,5 +345,39 @@ MODELS = {"one": one, "two": lambda: beam(80)}
         self.assertEqual(second["problems"], first["problems"])
 
 
+APART_IN = """
+from agent3d import *
+
+def pet(name):
+    parts = (Instance("a", (0, 10, 0, 1, 0, 1)), Instance("b", (12, 13, 0, 1, 0, 1)))
+    ask = dict(state="s", group=("a",), limit_mm3=0, paths=[Operation("up", (Step("+Z", 20),))],
+               apart_in="WHERE")
+    return lambda: (Scene(name, parts), {"s": State("s", ("a", "b"))}, {"lift": ask})
+
+MODELS = {"robot": pet("robot"), "dock": pet("dock")}
+"""
+
+
+class ApartIn(_Project):
+    source = APART_IN
+    """Issue 42: `apart_in` names another model of the project."""
+
+    def refused(self, where):
+        (self.folder / "model3d.py").write_text(APART_IN.replace("WHERE", where))
+        done = subprocess.run(
+            [sys.executable, "-B", "-m", "agent3d.cli", "ready", "--project", str(self.folder),
+             "--model", "dock"], capture_output=True, text=True, cwd=ROOT, timeout=300)
+        return done.stderr + done.stdout
+
+    def test_a_name_that_is_not_a_model_is_refused_with_the_nearest(self):
+        self.assertIn("nearest is 'robot'", self.refused("robt"))
+
+    def test_a_model_cannot_name_itself(self):
+        self.assertIn("not another model", self.refused("dock"))
+
+    def test_the_other_model_is_named_in_not_checked(self):
+        self.assertIn("lift: in robot", self.refused("robot"))
+
+
 if __name__ == "__main__":
     unittest.main()
