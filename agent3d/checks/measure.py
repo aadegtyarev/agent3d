@@ -5,9 +5,8 @@ run: nothing is computed again.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from math import inf
 
+from .clearance import SIDES, guessed, need_without_guess, waits_for_a_size  # noqa: F401
 from .engine import CLEAR
-
-SIDES = ("moving", "obstacle")
 
 
 def no_source(instances):
@@ -39,19 +38,6 @@ def measure_first(results, instances):
         -len({*row["helps_requests"], *row.get("already_overlaps_in", ())}),
         row.get("may_grow_mm", inf), row["body"]))
     return rows
-
-
-def waits_for_a_size(row):
-    """Is a short gap, one above contact, short only for the guess of a body never measured:
-    with no allowance for the guess the pair is clear?"""
-    return (bool(row.get("clearance")) and row["gap_mm"] > 0 and bool(guessed([row]))
-            and row["gap_mm"] >= _need({side: row["clearance"][side] for side in SIDES}, *SIDES))
-
-
-def guessed(rows):
-    """The bodies of these gaps whose size is still a guess."""
-    return sorted({row[side] for row in rows for side in SIDES
-                   if row["clearance"][side]["model_mm"] > 0})
 
 
 def _waiting(results, held):
@@ -89,19 +75,13 @@ def _held(row):
     guessed = [side for side in SIDES if sides[side]["model_mm"] > 0]
     ends = dict(zip(SIDES, ((row["moving"], row["obstacle"]), (row["obstacle"], row["moving"]))))
     one = [(ends[side][0], spare, ends[side][1], False) for side in guessed
-           if (spare := row["gap_mm"] - _need(sides, side)) >= 0]
+           if (spare := row["gap_mm"] - need_without_guess(sides, side)) >= 0]
     if one or len(guessed) < 2:
         return one
-    spare = row["gap_mm"] - _need(sides, *SIDES)
+    spare = row["gap_mm"] - need_without_guess(sides, *SIDES)
     if spare < 0:
         return []
     return [(body, spare, other, True) for body, other in ends.values()]
-
-
-def _need(sides, *measured):
-    """The clearance of a pair if these sides had no allowance for a guess."""
-    return sum(max(0.0, u["form_mm"] + u["position_mm"] + u["warpage_mm"] - u["drawn_margin_mm"])
-               if side in measured else u["total_mm"] for side, u in sides.items())
 
 
 def _entry(body, held, overlaps, waiting):

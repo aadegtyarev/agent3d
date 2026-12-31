@@ -34,7 +34,7 @@ class MeasureFirst(unittest.TestCase):
         rows = run(("mover", MOVER, MEASURED), ("near", beside(10.4), GUESSED),
                                ("far", beside(-5), GUESSED),
                                ("touching", (0, 10, 0, 10, 10, 12), GUESSED))
-        self.assertEqual(rows, [dict(body="near", helps_requests=["r"], may_grow_mm=0.4,
+        self.assertEqual(rows, [dict(body="near", helps_requests=["r"], gap_mm=0.4, may_grow_mm=0.4,
                                      towards_body="mover")])
 
     def test_a_gap_on_the_way_out_that_a_tolerance_must_settle_is_told(self):
@@ -44,6 +44,7 @@ class MeasureFirst(unittest.TestCase):
         self.assertTrue(waits_for_a_size(row))
         self.assertFalse(waits_for_a_size(dict(row, gap_mm=0.0)))
         self.assertFalse(waits_for_a_size(dict(row, gap_mm=0.4)))  # short even measured
+        self.assertFalse(waits_for_a_size(dict(row, after_mm=1.0)))  # a seat is sampled by the guess
         rows = measure_first({"apart:s": dict(result="clear", unmeasured=[row])}, (one, two))
         self.assertEqual([(r["body"], r["gap_mm"], r["towards_body"], r["helps_requests"])
                           for r in rows],

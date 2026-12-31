@@ -184,8 +184,8 @@ def unmeasured_battery(gap):
 
 
 def unmeasured_battery_held(gap):
-    """The same, the lid held and the battery in it: only the gap is left to find. 1.05 mm are
-    asked of a measured battery, 2.05 of this one."""
+    """The same, the lid held and the battery in it: only the gap is left to find. 1.0 mm is
+    asked of a measured battery, 2.0 of this one."""
     scene, states, requests = unmeasured_battery(gap)
     return replace(scene, pairs=(Pair("lid", "battery", "held", "its latch"),
                                  Pair("battery", "lid", "held", "its pocket"))), states, requests
@@ -434,9 +434,9 @@ CASES = [
          hit("open", "at_risk", "battery", "lid")),
     Case("battery_too_tall", "requests", battery_under_lid, 1.05, -0.05,
          hit(SHUT, "blocked", "battery", "lid")),
-    Case("battery_unmeasured", "requests", unmeasured_battery, 2.05, 1.95,
+    Case("battery_unmeasured", "requests", unmeasured_battery, 2.05, 0.95,
          hit("open", "at_risk", "battery", "lid")),
-    Case("ready_gap_waits_for_a_size", "ready", unmeasured_battery_held, 1.95, 0.9, ("ways",)),
+    Case("ready_gap_waits_for_a_size", "ready", unmeasured_battery_held, 1.05, 0.95, ("ways",)),
     Case("own_scene_battery", "requests", taller_in_own_scene, 1.05, -0.05,
          hit("open", "blocked", "battery", "lid")),
     Case("plug_no_room", "requests", plug_before_wall, 11.05, 10.95,

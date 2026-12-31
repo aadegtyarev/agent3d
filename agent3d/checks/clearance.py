@@ -192,6 +192,34 @@ def declared_bases(*scenes):
     return [dict(bodies=[one, other], base_mm=mm, why=why) for one, other, mm, why in found]
 
 
+SIDES = ("moving", "obstacle")
+
+
+def need_without_guess(sides, *measured):
+    """The clearance of a pair if these sides had no allowance for a guess."""
+    return sum(max(0.0, u["form_mm"] + u["position_mm"] + u["warpage_mm"] - u["drawn_margin_mm"])
+               if side in measured else u["total_mm"] for side, u in sides.items())
+
+
+def guessed(rows):
+    """The bodies of these gaps whose size is still a guess."""
+    return sorted({row[side] for row in rows for side in SIDES
+                   if row["clearance"][side]["model_mm"] > 0})
+
+
+def measured_need(row):
+    """The mm a short gap asks once its guessed bodies are measured; None if none is a guess."""
+    if row.get("clearance") and guessed([row]):
+        return need_without_guess({side: row["clearance"][side] for side in SIDES}, *SIDES)
+
+
+def waits_for_a_size(row):
+    """Is a gap above contact short only for the guess of a body never measured, clear once it
+    is? A seat (`after_mm`) is sampled at travels of the guessed need: not told by a size."""
+    need = measured_need(row)
+    return need is not None and row["gap_mm"] > 0 and "after_mm" not in row and row["gap_mm"] >= need
+
+
 def required(a, b, base=None):
     """The clearance a pair needs, or None if it cannot be said.
 

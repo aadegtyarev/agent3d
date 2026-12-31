@@ -24,7 +24,7 @@ FOLDER = "plugins"
 SHIPPED = Path(__file__).parent.parent / "plugins"
 """the plugins of agent3d, the same contract, each with a test"""
 LISTS = ("requests", "not_held", "snapped", "no_source", "never_installed", "wires",
-         "measure_first", "declared_bases")
+         "measure_first", "waiting", "declared_bases")
 """the rows of the requests that --json keeps"""
 ONCE = ("ways", "held", "snaps", "printing")
 """the sources that do not depend on the state"""
@@ -155,8 +155,8 @@ def _ways(answer):
     the access of the screwdriver to each screw (not the rest of it); a graze under the volume
     floor of `overlaps` is none, and a gap that is clear once the guessed bodies are measured
     is in `not checked` (the rows stay in --json)."""
-    return lines_of.lines([row for row in answer["requests"] if not row["what"].get("waits_for_a_size")
-                           and not (row["request"].startswith("screw:") and (
+    return lines_of.lines([row for row in answer["requests"] if not (
+        row["request"].startswith("screw:") and (
             row["what"].get("reason") == fastening.NO_HOLE  # `screws` says that
             or row["what"].get("overlap_mm3", ask.LEAST_MM3) < ask.LEAST_MM3))])
 

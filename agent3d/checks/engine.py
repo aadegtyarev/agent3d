@@ -76,6 +76,11 @@ def evaluate(scene, state, group, operation, *, limit, probe=None):
     found[RISK], accepted = accept(scene, found[RISK])
     if accepted:
         found["accepted"] = accepted
+    # A gap that only a measurement settles is not a problem of the design
+    waiting = [row for row in found[RISK] if clearance.waits_for_a_size(row)]
+    if waiting:
+        found[RISK] = [row for row in found[RISK] if row not in waiting]
+        found["unmeasured"] = waiting
 
     result = (BLOCKED if found[WITNESS] else UNKNOWN if found[UNRESOLVED]
               else AT_RISK if found[RISK] else CLEAR)

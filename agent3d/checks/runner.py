@@ -47,7 +47,7 @@ def answer(scene, states, request):
     best = min(tried, key=lambda path: _BEST_FIRST.index(path["result"]))
     record = dict(best,
                   free_paths=[path["operation"] for path in tried if path["result"] == CLEAR],
-                  paths=[{key: path[key] for key in ("operation", "result", *EVIDENCE, "gaps")
+                  paths=[{key: path[key] for key in ("operation", "result", *EVIDENCE, "unmeasured", "gaps")
                           if key in path}
                          for path in tried])
     return _seated(record, scene, *request["screw"]) if "screw" in request else record

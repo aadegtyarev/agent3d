@@ -29,10 +29,9 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(done.returncode, 3, done.stderr)
         out = json.loads(done.stdout)
         self.assertEqual([(row["result"], row["bodies"], row["what"]) for row in out["requests"]],
-                         [("blocked", ["tab", "stop"], {"overlap_mm3": 4.0, "at": [4.5, 5.5, 2.0]}),
-                          ("at_risk", ["body", "stop"],
-                           {"gap_mm": 1.0, "required_mm": 1.666, "at": [4.5, 4.5, 2.0],
-                            "waits_for_a_size": True})])
+                         [("blocked", ["tab", "stop"], {"overlap_mm3": 4.0, "at": [4.5, 5.5, 2.0]})])
+        self.assertEqual([(row["bodies"], row["gap_mm"]) for row in out["waiting"]],
+                         [(["body", "stop"], 1.0)])
         self.assertIn("gaps short beside the guessed sizes of 1 body, measure them (stop)",
                       out["not_checked"][-1])
 
@@ -64,8 +63,7 @@ class CommandLine(unittest.TestCase):
 
     def test_the_answer_of_a_variant_is_of_the_edited_build(self):
         done = run("--variant", "longer_tab", "--json")
-        self.assertEqual(rows(done), [("blocked", ["tab", "stop"]), ("at_risk", ["stop", "tab"]),
-                                      ("at_risk", ["body", "stop"])])
+        self.assertEqual(rows(done), [("blocked", ["tab", "stop"]), ("at_risk", ["stop", "tab"])])
         self.assertEqual(run("--variant", "NOPE").returncode, 1)
 
     def test_an_unknown_project_is_an_invalid_request(self):
@@ -89,11 +87,11 @@ class CommandLine(unittest.TestCase):
                               cwd=ROOT / "examples/cassette",
                               env=dict(os.environ, PYTHONPATH=str(ROOT)))
         self.assertEqual(done.returncode, 3, done.stderr + done.stdout)
-        self.assertEqual(len(json.loads(done.stdout)["requests"]), 2)
+        self.assertEqual(len(json.loads(done.stdout)["requests"]), 1)
 
     def test_a_parameter_changes_the_answer(self):
         short = run("--params", '{"tab_mm": 0.5}', "--json")
-        self.assertEqual([result for result, _ in rows(short)], ["at_risk", "at_risk"])
+        self.assertEqual([result for result, _ in rows(short)], ["at_risk"])
         long = run("--params", '{"tab_mm": 8}', "--json")
         self.assertEqual(rows(long)[0][0], "blocked")
 

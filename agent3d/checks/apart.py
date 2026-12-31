@@ -16,7 +16,7 @@ from agent3d.operation import Step
 from agent3d.scene import in_state
 from . import knots
 from .disassemble import UNTOLD, _candidates, giving
-from .measure import guessed, waits_for_a_size
+from .clearance import guessed, waits_for_a_size
 from .engine import AT_RISK, BLOCKED, CLEAR, UNKNOWN, _needs, accept
 from .engine import _row as _terms, narrowest
 from .pairs import STILL, Kept, Pairs

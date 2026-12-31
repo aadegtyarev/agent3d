@@ -8,7 +8,8 @@ from agent3d.checks import apart, runner
 from agent3d.checks.challenge import never_installed
 from agent3d.checks.clearance import declared_bases
 from agent3d.checks.engine import AT_RISK, BLOCKED, CLEAR, SHOWN_MM, UNKNOWN, bad_pairs, what_is_wrong
-from agent3d.checks.measure import measure_first, no_source, waits_for_a_size
+from agent3d.checks.clearance import measured_need
+from agent3d.checks.measure import measure_first, no_source
 from agent3d.boxes import opposite
 from agent3d.common import options
 from agent3d.render import scalar
@@ -31,8 +32,11 @@ def run(args, module, scene, states, requests):
                                                           if "scene" in one)))
     results = current["results"]
     held = {key for record in results.values() for key in apart.unjudged(record)}
+    waiting = [dict(request=name, bodies=[row["moving"], row["obstacle"]], gap_mm=row["gap_mm"],
+                    required_mm=row["required_mm"], measured_need_mm=round(measured_need(row), 3))
+               for name, record in sorted(results.items()) for row in record.get("unmeasured", ())]
     return dict(requests=_problems(results), **_not_held(results), snapped=_snapped(results),
-                unjudged=sorted(held), measure_first=current["measure_first"],
+                unjudged=sorted(held), waiting=waiting, measure_first=current["measure_first"],
                 no_source=current["no_source"], never_installed=never_installed(scene, states),
                 declared_bases=current["declared_bases"], wires_declared=any(name.startswith("wire:") for name in chosen),
                 ways_declared=any(
@@ -130,8 +134,8 @@ def _rows(name, record, said):
     rows = [dict(request=name, result=result, bodies=bodies, at=_at(record, row),
                  what=dict(what_is_wrong(row),
                            **({"also": others[id(row)]} if id(row) in others else {}),
-                           **({"waits_for_a_size": True} if result == AT_RISK and waits_for_a_size(row)
-                              else {})))
+                           **({"measured_need_mm": round(need, 3)} if result == AT_RISK
+                              and (need := measured_need(row)) is not None else {})))
             for result, bodies, row in kept]
     return rows if found else [dict(request=name, result=record["result"], bodies=[],
                                     at=record.get("operation"), what={})]
