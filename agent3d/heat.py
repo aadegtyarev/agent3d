@@ -82,6 +82,8 @@ class Node(NamedTuple):
     """(K/W to the spot it touches, radius m of the spot, k·thickness W/K of
     that wall, (radius m of the covered side the spot is on, the share of that
     side covered) or None, m² of the wall that is this spot's to use)"""
+    speed: float = 0.0
+    """m/s of the jet of a fan that blows through, where the body stands in it"""
 
 
 def _air(t_k):
@@ -102,15 +104,18 @@ def _natural(rise, t_k, length, side="+X"):
     return nusselt * k / length
 
 
-def _convection(rise, t_k, length, end, stirred):
+def _convection(rise, t_k, length, end, stirred, jet=0.0):
     """h inside a housing: natural, or that of the air a fan stirs if larger
-    (a laminar stream of end.stir_m_s over a plate, Baehr)."""
+    (a laminar stream of end.stir_m_s over a plate, Baehr), or that of a jet of
+    `jet` m/s that blows through (average over a flat plate of `length`,
+    Nu = 0.664·Re^½·Pr^⅓, times end.inner)."""
     natural = end.inner * _natural(rise, t_k, length)
-    if not stirred:
-        return natural
     k, nu, pr, _ = _air(t_k)
-    return max(natural, ht.Nu_horizontal_plate_laminar_Baehr(
-        end.stir_m_s * length / nu, pr) * k / length)
+    forced = [ht.Nu_horizontal_plate_laminar_Baehr(end.stir_m_s * length / nu, pr) * k / length
+              ] if stirred else []
+    if jet:
+        forced.append(end.inner * 0.664 * math.sqrt(jet * length / nu) * pr ** (1 / 3) * k / length)
+    return max([natural, *forced])
 
 
 def _radiation(emissivity, t_k, rise):
@@ -156,17 +161,25 @@ def walls_w(box, rise, t0_k, end, cooling):
     return _outside(box, surface_rise(box, rise, t0_k, end, cooling), t0_k, end)
 
 
+def slits(slot_mm):
+    """The slits of Cooling.slot_mm as ((width, gap, length), …): one triple or several."""
+    if not slot_mm:
+        return ()
+    return (slot_mm,) if isinstance(slot_mm[0], (int, float)) else tuple(slot_mm)
+
+
 def _resistance(t_k, end, cooling):
     """(a, b) of the pressure drop a·Q² + b·Q, Pa at Q m³/s, of all the air
-    passes in series: the openings and the slot as orifices, and the laminar
-    friction between the slot's two walls, 12·µ·L·Q / (width·gap³)."""
+    passes in series: the openings and each slit as orifices, and the laminar
+    friction between each slit's two walls, 12·µ·L·Q / (width·gap³); the
+    pressure drops add."""
     rho = _air(t_k)[3]
     areas = [a * 1e-4 for a in (cooling.low_cm2, cooling.high_cm2) if a]
     friction = 0.0
-    if cooling.slot_mm:
-        width, gap, length = (v / 1000 for v in cooling.slot_mm)
+    for slit in slits(cooling.slot_mm):
+        width, gap, length = (v / 1000 for v in slit)
         areas.append(width * gap)
-        friction = 12 * AIR.viscosity(t_k) * length / (width * gap ** 3)
+        friction += 12 * AIR.viscosity(t_k) * length / (width * gap ** 3)
     return rho / 2 / end.cd ** 2 * sum(a ** -2 for a in areas), friction
 
 
@@ -282,20 +295,20 @@ def air_rise(box, power, t0_c, end, cooling, leak=lambda rise: 0.0):
     return rise, walls_w(box, rise, t0, end, cooling) + leak(rise) if rise else power
 
 
-def surface_w(rise, area, length, t_air_c, end, stirred):
+def surface_w(rise, area, length, t_air_c, end, stirred, jet=0.0):
     """W a body `rise` above the air around it gives off by its own surface."""
     t = t_air_c + ZERO_C
     size = max(abs(rise), 1e-6)
-    h = (_convection(size, t, length, end, stirred)
+    h = (_convection(size, t, length, end, stirred, jet)
          + end.part_rad * _radiation(0.9, t, size))
     return area * end.part_area * h * rise
 
 
-def part_rise(power, area, length, t_air_c, end, stirred):
+def part_rise(power, area, length, t_air_c, end, stirred, jet=0.0):
     """K of a body above the air around it, by its own surface alone."""
     if power <= 0:
         return 0.0
-    return brentq(lambda rise: surface_w(rise, area, length, t_air_c, end, stirred) - power,
+    return brentq(lambda rise: surface_w(rise, area, length, t_air_c, end, stirred, jet) - power,
                   1e-6, 1e5, xtol=1e-4)
 
 
@@ -352,7 +365,8 @@ def _balance(box, nodes, rise, room, end, cooling, low=None):
 
     def to_air(i, t):
         node, over = nodes[i], t[i] - around[i]
-        return surface_w(over, node.area, node.length, around[i], end, stirred) + node.air * over
+        return (surface_w(over, node.area, node.length, around[i], end, stirred, node.speed)
+                + node.air * over)
 
     def to_wall(i, t):
         """[(W into the spot, the share of it that reaches the air)]"""

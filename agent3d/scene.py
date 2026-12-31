@@ -203,8 +203,8 @@ class Cooling:
     stir: bool = False
     """a fan that only moves the air inside"""
     slot_mm: tuple = None
-    """(width, gap, length along the flow) of the narrowest slit of the air's
-    way, in series with the openings"""
+    """(width, gap, length along the flow) of a slit of the air's way, in series
+    with the openings; several slits in series: a tuple of such triples"""
     fan_pa: float = None
     """the fan's maximum static pressure: its flow then falls with resistance"""
     fan_w: float = 0.0
@@ -214,6 +214,9 @@ class Cooling:
     air escapes beside them; needs fan_pa"""
     sink_air: dict = field(default=None, repr=False, compare=False)
     """{body ID: K/W to the air} in this cooling, over the body's own sink["air"]"""
+    in_jet: dict = field(default=None, repr=False, compare=False)
+    """{body ID: cm² cross-section of the stream of the fan that blows through,
+    where it passes the body}: the body is cooled by that stream"""
 
 
 def conduction(*layers):

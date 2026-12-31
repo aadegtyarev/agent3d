@@ -4,6 +4,11 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up.
 
+## 31.12.2026: several slits, a body in the jet
+
+- `heat`: `Cooling(slot_mm=((120, 2, 3), (40, 4, 15)))`: several slits in series (a station wall near the gills is one more); one `(width, gap, length)` stays valid. The default options and `needed` keep all the slits of `vents` (before: one slit, the narrower won).
+- `heat`: `Cooling(in_jet={"charger": 12})`: bodies in the stream of the option's fan that blows through, the cross-section of the stream in cm²; they are cooled by the stream's speed ([heat](heat.md#declaring-the-housing-and-the-heat)). Refused when the option has no such fan or the body is not installed.
+
 ## 31.12.2026: printing a body made of a mesh
 
 - `printing` and what uses it no longer hangs on a body read from an STL with `Mesher` (a face per triangle): ten bodies of about 10 000 triangles took more than 10 minutes; now the check takes about 30 s once the model is built.

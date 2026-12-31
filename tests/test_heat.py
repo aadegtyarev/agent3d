@@ -225,6 +225,61 @@ class Paths(unittest.TestCase):
         self.assertAlmostEqual(flows[1] / watts, 1.8e-6, delta=1e-7)
         self.assertGreater(flows[0], 10 * flows[1])
 
+    def test_slits_in_series_add_their_pressure_drops(self):
+        # the same slit twice: both the orifice term and the friction double
+        one, two = ((200, 2, 50),), ((200, 2, 50), (200, 2, 50))
+        a, b = (heat._resistance(293.15, heat.HARSH, Cooling(slot_mm=slot)) for slot in (one, two))
+        self.assertAlmostEqual(b[1], 2 * a[1], delta=1e-9 * a[1])
+        self.assertGreater(b[0], a[0])
+        triple = heat._resistance(293.15, heat.HARSH, Cooling(slot_mm=(200, 2, 50)))
+        self.assertEqual(a, triple)  # one triple stays valid
+        # the narrow slit of two decides the friction: 4 mm opens up 8 times
+        wide = heat._resistance(293.15, heat.HARSH, Cooling(slot_mm=((120, 2, 3), (40, 4, 15))))
+        self.assertAlmostEqual(wide[1], 12 * heat.AIR.viscosity(293.15)
+                               * (3e-3 / (0.12 * 2e-3 ** 3) + 15e-3 / (0.04 * 4e-3 ** 3)),
+                               delta=1e-6 * wide[1])
+
+    def test_a_bad_slot_is_refused(self):
+        for slot in ((1, 2), ((1, 2, 3), (4, 5)), ((1, 2, 3), 5), (1, 2, -3)):
+            scene, state = model(vents=Cooling(low_cm2=1, high_cm2=1, slot_mm=slot))
+            with self.subTest(slot), self.assertRaisesRegex(ValueError, "slot_mm"):
+                thermal.answer(scene, state)
+
+    def test_default_options_keep_all_slits(self):
+        slot = ((120, 2, 3), (40, 4, 15))
+        scene, state = model(vents=Cooling(low_cm2=1, high_cm2=1, slot_mm=slot))
+        with mock.patch.object(thermal, "Cooling", wraps=Cooling) as made:
+            thermal.answer(scene, state)
+        self.assertTrue(any(call.kwargs.get("slot_mm") == slot for call in made.call_args_list))
+
+    def test_air_at_2_m_s_along_50_mm(self):
+        # laminar plate, Nu = 0.664 Re^1/2 Pr^1/3, Re = 6250: Nu = 47, h = 24 W/m²K;
+        # the empirical 10.45 - v + 10 sqrt(v) gives 22.6 (the 15-20 of a rule of
+        # thumb is for a rough or shaded plate). End factors 1 for this check.
+        end = heat.KIND._replace(inner=1.0)
+        h = heat._convection(10, 300.0, 0.05, end, False, jet=2.0)
+        self.assertAlmostEqual(h, 24, delta=2)
+        self.assertGreater(heat._convection(10, 300.0, 0.05, heat.KIND, False, jet=2.0), h)
+
+    def test_a_body_in_the_jet_is_cooler(self):
+        def chip_c(in_jet):
+            vents = Cooling(low_cm2=4, high_cm2=4, fan_m3_h=20, in_jet=in_jet)
+            scene, state = model(vents=vents)
+            return rows_of(thermal.answer(scene, state), "chip")["as_built"]
+        outside, inside = chip_c(None), chip_c({"chip": 4})
+        self.assertLess(inside[0], outside[0])
+        self.assertLess(inside[1], outside[1])
+        self.assertEqual(chip_c({"chip": 1e6}), outside)  # no stream, no jet
+
+    def test_a_jet_is_refused_where_nothing_blows(self):
+        for vents in (Cooling(low_cm2=4, high_cm2=4, in_jet={"chip": 4}),
+                      Cooling(stir=True, in_jet={"chip": 4}),
+                      Cooling(low_cm2=4, high_cm2=4, fan_m3_h=5, in_jet={"nobody": 4}),
+                      Cooling(low_cm2=4, high_cm2=4, fan_m3_h=5, in_jet={"chip": 0})):
+            scene, state = model(vents=vents)
+            with self.subTest(vents), self.assertRaisesRegex(ValueError, "in_jet"):
+                thermal.answer(scene, state)
+
     def test_a_fan_against_two_small_openings(self):
         # 10 m³/h and 20 Pa, 1 cm² in and out, Cd 0.6: one orifice of 0.707 cm²,
         # Δp = 1.2/2 · (Q / 4.24e-5)² = 3.34e8 Q²; with 20 (1 - Q/2.78e-3):
