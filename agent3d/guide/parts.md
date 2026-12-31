@@ -13,7 +13,7 @@ A part is built every time if it uses:
 - files: `open`, `read_text`, `import_step` and the like;
 - environment variables, time, random numbers, external commands.
 
-The tool writes the reason to stderr, a line per part, at the start of every command: such a part costs its build in every command, and in every process of a project that builds its model there, and `ready` and `--since` lose what they keep about it when its version changes. Look for these lines when the tool is slow. These words count anywhere in the code of the part and in its texts, but not in the docstring of a function (one inside another function excepted).
+The tool writes the reason to stderr, a line per part, at the start of every command. Such a part is built again by every command. When its version changes from run to run (fillets, boolean operations), `ready` and `--since` cannot reuse what they keep about it either. Look for these lines when the tool is slow. These words count anywhere in the code of the part and in its texts, but not in the docstring of a function (one inside another function excepted).
 
 Parts that one function makes together may stay together: `build({"robot": robot})["robot"]` keeps the whole result, a dict of bodies too. An unchanged model is then not drawn again; an edit draws all of it.
 
