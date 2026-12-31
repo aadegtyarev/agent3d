@@ -299,7 +299,12 @@ def load():
                 (', drop=Drop(700, 7, soft=(Soft(("pad",)),))', "say how far it gives"),
                 (', drop=Drop(700, 7, soft=(("pad",),))', "Soft(…) records"),
                 (', drop=dict(height_mm=700)', "write drop=Drop"),
-                (', drop=Drop(700, 0)', "travel_mm")):
+                (', drop=Drop(700, 0)', "travel_mm"),
+                (', drop=Drop(700, 7, soft=(Soft(("pad",), axis="+Z", radial="+Y", travel_mm=3),))',
+                 "exclude each other"),
+                (', drop=Drop(700, 7, soft=(Soft(("pad",), radial="+Y", wall_mm=2),))', "wall_mm"),
+                (', drop=Drop(700, 7, tilt_deg=120)', "from 0 to 90"),
+                (', drop=Drop(700, 7, spin_rad_s=5)', "give tilt_deg")):
             code, found = self.run_drop(declared)
             self.assertEqual(code, 2, declared)
             self.assertIn(said, found["reason"])

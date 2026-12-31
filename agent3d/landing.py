@@ -231,8 +231,9 @@ def land(parts, clouds, stops, positions, drop, cos_min):
             floor = contacts(thing, clouds, stops, walls)
             log, deepest, used, hit = run(thing, floor, cos_min,
                                           (R, drop.spin_rad_s * axis / np.linalg.norm(axis)), speed)
-            rows.append(dict(rest=number, tilt_deg=round(tilt, 1), toward=_round(toward),
-                             down=_round(down), **record(thing, floor, log, deepest, used, hit, far)))
+            if log:  # else it did not reach the floor within the run
+                    rows.append(dict(rest=number, tilt_deg=round(tilt, 1), toward=_round(toward), down=_round(down),
+                                 **record(thing, floor, log, deepest, used, hit, far)))
     return dict(rows=rows)
 
 

@@ -4,6 +4,12 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up.
 
+## 31.12.2026: `drop` with a tilt and a turn, radial softness, `series`
+
+- `Drop(…, tilt_deg=30, spin_rad_s=0)`: besides the falls without turning, `drop` simulates in time the landing of the whole assembly from each rest position tilted up to `tilt_deg`, and puts the worst in `landings` with the field at the peak for `Load(case, **row["load"])` ([drop](drop.md#landings-with-a-tilt-and-a-turn)). It needs the masses and a `force` of every soft body, else `unknown` with the reason. Left out, the answer is as before.
+- `Soft(bodies, radial="+Y", force=…)`: a wheel on a ring spring gives in any direction across its axle, not only within 45° of one axis (instead of `axis`). Answers of a project with `axis` do not change.
+- `from agent3d import series`: `Soft(…, force=series(curve_a, curve_b))` joins springs one behind another (a cap at the end of the travel of a spring); until now the first one used up ended the fall.
+
 ## 31.12.2026: printing a body made of a mesh
 
 - `printing` and what uses it no longer hangs on a body read from an STL with `Mesher` (a face per triangle): ten bodies of about 10 000 triangles took more than 10 minutes; now the check takes about 30 s once the model is built.

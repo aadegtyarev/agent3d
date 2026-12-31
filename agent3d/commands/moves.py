@@ -219,7 +219,7 @@ def _sight(args, fields, scene, states, one):
     return {**fields.answer(parts, one), "state": state.name}
 
 
-FELL = ("A flat hard floor without rotation: not a table edge, a step or a pebble, which "
+FELL = ("A flat hard floor, a fall without rotation (landings with a tilt only with tilt_deg): not a table edge, a step or a pebble, which "
         "reach deeper; not a second hit or the strength of parts. Soft bodies squash without "
         "spreading or pushing back what is behind them, sprung ones give without friction; "
         "a soft body's own thickness counts as travel unless its travel_mm or wall_mm says "
