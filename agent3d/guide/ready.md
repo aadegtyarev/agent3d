@@ -12,7 +12,7 @@ While editing ask the question of the change (`overlaps`, `screws`, `thin`, `fit
 
 ## What it runs
 
-**`ready` checks only what `model3d.py` declares.** Whatever the brief asks (a part taken out for service, a plug that reaches its socket through the cover, a wire exit from a chamber) is checked only when it is a request there ([ways](model3d.md), [wires](wires.md)); else `not checked` says `ways (no ways declared…)` or `wires (none declared)`, and a clean run proves nothing about it.
+**`ready` checks only what `model3d.py` declares.** Whatever the brief asks (a part taken out for service, a plug that reaches its socket through the cover, a wire exit from a chamber) is checked only when it is a request there ([ways](model3d.md), [a plug](kicad.md#does-a-plug-reach), [wires](wires.md)); else `not checked` says `ways (no ways declared…)` or `wires (none declared)`, and a clean run proves nothing about it.
 
 | Source | What it says |
 |---|---|
