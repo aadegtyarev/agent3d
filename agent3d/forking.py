@@ -82,18 +82,19 @@ def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
 def _by_memory(workers):
     """As many workers as the free memory holds, each taken as large as this process
     has grown: a forked child shares its pages until it writes them, so it takes
-    no more than that unless its own work is larger."""
+    no more than that unless its own work is larger. Not known: as asked."""
     try:
         with open("/proc/meminfo") as file:
-            info = {line.split(":")[0]: int(line.split()[1]) for line in file}
-    except (OSError, ValueError, IndexError):
+            info = dict(line.split()[:2] for line in file
+                        if line.startswith(("MemTotal:", "MemAvailable:")))
+        room = int(info["MemAvailable:"]) - RESERVE * int(info["MemTotal:"])
+    except (OSError, ValueError, KeyError):
         return workers
     each = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss  # kB, the most so far
-    room = info["MemAvailable"] - RESERVE * info["MemTotal"]
     fits = max(1, int(room // each))
     if fits < workers:
-        say("workers", f": {fits} of {workers}, as many as {room / 2**20:.1f} GB of free memory "
-                       f"holds at up to {each / 2**20:.1f} GB each")
+        say(f"workers: {fits} of {workers}", f", as many as {max(room, 0) / 2**20:.1f} GB of free "
+                                             f"memory holds at up to {each / 2**20:.1f} GB each")
     return min(workers, fits)
 
 

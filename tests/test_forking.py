@@ -14,7 +14,7 @@ def capped(workers, available_gb, total_gb, grown_gb):
     """forking._by_memory on a machine with these sizes, and what it said."""
     meminfo = f"MemTotal: {total_gb * GB} kB\nMemFree: 1 kB\nMemAvailable: {available_gb * GB} kB\n"
     said = io.StringIO()
-    forking._SAID.discard("workers")
+    forking._SAID.clear()
     with patch("builtins.open", mock_open(read_data=meminfo)), redirect_stderr(said), \
             patch.object(forking.resource, "getrusage", return_value=SimpleNamespace(ru_maxrss=grown_gb * GB)):
         return forking._by_memory(workers), said.getvalue()
@@ -32,6 +32,10 @@ class ByMemory(unittest.TestCase):
 
     def test_one_worker_at_least(self):
         self.assertEqual(capped(4, 5, 61, 4.5)[0], 1)
+
+    def test_a_machine_that_does_not_say_its_free_memory_keeps_the_workers_asked(self):
+        with patch("builtins.open", mock_open(read_data="MemTotal: 1000 kB\nOdd:\n")):
+            self.assertEqual(forking._by_memory(6), 6)
 
 
 if __name__ == "__main__":
