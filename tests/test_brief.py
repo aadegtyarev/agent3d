@@ -33,9 +33,11 @@ class Brief(unittest.TestCase):
         screw = row("screw:s1", ["tool:s1", "lid"], overlap_mm3=2.0)
         way = row("pull", ["a", "rib"], overlap_mm3=1.0)
         said = lines(*gaps, screw, way)["problems"]
-        self.assertEqual([line.split()[1] for line in said], ["pull:", "screw", "9"], said)
-        self.assertIn("a / b0 0 of 1", said[-1])
-        self.assertIn("5 more", said[-1])
+        self.assertEqual([line.split()[1] for line in said], ["pull:", "screw", "1", "8"], said)
+        self.assertIn("a / b0 [pull]", said[-2])
+        self.assertIn("touch on the way", said[-2])
+        self.assertIn("a / b1 0.1 of 1", said[-1])
+        self.assertIn("4 more", said[-1])
 
     def test_screws_with_one_trouble_are_one_line(self):
         said = lines(*(row(f"screw:s{n}", [f"s{n}", "tray"], reason="no hole") for n in (1, 2)))

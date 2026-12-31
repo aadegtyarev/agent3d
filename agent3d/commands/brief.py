@@ -35,8 +35,10 @@ def lines(problems):
             ways.setdefault((2, other, tool + _cause(row)), []).append(fault)
         else:
             ways.setdefault((rank, row["request"]), []).append(fault)
+    touch = [fault for fault in gaps if fault[0]["what"]["gap_mm"] <= 0]
+    short = [fault for fault in gaps if fault[0]["what"]["gap_mm"] > 0]
     return [_line(key, found) for key, found in ways.items()] + _held(knots) + (
-        [_gaps(gaps)] if gaps else [])
+        [_touches(touch)] if touch else []) + ([_gaps(short)] if short else [])
 
 
 def _rank(row):
@@ -114,6 +116,15 @@ def _held(rows):
     lines += [f"unknown: of what does not leave straight, {NOT_SEARCHED} --state {state}"
               for state in states]
     return lines
+
+
+def _touches(faults):
+    """One line: the pairs that touch on the way, the first named, the rest counted. Most touch
+    by design, as a drawer on its floor: that is declared `slides`."""
+    named = [f"{' / '.join(row['bodies'])} [{row['request']}]" for row, *_ in faults[:GAPS]]
+    more = f"; and {len(faults) - GAPS} more: --json" if len(faults) > GAPS else ""
+    return (f"at_risk {len(faults)} pairs touch on the way (meant, as a rail or a floor? declare "
+            f'Pair(a, b, "slides", why)): {"; ".join(named)}{more}')
 
 
 def _gaps(faults):
