@@ -111,8 +111,9 @@ def candidates(part):
     sides = ("-Z", "+Z", *(side for side in AXES if side[1] != "Z"))  # a tie: as drawn
     found = {side: np.array(along(side, 1.0)) for side in sides}
     if part.shape is not None:
+        large = LARGE_FACE * part.shape.area  # once: a mesh of STL has a face per triangle
         flat = sorted((face for face in part.shape.faces() if face.geom_type.name == "PLANE"
-                       and face.area >= LARGE_FACE * part.shape.area), key=lambda f: -f.area)
+                       and face.area >= large), key=lambda f: -f.area)
         for face in flat[:MOST_FACES]:
             normal = np.array(tuple(face.normal_at()))
             if all(normal @ other < 0.99999 for other in found.values()):  # 0.25 degrees

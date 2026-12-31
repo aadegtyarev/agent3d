@@ -133,6 +133,15 @@ class Support(unittest.TestCase):
                          [("small_overhangs", 1.5)])
         self.assertEqual(done["result"], "clear")
 
+    def test_the_area_of_the_whole_body_is_read_once_however_many_faces_it_has(self):
+        """A mesh of STL has a face per triangle: reading it per face took minutes."""
+        part = solids.solid("part", BRIDGE, Body(made="printed"))
+        real, whole = cad.Shape.area, []
+        with patch.object(cad.Shape, "area", property(lambda shape: (
+                whole.append(shape.is_same(part.shape)), real.fget(shape))[1])):
+            orient.candidates(part)
+        self.assertEqual(sum(whole), 1)
+
     def test_a_long_part_is_turned_a_quarter_to_lie_on_the_bed(self):
         part = solids.solid("part", box(0, 50, 0, 150, 0, 3), Body(made="printed"))
         placed = orient.choose(part, orient.mesh(part)[0], Printer(bed_mm=(200, 100, 50)))[0]
