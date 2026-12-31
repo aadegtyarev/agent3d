@@ -11,6 +11,7 @@
 - Several `Load`s on one body in one case are no longer refused: they add up, and the answer lists them in `loads`.
 - `--workers`: a pair that fails for lack of memory (or time for the mesh) among the parallel ones is computed again alone after the others, by itself; you need not run it again with `--workers 1`.
 - A bought body with `mass_g` and no elastic data, joined to the group, no longer makes the group `unknown` (no material) in a case with an inertial load: it is a stiff block that carries its mass into its joints and is not judged (`inertia.blocks`). A body with `mass_g` that no joint holds to the group is named in `inertia.no_joint`.
+- `Load(case, accel_g=(...), free=True)`: a free body. The tool finds the angular acceleration about the centre of mass at which the push of the supports (through the centroid of their patches) has no moment, and reports it in `inertia`. Use it for a drop instead of the supports' clamp: the stress far from the supports falls.
 
 ## 31.12.2026: printing a body made of a mesh
 

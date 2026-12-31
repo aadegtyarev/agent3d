@@ -244,6 +244,19 @@ def battery_on_a_bar(grams):
             {"closed": State("closed", installed=("beam", "battery"))}, requests)
 
 
+def struck_bar(free):
+    """A bar 100 x 10 x 10 of 100 g struck at its end face, 10 g into a support there: the
+    root of a clamped bar bends 2.9 MPa, a free one at most 0.8 (the field is 4 a0 at the
+    struck end, -2 a0 at the far one); limit 2 MPa."""
+    scene, states, requests = beam(0)
+    bar = replace(scene.instances[0], body=replace(PRINTED, mass_g=100.0))
+    field = (dict(free=True) if free else {})
+    return (replace(scene, instances=(bar,), joints=(Joint(a="beam", kind="support",
+                                                           at=((0, 5, 5), 4.9)),),
+                    loads=(Load(case="push", accel_g=(0, 0, -10), state="closed", **field),),
+                    limits={"push": (2.0, ("beam",))}), states, requests)
+
+
 def printed(shape, **printer):
     return product([solid("part", shape, Body(material="petg", made="printed",
                                               print_down="-Z"))]), printer
@@ -496,6 +509,7 @@ CASES = [
     Case("two_loads_on_a_body", "strength", two_loads, 2, 15, ("push/beam", "exceeded")),
     Case("battery_mass_in_the_field", "strength", battery_on_a_bar, 5, 50,
          ("push/beam", "exceeded")),
+    Case("free_body_struck", "strength", struck_bar, True, False, ("push/beam", "exceeded")),
     Case("hinges_on_one_line", "strength", hinges_about_one_line, 4, 0, ("push/beam", "unknown")),
     Case("thin_wall", "printing", thin_wall, 0.9, 0.7, ("part", "thin_wall")),
     Case("narrow_slot", "printing", narrow_slot, 0.38, 0.22, ("part", "narrow_gap")),

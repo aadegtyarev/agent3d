@@ -336,6 +336,9 @@ class Load:
     """the angular part of an inertial load, rad/s2, about the point `about`"""
     about: tuple = None
     """the point (x, y, z), mm, that the angular acceleration turns about; needed with it"""
+    free: bool = False
+    """a free body: with accel_g and no angular part, the tool finds the angular acceleration about the
+    centre of mass at which the push of the supports carries no moment"""
 
 
 @dataclass(frozen=True)

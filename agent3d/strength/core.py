@@ -138,6 +138,8 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
         return answer
     if found["free"]:
         answer["free"] = found["free"]
+    if found["free_motion"]:
+        answer["inertia"].update(found["free_motion"])
     if body in found["turns"]:
         answer["turns"] = (f"the body is held only by hinges on one line, about {found['turns'][body]}: "
                            "it can turn about it, so the answer holds only while the loads "
@@ -597,6 +599,7 @@ def _inertia_conditions(load):
     return {"accel_g": list(load.accel_g or (0, 0, 0)),
             "angular_rad_s2": list(load.angular_rad_s2 or (0, 0, 0)),
             "about": list(load.about) if load.about else None, "state": load.state,
+            **({"free": True} if load.free else {}),
             **({"source": load.source} if load.source else {})}
 
 

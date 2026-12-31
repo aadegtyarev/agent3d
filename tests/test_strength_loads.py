@@ -5,6 +5,8 @@ bodies, the free body; the pairs and the questions, computed with nothing."""
 import contextlib
 import io
 import unittest
+
+import numpy as np
 from dataclasses import replace
 
 from agent3d.scene import Body, Instance, Joint, Load, Scene
@@ -141,6 +143,41 @@ class BoughtBlockTest(unittest.TestCase):
         with no_computing():
             answer = core.check(scene, "c", "bar", 5.0)
         self.assertEqual(answer["inertia"]["no_joint"], ["battery"])
+
+
+class FreeBodyTest(unittest.TestCase):
+    """A bar 100 x 10 x 10 of 100 g, held on the middle of its end face, struck there:
+    the field is 10 g down (the floor pushes up, a_robot = 10 g)."""
+
+    def test_a_bar_struck_at_one_end_turns_about_its_centre_of_percussion(self):
+        bar = Instance("bar", (0, 100, 0, 10, 0, 10), body=Body(
+            material_data={"force": {"youngs_mpa": 2000.0, "poisson": 0.35}}, mass_g=100.0))
+        scene = Scene("t", (bar,), (Joint("bar", kind="support", at=((0, 5, 5), 4.9)),),
+                      (Load(case="c", accel_g=(0, 0, -10.0), free=True),), {"c": (30.0, ("bar",))})
+        answer = core.check(scene, "c", "bar", 4.0)
+        inertia = answer["inertia"]
+        a0 = np.array([0, 0, -10 * 9806.65])
+        field = lambda x: (a0 + np.cross(inertia["angular_rad_s2"],
+                                         [x, 5, 5] - np.array(inertia["about"])))[2] / a0[2]
+        self.assertEqual(inertia["about"], [50.0, 5.0, 5.0])
+        # a slender bar: 4, 1 and -2; its 10 mm section lowers the turn by 100 / (100 + 10000)
+        self.assertAlmostEqual(inertia["angular_rad_s2"][1], -6 * 100 / (100 ** 2 + 10 ** 2)
+                               * 10 * 9806.65, delta=1e-3 * 5826)
+        self.assertEqual(round(field(50), 6), 1.0)
+        for x, slender in ((0, 4.0), (100, -2.0)):
+            self.assertAlmostEqual(field(x), slender, delta=0.03 * abs(slender))
+        support = answer["joints"][0]
+        self.assertAlmostEqual(support["force_n"][2], 0.1 * 10 * 9.80665, delta=0.001)
+        self.assertLess(abs(support["moment_n_mm"][1]), 0.01 * 0.1 * 10 * 9.80665 * 50)
+
+    def test_a_free_body_is_a_field_with_no_turn_given(self):
+        from agent3d.project import _load_problem
+        self.assertIsNone(_load_problem(Load(case="c", accel_g=(0, 0, -1), free=True)))
+        for wrong in (Load(case="c", free=True),
+                      Load(case="c", accel_g=(0, 0, -1), free=True, angular_rad_s2=(0, 1, 0),
+                           about=(0, 0, 0)),
+                      Load(case="c", on="a", at=((0, 0, 0), 1), force_n=(0, 0, 1), free=True)):
+            self.assertIsNotNone(_load_problem(wrong))
 
 
 if __name__ == "__main__":

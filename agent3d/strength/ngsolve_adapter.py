@@ -379,7 +379,7 @@ class Model:
             d = u - moved
             faces = self.spots["a", n].faces | self.spots["b", n].faces
             self.terms[n] = Variation((STIFFNESS / 2 * d * d).Compile() * ds(_any(faces)))
-        self.inertial = 0.0
+        self.inertial, self.free = 0.0, None
         if self.job["inertia"]:
             self.add_inertia(self.job["inertia"])
         for n, joint in enumerate(self.job["joints"]):
@@ -410,22 +410,55 @@ class Model:
         return Variation(STIFFNESS / 2 * ((u * away) ** 2 + (u * along) ** 2)
                          * ds(_any(self.spots["hinge", n].faces)))
 
+    def moving(self):
+        """(region, density) of every body that carries mass; a mass is spread over
+        the volume of its body."""
+        parts = []
+        for b, name in enumerate(self.names):
+            if not self.job["bodies"][name]["fixed"]:
+                where = self.mesh.Materials(f"m{b}")
+                volume = ng.Integrate(CF(1), self.mesh, definedon=where)
+                parts.append((where, self.job["bodies"][name]["mass_t"] / volume))
+        return parts
+
     def add_inertia(self, load):
         """The body force of every body: its density times the acceleration of
-        the field there, a0 + angular x (x - about); a mass of the body is
-        spread over its volume. self.inertial is the largest force, N."""
+        the field there, a0 + angular x (x - about). self.inertial is the largest
+        force, N."""
         a0 = np.array(load.accel_g or (0, 0, 0), float) * G
-        alpha = CF(tuple(map(float, load.angular_rad_s2 or (0, 0, 0))))
-        about = CF(tuple(map(float, load.about or (0, 0, 0))))
-        field = CF(tuple(a0)) + ng.Cross(alpha, P - about)
-        for b, name in enumerate(self.names):
-            if self.job["bodies"][name]["fixed"]:
-                continue
-            where = self.mesh.Materials(f"m{b}")
-            rho = self.job["bodies"][name]["mass_t"] / ng.Integrate(CF(1), self.mesh,
-                                                                    definedon=where)
+        if load.free:
+            alpha, about = self.free_motion(a0)
+            self.free = dict(angular_rad_s2=_round(alpha), about=_round(about))
+        else:
+            alpha, about = (np.array(value or (0, 0, 0), float)
+                            for value in (load.angular_rad_s2, load.about))
+        field = CF(tuple(a0)) + ng.Cross(CF(tuple(alpha)), P - CF(tuple(about)))
+        for where, rho in self.moving():
             self.a += Variation(-rho * field * self.u * dx(definedon=where))
             self.inertial += ng.Integrate(rho * ng.Norm(field), self.mesh, definedon=where)
+
+    def free_motion(self, a0):
+        """(alpha, the centre of mass): the angular acceleration about the centre
+        of mass c at which the push of the supports, which balances the force
+        m a0 of the field and acts through the centroid p of their faces, carries
+        no moment: I alpha = m (p - c) x a0, I the inertia tensor about c."""
+        parts = self.moving()
+        total = lambda cf, where=None, **how: ng.Integrate(
+            cf, self.mesh, definedon=where, **how)
+        mass = sum(rho * total(CF(1), where) for where, rho in parts)
+        centre = sum(rho * np.array(total(P, where)) for where, rho in parts) / mass
+        r = P - CF(tuple(centre))
+        inertia = np.array([[sum(rho * total((r * r if i == j else 0) - r[i] * r[j], where)
+                                 for where, rho in parts) for j in range(3)]
+                            for i in range(3)])
+        faces = set().union(*(spot.faces for key, spot in self.spots.items()
+                              if key[0] == "clamp"))
+        if not faces:
+            raise Unsettled("a free body needs a support or a rigid joint to the ground: "
+                            "the push of the floor that decides the moment")
+        floor = self.region(faces)
+        push = np.array(total(P, floor, order=3)) / total(CF(1), floor, order=3)
+        return np.linalg.solve(inertia, mass * np.cross(push - centre, a0)), centre
 
     def bind(self, n, form):
         """The energy of one joint into a form; the pairs of a contact are
@@ -853,6 +886,10 @@ def _one_line(hinges):
                for p, j in zip(points, hinges))
 
 
+def _round(vector):
+    return [float(f"{value:.6g}") + 0.0 for value in vector]
+
+
 def _any(faces):
     return "|".join(sorted(faces))
 
@@ -886,7 +923,7 @@ def calculate(job, folder, out):
             results = {name: dict(solved.fields(name), joints=joints[name])
                        for name, part in job["bodies"].items() if not part["fixed"]}
             return dict(results=results, free=solved.free(), turns=solved.turns(), setting=setting,
-                        straight=straight, by_chance=chance)
+                        straight=straight, by_chance=chance, free_motion=model.free)
     except Exception as error:  # NGSolve says it in more than one class
         if not lacks_memory(error):
             raise

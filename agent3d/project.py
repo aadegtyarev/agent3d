@@ -377,7 +377,11 @@ def _load_problem(load):
             return "give on, at and force_n for a force, accel_g or angular_rad_s2 for a field"
         if load.angular_rad_s2 is not None and load.about is None:
             return "angular_rad_s2 needs about, the point it turns about"
-    elif any(value is None for value in force.values()) \
+        if load.free and (load.accel_g is None or load.angular_rad_s2 is not None
+                          or load.about is not None):
+            return ("a free body is accel_g and free=True: the angular acceleration and the "
+                    "point it turns about are found, not given")
+    elif any(value is None for value in force.values()) or load.free \
             or any(value is not None for value in field.values()):
         return "a force needs on, at and force_n and no field; an inertial load has no on"
     return None
