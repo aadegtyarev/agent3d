@@ -42,6 +42,8 @@ class Spring(NamedTuple):
     """how far they give; None: squashed to nothing"""
     axis: np.ndarray
     """of a sprung group, else None"""
+    radial: bool
+    """the group gives across the axis, in any direction, not along it"""
     curve: np.ndarray
     """rows (mm, N) from 0 mm, or None"""
     wall: float
@@ -60,11 +62,22 @@ def springs(drop):
             travel = curve[-1, 0]
         if soft.travel_mm is not None:
             travel = soft.travel_mm
-        if soft.axis is not None:
-            found.append(Spring(tuple(soft.bodies), travel, vector(soft.axis), curve, 0))
+        if (way := soft.axis if soft.radial is None else soft.radial) is not None:
+            found.append(Spring(tuple(soft.bodies), travel, vector(way), soft.radial is not None,
+                                curve, 0))
         else:
-            found += [Spring((one,), travel, None, curve, soft.wall_mm) for one in soft.bodies]
+            found += [Spring((one,), travel, None, False, curve, soft.wall_mm)
+                      for one in soft.bodies]
     return found
+
+
+def _reach(spring):
+    """(low, high): the box of the offsets of a sprung group over its travel."""
+    if spring.radial:
+        wide = spring.travel * np.sqrt(1 - spring.axis ** 2)
+        return -wide, wide
+    way = spring.travel * spring.axis
+    return np.minimum(way, 0), np.maximum(way, 0)
 
 
 def _supports(cloud, directions):
@@ -73,11 +86,13 @@ def _supports(cloud, directions):
 
 
 def _angle_cos(spring, directions):
-    """cos of the angle between the floor's push and the axis; 0 where it does
-    not give way."""
+    """cos of the angle between the floor's push and the axis (of a radial group:
+    the plane across it); 0 where it does not give way."""
     if spring.axis is None:
         return np.ones(len(directions))
     cos = -directions @ spring.axis
+    if spring.radial:
+        cos = np.sqrt(np.clip(1 - cos * cos, 0, 1))
     return np.where(cos >= math.cos(math.radians(YIELD_DEG)), cos, 0.0)
 
 
@@ -96,17 +111,16 @@ class Stops:
         """(low, high of X - Y, the spring of X, what is mere touching) for every
         walled X and the body Y = key. A sprung Y is swept over its travel, and X
         over that of every sprung group: what carries X is not known."""
-        sweep = spring.travel * spring.axis if spring and spring.axis is not None else 0
-        points = np.vstack([self.clouds[key], self.clouds[key] + sweep])
-        rides = np.array([s.travel * s.axis for s in self.springs
-                          if s.axis is not None and s.travel is not None])
-        down, up = ((np.minimum(rides, 0).sum(axis=0), np.maximum(rides, 0).sum(axis=0))
-                    if len(rides) else (0, 0))
+        own = _reach(spring) if spring and spring.axis is not None else (0, 0)
+        rides = [_reach(s) for s in self.springs if s.axis is not None and s.travel is not None]
+        down, up = (sum((r[i] for r in rides), 0) for i in (0, 1))
         for other in self.springs:
             if other.wall and (x := other.ids[0]) != key:
                 slack = self.errors[x] + self.errors[key]
-                yield (self.clouds[x].min(axis=0) - points.max(axis=0) - slack + down,
-                       self.clouds[x].max(axis=0) - points.min(axis=0) + slack + up,
+                yield (self.clouds[x].min(axis=0) - (self.clouds[key].max(axis=0) + own[1])
+                       - slack + down,
+                       self.clouds[x].max(axis=0) - (self.clouds[key].min(axis=0) + own[0])
+                       + slack + up,
                        other, slack + rest.TOUCH_MM)
 
     def between(self, key, spring, directions):
@@ -301,7 +315,8 @@ def _critical(stops):
     corners, _, normals = rest._hull(np.vstack(list(stops.clouds.values())))
     normals = np.unique(normals[np.isfinite(normals).all(axis=1)].round(9), axis=0)
     normals /= np.linalg.norm(normals, axis=1, keepdims=True)
-    rims = [_rim(s.axis) for s in stops.springs if s.axis is not None]
+    rims = [_rim(sign * s.axis) for s in stops.springs if s.axis is not None
+            for sign in ((1, -1) if s.radial else (1,))]
     return np.vstack([np.eye(3), -np.eye(3), normals, *rims, *stops.jumps(corners)])
 
 

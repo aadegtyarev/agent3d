@@ -111,6 +111,21 @@ class Travel(unittest.TestCase):
         # the worst of the whole cone is on its edge, outside it
         self.assertLess(answer(parts, sprung)["least_travel_mm"], 0.01)
 
+    def test_a_radial_group_gives_across_its_axis_up_to_45_degrees_from_the_plane(self):
+        thin = (-0.001, 0.001)
+        parts = [box("block", thin, thin, (0, 1)), box("wheel", thin, thin, (-10, -9))]
+        sprung = drop(Soft(("wheel",), radial="+Y", travel_mm=7))
+        # the floor's push turned out of the plane, about X: a = 0, 30, 44.9 and 45.1 degrees
+        at = [(0, -math.sin(math.radians(a)), -math.cos(math.radians(a))) for a in (0, 30, 44.9, 45.1)]
+        at += [(math.sin(math.radians(30)), 0, -math.cos(math.radians(30)))]  # about Y: still in the plane
+        travel = fall(parts, sprung, *at).travel
+        for found, expected in zip(travel, (7, 7 * math.cos(math.radians(30)),
+                                            7 * math.cos(math.radians(44.9)), 0, 7)):
+            self.assertAlmostEqual(found, expected, delta=0.01)
+        # along the axis it is hard
+        self.assertAlmostEqual(fall(parts, sprung, (0, -1, 0)).travel[0], 0)
+        self.assertLess(answer(parts, sprung)["least_travel_mm"], 0.01)  # the edge of the cone
+
     def test_a_virtual_axis_of_two_bodies_gives_as_one(self):
         parts = [box("block", (-5, 5), (-5, 5), (0, 5)), box("cup", (-2, 2), (-2, 2), (-6, -2)),
                  box("ball", (-1, 1), (-1, 1), (-9, -6))]
@@ -124,12 +139,13 @@ class Sampled(unittest.TestCase):
         random = np.random.default_rng(1)
         for case in range(5):
             parts = []
-            for name in ("a", "b", "cup", "pad", "tyre"):
+            for name in ("a", "b", "cup", "pad", "tyre", "wheel"):
                 low = random.uniform(-20, 10, 3)
                 high = low + random.uniform(2, 15, 3)
                 parts.append(box(name, *zip(low, high)))
             soft = (Soft(("pad",), wall_mm=2), Soft(("tyre",), travel_mm=3, wall_mm=1),
-                    Soft(("cup",), axis=random.uniform(-1, 1, 3).tolist(), travel_mm=6))
+                    Soft(("cup",), axis=random.uniform(-1, 1, 3).tolist(), travel_mm=6),
+                    Soft(("wheel",), radial=random.uniform(-1, 1, 3).tolist(), travel_mm=4))
             said = answer(parts, drop(*soft))["least_travel_mm"]
             sampled = fall(parts, drop(*soft), *random.normal(size=(200000, 3))).travel.min()
             self.assertLessEqual(said, sampled + 0.006, case)
@@ -154,7 +170,7 @@ class Sampled(unittest.TestCase):
         random = np.random.default_rng(3)
         for case in range(6):
             parts = []
-            for name in ("a", "b", "cup", "pad", "tyre"):
+            for name in ("a", "b", "cup", "pad", "tyre", "wheel"):
                 low = random.uniform(-40, 20, 3)
                 parts.append(box(name, *zip(low, low + random.uniform(2, 30, 3))))
             parts.append(box("frame", *[(-45, 45)] * 3))

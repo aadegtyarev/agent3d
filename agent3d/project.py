@@ -470,6 +470,12 @@ def _drop_problem(drop, ids, states):
             return f"{name} is a number above 0: {value!r}"
     if (drop.efficiency or 0) > 1:
         return f"efficiency is at most 1: {drop.efficiency!r}"
+    if drop.tilt_deg is not None and not (is_number(drop.tilt_deg) and 0 <= drop.tilt_deg <= 90):
+        return f"tilt_deg is a number from 0 to 90: {drop.tilt_deg!r}"
+    if not is_number(drop.spin_rad_s):
+        return f"spin_rad_s is a number: {drop.spin_rad_s!r}"
+    if drop.spin_rad_s and drop.tilt_deg is None:
+        return "spin_rad_s is of a landing: give tilt_deg (0 for none)"
     if not isinstance(drop.soft, (tuple, list)):
         return "soft is a tuple: write soft=(Soft(…),), with the comma"
     if not all(isinstance(soft, Soft) for soft in drop.soft):
@@ -494,10 +500,13 @@ def _soft_problem(soft):
         return f"travel_mm is above 0: {travel!r}"
     if not (is_number(soft.wall_mm) and soft.wall_mm >= 0):
         return f"wall_mm is 0 or more: {soft.wall_mm!r}"
-    if soft.wall_mm and soft.axis is not None:
-        return "wall_mm is of a squashed body, not of one that gives along an axis"
-    if soft.axis is not None and not is_axis(soft.axis):
-        return f"axis is '+Z' or a vector: {soft.axis!r}"
+    if soft.axis is not None and soft.radial is not None:
+        return "axis and radial exclude each other"
+    if soft.wall_mm and (soft.axis is not None or soft.radial is not None):
+        return "wall_mm is of a squashed body, not of one that gives along an axis or across one"
+    for name in ("axis", "radial"):
+        if getattr(soft, name) is not None and not is_axis(getattr(soft, name)):
+            return f"{name} is '+Z' or a vector: {getattr(soft, name)!r}"
     if force is not None:
         if not (isinstance(force, (tuple, list)) and force and all(
                 isinstance(p, (tuple, list)) and len(p) == 2
