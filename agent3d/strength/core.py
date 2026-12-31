@@ -79,6 +79,7 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
     the next body, and gets "by_chance" when the same question might be answered
     otherwise. workers calculations share the memory. The scene is one that project.read() has checked.
     """
+    scene = in_case(scene, None, case)  # only the joints of this case
     if _instance(scene, body) is None:
         raise Refusal(NOT_FOUND, f"no body {body!r} in the scene, or it is not installed in the "
                                  f"state of the case {case!r}")
@@ -187,16 +188,18 @@ def _verdict(result, limit):
 
 
 def in_case(scene, states, case):
-    """The scene as the state of the case has it: the bodies installed there
-    and the joints between them; as it is when the loads of the case name no
-    one state."""
+    """The scene as the case has it: the joints that exist in it, and, as the
+    state of its loads has it, the bodies installed there and the joints between
+    them; the bodies and joints as drawn when the loads of the case name no one
+    state."""
     names = {load.state for load in scene.loads if load.case == case}
     state = (states or {}).get(names.pop()) if len(names) == 1 else None
+    joints = tuple(joint for joint in scene.joints if joint.cases is None or case in joint.cases)
     if state is None:
-        return scene
+        return scene if len(joints) == len(scene.joints) else replace(scene, joints=joints)
     there = set(state.installed)
     return replace(scene, instances=tuple(one for one in scene.instances if one.id in there),
-                   joints=tuple(joint for joint in scene.joints if {joint.a, joint.b} - {None} <= there))
+                   joints=tuple(joint for joint in joints if {joint.a, joint.b} - {None} <= there))
 
 
 def together(scene, body):

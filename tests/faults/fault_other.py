@@ -210,6 +210,18 @@ def limit_names_the_body(named):
     return limit_of_a_body(12.0, "beam" if named else "cover")
 
 
+def support_of_a_case(cases):
+    """The beam of beam(4) pushed in "push" and "pull": the root holds it in `cases`,
+    the tip in "pull" only (then the push and the pull are a mirror of each other)."""
+    scene, states, requests = beam(4)
+    root = replace(scene.joints[0], cases=cases)
+    tip = Joint(a="beam", kind="support", at=((100, 5, 5), 9), cases=("pull",))
+    pull = Load(case="pull", on="beam", at=((0, 5, 5), 8), force_n=(0, 0, -4),
+                state="closed", source="case")
+    return (replace(scene, joints=(root, tip), loads=(*scene.loads, pull),
+                    limits={**scene.limits, "pull": (12.0, ("beam",))}), states, requests)
+
+
 def printed(shape, **printer):
     return product([solid("part", shape, Body(material="petg", made="printed",
                                               print_down="-Z"))]), printer
@@ -456,6 +468,8 @@ CASES = [
          ("push/beam", "exceeded")),
     Case("limit_of_a_body", "strength", limit_of_a_body, 12.0, 1.0, ("push/beam", "exceeded")),
     Case("limit_names_the_body", "strength", limit_names_the_body, True, False,
+         ("push/beam", "unknown")),
+    Case("support_of_a_case", "strength", support_of_a_case, ("push",), ("pull",),
          ("push/beam", "unknown")),
     Case("hinges_on_one_line", "strength", hinges_about_one_line, 4, 0, ("push/beam", "unknown")),
     Case("thin_wall", "printing", thin_wall, 0.9, 0.7, ("part", "thin_wall")),

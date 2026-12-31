@@ -341,6 +341,11 @@ def _check_scene(scene, states):
             except (ValueError, ZeroDivisionError, TypeError):
                 raise ValueError(f"axis of a joint of {joint.a!r} is a signed axis or a "
                                  f"vector that is not zero: {joint.axis!r}") from None
+    cases = {load.case for load in scene.loads} | set(scene.limits)
+    for joint in scene.joints:
+        if joint.cases is not None and (isinstance(joint.cases, str) or set(joint.cases) - cases):
+            raise ValueError(f"cases of a joint of {joint.a!r} is a tuple of cases that have a "
+                             f"load or a limit ({sorted(cases)}): {joint.cases!r}")
     for part in scene.instances:
         if unknown := set(part.body and part.body.base_mm or ()) - ids:
             raise ValueError(f"base_mm of {part.id!r} names what the scene does not have: "

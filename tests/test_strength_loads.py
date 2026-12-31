@@ -24,5 +24,19 @@ class LimitPerBodyTest(unittest.TestCase):
         self.assertIn("{'gate': limit_mpa", reason)
 
 
+class JointPerCaseTest(unittest.TestCase):
+    def test_a_joint_exists_only_in_its_cases_and_the_question_sees_it(self):
+        base = scene()
+        only_one = replace(base.joints[2], cases=("one",))
+        edited = replace(base, joints=(*base.joints[:2], only_one, base.joints[3]))
+        self.assertIs(core.in_case(base, {}, "one"), base)
+        for case, kept in (("one", 4), ("two", 3)):
+            self.assertEqual(len(core.in_case(edited, {}, case).joints), kept)
+        asked = [runner.fingerprint(one, {}, "one", "b", [0]) for one in (base, edited)]
+        self.assertNotEqual(*asked)
+        # in the case that has no joint of b to the ground, b is alone, and so not that of "one"
+        self.assertEqual(core.together(core.in_case(edited, {}, "two"), "b"), ["b"])
+
+
 if __name__ == "__main__":
     unittest.main()

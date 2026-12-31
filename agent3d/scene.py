@@ -307,6 +307,8 @@ class Joint:
     axis: tuple = None
     """a signed axis ("+Y") or a vector: the way a screw goes (a rigid joint then reports its force along
     and across it), the axis of a hinge, which needs it"""
+    cases: tuple = None
+    """the cases of loading the joint exists in; None: in every case"""
 
 
 @dataclass(frozen=True)
