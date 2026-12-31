@@ -69,7 +69,7 @@ For each state that holds most the tool adds a request `apart:NAME`: it takes th
 |---|---|---|
 | `unknown` with `knot` | no straight way out along the axes and no declared path: what is in the way, a smallest set of pairs that lets the rest go on | make room; or declare the path, or [the pair](declare.md#how-two-bodies-part-anyway) |
 | `knot` "… hold each other" | bodies that are out together and that no straight move parts | the same |
-| `at_risk`, `unknown` | a step meets a gap below the required one, or one that cannot be told | change the gap, measure, or accept it |
+| `at_risk`, `unknown` | a step meets a gap below the required one, or one that cannot be told | change the gap, measure, or accept it. A pair that touches by design (a drawer on its floor, a battery in its tunnel) is declared [`slides`](declare.md#how-two-bodies-part-anyway): no clearance is asked; the text says so in the line `touch on the way`. A gap that is clear once the guessed bodies are measured is not a finding: those bodies are in `not checked` (`measure them`), the rows stay in `--json` with `waits_for_a_size`. A shrinkage counted over the whole length of a part can be counted from a [declared base](declare.md#a-base-for-one-pair) |
 
 **`ready` does not search a way of two moves** (a short shift, then out), so a knot is `unknown`, not `blocked`: run [`agent3d disassemble --state NAME`](disassemble.md), which does. If it finds the way, declare that path as a request and `ready` takes it; if the body stays, change the design.
 
