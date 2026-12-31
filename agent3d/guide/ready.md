@@ -124,6 +124,8 @@ A path takes the worst of its pairs: `blocked` (overlap above `limit_mm3`), `unk
 
 What two bodies meet, shifts, paths and turning steps (per pair) are kept in `.cache/` beside `model3d.py`, keyed by the shapes (to 0.00001 mm) and places, not names: a later run computes only what changed. Make solids by `cad.solid` and do not move them after that (use `cad.moved`): the body keeps its old bounds and the answer is wrong. An `Instance` with `geometry=None` is computed every time. `challenge` never reads the store; delete `.cache/` to compute all anew. Drawing the model is cached by [`build()`](parts.md).
 
+`ready` also keeps its last answers (`.cache/ready.MODEL.json`) and runs only the requests that no change leaves alone: a request that was asked otherwise, whose answer names a changed body, whose state installs one, or whose path now stands within reach of one (`requests: 65, 58 unchanged`; an `apart:` request counts as touched when any body of its state changed). The rest is taken from the last report, and the report is the one a full run gives. All of it is keyed by the code the checks run (the modules that `agent3d.checks` imports, and the versions of the geometry libraries they use): an update of a command, the screen or the guide keeps everything, an update of a check or of the CAD module computes all anew.
+
 ## What it does not prove
 
 - **Coming apart:** straight moves and declared paths; no hand, no tool, no room to hold.

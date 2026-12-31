@@ -2,6 +2,8 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import os
+import shutil
+import tempfile
 import time
 import unittest
 from concurrent.futures.process import BrokenProcessPool
@@ -15,6 +17,7 @@ from agent3d.checks import engine
 from agent3d.project import open_project
 
 cassette = open_project(Path(__file__).resolve().parents[1] / "examples/cassette")
+from agent3d.checks import runner
 from agent3d.checks.runner import run, run_requests
 from agent3d.report import diff
 from agent3d.checks.variants import apply, apply_to_requests, change
@@ -173,3 +176,44 @@ class SecondProject(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Reuse(unittest.TestCase):
+    """`last`: the answers that no change touches are taken from the last report, and
+    the report is the one of a full run."""
+
+    def setUp(self):
+        self.scene, self.states, self.requests = cassette.load()
+        self.last = Path(tempfile.mkdtemp()) / "last.json"
+        self.addCleanup(shutil.rmtree, self.last.parent, ignore_errors=True)
+
+    def run_(self, scene, last=True):
+        with mock.patch.object(runner, "run_requests", wraps=runner.run_requests) as asked:
+            report = run("cassette", scene, self.states, self.requests, workers=1,
+                         last=self.last if last else self.last.with_name("other.json"))
+        return report, set(asked.call_args.args[2]) if asked.called else set()
+
+    def test_nothing_changed_runs_no_request(self):
+        first, _ = self.run_(self.scene)
+        again, asked = self.run_(self.scene)
+        self.assertEqual(asked, set())
+        self.assertEqual(again, first)
+
+    def test_a_changed_body_runs_what_it_touches_and_the_report_is_the_full_one(self):
+        first, _ = self.run_(self.scene)
+        body = next(part for part in self.scene.instances if part.id == "stop")
+        moved = replace(self.scene, instances=tuple(
+            replace(part, bounds=(*part.bounds[:5], part.bounds[5] + 1)) if part is body else part
+            for part in self.scene.instances))
+        reused, asked = self.run_(moved)
+        full, everything = self.run_(moved, last=False)
+        self.assertEqual(asked, {"drawer+X_stop", "drawer_any_side"})  # the states that install it
+        self.assertEqual(everything, set(self.requests))
+        self.assertEqual(reused, full)
+        self.assertNotEqual(reused["geometry"], first["geometry"])
+
+    def test_another_tool_runs_everything(self):
+        self.run_(self.scene)
+        with mock.patch.object(runner, "checks_hash", return_value="other"):
+            _, asked = self.run_(self.scene)
+        self.assertEqual(asked, set(self.requests))

@@ -4,7 +4,7 @@
 
 ## The cache of parts
 
-`build({name: function})` builds parts in parallel and takes the unchanged ones from `.cache/` next to `model3d.py`. A part is rebuilt when something its function depends on changes: code, constants, other functions and modules of the project, installed packages.
+`build({name: function})` builds parts in parallel and takes the unchanged ones from `.cache/` next to `model3d.py`. A part is rebuilt when something its function depends on changes: code, constants, other functions and modules of the project, installed packages and the code of the agent3d functions the part calls (`cad.solid`, `cad.wire`, …): an update of another part of agent3d does not rebuild it.
 
 A part is built every time if it uses:
 

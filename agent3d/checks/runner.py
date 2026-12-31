@@ -5,13 +5,15 @@ forking.py).
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import json
+import os
 from dataclasses import replace
 from hashlib import sha256
 
 from agent3d import fastening, wires
-from agent3d.part_key import installed_hash
+from agent3d.part_key import checks_hash
 from agent3d.project import state_problem
-from agent3d.forking import WORKERS, forked
+from agent3d.forking import WORKERS, forked, say
 from agent3d.report import summary
 from agent3d.scene import in_state
 from . import apart, memo
@@ -96,25 +98,54 @@ def run_requests(scene, states, requests, *, workers=WORKERS, timeout=TIMEOUT):
     return {name: found[name] for name in sorted(requests)}
 
 
-def run(project, scene, states, requests, *, store=None, **options):
+def run(project, scene, states, requests, *, store=None, last=None, **options):
     """A report: the answer of every request, the version of every body, and
     what every answer was asked and computed with. store: the file of
-    memo.py, where what bodies meet is kept between runs."""
-    tool = installed_hash()
+    memo.py, where what bodies meet is kept between runs. last: the file of the
+    last report; the answers that no change touches are taken from it, whole
+    as a full run gives them, and the report is written there again."""
+    tool = checks_hash()
     prints = {name: _fingerprint(scene, states, request) for name, request in requests.items()}
+    old = _read(last)
+    stale = outdated(old, scene, states, requests) if old else set(requests)
+    say("requests", f": {len(requests)}, {len(requests) - len(stale)} unchanged")
     with memo.store(store):
-        results = run_requests(scene, states, requests, **options)
-    return dict(project=project, model=scene.model,
-                summary=summary(results, "result"), results=results,
-                geometry=versions(scene),
-                tool=tool, fingerprints=prints)
+        found = run_requests(scene, states, {name: requests[name] for name in sorted(stale)}, **options)
+    # as it reads back: a full run and a reuse give the same bytes
+    results = json.loads(json.dumps({name: found[name] if name in found else old["results"][name]
+                                     for name in sorted(requests)}))
+    report = dict(project=project, model=scene.model,
+                  summary=summary(results, "result"), results=results,
+                  geometry=versions(scene),
+                  tool=tool, fingerprints=prints)
+    _write(last, report)
+    return report
+
+
+def _read(file):
+    try:
+        return json.loads(file.read_text(encoding="utf-8")) if file else None
+    except (OSError, ValueError):
+        return None
+
+
+def _write(file, report):
+    """Whole or not at all; a folder that cannot be written keeps nothing."""
+    if file:
+        part = file.with_name(f"{file.name}.{os.getpid()}")
+        try:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            part.write_text(json.dumps(report), encoding="utf-8")
+            part.replace(file)
+        except OSError:
+            pass
 
 
 def outdated(report, scene, states, requests):
     """The names of the requests that a report does not answer for the model as
     it is: a changed body touches them, they are asked otherwise, or another
     tool answered."""
-    if report.get("tool") != installed_hash() or "fingerprints" not in report:
+    if report.get("tool") != checks_hash() or "fingerprints" not in report:
         return set(requests)
     touched = changed(report["geometry"], versions(scene))
     selected = set(select(report["results"], touched, scene, states, requests))

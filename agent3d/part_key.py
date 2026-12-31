@@ -7,6 +7,12 @@ the key, and a function found this way is searched in turn, until nothing new
 is found. A name that only happens to be the same costs a needless rebuild,
 never an outdated part.
 
+The functions of agent3d that the part calls (cad.solid, cad.wire, ...) are
+followed by their code like the project's own, and the installed packages are
+in the key but this tool: an update of the rest of it keeps the parts. What
+agent3d itself reads (getattr, files) is not asked about, but materials.json is
+in the key.
+
 A class of the project is followed like a function: its metaclass and qualname,
 its own namespace (functions by their code, plain values) and its bases; an
 object of it by pickle's usual reduce. What a dataclass or a NamedTuple makes
@@ -22,6 +28,7 @@ while another one is built.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import ast
 import builtins
 import dis
 import functools
@@ -59,20 +66,25 @@ def part_key(function):
 
     Unfollowable, with the reason, when that cannot be said.
     """
-    digest = hashlib.sha256(repr((sys.version_info[:2], installed())).encode())
-    reached, names, seen, walked = [], {"__getattr__"}, set(), 0
+    digest = hashlib.sha256(repr((sys.version_info[:2], packages())).encode())
+    reached, names, seen, walked, unseen = [], {"__getattr__"}, set(), 0, set()
+    digest.update((_TOOL / "materials.json").read_bytes())
     try:
         digest.update(_content(function, reached))
         while walked < len(reached):
             new, walked = reached[walked:], len(reached)
             for one in new:
                 if isinstance(one, types.FunctionType):
-                    names |= _code(one.__code__, one.__globals__, digest, reached, one.__doc__)
+                    found = _code(one.__code__, one.__globals__, digest, reached, one.__doc__)
+                    if _of_tool(one.__code__.co_filename):
+                        found -= _UNSEEN  # what the tool itself reads is not asked about
+                    unseen |= found & _UNSEEN
+                    names |= found
                     digest.update(_content(_own(one), reached))
                 elif isinstance(one, type):
                     digest.update(_content(_shape(one), reached))
-            if names & _UNSEEN:
-                raise Unfollowable(f"it uses {', '.join(sorted(names & _UNSEEN))}")
+            if unseen:
+                raise Unfollowable(f"it uses {', '.join(sorted(unseen))}")
             for name, place, space in _found(names, reached):
                 if (name, place) not in seen:
                     seen.add((name, place))
@@ -87,8 +99,10 @@ def part_key(function):
 def _found(names, reached):
     """Where the names are defined: (name, the place of the namespace, the namespace)."""
     owners = [module for _, module in sorted(sys.modules.items())
-              if isinstance(module, types.ModuleType) and not _library_module(module)]
-    owners += reached + [builtins]
+              if isinstance(module, types.ModuleType) and not _library_module(module)
+              and not _of_tool(getattr(module, "__file__", None))]  # the tool is searched where reached
+    owners += [one for one in reached if not (isinstance(one, types.ModuleType) and _library_module(one))]
+    owners.append(builtins)
     spaces = [(one, one.__globals__ if isinstance(one, types.FunctionType) else vars(one))
               for one in owners]
     # vars() of a class is a new object at each call: its owner is its place
@@ -167,7 +181,8 @@ class _Content(pickle.Pickler):
             self._number(thing)
             return str, (thing.__name__,)
         if isinstance(thing, (types.FunctionType, types.BuiltinFunctionType,
-                              types.MethodType, type)) and thing.__name__ in _UNSEEN:
+                              types.MethodType, type)) and thing.__name__ in _UNSEEN \
+                and not _of_tool(getattr(thing, "__code__", None) and thing.__code__.co_filename or ""):
             raise Unfollowable(f"it uses {thing.__name__}")
         if isinstance(thing, types.FunctionType):
             if _library(thing.__code__.co_filename):
@@ -209,16 +224,55 @@ class _Content(pickle.Pickler):
 
 
 @functools.cache
+def packages():
+    """The installed packages but this tool: a change of one may change any part."""
+    return sorted((d.metadata["Name"] or "", d.version, d.read_text("direct_url.json") or "")
+                  for d in metadata.distributions() if d.metadata["Name"] != "agent3d")
+
+
 def installed():
-    """The installed packages and this tool: a change of one may change any part."""
-    packages = sorted((d.metadata["Name"] or "", d.version,
-                       d.read_text("direct_url.json") or "")
-                      for d in metadata.distributions())
-    return packages, tool_hash()
+    """The installed packages and this tool: a change of one may change any answer."""
+    return packages(), tool_hash()
 
 
 def installed_hash():
     return hashlib.sha256(repr(installed()).encode()).hexdigest()
+
+
+@functools.cache
+def checks_hash():
+    """What the answers of the checks depend on: the sources of the modules that
+    agent3d.checks imports, however deep, and the versions of the libraries they
+    import. A change of a command, the screen or the guide is not in it."""
+    done, libraries, todo = set(), {"OCP"}, ["agent3d.checks"]
+    todo += [f"agent3d.checks.{file.stem}" for file in (_TOOL / "checks").glob("*.py")]
+    digest = hashlib.sha256()
+    while todo:
+        name = todo.pop()
+        file = _TOOL.parent.joinpath(*name.split("."))
+        file = file.with_suffix(".py") if file.with_suffix(".py").is_file() else file / "__init__.py"
+        if name in done or not file.is_file():
+            continue
+        done.add(name)
+        todo += name.rpartition(".")[0:1]
+        here = name if file.name == "__init__.py" else name.rpartition(".")[0]
+        digest.update(name.encode() + file.read_bytes())
+        for node in ast.walk(ast.parse(file.read_bytes())):
+            found = [alias.name for alias in node.names] if isinstance(node, ast.Import) else []
+            if isinstance(node, ast.ImportFrom):
+                base = ".".join(here.split(".")[:len(here.split(".")) - node.level + 1]
+                                + ([node.module] if node.module else [])) if node.level else node.module
+                found = [base] + [f"{base}.{alias.name}" for alias in node.names]
+            for one in found:
+                if one.partition(".")[0] == "agent3d":
+                    todo.append(one)
+                elif one.partition(".")[0] not in sys.stdlib_module_names:
+                    libraries.add(one.partition(".")[0])
+    owners = metadata.packages_distributions()
+    digest.update((_TOOL / "materials.json").read_bytes())
+    digest.update(repr(sorted((dist, metadata.version(dist), (metadata.distribution(dist).read_text(
+        "direct_url.json") or "")) for lib in libraries for dist in owners.get(lib, ()))).encode())
+    return digest.hexdigest()
 
 
 @functools.cache
@@ -230,13 +284,18 @@ def tool_hash():
     return digest.hexdigest()
 
 
+def _of_tool(filename):
+    return bool(filename) and Path(filename).resolve().is_relative_to(_TOOL)
+
+
 @functools.cache
 def _library(filename):
-    """True for code that installed() covers and for the standard library."""
+    """True for code that packages() covers and for the standard library."""
     path = Path(filename).resolve()
+    if _of_tool(filename):  # followed by its code, like the project's own
+        return False
     return (filename.startswith("<frozen") or "site-packages" in path.parts
-            or "dist-packages" in path.parts
-            or path.is_relative_to(_STDLIB) or path.is_relative_to(_TOOL))
+            or "dist-packages" in path.parts or path.is_relative_to(_STDLIB))
 
 
 def _library_module(module):

@@ -23,8 +23,9 @@ def run(args, module, scene, states, requests):
     declared_bases, wires, unjudged (bodies left out of the question of taking apart)."""
     chosen = {name: one for name, one in requests.items() if not name.startswith(project.ASSEMBLED)}
     file = getattr(module, "__file__", None)  # none: nothing is kept
-    current = runner.run(args.project, scene, states, chosen, store=file and Path(file).parent
-                         / ".cache" / "meets.sqlite", **options(args))
+    cache = file and Path(file).parent / ".cache"
+    current = runner.run(args.project, scene, states, chosen, store=cache and cache / "meets.sqlite",
+                         last=cache and cache / f"ready.{scene.model}.json", **options(args))
     current.update(project.head(args, scene), params=args.params,
                    measure_first=measure_first(current["results"], scene.instances),
                    no_source=no_source(scene.instances),

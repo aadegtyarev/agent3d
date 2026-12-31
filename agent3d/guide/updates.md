@@ -4,6 +4,11 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
+## 0.3.0 (01.01.2027): what is kept survives a change of the tool that does not touch the answer, `ready` computes only what changed
+
+- The answers that `ready` keeps (what two bodies meet, the order of taking apart, the last report) and the cache of parts used to be recomputed after any change of agent3d, even of a help text, and after any update of any installed package. Now the answers are keyed by the code the checks run and the geometry libraries they use, and a part by the code of the agent3d functions it calls and the installed packages. An update that changes a command, the screen, the guide or the skill reuses everything; an update of a check or of the CAD module computes again. The first run after this update computes all anew ([ready](ready.md#what-is-remembered), [parts](parts.md)).
+- `ready` keeps its last answers beside the model and runs only the requests that a change touches (`requests: 65, 58 unchanged`); a second run with nothing changed asks no request. The answer is the one of a full run; delete `.cache/` to compute everything anew.
+
 ## 0.2.0 (01.01.2027): the loop of `ready`, a check command per finding, one heavy run per machine, a group judged in another model, a faster start, versions
 
 - `ready` runs once when all the changes are done and once more after its lines are fixed; then the owner gets what it still finds. A fix is checked with its line's question (seconds), not with `ready`, and a sub-agent's brief carries this rule, never "ready until clean" ([ready](ready.md)). Before, "run it again after the fixes" read as after each fix: agents ran the minutes-long gate a dozen times in one task. Update the line of the [block](../project-guide.md#the-block-for-a-projects-agentsmd) in the project's `AGENTS.md`.
