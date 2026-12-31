@@ -39,6 +39,15 @@ class Brief(unittest.TestCase):
         self.assertIn("a / b1 0.1 of 1", said[-1])
         self.assertIn("4 more", said[-1])
 
+    def test_a_touch_names_its_neighbours_and_a_short_gap_what_measuring_asks(self):
+        touch = row("out", ["lid", "battery"], "at_risk", gap_mm=0, required_mm=1)
+        touch["what"]["also"] = ["case"]
+        short = row("in", ["a", "b"], "at_risk", gap_mm=0.99, required_mm=2, measured_need_mm=1)
+        said = lines(touch, short)["problems"]
+        self.assertIn("2 pairs touch on the way", said[0])
+        self.assertIn("lid / battery, also case [out]", said[0])
+        self.assertIn("a / b 0.99 of 2 (1 once measured) [in]", said[1])
+
     def test_screws_with_one_trouble_are_one_line(self):
         said = lines(*(row(f"screw:s{n}", [f"s{n}", "tray"], reason="no hole") for n in (1, 2)))
         self.assertEqual(said["problems"], ["blocked screw s1, s2 / tray: no hole [screw:s1 +1]"])

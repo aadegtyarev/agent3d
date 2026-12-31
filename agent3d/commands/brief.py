@@ -35,8 +35,9 @@ def lines(problems):
             ways.setdefault((2, other, tool + _cause(row)), []).append(fault)
         else:
             ways.setdefault((rank, row["request"]), []).append(fault)
-    touch = [fault for fault in gaps if fault[0]["what"]["gap_mm"] <= 0]
-    short = [fault for fault in gaps if fault[0]["what"]["gap_mm"] > 0]
+    touch, short = [], []
+    for fault in gaps:
+        (touch if fault[0]["what"]["gap_mm"] <= 0 else short).append(fault)
     return [_line(key, found) for key, found in ways.items()] + _held(knots) + (
         [_touches(touch)] if touch else []) + ([_gaps(short)] if short else [])
 
@@ -118,24 +119,31 @@ def _held(rows):
     return lines
 
 
-def _touches(faults):
-    """One line: the pairs that touch on the way, the first named, the rest counted. Most touch
-    by design, as a drawer on its floor: that is declared `slides`."""
-    named = [f"{' / '.join(row['bodies'])} [{row['request']}]" for row, *_ in faults[:GAPS]]
+def _pairs(faults, one):
+    """The narrowest named by `one(row)`, the rest counted, with the other neighbours of their
+    moves: (the text of the named, how many pairs are meant, the pointer to --json)."""
+    named = [one(row) + (f", also {', '.join(row['what']['also'])}" if "also" in row["what"] else "")
+             + f" [{row['request']}]" for row, *_ in faults[:GAPS]]
+    count = len(faults) + sum(len(fault[0]["what"].get("also", ())) for fault in faults)
     more = f"; and {len(faults) - GAPS} more: --json" if len(faults) > GAPS else ""
-    return (f"at_risk {len(faults)} pairs touch on the way (meant, as a rail or a floor? declare "
-            f'Pair(a, b, "slides", why)): {"; ".join(named)}{more}')
+    return count, "; ".join(named) + more
+
+
+def _touches(faults):
+    """One line of the pairs that touch on the way (gap 0 or less). Most touch by design, as a
+    drawer on its floor: that is declared `slides`."""
+    count, said = _pairs(faults, lambda row: " / ".join(row["bodies"]))
+    return (f"at_risk {count} pairs touch on the way (meant, as a rail or a floor? declare "
+            f'Pair(a, b, "slides", why)): {said}')
 
 
 def _gaps(faults):
-    """One line: the narrowest named, the rest counted, with the other
-    neighbours of their moves."""
-    faults = sorted(faults, key=lambda fault: fault[0]["what"]["gap_mm"])
-    named = [f"{' / '.join(row['bodies'])} {scalar(row['what']['gap_mm'])} of "
-             f"{scalar(row['what'].get('required_mm'))}"
-             + (f", also {', '.join(row['what']['also'])}" if "also" in row["what"] else "")
-             + f" [{row['request']}]" for row, *_ in faults[:GAPS]]
-    also = sum(len(fault[0]["what"].get("also", ())) for fault in faults)
-    more = f"; and {len(faults) - GAPS} more: --json" if len(faults) > GAPS else ""
-    return (f"at_risk {len(faults) + also} pairs short of their clearance (gap of "
-            f"required, mm): {'; '.join(named)}{more}")
+    """One line: the narrowest named, with what a measured body would ask."""
+    def one(row):
+        what = row["what"]
+        once = (f" ({scalar(what['measured_need_mm'])} once measured)"
+                if "measured_need_mm" in what else "")
+        return (f"{' / '.join(row['bodies'])} {scalar(what['gap_mm'])} of "
+                f"{scalar(what.get('required_mm'))}{once}")
+    count, said = _pairs(sorted(faults, key=lambda fault: fault[0]["what"]["gap_mm"]), one)
+    return f"at_risk {count} pairs short of their clearance (gap of required, mm): {said}"
