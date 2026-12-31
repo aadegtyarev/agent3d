@@ -82,7 +82,7 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
     The answer repeats the conditions of the calculation and says what every
     joint does to the body. Bodies joined to each other and somewhere to the
     ground are computed together; solved keeps the groups already computed, for
-    the next body, and gets "by_chance" when the same question might be answered
+    the next body, and names in "chance" the bodies whose question might be answered
     otherwise. workers calculations share the memory. The scene is one that project.read() has checked.
     """
     scene = in_case(scene, None, case)  # only the joints of this case
@@ -99,7 +99,7 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
     found = None
     masses = {one: _mass_g(_instance(scene, one)) for one in bodies
               if _inertia(scene, case) and _instance(scene, one)}
-    reason = (_not_judged(body) if _block(scene, case, body)
+    reason = (_not_judged(body) if block(scene, case, body)
               else _no_limit(scene, case, body) if limit is None
               else _unfit(scene, case, bodies, loads, masses))
     if not reason:
@@ -109,7 +109,7 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
             lambda: _solve_group(scene, case, bodies, size_mm, threads or THREADS, workers,
                                  keep_field, masses))
         if by_chance:
-            solved["by_chance"] = True
+            solved.setdefault("chance", set()).add(body)
     states = {one.state for one in loads}
     answer = dict(model=scene.model,
                   state=load.state if load else states.pop() if len(states) == 1 else None,
@@ -118,7 +118,7 @@ def check(scene, case, body, size_mm=None, solved=None, threads=None, workers=1,
                   joints=[], note=LIMITATION)
     if inertia := _inertia(scene, case):
         answer["inertia"] = _inertia_conditions(inertia)
-        if blocks := [one for one in bodies if _block(scene, case, one)]:
+        if blocks := [one for one in bodies if block(scene, case, one)]:
             answer["inertia"]["blocks"] = blocks
         if unreached := _unreached(scene):
             answer["inertia"]["no_joint"] = unreached
@@ -228,7 +228,7 @@ def reached(scene):
     """(case, body) for every body with a limit that a load of the case reaches."""
     return {(load.case, body) for load in scene.loads
             for on in loaded(scene, load) for body in together(scene, on)
-            if _limit(scene, load.case, body) is not None}
+            if _limit(scene, load.case, body) is not None and not block(scene, load.case, body)}
 
 
 def unjudged(scene, states=None):
@@ -244,7 +244,7 @@ def unjudged(scene, states=None):
             named |= {(case, on) for load in view.loads for on in loaded(view, load)}
         for load in view.loads:
             for body in (b for on in loaded(view, load) for b in together(view, on)):
-                if load.case == case and (case, body) not in named and not _block(view, case, body):
+                if load.case == case and (case, body) not in named and not block(view, case, body):
                     found.setdefault(case, set()).add(body)
     return {case: sorted(bodies) for case, bodies in found.items()}
 
@@ -301,7 +301,7 @@ def loaded(scene, load):
     block only carries the load, it is not one of them."""
     if load.on is not None:
         return [load.on]
-    return [one for one in _held(scene) if not _block(scene, load.case, one)]
+    return [one for one in _held(scene) if not block(scene, load.case, one)]
 
 
 def _case_loads(scene, case, bodies):
@@ -309,7 +309,7 @@ def _case_loads(scene, case, bodies):
             and (load.on is None or load.on in bodies)]
 
 
-def _block(scene, case, body):
+def block(scene, case, body):
     """Is the body carried as a stiff block: it has a mass of its own, no elastic
     data, and the case has an inertial load that spreads the mass?"""
     instance = _instance(scene, body)
@@ -361,7 +361,7 @@ def _unfit(scene, case, bodies, loads, masses):
         instance = _instance(scene, body)
         if instance is None:
             return f"the body {body!r} of a joint is not in the scene"
-        if _elasticity(instance) is None and not _block(scene, case, body):
+        if _elasticity(instance) is None and not block(scene, case, body):
             return (f"the material of the body {body!r} is not known (a bought body with "
                     "mass_g is a stiff block, in a case with an inertial load)")
         if isinstance(masses.get(body), str):
@@ -425,6 +425,7 @@ def _solve_group(scene, case, bodies, size_mm, threads, workers, keep_field, mas
     found = compute(dict(
         inertia=inertia,
         bodies={body: dict(instance=_instance(scene, body), fixed=body in fixed,
+                           block=block(scene, case, body),
                            mass_t=masses[body] * 1e-6 if inertia and body not in fixed else None,
                            elasticity=_elasticity(_instance(scene, body))
                            or _block_elasticity(scene, case, bodies, body))
@@ -444,7 +445,7 @@ def _block_elasticity(scene, case, bodies, body):
     """(E, nu) of a stiff block: BLOCK_STIFFER times the stiffest body of the group;
     of a fixed neighbour with no data: those of the first body."""
     own = [e for one in bodies if (e := _elasticity(_instance(scene, one)))]
-    if _block(scene, case, body):
+    if block(scene, case, body):
         return BLOCK_STIFFER * max(e[0] for e in own), BLOCK_POISSON
     return own[0]
 
@@ -599,7 +600,7 @@ def _inertia_conditions(load):
     return {"accel_g": list(load.accel_g or (0, 0, 0)),
             "angular_rad_s2": list(load.angular_rad_s2 or (0, 0, 0)),
             "about": list(load.about) if load.about else None, "state": load.state,
-            **({"free": True} if load.free else {}),
+            **({"free_body": True} if load.free else {}),
             **({"source": load.source} if load.source else {})}
 
 
@@ -674,14 +675,12 @@ def _limit(scene, case, body):
 
 def _no_limit(scene, case, body):
     """Why the body has no limit in the case, and what to write."""
-    named = limited(scene.limits[case]) if scene.limits.get(case) else ()
-    if not named:
+    if not scene.limits.get(case):
         return (f"the case {case!r} has no limit for the body {body!r}: add "
                 f"limits={{{case!r}: (limit_mpa, ({body!r},))}}")
-    return (f"no limit of the case {case!r} names the body {body!r} (it names "
-            f"{', '.join(map(repr, named))}), but the body is loaded or joined to a loaded one: "
-            f"add {body!r} to the bodies of the limit, or write the limits of the case as "
-            f"{{{body!r}: limit_mpa, ...}} with a limit for each body")
+    return (f"no limit of the case {case!r} names the body {body!r}, but it is loaded or "
+            f"joined to a loaded one: add {body!r} to the bodies of the limit, or write the "
+            f"limits of the case as {{{body!r}: limit_mpa, ...}} with a limit for each body")
 
 
 def _elasticity(instance):

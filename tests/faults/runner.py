@@ -76,7 +76,8 @@ def findings(command, answer):
         return {(r["body"], r["status"]) for r in problems}
     if command == "strength":
         return ({(r["pair"], r["status"]) for r in problems}
-                | {(r["pair"], "floating") for r in problems if "neither fixed" in (r["reason"] or "")})
+                | {(r["pair"], "floating") for r in problems if "neither fixed" in (r["reason"] or "")}
+                | {(r["case"], "no_joint") for r in answer.get("no_joint", [])})
     if command == "printing":
         return {(r["body"], r["kind"]) for r in problems if r["kind"] != "small_overhangs"}
     if command in ("ready", "run"):

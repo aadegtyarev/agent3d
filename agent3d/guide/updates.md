@@ -8,10 +8,13 @@
 
 - `Scene.limits[case]` may be `{body ID: limit in MPa}`; the tuple `(limit, (IDs))` still works. The `unknown` of a body that no limit of its case names now says so and what to write.
 - `Joint(..., cases=("nose", "flat"))`: the joint exists only in those cases; without `cases` it is in every case (nothing changes for a project that does not write it). A case name that has no load or limit is refused.
+- The stress picture and page scale each body by its own limit when the limits differ (top = the largest limit).
+- A screw's automatic joint is left out only in the cases of a joint of your own between the same two bodies, if that has `cases`.
+- `look` lists `limits_mpa` for a case with a limit per body (`limit_mpa` is None then).
 - Several `Load`s on one body in one case are no longer refused: they add up, and the answer lists them in `loads`.
 - `--workers`: a pair that fails for lack of memory (or time for the mesh) among the parallel ones is computed again alone after the others, by itself; you need not run it again with `--workers 1`.
-- A bought body with `mass_g` and no elastic data, joined to the group, no longer makes the group `unknown` (no material) in a case with an inertial load: it is a stiff block that carries its mass into its joints and is not judged (`inertia.blocks`). A body with `mass_g` that no joint holds to the group is named in `inertia.no_joint`.
-- `Load(case, accel_g=(...), free=True)`: a free body. The tool finds the angular acceleration about the centre of mass at which the push of the supports (through the centroid of their patches) has no moment, and reports it in `inertia`. Use it for a drop instead of the supports' clamp: the stress far from the supports falls.
+- A bought body with `mass_g` and no elastic data, joined to the group, no longer makes the group `unknown` (no material) in a case with an inertial load: it is a stiff block that carries its mass into its joints and is not judged (`inertia.blocks`). A body with `mass_g` that no joint holds to the ground is named in `inertia.no_joint` and in `no_joint` of the answer.
+- `Load(case, accel_g=(...), free=True)`: a free body. The tool finds the angular acceleration about the centre of mass at which the push of the supports (through the centroid of their patches) has no moment (the loads of the case are balanced too; a hinge or stop to the ground in such a case is refused), and reports it in `inertia` (`angular_rad_s2`, `about`, `free_body`). Use it for a drop instead of the supports' clamp: the stress far from the supports falls.
 
 ## 31.12.2026: printing a body made of a mesh
 

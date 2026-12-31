@@ -439,9 +439,11 @@ class Model:
 
     def free_motion(self, a0):
         """(alpha, the centre of mass): the angular acceleration about the centre
-        of mass c at which the push of the supports, which balances the force
-        m a0 of the field and acts through the centroid p of their faces, carries
-        no moment: I alpha = m (p - c) x a0, I the inertia tensor about c."""
+        of mass c at which the push of the supports carries no moment. It balances
+        the force m a0 of the field and the forces F of the loads of the case, and acts
+        through the centroid p of the faces of the supports:
+        I alpha = (p - c) x (m a0 + sum F) - sum (x - c) x F - sum M, I the inertia
+        tensor about c, a force F at the centre x of its spot, M its moment."""
         parts = self.moving()
         total = lambda cf, where=None, **how: ng.Integrate(
             cf, self.mesh, definedon=where, **how)
@@ -458,7 +460,13 @@ class Model:
                             "the push of the floor that decides the moment")
         floor = self.region(faces)
         push = np.array(total(P, floor, order=3)) / total(CF(1), floor, order=3)
-        return np.linalg.solve(inertia, mass * np.cross(push - centre, a0)), centre
+        loads = [load for own in self.job["loads"].values() for load in own]
+        forces = [np.array(load.force_n, float) for load in loads]
+        moment = sum((np.cross(np.array(load.at[0], float) - centre, force)
+                      + np.array(load.moment_n_mm or (0, 0, 0), float)
+                      for load, force in zip(loads, forces)), np.zeros(3))
+        pushed = np.cross(push - centre, mass * a0 + sum(forces, np.zeros(3)))
+        return np.linalg.solve(inertia, pushed - moment), centre
 
     def bind(self, n, form):
         """The energy of one joint into a form; the pairs of a contact are
@@ -921,7 +929,8 @@ def calculate(job, folder, out):
             solved.check()
             joints = solved.joints()
             results = {name: dict(solved.fields(name), joints=joints[name])
-                       for name, part in job["bodies"].items() if not part["fixed"]}
+                       for name, part in job["bodies"].items()
+                       if not part["fixed"] and not part.get("block")}  # a block is not judged
             return dict(results=results, free=solved.free(), turns=solved.turns(), setting=setting,
                         straight=straight, by_chance=chance, free_motion=model.free)
     except Exception as error:  # NGSolve says it in more than one class

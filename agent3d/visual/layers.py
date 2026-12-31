@@ -37,14 +37,17 @@ def peak_text(entry):
 
 
 def stress(case, bodies):
-    """The layer of one case, whose bodies have one limit. A pair without a
-    limit is left out."""
+    """The layer of one case: top is the largest limit, and a body with a lower limit is
+    scaled up so that its own limit lands on top (colours say "near the limit"; with one
+    limit the values are MPa). A pair without a limit is left out."""
     bodies = {body: entry for body, entry in bodies.items() if entry["limit_mpa"]}
+    top = max((entry["limit_mpa"] for entry in bodies.values()), default=0)
     return dict(
         id=f"stress:{case}", case=case, title=f"stress, {case}", stops=STOPS, over=OVER,
         note=NOTE, unit="MPa, top = limit",
-        top=max((entry["limit_mpa"] for entry in bodies.values()), default=0),
-        values={body: np.maximum(entry["mpa"], 0) for body, entry in bodies.items()},
+        top=top,
+        values={body: np.maximum(entry["mpa"], 0) * top / entry["limit_mpa"]
+                for body, entry in bodies.items()},
         marks=[dict(at=entry["at"], text=peak_text(entry)) for entry in bodies.values()
                if entry["at"]])
 

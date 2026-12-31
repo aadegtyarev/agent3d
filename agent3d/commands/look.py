@@ -43,8 +43,8 @@ def listing(args):
 def _cases(scene):
     """Every case of loading that has a limit or a load."""
     return [{"case": case,
-             "limit_mpa": (scene.limits[case] if isinstance(scene.limits.get(case), dict)
-                           else scene.limits[case][0] if case in scene.limits else None),
+             "limit_mpa": scene.limits[case][0] if isinstance(scene.limits.get(case), tuple) else None,
+             **({"limits_mpa": scene.limits[case]} if isinstance(scene.limits.get(case), dict) else {}),
              "bodies": list(limited(scene.limits[case])) if case in scene.limits else [],
              "loaded": sorted({load.on for load in scene.loads if load.case == case and load.on})}
             for case in sorted({*scene.limits, *(load.case for load in scene.loads)})]

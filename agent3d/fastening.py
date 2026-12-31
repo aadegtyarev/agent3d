@@ -216,14 +216,22 @@ def _joints(scene):
             depth += screw.through[one]
             point = tuple(p + depth * w for p, w in zip(screw.at, way))
             radius = screw.head_mm[0] / 2
-            if not _joined(scene.joints, {one, other}, point, radius):
-                found.append(Joint(one, other, at=(point, radius), axis=way))
+            cases = _left(scene, {one, other}, point, radius)
+            if cases != ():
+                found.append(Joint(one, other, at=(point, radius), axis=way, cases=cases))
     return tuple(found)
 
 
-def _joined(joints, pair, point, radius):
-    """Has the project joined the two here itself? Its joint then wins."""
-    return any({joint.a, joint.b} == pair
-               and (joint.kind != "stop" if joint.at is None
-                    else math.dist(joint.at[0], point) <= radius)
-               for joint in joints)
+def _left(scene, pair, point, radius):
+    """The cases the automatic joint is for: None, all of them, when the project has
+    not joined the two here itself; (), none, when its joint is in every case; else
+    the cases that its joints leave out."""
+    own = [joint.cases for joint in scene.joints if {joint.a, joint.b} == pair
+           and (joint.kind != "stop" if joint.at is None
+                else math.dist(joint.at[0], point) <= radius)]
+    if not own:
+        return None
+    if None in own:
+        return ()
+    return tuple(sorted(({load.case for load in scene.loads} | set(scene.limits))
+                        - set().union(*own)))

@@ -38,6 +38,8 @@ def pairs(scene, states=None):
                      for on in core.loaded(view, load) if load.on or case not in view.limits}
         declared |= {(case, body) for body in limited(view.limits.get(case, (0, ())))}
         declared |= {pair for pair in core.reached(view) if pair[0] == case}
+        declared -= {pair for pair in declared  # a stiff block is carried, not judged
+                     if pair[0] == case and core.block(view, case, pair[1])}
     named = {f"{case}/{body}": (case, body) for case, body in sorted(declared)}
     if len(named) < len(declared):
         raise ValueError('two pairs of case and body have one name: "/" in the names')
@@ -118,14 +120,15 @@ def _computed(scenes, size_mm, groups, workers, keep):
             run = forked(lambda index: _answers(scenes, size_mm, groups[index], threads,
                                                 workers, keep),
                          range(len(groups)), workers=workers, what="solutions")
-        except BrokenProcessPool:  # a worker was killed: nothing of the run is kept
-            run = {}
+        except BrokenProcessPool as error:  # a worker was killed: the rest is computed alone
+            run = error.done
         done = []
         for index, group in enumerate(groups):
             answers, again = run.get(index, (None, True))
             if again:
-                print(f"agent3d: {group[0][0]} again alone: it lacked memory or time among "
-                      "the others", file=sys.stderr, flush=True)
+                why = ("lacked memory or time among the others" if index in run
+                       else "was not finished: a worker was killed")
+                print(f"agent3d: {group[0][0]} again alone: it {why}", file=sys.stderr, flush=True)
                 answers = _answers(scenes, size_mm, group, core.THREADS, 1, keep)[0]
             done.append(answers)
     return {name: answer for answers in done for name, answer in answers.items()}
@@ -138,8 +141,8 @@ def _answers(scenes, size_mm, group, threads, workers, keep):
     solved = {}
     answers = {name: _answer(scenes[case], case, body, size_mm, solved, threads, workers, keep)
                for name, case, body in group}
-    return answers, any(answer["status"] == core.UNKNOWN and not repeatable
-                        and solved.get("by_chance") for answer, repeatable in answers.values())
+    return answers, any(answers[name][0]["status"] == core.UNKNOWN
+                        and body in solved.get("chance", ()) for name, _, body in group)
 
 
 def fingerprint(scene, states, case, body, computed_with):
@@ -161,7 +164,7 @@ def _answer(scene, case, body, size_mm, solved, threads, workers, keep):
     """
     try:
         answer = core.check(scene, case, body, size_mm, solved, threads, workers, keep)
-        return answer, not solved.get("by_chance")
+        return answer, body not in solved.get("chance", ())
     except Refusal as refusal:  # the scene has no such body or load
         reason, repeatable = str(refusal), True
     except Exception as error:  # whatever the kernel or the solver raises

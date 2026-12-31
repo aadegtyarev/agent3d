@@ -359,6 +359,14 @@ def _check_scene(scene, states):
         _allowed(f"state of a load of the case {load.case!r}", load.state, (None, *states))
         if problem := _load_problem(load):
             raise ValueError(f"load of the case {load.case!r}: {problem}")
+    for load in scene.loads:
+        if load.free and (bad := [joint for joint in scene.joints
+                                  if joint.b is None and (joint.kind == "hinge" or joint.kind == "stop")
+                                  and (joint.cases is None or load.case in joint.cases)]):
+            raise ValueError(f"free body of the case {load.case!r}: it stands on its supports "
+                             f"only (support, or rigid joint to the ground); the {bad[0].kind} of "
+                             f"{bad[0].a!r} to the ground is not allowed in it: give it "
+                             "`cases` that leave this case out")
     fields = [load.case for load in scene.loads if load.on is None]
     if twice := sorted({case for case in fields if fields.count(case) > 1}):
         raise ValueError(f"two inertial loads in one case: {twice}; add the fields into one")

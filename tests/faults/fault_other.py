@@ -257,6 +257,13 @@ def struck_bar(free):
                     limits={"push": (2.0, ("beam",))}), states, requests)
 
 
+def battery_beside(joined):
+    """battery_on_a_bar(5) with its battery joined to the bar, or not: unjoined, its weight is
+    missing from the field and the answer names it."""
+    scene, states, requests = battery_on_a_bar(5)
+    return (scene if joined else replace(scene, joints=scene.joints[:-1])), states, requests
+
+
 def printed(shape, **printer):
     return product([solid("part", shape, Body(material="petg", made="printed",
                                               print_down="-Z"))]), printer
@@ -510,6 +517,7 @@ CASES = [
     Case("battery_mass_in_the_field", "strength", battery_on_a_bar, 5, 50,
          ("push/beam", "exceeded")),
     Case("free_body_struck", "strength", struck_bar, True, False, ("push/beam", "exceeded")),
+    Case("battery_not_joined", "strength", battery_beside, True, False, ("push", "no_joint")),
     Case("hinges_on_one_line", "strength", hinges_about_one_line, 4, 0, ("push/beam", "unknown")),
     Case("thin_wall", "printing", thin_wall, 0.9, 0.7, ("part", "thin_wall")),
     Case("narrow_slot", "printing", narrow_slot, 0.38, 0.22, ("part", "narrow_gap")),

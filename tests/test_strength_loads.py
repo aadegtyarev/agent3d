@@ -134,7 +134,7 @@ class BoughtBlockTest(unittest.TestCase):
             "force": {"youngs_mpa": 200000.0, "poisson": 0.3}}))
         scene = replace(self.scene(Load(case="c", accel_g=(0, 0, -100.0))),
                         instances=(self.BAR, steel))
-        self.assertFalse(core._block(scene, "c", "battery"))
+        self.assertFalse(core.block(scene, "c", "battery"))
         self.assertEqual(core.unjudged(scene), {"c": ["battery"]})
 
     def test_a_body_with_a_mass_that_nothing_holds_is_named(self):
@@ -170,6 +170,28 @@ class FreeBodyTest(unittest.TestCase):
         self.assertAlmostEqual(support["force_n"][2], 0.1 * 10 * 9.80665, delta=0.001)
         self.assertLess(abs(support["moment_n_mm"][1]), 0.01 * 0.1 * 10 * 9.80665 * 50)
 
+    def test_the_loads_of_the_case_are_balanced_too(self):
+        bar = Instance("bar", (0, 100, 0, 10, 0, 10), body=Body(
+            material_data={"force": {"youngs_mpa": 2000.0, "poisson": 0.35}}, mass_g=100.0))
+        push = end_load("bar", (100.0, 5.0, 5.0), (0.0, 0.0, 5.0), moment_n_mm=(0.0, 30.0, 0.0))
+        push = replace(push, case="c", state=None)
+        scene = Scene("t", (bar,), (Joint("bar", kind="support", at=((0, 5, 5), 4.9)),),
+                      (Load(case="c", accel_g=(0, 0, -10.0), free=True), push),
+                      {"c": (30.0, ("bar",))})
+        support = core.check(scene, "c", "bar", 4.0)["joints"][0]
+        self.assertAlmostEqual(support["force_n"][2], 0.1 * 10 * 9.80665 - 5.0, delta=0.01)
+        self.assertLess(abs(support["moment_n_mm"][1]), 0.01 * 5.0 * 100)  # of F L = 500
+
+    def test_a_hinge_or_a_stop_to_the_ground_has_no_place_in_a_free_case(self):
+        from agent3d.project import _check_scene
+        base = Scene("t", (Instance("a", (0, 1, 0, 1, 0, 1), body=Body(mass_g=1.0)),),
+                     (Joint("a", kind="support", at=((0, 0, 0), 1)),),
+                     (Load(case="c", accel_g=(0, 0, -1), free=True),), {"c": (1.0, ())})
+        _check_scene(base, {})
+        for joint in (Joint("a", kind="hinge", at=((0, 0, 0), 1), axis="+Y"), Joint("a", kind="stop")):
+            with self.assertRaisesRegex(ValueError, "stands on its supports only"):
+                _check_scene(replace(base, joints=(*base.joints, joint)), {})
+
     def test_a_free_body_is_a_field_with_no_turn_given(self):
         from agent3d.project import _load_problem
         self.assertIsNone(_load_problem(Load(case="c", accel_g=(0, 0, -1), free=True)))
@@ -178,6 +200,52 @@ class FreeBodyTest(unittest.TestCase):
                            about=(0, 0, 0)),
                       Load(case="c", on="a", at=((0, 0, 0), 1), force_n=(0, 0, 1), free=True)):
             self.assertIsNotNone(_load_problem(wrong))
+
+
+class ReviewedTest(unittest.TestCase):
+    def test_each_body_of_the_picture_reads_in_its_own_limit(self):
+        from agent3d.visual import layers
+        entry = lambda limit: dict(limit_mpa=limit, mpa=np.array([30.0, -1.0]), at=None)
+        layer = layers.stress("c", {"frame": entry(35.0), "shell": entry(25.0)})
+        self.assertEqual(layer["top"], 35.0)
+        self.assertAlmostEqual(layer["values"]["frame"][0], 30.0)
+        self.assertGreater(layer["values"]["shell"][0], 35.0)  # drawn above the limit
+        self.assertEqual(layer["values"]["shell"][1], 0.0)
+
+    def test_a_block_has_no_pair_whatever_names_it(self):
+        base = BoughtBlockTest().scene(Load(case="c", accel_g=(0, 0, -100.0)))
+        for limits in ({"c": (30.0, ())}, {"c": {"bar": 30.0, "battery": 30.0}},
+                       {"c": (30.0, ("bar", "battery"))}):
+            self.assertEqual(list(runner.pairs(replace(base, limits=limits))), ["c/bar"])
+        pushed = replace(base, loads=(*base.loads, Load(
+            case="c", on="battery", at=((110, 5, 5), 5), force_n=(0, 0, -1.0))))
+        self.assertEqual(list(runner.pairs(pushed)), ["c/bar"])
+
+    def test_only_the_pair_that_lacked_memory_asks_again(self):
+        base = scene()
+        base = replace(base, loads=(*base.loads, replace(base.loads[0], on="block")),
+                       limits={"one": (12.0, ("a",))})
+        lacking = lambda job: dict(unknown="memory", by_chance=True)
+        for group, expected in ((["a", "block"], True), (["block"], False)):
+            with no_computing() as solver, contextlib.redirect_stderr(io.StringIO()):
+                solver.side_effect = lacking
+                answers, again = runner._answers(
+                    {"one": base}, 2.0, [(f"one/{body}", "one", body) for body in group], 1, 2, False)
+            self.assertEqual(again, expected, group)
+            self.assertIn("no limit", answers["one/block"][0]["reason"])
+
+
+    def test_a_joint_of_your_own_with_cases_leaves_the_screw_joint_for_the_others(self):
+        from agent3d import fastening
+        two = Scene("t", (Instance("a", (0, 1, 0, 1, 0, 1)), Instance("b", (0, 1, 0, 1, 1, 2))),
+                    (Joint("a", "b", at=((0.5, 0.5, 1.0), 1.0), cases=("x",)),),
+                    (Load(case="x", on="a", at=((0, 0, 0), 1), force_n=(0, 0, 1)),
+                     Load(case="y", on="a", at=((0, 0, 0), 1), force_n=(0, 0, 1))))
+        left = fastening._left(two, {"a", "b"}, (0.5, 0.5, 1.0), 1.0)
+        self.assertEqual(left, ("y",))
+        self.assertIsNone(fastening._left(two, {"a", "c"}, (0.5, 0.5, 1.0), 1.0))
+        whole = replace(two, joints=(replace(two.joints[0], cases=None),))
+        self.assertEqual(fastening._left(whole, {"a", "b"}, (0.5, 0.5, 1.0), 1.0), ())
 
 
 if __name__ == "__main__":
