@@ -2,9 +2,16 @@
 with exit code 0; the sound twin is accepted."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import json
+import subprocess
+import sys
 import unittest
 
-from tests.test_slice import Prusa, Sliced
+from tests.slicer_fixture import MODEL
+from tests.test_slice import ROOT, Prusa, Sliced
+
+WARNS = "It seems object NAME has floating regions."
+LEDGE = ("cad.box(i * 30, i * 30 + 10, 0, 20, 0, 5) + cad.box(i * 30, i * 30 + 20, 0, 20, 3, 5)")
 
 
 class SlicedFile(unittest.TestCase):
@@ -21,6 +28,24 @@ class SlicedFile(unittest.TestCase):
                 code, out = case.run_slice(**env)
                 self.assertEqual(code, 2, out)
                 self.assertIn(said, out["reason"])
+
+    def test_a_warning_says_where_printing_finds_the_place(self):
+        case = Sliced()
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        code, out = case.run_slice()  # the sound twin: no warning, no row
+        self.assertEqual((code, out["problems"]), (0, []))
+        code, out = case.run_slice(FAKE_WARNS=WARNS)  # a body with nothing in the air
+        self.assertIn("printing finds no unsupported place", out["problems"][0]["places"]["крышка"])
+        case.model(MODEL.format().replace("cad.box(i * 30, i * 30 + 20, 0, 20, 0, 5)", LEDGE))
+        code, out = case.run_slice(FAKE_WARNS=WARNS)  # a ledge: the place of `printing`
+        found = subprocess.run(
+            [sys.executable, "-m", "agent3d.cli", "printing", "--project", str(case.folder), "--json"],
+            capture_output=True, encoding="utf-8", cwd=ROOT)
+        row = next(r for r in json.loads(found.stdout)["problems"]
+                   if r["body"] == "крышка" and r["kind"] == "overhang")
+        self.assertIn(f"overhang {row['value_mm']:g} mm at {', '.join(f'{v:g}' for v in row['at'])}",
+                      out["problems"][0]["places"]["крышка"])
 
     def test_prusaslicer_as_well(self):
         case = Prusa()

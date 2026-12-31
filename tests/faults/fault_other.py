@@ -132,6 +132,21 @@ def behind_slit(gap):
     return replace(scene, heat=replace(scene.heat, vents=vents)), states, requests
 
 
+def behind_two_slits(gap):
+    """behind_slit with two slits in series: one 20 mm open and one `gap` mm."""
+    scene, states, requests = on_heatsink(20)
+    vents = Cooling(low_cm2=40, high_cm2=40, slot_mm=((200, 20, 30), (200, gap, 30)))
+    return replace(scene, heat=replace(scene.heat, vents=vents)), states, requests
+
+
+def in_a_jet(cm2):
+    """The 2 W chip of warm() (limit 85 °C), a fan of 10 m³/h through two openings
+    of 40 cm², the chip in a stream `cm2` wide (a wide one is hardly a jet)."""
+    scene, states, requests = warm(2)
+    vents = Cooling(low_cm2=40, high_cm2=40, fan_m3_h=10, in_jet={"chip": cm2})
+    return replace(scene, heat=replace(scene.heat, vents=vents)), states, requests
+
+
 def fan_beside(leak_cm2):
     """The 2 W chip and a cell of 45 °C in the box, blown at from outside by a fan
     of 10 m³/h and 20 Pa through two openings of 2 cm2, `leak_cm2` open beside them."""
@@ -470,6 +485,8 @@ CASES = [
     Case("long_peak_through_a_pad", "heat", peak_through_a_pad, 0.5, 600, ("chip", "at_risk")),
     Case("chip_without_way_out", "heat", on_heatsink, 5, 200, ("chip", "exceeded")),
     Case("vents_into_a_slit", "heat", behind_slit, 20, 0.5, ("chip", "at_risk")),
+    Case("two_slits_in_series", "heat", behind_two_slits, 20, 0.5, ("chip", "at_risk")),
+    Case("chip_in_the_jet", "heat", in_a_jet, 2, 200, ("chip", "at_risk")),
     Case("fan_air_escaping_beside", "heat", fan_beside, 0.01, 200, ("cell", "at_risk")),
     Case("heatsink_in_a_cooling", "heat", heatsink_in_this_cooling, 5, 200, ("chip", "exceeded")),
     Case("covered_side_share", "heat", warm_covered, 0.2, 1.0, ("chip", "at_risk")),

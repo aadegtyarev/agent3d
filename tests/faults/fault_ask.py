@@ -134,6 +134,12 @@ def clipped_core(why):
                    pairs=(Pair("core", "case", "snaps", why),))
 
 
+def pressed_snap(why):
+    """Two blocks overlapping 0.3 mm, declared a snap and also mated by this why."""
+    return product([solid("a", cad.box(0, 10, 0, 10, 0, 10)), solid("b", cad.box(9.7, 19.7, 0, 10, 0, 10))],
+                   mated={("a", "b"): why}, pairs=(Pair("a", "b", "snaps", "a clip"),))
+
+
 def cup_held_by(declared):
     return cup_in_case(0, bool(declared))
 
@@ -168,6 +174,8 @@ CASES = [
                "--allowed", "8")),
     Case("ready_apart", "ready", cup_in_case, 0, 2, ("ways",)),
     Case("ready_snaps", "ready", clipped_core, "a clip, 0.6 mm", "a clip", ("snaps",)),
+    Case("ready_press_fit_of_a_snap", "ready", pressed_snap, "0.3 mm press fit", "a press fit",
+         ("overlaps",)),
     Case("ready_held", "ready", cup_held_by, 1, 0, ("held",)),
     Case("ready_screwdriver", "ready", shelf_over_screw, 80, 15, ("ways",)),
     Case("case_wall_hot", "run", case_of, 80, 40, ("found",),

@@ -106,6 +106,7 @@ def _checked(scene, state):
     for cooling in (spec.vents, *(spec.options or {}).values()):
         _check_cooling(cooling or Cooling())
     _check_sink_air(scene, spec)
+    _check_in_jet(scene, spec)
     return replace(spec, covered=covered, peak_min=peak)
 
 
@@ -124,8 +125,11 @@ def _check_cooling(cooling):
         raise ValueError("Cooling(fan_m3_h=…) blows through openings: give low_cm2 and "
                          "high_cm2; a fan that only moves the air inside is stir=True")
     slot = cooling.slot_mm
-    if slot is not None and not (len(slot) == 3 and all(is_number(v) and v > 0 for v in slot)):
-        raise ValueError(f"Cooling.slot_mm is (width, gap, length) in mm: {slot!r}")
+    if slot is not None and not all(isinstance(slit, (tuple, list)) and len(slit) == 3
+                                    and all(is_number(v) and v > 0 for v in slit)
+                                    for slit in heat.slits(slot) or (None,)):
+        raise ValueError(f"Cooling.slot_mm is (width, gap, length) in mm, or several of them "
+                         f"in a tuple: {slot!r}")
     if cooling.fan_pa is not None and not (cooling.fan_pa and cooling.fan_m3_h):
         raise ValueError("Cooling(fan_pa=…) is above zero and goes with fan_m3_h")
     if cooling.fan_leak_cm2 and cooling.fan_w:
@@ -147,6 +151,25 @@ def _check_sink_air(scene, spec):
         bad = set(cooling and cooling.sink_air or ()) - has
         if bad:
             raise ValueError(f"Cooling.sink_air names bodies without sink[\"air\"]: {sorted(bad)}")
+
+
+def _check_in_jet(scene, spec):
+    """Cooling.in_jet names bodies of the scene (one that the state does not install
+    carries nothing there), in a Cooling whose fan blows through, with a cross-section
+    above zero."""
+    for cooling in (spec.vents, *(spec.options or {}).values()):
+        jet = cooling.in_jet if cooling else None
+        if jet is None:
+            continue
+        if not (isinstance(jet, dict) and all(is_number(a) and a > 0 for a in jet.values())):
+            raise ValueError(f"Cooling.in_jet is {{body ID: cross-section of the jet, cm²}}: {jet!r}")
+        if not cooling.fan_m3_h:
+            raise ValueError("Cooling.in_jet is the stream of a fan that blows through "
+                             "(fan_m3_h): this Cooling has none")
+        unknown = set(jet) - {p.id for p in scene.instances if not _virtual(p)}
+        if unknown:
+            raise ValueError(f"Cooling.in_jet names bodies that are not bodies of the scene: "
+                             f"{sorted(unknown)}")
 
 
 def _shape(part):
@@ -257,6 +280,7 @@ def _size_of(part):
     areas = (area, area) if not fins else (max(area, fins * 1e-4), min(area, fins * 1e-4))
     # a flat board is as long lying down as on edge
     return dict(areas=areas, length=max(dims[2], sorted(dims)[1], 1.0) / 1000,
+                size=float(dims.max()) / 1000,
                 faces=(float(faces.max()), float(faces.min())))
 
 
@@ -357,7 +381,7 @@ def _node(one, ids, edges, walls, covered, level, e, kw):
             links.append((ids.index(other), 1 / pair[kw]))
     own = 0.0 if "air" in one["paths"] else one["areas"][e]
     return heat.Node(one["power"][level] if one["power"] else 0.0, own, one["length"],
-                     one["inside"], air, tuple(links), tuple(spots))
+                     one["inside"], air, tuple(links), tuple(spots), 0.0, one["size"])
 
 
 def _network(bodies, spec, open_m2):
@@ -405,10 +429,19 @@ def _pick(end):
     return (min, max)[ENDS.index(end)]
 
 
-def _sunk(load, nodes, cooling, kw):
-    """The nodes with the K/W to the air that `cooling.sink_air` names."""
+def _jet(cooling, key, end, room):
+    """m/s of the air of the fan that blows through, at a body of `cooling.in_jet`
+    (the flow the balance counts over the cross-section given); 0 elsewhere."""
+    area = (cooling.in_jet or {}).get(key)
+    return heat.fan_m3_s(room + heat.ZERO_C, end, cooling)[0] / (area * 1e-4) if area else 0.0
+
+
+def _sunk(load, nodes, cooling, kw, end, room):
+    """The nodes with the K/W to the air that `cooling.sink_air` names, and the
+    speed of the jet that `cooling.in_jet` puts them in."""
     named = cooling.sink_air or {}
-    return [node._replace(air=1 / _k_w_pair(named[i], "")[kw]) if i in named else node
+    return [node._replace(speed=_jet(cooling, i, end, room),
+                          **({"air": 1 / _k_w_pair(named[i], "")[kw]} if i in named else {}))
             for i, node in zip(load.ids, nodes)]
 
 
@@ -416,8 +449,9 @@ def _solved(load, kw, level, rise, room, end, cooling):
     """({id: °C}, W past the air) of the declared heat paths."""
     if not load.ids:
         return {}, 0.0
-    temperatures, leak = heat.network(load.box, _sunk(load, load.nodes[ENDS.index(end)][kw][level],
-                                                      cooling, kw), rise, room, end, cooling)
+    temperatures, leak = heat.network(
+        load.box, _sunk(load, load.nodes[ENDS.index(end)][kw][level], cooling, kw, end, room),
+        rise, room, end, cooling)
     return dict(zip(load.ids, temperatures)), leak
 
 
@@ -452,13 +486,13 @@ def _air(load, kw, cooling, end, room):
     return (typical, peak), [walls for _, walls in solved]
 
 
-def _temperature(one, level, t_air, room, end, stirred):
+def _temperature(one, level, t_air, room, end, stirred, jet):
     around = t_air if one["inside"] else room
     watts = 0.0 if one["wall"] or not one["power"] else one["power"][level]
     if not watts:
         return around
     return around + heat.part_rise(
-        watts, one["areas"][ENDS.index(end)], one["length"], around, end, stirred)
+        watts, one["areas"][ENDS.index(end)], one["length"], around, end, stirred, jet)
 
 
 def _short(load):
@@ -477,10 +511,10 @@ def _after_peak(load, nodes, j_k, rises, room, end, cooling):
                       cooling, load.peak_s)
 
 
-def _alone(one, end):
+def _alone(one, end, jet):
     """The nodes of a body of no declared path, at typical and at peak power."""
     return [(heat.Node(watts, one["areas"][ENDS.index(end)], one["length"], one["inside"],
-                       0.0, (), ()),) for watts in one["power"]]
+                       0.0, (), (), *(jet or (0.0, 0.0))),) for watts in one["power"]]
 
 
 def _one_end(cooling, bodies, load, end, room, kw):
@@ -490,19 +524,22 @@ def _one_end(cooling, bodies, load, end, room, kw):
     air = [room + rise for rise in rises]
     paths = [_solved(load, kw, level, rises[level], room, end, cooling)[0] for level in (0, 1)]
     if _short(load) and any(load.j_k):
-        nodes = [_sunk(load, level, cooling, kw) for level in load.nodes[ENDS.index(end)][kw]]
+        nodes = [_sunk(load, level, cooling, kw, end, room)
+                 for level in load.nodes[ENDS.index(end)][kw]]
         paths[1] = dict(zip(load.ids, _after_peak(load, nodes, load.j_k, rises, room, end,
                                                   cooling)))
     found = {"air": air}
     for one in bodies:
         key = one["id"]
+        speed = _jet(cooling, key, end, room)
+        jet = (speed, one["size"]) if speed and not one["wall"] else ()
         if one["power"] and one["power"][1] or one["max_c"] is not None:
             found[key] = [paths[level][key] if key in load.ids
-                          else _temperature(one, level, air[level], room, end, stirred)
+                          else _temperature(one, level, air[level], room, end, stirred, jet)
                           for level in (0, 1)]
             if _short(load) and key not in load.ids and one["power"] and not one["wall"] \
                     and one["j_k"] and one["power"][1] > one["power"][0]:
-                found[key][1], = _after_peak(load, _alone(one, end), [one["j_k"]], rises,
+                found[key][1], = _after_peak(load, _alone(one, end, jet), [one["j_k"]], rises,
                                              room, end, cooling)
     return found, walls[0]
 

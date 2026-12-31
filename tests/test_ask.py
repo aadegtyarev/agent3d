@@ -492,6 +492,26 @@ class Accepted(unittest.TestCase):
 
 
 class Ready(unittest.TestCase):
+    def test_a_declared_pair_with_a_meant_press_fit_is_accepted_at_rest(self):
+        text = """
+from agent3d import *
+from agent3d import cad
+
+def load():
+    parts = (cad.solid("a", cad.box(0, 10, 0, 10, 0, 10)), cad.solid("b", cad.box(9.7, 19.7, 0, 10, 0, 10)))
+    return Scene("t", parts, pairs=(Pair("a", "b", KIND, "a clip"),)), {"s": State(
+        "s", ("a", "b"), mated={("a", "b"): WHY})}, {}
+"""
+        def found(kind, why):
+            folder = project(self, "parts = ()")
+            (folder / "model3d.py").write_text(text.replace("KIND", repr(kind)).replace("WHY", repr(why)))
+            return [f for f in json.loads(say("ready", "--project", str(folder), "--json")[1])["findings"]
+                    if f["source"] == "overlaps"]
+        for kind in ("snaps", "slides", "glued"):
+            with self.subTest(kind):
+                self.assertFalse(found(kind, "0.3 mm press fit"))
+                self.assertTrue(found(kind, "a press fit"))
+
     def test_it_says_when_the_project_declares_no_wire(self):
         folder = with_checks(self, SNAP, "clean.py")
         out = json.loads(say("ready", "--project", str(folder), "--json")[1])
