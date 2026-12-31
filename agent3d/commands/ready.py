@@ -13,7 +13,7 @@ from pathlib import Path
 from agent3d import ask, fastening, journal, project, report
 from agent3d.answer import NOT_FOUND, Refusal, trace
 from agent3d.checks.engine import SHOWN_MM
-from agent3d.common import build, one_model
+from agent3d.common import build, command_line, one_model
 from agent3d.commands import brief as lines_of, printing, requests as asked
 from agent3d.commands.ask import _answer, _load
 
@@ -127,55 +127,66 @@ def _accepted(row):
     return row["kind"] == "mated" and (row["why"] == fastening.THREAD or _meant(row["why"], row["depth_mm"]))
 
 
-def _overlaps(model):
-    """The pairs that overlap and are not accepted, and those that could not be told. A mated
-    pair deeper than its why says is asked: is it meant?"""
-    return [f"{row['a'] and row['a'] + ' / ' + row['b'] or 'state'}: not known, {row['unknown']}"
+def _overlaps(model, here):
+    """The pairs that overlap and are not accepted, and those that could not be told, each with
+    its check. A mated pair deeper than its why says is asked: is it meant?"""
+    return [(f"{row['a'] and row['a'] + ' / ' + row['b'] or 'state'}: not known, {row['unknown']}"
             if row["mm3"] is None else
             f"{row['a']} / {row['b']}: {row['mm3']} mm3, {row['depth_mm']} mm deep, at "
             f"{', '.join(f'{v:g}' for v in row['at'])}" + (f", {row['clears']}" if row["clears"] else "")
             + (f", declared {row['declared']}: is it meant? measure or confirm" if row["kind"] == "mated"
                else f", declared {row['declared']}: it may not overlap where it stands; a meant "
-                    "press fit goes into State.mated with its depth in mm" if row["kind"] else "")
+                    "press fit goes into State.mated with its depth in mm" if row["kind"] else ""),
+             here(f"overlaps {row['a'] or ''} {row['b'] or ''}"))
             for row in ask.overlaps(model) if not _accepted(row)]
 
 
-def _screws(model):
-    return [f"{row['screw']}: {fault}" for row in ask.screws(model) for fault in row["faults"]]
+def _screws(model, here):
+    return [(f"{row['screw']}: {fault}", here("screws")) for row in ask.screws(model) for fault in row["faults"]]
 
 
-def _thin(model):
+def _thin(model, here):
     """Thin walls of the bodies that are made here, a bought one has its own."""
     made = lambda name: getattr(model.bodies[name].body, "made", None) != "bought"
-    return [f"{row['body']}: wall {row['mm']} mm over {row['area_mm2']} mm2 at "
-            f"{', '.join(f'{v:g}' for v in row['at'])}" for row in ask.thin(model) if made(row["body"])]
+    return [(f"{row['body']}: wall {row['mm']} mm over {row['area_mm2']} mm2 at "
+             f"{', '.join(f'{v:g}' for v in row['at'])}", here(f"thin {row['body']}"))
+            for row in ask.thin(model) if made(row["body"])]
 
 
-def _ways(answer):
+def _ways(answer, here):
     """What the requests find on the ways the project declares, on each state taken apart and on
     the access of the screwdriver to each screw (not the rest of it); a graze under the volume
     floor of `overlaps` is none, and a gap that is clear once the guessed bodies are measured
-    is in `not checked` (the rows stay in --json)."""
-    return lines_of.lines([row for row in answer["requests"] if not (
+    is in `not checked` (the rows stay in --json). The check of a line is that of the request
+    it names first, when that is a state taken apart."""
+    rows = lines_of.lines([row for row in answer["requests"] if not (
         row["request"].startswith("screw:") and (
             row["what"].get("reason") == fastening.NO_HOLE  # `screws` says that
             or row["what"].get("overlap_mm3", ask.LEAST_MM3) < ask.LEAST_MM3))])
+    return [(line, _apart(here, line)) for line in rows]
 
 
-def _held(answer):
+def _apart(here, text):
+    """The check of a text that names a state taken apart (apart:STATE, or --state STATE at its
+    end): `disassemble` of it; none when it names none (a declared way, a screw)."""
+    named = re.search(r"apart:([^\] +]+)|--state (\S+)$", text)
+    return named and here("disassemble", named[1] or named[2])
+
+
+def _held(answer, here):
     """The parts with a free way that nothing declared holds, a line each."""
-    return [f"{' + '.join(row['bodies'])}: leaves by {', '.join(row['leaves'])} and nothing declared "
-            'holds it: draw the fastening or say it, Pair(part, to, "held", why)'
-            for row in answer.get("not_held", ())]
+    return [(f"{' + '.join(row['bodies'])}: leaves by {', '.join(row['leaves'])} and nothing declared "
+             'holds it: draw the fastening or say it, Pair(part, to, "held", why)',
+             _apart(here, row["request"])) for row in answer.get("not_held", ())]
 
 
-def _snaps(answer, model):
+def _snaps(answer, model, here):
     """The snaps that the order takes by hand deeper than they stand, whose why gives no length
     that big: is it meant?"""
     stands = {frozenset((row["a"], row["b"])): row["depth_mm"] or 0
               for row in ask.overlaps(model) if row["mm3"] is not None}
-    return [f"{' / '.join(row['bodies'])}: parted by hand on the way out, {row['depth_mm']} mm deep, "
-            f"declared snaps ({row['why']}): is it meant? measure or confirm"
+    return [(f"{' / '.join(row['bodies'])}: parted by hand on the way out, {row['depth_mm']} mm deep, "
+             f"declared snaps ({row['why']}): is it meant? measure or confirm", _apart(here, row["request"]))
             for row in answer["snapped"] if (row["depth_mm"] or 0) > stands.get(frozenset(row["bodies"]), -1)
             and not _meant(row["why"], row["depth_mm"])]
 
@@ -198,7 +209,7 @@ def _unsaid(answer):
               if names)]
 
 
-def _printing(args):
+def _printing(args, here):
     """What `printing` finds; a short overhang is not one, and `thin` has the thin walls. A line
     says the side that was taken down (chosen by the tool unless `print_down` says) and the
     place, so the face can be found."""
@@ -206,11 +217,12 @@ def _printing(args):
     answer = printing.printing(own)
     down = {one["bodies"][0]: (one["orientations"][0]["down"], one["chosen_by"])
             for one in answer["bodies"] if len(one["bodies"]) == 1 and one["orientations"]}
-    return [f"{row['body']}: {row['kind']} {row.get('value_mm', row.get('value_mm2'))}"
-            + (" mm" if "value_mm" in row else " mm2")
-            + (f" x{row['count']}" if row["count"] > 1 else "")
-            + (f" at {', '.join(f'{v:g}' for v in row['at'])}" if row.get("at") else "")
-            + _down(*down.get(row["body"], (None, None)))
+    return [(f"{row['body']}: {row['kind']} {row.get('value_mm', row.get('value_mm2'))}"
+             + (" mm" if "value_mm" in row else " mm2")
+             + (f" x{row['count']}" if row["count"] > 1 else "")
+             + (f" at {', '.join(f'{v:g}' for v in row['at'])}" if row.get("at") else "")
+             + _down(*down.get(row["body"], (None, None))),
+             here(f"printing --body {row['body']}", args.state))
             for row in answer["problems"] if row["kind"] not in ("small_overhangs", "thin_wall")]
 
 
@@ -222,17 +234,21 @@ def _down(side, chosen):
     return f", printed with {side} down" + ("" if chosen == "print_down" else " (the tool's choice: set print_down)")
 
 
-def _sources(args, model, answer):
-    """name -> the work that finds lines, for the model of one state; args are those of the
-    command, whatever its state: what the requests say and the printing are of all states.
-    `answer` is what the requests of the project said, run once; None when they were refused."""
-    sources = {"overlaps": lambda: _overlaps(model)}
+def _sources(args, own, model, answer):
+    """name -> the work that finds (line, check) pairs, for the model of one state: args are those
+    of the command, whatever its state, own those of this state (what the requests say and the
+    printing are of all states). `answer` is what the requests of the project said, run once;
+    None when they were refused."""
+    here = lambda command, state=own.state: command_line(own, command, ("--state", state))
+    sources = {"overlaps": lambda: _overlaps(model, here)}
     if answer:
-        sources |= {"ways": lambda: _ways(answer), "held": lambda: _held(answer),
-                    "snaps": lambda: _snaps(answer, model)}
-    sources |= {"screws": lambda: _screws(model), "thin": lambda: _thin(model),
-                "printing": lambda: _printing(args)}
-    sources |= {name: lambda file=file: _checked(model, file)[1] for name, file in _files(model.cache.parent).items()}
+        sources |= {"ways": lambda: _ways(answer, here), "held": lambda: _held(answer, here),
+                    "snaps": lambda: _snaps(answer, model, here)}
+    sources |= {"screws": lambda: _screws(model, here), "thin": lambda: _thin(model, here),
+                "printing": lambda: _printing(args, here)}
+    sources |= {name: lambda name=name, file=file: [(line, f"{here('run')} {name}")
+                                                     for line in _checked(model, file)[1]]
+                for name, file in _files(model.cache.parent).items()}
     return sources
 
 
@@ -263,8 +279,8 @@ def ready(args):
     MODELS it needs --model.
     Exit 3 when something is found, 0 when not. It takes minutes on a large model: run it
     once when all the changes are done and once more after its lines are fixed, then give
-    the owner what it still finds. Check a fix with that line's question (seconds), not with
-    ready. While editing, ask the question of the change."""
+    the owner what it still finds. Check a fix with the command its line ends with (seconds), not
+    with ready. While editing, ask the question of the change."""
     module = project.open_project(args.project)
     report.make_folder(args.report)
     several = args.model is None and hasattr(module, "MODELS")
@@ -298,7 +314,8 @@ def ready(args):
         run = (record.get("checks") or {}).get("run")
         left = [*record["not_checked"], *([f"not run: {run}"] if run else [])]
         return "\n".join(
-            [*(f"{row['source']}{_label(row['states'])}: {row['what']}" for row in record["findings"]),
+            [*(f"{row['source']}{_label(row['states'])}: {row['what']}"
+               + (f" \u2192 {row['check']}" if row.get("check") else "") for row in record["findings"]),
              *([] if record["findings"] else ["nothing found"]),
              *([f"not checked: {', '.join(left)}"] if left else [])])
 
@@ -318,7 +335,7 @@ def _one(args, module):
         skipped.append(f"ways ({refusal.record['reason']})")
     for number, (own, model) in enumerate(runs):
         state = [model.state.name] if len(runs) > 1 else []
-        sources = _sources(args, model, answer)
+        sources = _sources(args, own, model, answer)
         for once in ONCE if number else ():  # these do not depend on the state: once, no label
             sources.pop(once, None)
         if not model.scene.screws:
@@ -326,7 +343,8 @@ def _one(args, module):
         for source, work in sources.items():
             states = [] if source in ONCE else state
             try:
-                found += [dict(source=source, states=states, what=line) for line in work()]
+                found += [dict(source=source, states=states, what=line, check=check)
+                          for line, check in work()]
             except Refusal as refusal:
                 skipped.append(f"{source}{_label(states)} ({refusal.record['reason']})")
     if answer:
@@ -340,11 +358,12 @@ def _one(args, module):
 
 
 def _merged(found):
-    """One row per source and finding, with every state it was found in."""
-    states = {}
+    """One row per source and finding, with every state it was found in; its check is the first's."""
+    rows = {}
     for row in found:
-        states.setdefault((row["source"], row["what"]), []).extend(row["states"])
-    return [dict(source=source, states=names, what=what) for (source, what), names in states.items()]
+        one = rows.setdefault((row["source"], row["what"]), dict(row, states=[]))
+        one["states"] += row["states"]
+    return [{key: value for key, value in row.items() if value or key != "check"} for row in rows.values()]
 
 
 def _label(names):

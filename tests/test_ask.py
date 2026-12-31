@@ -524,7 +524,8 @@ def load():
         self.assertEqual(code, 3)
         self.assertTrue(lines[0].startswith("overlaps: a / b: "), lines)
         self.assertEqual([line for line in lines if line.startswith("width: ")],
-                         ["width: a is 10 wide at 1, 2, 3", "width: b is 10 wide at 1, 2, 3"])
+                         ["width: a is 10 wide at 1, 2, 3 \u2192 " + f"agent3d run --project {folder} width",
+                          "width: b is 10 wide at 1, 2, 3 \u2192 " + f"agent3d run --project {folder} width"])
         self.assertIn("ways: unknown a: no straight way out, in the way: b", text)
         self.assertIn("agent3d disassemble", text)
         self.assertIn("screws (none declared)", lines[-1])

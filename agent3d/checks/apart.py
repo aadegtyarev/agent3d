@@ -71,11 +71,15 @@ def answer(scene, state, groups, *, requested=(), kept=None, whole=True, workers
     return record
 
 
-def disassemble(scene, state, groups, *, requested=(), workers=WORKERS, timeout=None):
-    """(the steps in order, what blocks the bodies that are left, the knots).
-    requested is (name, group, operation) of the paths of the project."""
-    return _taken(in_state(scene, state), state, groups, requested, None, True,
-                  workers=workers, timeout=timeout)[1:4]
+def disassemble(scene, state, groups, *, requested=(), workers=WORKERS, timeout=None, whole=False):
+    """(the steps in order, what blocks the bodies that are left, the knots); of a whole
+    product also, as a fourth, what nothing holds. requested is (name, group, operation) of
+    the paths of the project."""
+    scene = in_state(scene, state)
+    order, steps, stuck, found, pairs, paths = _taken(
+        scene, state, groups, requested, None, True, workers=workers, timeout=timeout)
+    kept = (steps, stuck, found)
+    return (*kept, _not_held(scene, state, order, groups, pairs, paths)) if whole else kept
 
 
 def _taken(scene, state, groups, requested, kept, search, **running):

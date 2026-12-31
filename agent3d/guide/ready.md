@@ -8,7 +8,7 @@ uv run agent3d ready --state with_stop    # one state
 uv run agent3d ready --report ready.json  # also the report that `view --show` reads
 ```
 
-While editing ask the question of the change (`overlaps`, `screws`, `thin`, `fit`, `sweep`, `holes`, `near`, `section`: seconds each). Run `ready` once when all the changes of a series are done, by whoever ends it (a sub-agent only when its brief says so), and once more after its lines are fixed; then the work goes to the owner, with what it still finds as a list for the owner to accept in writing or not. Do not run it to see whether a fix worked: check the fix of each line with the question of the line's source (`overlaps`, `screws`, `thin`, `printing`; a way, `held` and `snaps`: `sweep` or `disassemble --state`). A brief for a sub-agent carries these rules, never "ready until clean". A model that is not built and checked this way is not fit to print. `--workers` sets the number of processes (default: cores, at most 8); what bodies meet is [kept between runs](#what-is-remembered), so the second run after a small edit is much quicker.
+While editing ask the question of the change (`overlaps`, `screws`, `thin`, `fit`, `sweep`, `holes`, `near`, `section`: seconds each). Run `ready` once when all the changes of a series are done, by whoever ends it (a sub-agent only when its brief says so), and once more after its lines are fixed; then the work goes to the owner, with what it still finds as a list for the owner to accept in writing or not. Do not run it to see whether a fix worked: each line ends with the command that checks its fix (`→ agent3d overlaps a b`, `thin BODY`, `screws`, `printing --body B`, `disassemble --state S` for a way, `held` and `snaps`, `run NAME` for a plugin; `--model` when the project has several), seconds each; in `--json` it is `check` of the row. A line of a declared way or of a screw's access names none: ask the question of its request. A brief for a sub-agent carries these rules, never "ready until clean". A model that is not built and checked this way is not fit to print. `--workers` sets the number of processes (default: cores, at most 8); what bodies meet is [kept between runs](#what-is-remembered), so the second run after a small edit is much quicker.
 
 ## What it runs
 
@@ -28,11 +28,11 @@ A project with several states is run in each, one with [`MODELS`](model3d.md#sev
 
 ## The answer
 
-**The text** prints only findings, a line each, `source [states]: finding`, and last `not checked:`. A line of `ways` is one fault, not one request that meets it: `[request +N]` is the request it comes from and how many more meet it; `screw s1, s2 / tray` names the screws with the same trouble. Exit 3 when something is found, 0 when not.
+**The text** prints only findings, a line each, `source [states]: finding → check`, and last `not checked:`. A line of `ways` is one fault, not one request that meets it: `[request +N]` is the request it comes from and how many more meet it; `screw s1, s2 / tray` names the screws with the same trouble. Exit 3 when something is found, 0 when not.
 
 **`not checked`** says what the run could not look at: no screws declared, no printed body, no ways declared (`only straight moves were checked`), no `wire:` request (`wires (none declared)`), what was never run or is outdated (`not run: rest (never), …`, from [`checks`](#what-has-not-been-run)); `sizes of N bought bodies with no source (…)` ([below](#sizes-without-a-source)); `gaps short beside the guessed sizes of N bodies, measure them (…)` ([below](#what-to-measure-first)); `N bodies in no state, never asked about`; `N bodies left out of the question of taking apart` (excluded bodies, bodies without `Body`, wires).
 
-**JSON** (`--json`) has `findings` (`source`, `states`, `what`), `not_checked`, and the rows the requests found, one per pair and request, so a program can read them:
+**JSON** (`--json`) has `findings` (`source`, `states`, `what`, `check`), `not_checked`, and the rows the requests found, one per pair and request, so a program can read them:
 
 | Key | Meaning |
 |---|---|

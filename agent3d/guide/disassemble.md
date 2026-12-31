@@ -9,6 +9,7 @@ uv run agent3d disassemble --state closed
 How the product in this state comes apart by straight moves along the axes, [its own too where it stands tilted](#a-tilted-product). Assembly is the same order reversed. [`ready`](ready.md#does-it-come-apart) asks this by itself; this command answers about any state, every step with its gaps, and it alone also tries, for a body that is held, [a short shift and then out](ready.md#the-moves-it-tries): `ready` calls such a knot `unknown`.
 
 - `verdict` in one line: `everything comes apart`, `stuck: …` or `one body: nothing to take apart`.
+- `not_held`: [parts that nothing holds](ready.md#is-every-part-held) (`bodies`, `leaves`), as `ready` says them; declare the fastening and the row goes.
 - **The biggest body stays to the end** while another can be taken: the others are taken out of it, and assembly begins with it.
 - `steps` in order: what to take (`bodies`), where (`axis`, `stroke_mm`), what must be taken before (`after`). A step's `result` is `clear` or `at_risk`; with the latter `at_risk` names the bodies and the reason: the gap is below the required clearance, or the clearance is unknown (such as an unknown material). Such a pair does not count as an obstacle.
 - `knots`: what holds the rest, as [`ready`](ready.md#does-it-come-apart) names it: `bodies`, `axis` with the fewest obstacles, `pairs` (who is in the way and why). They are not moves: nothing is taken "through" them in `steps`.
