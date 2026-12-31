@@ -4,6 +4,12 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up.
 
+## 31.12.2026: ready across states, thin at the limit
+
+- `screws` and `ready` measure a screw only in a state where it and every body it goes through and into are in place (a state that drops a nut no longer stops `ready`).
+- `ready` gives a finding of several states once, with them: `thin [assembled, open +3]: …`; `ways` and `printing` lines carry no state.
+- `thin` no longer counts a wall drawn exactly at the limit (0.8 mm by default) as thinner than it.
+
 ## 30.12.2026: strength, hinges, screw forces and inertia
 
 - `strength`: `Joint(a, kind="hinge", at=(point on the axis, r), axis=(x, y, z))` is a support that does not hold the turn about its axis (a wheel on its sleeves); no `b`.

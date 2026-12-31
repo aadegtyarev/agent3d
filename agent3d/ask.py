@@ -67,6 +67,8 @@ MISSED_MM = 0.3
 """a hole this far off the axis of a screw is not the hole of that screw"""
 PARALLEL = 0.9
 """cos of the most the far face may lean: a wedge, taper or chamfer edge is not a wall"""
+AT_LIMIT_MM = 0.01
+"""a wall drawn at the limit is not thinner than it, within this"""
 
 
 @dataclass(frozen=True)
@@ -639,7 +641,7 @@ def _walls(part, under):
     hit, at, ignore, cell = vtk.mutable(0.0), [0.0] * 3, [0.0] * 3, vtk.mutable(0)
     for number, (point, way) in enumerate(zip(points, inward)):
         start = point + way * 1e-3
-        if seen.IntersectWithLine(start, start + way * under, 1e-6, hit, at, ignore,
+        if seen.IntersectWithLine(start, point + way * (under - AT_LIMIT_MM), 1e-6, hit, at, ignore,
                                   vtk.mutable(0), cell) and hit.get() * under > NOISE_MM \
                 and normals[cell.get()] @ way > PARALLEL:
             found.append(number)
