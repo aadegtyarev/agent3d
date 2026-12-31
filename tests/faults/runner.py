@@ -122,13 +122,13 @@ def confirmed(case, side, answer):
                              timeout=300)
     found = json.loads(run.stdout)
     assert [row["result"] for row in found["wires"]] == ["clear"], found["wires"]
-    return {("check", row["request"]) for row in found.get("requests", [])
+    return {("confirmed", row["request"]) for row in found.get("requests", [])
             if "lead" in row.get("bodies", ())}
 
 
 def call(case, side, verb, *more):
     """The answer of a command on one side of a case, as JSON."""
-    args = [one for one in case.args if one != NO_APART] if verb != "overlaps" else []
+    args = [one for one in case.args if one != NO_APART]
     command = [sys.executable, "-c", "from agent3d.cli import main; raise SystemExit(main())", verb,
                "--project", str(FOLDER), "--model", f"{case.name}.{side}", "--json", *args, *more]
     if verb in ("ready", "disassemble", "picture", "strength"):

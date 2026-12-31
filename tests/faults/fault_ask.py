@@ -126,6 +126,14 @@ def cup_in_case(lip, held=True):
                    pairs=(Pair("cup", "case", "held", "its weight"),) if held else ())
 
 
+def clipped_core(why):
+    """A core in a case, held by a clip that the order takes by hand 0.6 mm deep: the why gives
+    the depth, or does not."""
+    case = cad.box(0, 40, 0, 30, 0, 20) - cad.box(2, 38, 2, 28, 2, 30) + cad.box(2, 3, 2, 28, 15, 16)
+    return product([solid("case", case), solid("core", cad.box(2.4, 37.6, 2.4, 27.6, 2, 12))],
+                   pairs=(Pair("core", "case", "snaps", why),))
+
+
 def cup_held_by(declared):
     return cup_in_case(0, bool(declared))
 
@@ -158,7 +166,8 @@ CASES = [
     Case("angle_under_load", "run", angle_of, 4, 3, ("found",),
          args=("stress", "angle", "--at", "Y=30", "--force", "100", "--arm", "20", "--dir", "X",
                "--allowed", "8")),
-    Case("ready_apart", "ready", cup_in_case, 0, 1, ("ways",)),
+    Case("ready_apart", "ready", cup_in_case, 0, 2, ("ways",)),
+    Case("ready_snaps", "ready", clipped_core, "a clip, 0.6 mm", "a clip", ("snaps",)),
     Case("ready_held", "ready", cup_held_by, 1, 0, ("held",)),
     Case("ready_screwdriver", "ready", shelf_over_screw, 80, 15, ("ways",)),
     Case("case_wall_hot", "run", case_of, 80, 40, ("found",),

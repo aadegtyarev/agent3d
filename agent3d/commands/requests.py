@@ -18,7 +18,8 @@ ORDER = (BLOCKED, UNKNOWN, AT_RISK, CLEAR)
 
 def run(args, module, scene, states, requests):
     """The report of every request but `assembled:` (`overlaps` answers it), with what `ready`
-    says of it: problems, not_held, measure_first, no_source, never_installed, wires, left_out."""
+    says of it: requests (the bad pairs), not_held, snapped, measure_first, no_source, never_installed,
+    declared_bases, wires, unjudged (bodies left out of the question of taking apart)."""
     chosen = {name: one for name, one in requests.items() if not name.startswith(project.ASSEMBLED)}
     file = getattr(module, "__file__", None)  # none: nothing is kept
     current = runner.run(args.project, scene, states, chosen, store=file and Path(file).parent
@@ -29,13 +30,27 @@ def run(args, module, scene, states, requests):
                    declared_bases=declared_bases(scene, *(one["scene"] for one in chosen.values()
                                                           if "scene" in one)))
     results = current["results"]
-    left_out = {key: why for record in results.values() for key, why in record.get("left_out", {}).items()}
     held = {key for record in results.values() for key in apart.unjudged(record)}
-    return dict(problems=_problems(results), **_not_held(results), left_out=left_out,
+    return dict(requests=_problems(results), **_not_held(results), snapped=_snapped(results),
                 unjudged=sorted(held), measure_first=current["measure_first"],
                 no_source=current["no_source"], never_installed=never_installed(scene, states),
+                declared_bases=current["declared_bases"], ways_declared=any(
+                    not name.startswith((project.APART, "screw:", "wire:")) for name in chosen),
                 wires=[record["wire"] for _, record in sorted(results.items()) if "wire" in record],
                 report=current)
+
+
+def _snapped(records):
+    """The snaps that the order takes by hand, one row per pair, of the request where it is
+    deepest: how far one of the two must give is for the developer to judge."""
+    found = {}
+    for name, record in records.items():
+        for step in record.get("steps", ()):
+            for row in step.get("snapped", ()):
+                pair = tuple(sorted(row["bodies"]))
+                if pair not in found or (row.get("depth_mm") or 0) > (found[pair]["depth_mm"] or 0):
+                    found[pair] = dict(request=name, **row)
+    return list(found.values())
 
 
 def _not_held(records):

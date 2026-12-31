@@ -72,9 +72,10 @@ def post_by_rib(depth):
 
 
 def glued_sunk(sink):
-    """A tape glued to its base, drawn `sink` into it."""
+    """A tape glued to its base, drawn `sink` into it; a glue line of 0.5 mm in the why does not
+    make an overlap at rest right: only `mated` has that."""
     return product([box("base", 0, 20, 0, 20, 0, 5), box("tape", 0, 20, 0, 20, 5 - sink, 6)],
-                   pairs=(Pair("tape", "base", "glued", "tape"),))
+                   pairs=(Pair("tape", "base", "glued", "tape on a 0.5 mm glue line"),))
 
 
 def walled_in_group(roof):
@@ -325,12 +326,17 @@ def board_from(source):
     return product([box("plate", 0, 20, 0, 20, 0, 2), box("board", 2, 18, 2, 18, 2, 4, bought)])
 
 
-def declared_switch(over):
+def declared_switch(over, why="the switch sits in its bay"):
     """A switch in a tray, meant to touch (`mated`): `over` mm of it are in the
     wall, or that much room beside it with a negative number."""
     tray = cad.box(0, 30, 0, 20, 0, 15) - cad.box(2, 28, 2, 18, 2, 16)
     return product([solid("tray", tray), box("switch", 2 - over, 12 - over, 6, 14, 2, 8)],
-                   mated={("switch", "tray"): "the switch sits in its bay"})
+                   mated={("switch", "tray"): why})
+
+
+def declared_switch_said(over):
+    """The same, and the why says how far it goes in: 0.8 mm."""
+    return declared_switch(over, "the switch presses 0.8 mm into the wall")
 
 
 def lipped_cup(lip):
@@ -390,6 +396,9 @@ CASES = [
          hit("assembled:closed", "blocked", "tape", "base")),
     Case("declared_overlap_named", "requests", declared_switch, -2, 0.8,
          hit("assembled:closed", "blocked", "switch", "tray")),
+    Case("declared_overlap_deeper_than_said", "requests", declared_switch_said, 0.8, 2,
+         hit("assembled:closed", "blocked", "switch", "tray"),
+         args=(NO_APART,)),
     Case("walled_in_group", "requests", walled_in_group, 40, 33,
          hit("apart:closed", "unknown", "core", "shell")),
     Case("accepted_gap_narrower", "requests", accepted_gap, 0.5, 0.3,

@@ -171,7 +171,8 @@ def _pairs(model, names, reach=0.0):
 
 def overlaps(model, *names):
     """The pairs that overlap where they stand: rows with a, b, mm3, depth_mm, at, clears,
-    declared (why the model says so, else None) and unknown (what could not be told); the
+    kind and why (what the model declares of the pair: glued, slides, snaps or mated, and why;
+    else None), declared (both as one string) and unknown (what could not be told); the
     undeclared first, the largest first."""
     wanted = set(select(model.bodies, names, "body"))
     with _kept(model):
@@ -189,7 +190,8 @@ def _overlap(model, found):
     pair (a is None), is a row with mm3 None and unknown: what is not known."""
     a, b = found["bodies"] or (None, None)
     if "overlap_mm3" not in found:
-        return dict(a=a, b=b, mm3=None, declared=None, unknown=found.get("reason", "?"))
+        return dict(a=a, b=b, mm3=None, kind=None, why=None, declared=None,
+                    unknown=found.get("reason", "?"))
     one, other = model.bodies[a], model.bodies[b]
     fix = probe.clears(one, other, LEAST_MM3)
     move = fix and f"move {fix['body']} {fix['axis']} {fix['mm']} mm"
@@ -197,11 +199,11 @@ def _overlap(model, found):
         small, big = (one, other) if one.id == fix["body"] else (other, one)
         middle = probe.centred(small, big, fix["axis"], fix["mm"], LEAST_MM3)
         move += "" if middle is None else f" ({middle} centres)"
-    meant = (found.get("declared") or "mated") if "why" in found else None
+    kind = (found.get("declared") or "mated") if "why" in found else None
     return dict(a=one.id, b=other.id, mm3=round(found["overlap_mm3"], 2),
                 depth_mm=probe.rest_depth(one, other), at=found["at"],
-                clears=move,
-                declared=meant and f"{meant}: {found['why']}")
+                clears=move, kind=kind, why=found.get("why"),
+                declared=kind and f"{kind}: {found['why']}")
 
 
 def _meets(one, other, way, mm, from_mm):

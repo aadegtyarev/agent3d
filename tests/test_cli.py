@@ -32,7 +32,7 @@ class CommandLine(unittest.TestCase):
                          [("blocked", ["tab", "stop"], {"overlap_mm3": 4.0, "at": [4.5, 5.5, 2.0]}),
                           ("at_risk", ["body", "stop"],
                            {"gap_mm": 1.0, "required_mm": 1.666, "at": [4.5, 4.5, 2.0]})])
-        self.assertIn("gaps short beside the guessed sizes of 1 bodies, measure them (stop)",
+        self.assertIn("gaps short beside the guessed sizes of 1 body, measure them (stop)",
                       out["not_checked"][-1])
 
     def test_without_a_terminal_each_stage_is_said_once(self):
@@ -44,7 +44,7 @@ class CommandLine(unittest.TestCase):
     def test_the_former_command_says_what_to_write(self):
         done = run(command="check")
         self.assertEqual(done.returncode, 2)
-        self.assertIn("check is now ready", json.loads(done.stdout)["reason"])
+        self.assertIn("check is gone", json.loads(done.stdout)["reason"])
 
     def test_a_state_is_taken_apart_and_an_unknown_one_is_reported(self):
         out = json.loads(run("--state", "with_stop", command="disassemble").stdout)

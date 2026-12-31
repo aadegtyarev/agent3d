@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 
 import agent3d
-from agent3d import ask, cli
+from agent3d import ask, cli, fastening
 
 MODEL = """
 from agent3d import *
@@ -468,6 +468,28 @@ class Run(unittest.TestCase):
         self.assertEqual(say("run", "--project", str(folder), "nope", "--json")[0], 1)
 
 
+class Accepted(unittest.TestCase):
+    """What a declared overlap at rest may say for itself: only a mated pair, by a length."""
+
+    def test_a_why_gives_a_length_with_either_decimal_mark(self):
+        from agent3d.commands.ready import _meant
+        self.assertTrue(_meant("presses 0,8 mm into the wall", 0.8))
+        self.assertTrue(_meant("presses 0.8 mm, or 1.5 mm", 1.5))
+        self.assertFalse(_meant("presses 0.8 mm", 2.0))
+        self.assertFalse(_meant("sits in its bay", 0.1))
+        self.assertFalse(_meant("presses 0.8 mm", None))
+
+    def test_only_a_mated_pair_or_a_thread_may_overlap_at_rest(self):
+        from agent3d.commands.ready import _accepted
+        row = lambda kind, why, depth=0.5: dict(kind=kind, why=why, depth_mm=depth)
+        self.assertTrue(_accepted(row("mated", "0.5 mm of play")))
+        self.assertTrue(_accepted(row("mated", fastening.THREAD, 9)))
+        self.assertFalse(_accepted(row("mated", "no length", 9)))
+        self.assertFalse(_accepted(row("glued", "0.5 mm of glue")))
+        self.assertFalse(_accepted(row("snaps", fastening.THREAD)))
+        self.assertFalse(_accepted(row(None, None)))
+
+
 class Ready(unittest.TestCase):
     def test_it_prints_findings_by_source_and_what_it_did_not_check(self):
         folder = with_checks(self, SNAP, "width.py", "clean.py")
@@ -486,7 +508,7 @@ class Ready(unittest.TestCase):
         text = say("ready", "--project", str(model_file(self, APART_LOOSE)))[1]
         self.assertIn("held: b: leaves by", text)
         self.assertIn('Pair(part, to, "held", why)', text)
-        self.assertIn("sizes of 1 bought bodies with no source (b)", text.splitlines()[-1])
+        self.assertIn("sizes of 1 bought body with no source (b)", text.splitlines()[-1])
         held = APART_LOOSE.replace("PAIRS = ()", 'PAIRS = (Pair("b", "a", "held", "a latch"), Pair("c", "a", "held", "a latch"))')
         self.assertNotIn("held:", say("ready", "--project", str(model_file(self, held)))[1])
 
