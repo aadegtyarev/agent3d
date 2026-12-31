@@ -6,6 +6,7 @@ the second one came from the cache.
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import os
+import pickle
 import subprocess
 import sys
 import tempfile
@@ -357,6 +358,47 @@ class Cache(unittest.TestCase):
         out = build({"a": module.part, "b": module.helper},
                     cache=self.root / "cache", workers=2)
         self.assertEqual((out["a"][:3], out["b"]), ((1, 2, 6), 1))
+
+
+class Measures(unittest.TestCase):
+    """The version and bounds of a cached shape come from its file, not measured again (#49)."""
+
+    def test_a_cached_shape_is_not_measured_again(self):
+        from unittest import mock
+
+        from build123d import Box
+
+        from agent3d import cad
+
+        def parts():
+            return {"a": Box(10, 20, 30), "b": [Box(1, 2, 3)]}
+
+        with tempfile.TemporaryDirectory() as folder:
+            first = build({"p": parts}, cache=folder)["p"]
+            known = cad.measures(first["a"]), cad.measures(first["b"][0])
+            cad._KNOWN.clear()
+            with mock.patch.object(cad, "version", side_effect=AssertionError("measured")), \
+                    mock.patch.object(cad, "bounds", side_effect=AssertionError("measured")):
+                again = build({"p": parts}, cache=folder)["p"]
+                self.assertEqual(known, (cad.measures(again["a"]), cad.measures(again["b"][0])))
+            self.assertEqual(known[0], (cad.version(again["a"]), cad.bounds(again["a"])))
+
+    def test_a_file_that_does_not_match_is_built_again(self):
+        from build123d import Box
+
+        calls = []
+
+        def parts():
+            calls.append(1)
+            return {"a": Box(1, 1, 1)}
+
+        with tempfile.TemporaryDirectory() as folder:
+            build({"p": parts}, cache=folder)
+            (file,) = Path(folder).glob("p.*.pkl")
+            file.write_bytes(pickle.dumps((pickle.dumps(parts()), [])))  # no measures for the shape
+            calls.clear()
+            build({"p": parts}, cache=folder)
+            self.assertEqual(calls, [1])
 
 
 if __name__ == "__main__":

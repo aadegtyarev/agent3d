@@ -40,7 +40,7 @@ def build(parts, *, cache=None, workers=None):
                   "the cache of parts)", file=sys.stderr)
     for name, file in files.items():
         try:
-            results[name] = pickle.loads(file.read_bytes())
+            results[name] = _read(file.read_bytes())
         except Exception:  # absent or unreadable: built again
             pass
     todo = {name: function for name, function in parts.items() if name not in results}
@@ -69,10 +69,38 @@ def _store(file, result):
     result as a later run will read it: a solid fresh from the kernel may not
     have the version that the same solid has from the file."""
     file.parent.mkdir(parents=True, exist_ok=True)
+    data = pickle.dumps(result)
+    result = pickle.loads(data)
+    data = pickle.dumps((data, [_cad().measures(shape) for shape in _shapes(result)]))
     with tempfile.NamedTemporaryFile(dir=file.parent, delete=False) as temporary:
-        temporary.write(data := pickle.dumps(result))
+        temporary.write(data)
     os.replace(temporary.name, file)
     for old in file.parent.glob(f"{file.name.split('.')[0]}.*.pkl"):
         if old != file:
             old.unlink(missing_ok=True)
-    return pickle.loads(data)
+    return result
+
+
+def _read(data):
+    """A result from its file, the measures of its shapes known again: measuring
+    a hundred solids takes longer than reading them."""
+    data, kept = pickle.loads(data)
+    result = pickle.loads(data)
+    for shape, measures in zip(_shapes(result), kept, strict=True):
+        _cad().remember(shape, measures)
+    return result
+
+
+def _shapes(thing):
+    """The CAD shapes in a result, in a fixed order: in dicts, lists and tuples."""
+    if isinstance(thing, dict):
+        yield from (shape for value in thing.values() for shape in _shapes(value))
+    elif isinstance(thing, (list, tuple)):
+        yield from (shape for value in thing for shape in _shapes(value))
+    elif hasattr(thing, "wrapped") and hasattr(thing, "solids"):
+        yield thing
+
+
+def _cad():
+    from . import cad  # only a result with shapes needs the CAD kernel
+    return cad
