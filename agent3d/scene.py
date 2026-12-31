@@ -9,8 +9,6 @@ installed but not obstacles, and why the rest are absent.
 import math
 from dataclasses import dataclass, field, replace
 
-import numpy as np
-
 from .boxes import is_number, nearest_axis, unit
 
 MADE = ("printed", "bought", "machined", "virtual")
@@ -489,6 +487,8 @@ def series(*curves):
     """The force curve of springs one behind another, each ((mm, N), …) as in
     Soft(force=): at every force the travels add up, a plateau counts for all
     its length, and a spring at the end of its curve gives no more."""
+    import numpy as np  # not at the top: a project's model3d.py imports this module and stays light
+
     def travel(curve, forces, side):
         mm, n = np.array(curve, float).T
         i = np.searchsorted(n, forces, side) - 1  # the last point below (or at) the force
