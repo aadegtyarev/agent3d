@@ -179,27 +179,44 @@ def ready(args):
     are not declared to (or cannot be told), the ways the project declares and the access of
     the screwdriver to each screw (what `check` says of them), screws, thin walls, what the
     printer will not print (`printing`) and every plugin of the project (`run`). A project
-    with several states is run in each. It prints only findings, a line each,
-    `source: finding`; the last line says what was not checked (nothing declared to check).
+    with several states is run in each; a finding of several states is given once, with
+    them. It prints only findings, a line each, `source [states]: finding`; the last line
+    says what was not checked (nothing declared to check).
     Exit 3 when something is found, 0 when not. It takes a minute or more on a large model;
     one question at a time is quicker."""
     runs = _models(args)
     found, skipped = [], []
     for number, (own, model) in enumerate(runs):
-        label = f" [{model.state.name}]" if len(runs) > 1 else ""
+        state = [model.state.name] if len(runs) > 1 else []
         sources = _sources(args, model)
-        if number:  # the ways and the printing do not depend on the state: once
+        if number:  # the ways and the printing do not depend on the state: once, with no label
             sources.pop("ways"), sources.pop("printing")
         if not model.scene.screws:
             sources.pop("screws"), skipped.append("screws (none declared)")
         for source, work in sources.items():
+            states = [] if source in ("ways", "printing") else state
             try:
-                found += [dict(source=source + label, what=line) for line in work()]
+                found += [dict(source=source, states=states, what=line) for line in work()]
             except Refusal as refusal:
-                skipped.append(f"{source}{label} ({refusal.record['reason']})")
+                skipped.append(f"{source}{_label(states)} ({refusal.record['reason']})")
     skipped = list(dict.fromkeys(skipped))
+    found = _merged(found)
     args.brief = lambda record: "\n".join(
-        [*(f"{row['source']}: {row['what']}" for row in record["findings"]),
+        [*(f"{row['source']}{_label(row['states'])}: {row['what']}" for row in record["findings"]),
          *([] if record["findings"] else ["nothing found"]),
          *([f"not checked: {', '.join(record['not_checked'])}"] if record["not_checked"] else [])])
     return {"findings": found, "not_checked": skipped}, FOUND if found else 0
+
+
+def _merged(found):
+    """One row per source and finding, with every state it was found in."""
+    states = {}
+    for row in found:
+        states.setdefault((row["source"], row["what"]), []).extend(row["states"])
+    return [dict(source=source, states=names, what=what) for (source, what), names in states.items()]
+
+
+def _label(names):
+    """ [a, b, c +2]: the states of a finding, the first three by name."""
+    more = f" +{len(names) - 3}" if len(names) > 3 else ""
+    return f" [{', '.join(names[:3])}{more}]" if names else ""

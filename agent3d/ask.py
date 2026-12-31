@@ -487,13 +487,16 @@ def _hole(shape, group, near):
 
 
 def screws(model):
-    """Every Screw the model declares: rows with screw, into, engaged_mm (thread in the hole),
+    """Every Screw that stands in the state with the bodies it goes through and into: rows
+    with screw, into, engaged_mm (thread in the hole),
     tip_mm (free depth left under the tip, negative: how far it is in solid material, None:
     open through), wall_mm (the thinnest wall of the body round the thread, none: 2 mm or
     more, or not measured) and faults (what is wrong, with what was measured: a hole that is too deep or
     too narrow, a hole off the axis, a head that does not rest); the screws with faults first."""
     rows, surfaces = [], {}
     for screw in model.scene.screws:
+        if screw.id in model.state.absent or not {screw.into, *screw.through} <= model.bodies.keys():
+            continue
         bad = fastening.faults(model.scene, screw, fastening.screw_part(cad, screw))
         engaged, tip, met = _engaged(model, screw)
         faults = [_measured(model, screw, body, why) for body, why in bad]

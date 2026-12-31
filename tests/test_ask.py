@@ -531,6 +531,14 @@ def load():
              cad.solid("shelf", cad.box(-5, 25, -5, 25, 15, 17)))
     return Scene("t", parts, screws=SCREWS), {"s": State("s", tuple(p.id for p in parts))}, {}
 """
+# The same screw and a fin 0.5 mm thick; on the bench the block is absent and the screw, not
+# named, stays.
+SCREW_STATES = ACCESS.replace(
+    'cad.box(-5, 25, -5, 25, 15, 17)))', 'cad.box(-5, 25, -5, 25, 15, 17)), '
+    'cad.solid("fin", cad.box(40, 60, 0, 20, 0, 0.5)))').replace(
+    '{"s": State("s", tuple(p.id for p in parts))}',
+    '{"s": State("s", tuple(p.id for p in parts)), "bench": State("bench", ("plate", "fin"), '
+    'absent={"block": "on the shelf", "shelf": "not used"})}')
 # An M3 x 12 screw through a 3 mm lid into a 5 mm heat-set insert in a boss: the tip goes 4 mm
 # into the boss under the insert.
 INSERT = """
@@ -638,6 +646,17 @@ class Several(unittest.TestCase):
         self.assertEqual(code, 0, text)
         self.assertIn("nothing found", text)
         self.assertLessEqual(say("ready", "--project", folder)[1].count("printing"), 1)
+
+    def test_a_screw_is_measured_where_its_bodies_stand_and_a_finding_of_two_states_is_one_line(self):
+        two = SCREW_STATES.replace("length_mm=8", "length_mm=11")
+        self.assertEqual(ask.screws(agent3d.load(model_file(self, two), state="bench")), [])
+        code, text = say("ready", "--project", str(model_file(self, two)))
+        self.assertEqual(code, 3, text)
+        self.assertIn("screws [s]: s: hole 6 mm deep; the tip goes 2 mm past it", text)
+        self.assertNotIn("screws [bench]", text)
+        self.assertEqual(text.count("fin: wall"), 1, text)
+        self.assertIn("thin [bench, s]: fin: wall 0.5 mm", text)
+        self.assertIn("not checked: printing (no body", text)
 
 
 class Access(unittest.TestCase):
