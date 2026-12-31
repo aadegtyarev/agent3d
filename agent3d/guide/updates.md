@@ -4,6 +4,10 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up.
 
+## 31.12.2026: printing a body made of a mesh
+
+- `printing` and what uses it no longer hangs on a body read from an STL with `Mesher` (a face per triangle): ten bodies of about 10 000 triangles took more than 10 minutes; now the check takes about 30 s once the model is built.
+
 ## 31.12.2026: `check` is gone, `ready` is the gate
 
 - **`agent3d check` is removed; run `agent3d ready`.** Questions after each edit (`overlaps`, `screws`, `thin`, `fit`, `sweep`: seconds), `ready` once the changes are done and again after the fixes (minutes). Update the block of the project's `AGENTS.md` from [the guide](../project-guide.md#the-block-for-a-projects-agentsmd) and replace `uv run agent3d check` in docstrings and scripts.

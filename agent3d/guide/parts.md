@@ -71,3 +71,5 @@ def screw():
 **Parts shared by several projects** go into a separate repository as an ordinary Python package with the same kind of functions, added with `uv add "name @ git+address"`. The cache notices a new revision of the package even if the version number is the same. Take the size of a bought part from the maker's documentation or a measurement, and name the source in the function's description.
 
 **A model from another CAD**, or yours finished there by an engineer: [the shape comes from its STEP file](export.md#after-the-hand-over).
+
+**A body from a mesh** (an STL, a scan, a sculpt): `Mesher().read(path)[0]` of build123d makes a solid with a CAD face per triangle. Reading takes longer than the triangles grow: 39 000 in about 30 s, 440 000 not in 15 minutes; every check slows with the faces too. Above some tens of thousands of triangles simplify the mesh first, `manifold3d.Manifold(manifold3d.Mesh(vertices, triangles)).simplify(0.05)` (within 0.05 mm), and let [`build`](#the-cache-of-parts) keep the result.
