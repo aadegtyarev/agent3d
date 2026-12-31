@@ -38,6 +38,12 @@
 - A bought body with `mass_g` and no elastic data, joined to the group, no longer makes the group `unknown` (no material) in a case with an inertial load: it is a stiff block that carries its mass into its joints and is not judged (`inertia.blocks`). A body with `mass_g` that no joint holds to the ground is named in `inertia.no_joint` and in `no_joint` of the answer.
 - `Load(case, accel_g=(...), free=True)`: a free body. The tool finds the angular acceleration about the centre of mass at which the push of the supports (through the centroid of their patches) has no moment (the loads of the case are balanced too; a hinge or stop to the ground in such a case is refused), and reports it in `inertia` (`angular_rad_s2`, `about`, `free_body`). Use it for a drop instead of the supports' clamp: the stress far from the supports falls.
 
+## 31.12.2026: `drop` with a tilt and a turn, radial softness, `series`
+
+- `Drop(…, tilt_deg=30, spin_rad_s=0)`: besides the falls without turning, `drop` simulates in time the landing of the whole assembly from each rest position tilted up to `tilt_deg`, and puts the worst in `landings` with the field at the peak for `Load(case, **row["load"])` ([drop](drop.md#landings-with-a-tilt-and-a-turn)). It needs the masses and a `force` of every soft body, else `unknown` with the reason. Left out, the answer is as before.
+- `Soft(bodies, radial="+Y", force=…)`: a wheel on a ring spring gives in any direction across its axle, not only within 45° of one axis (instead of `axis`). Answers of a project with `axis` do not change.
+- `from agent3d import series`: `Soft(…, force=series(curve_a, curve_b))` joins springs one behind another (a cap at the end of the travel of a spring); until now the first one used up ended the fall.
+
 ## 31.12.2026: printing a body made of a mesh
 
 - `printing` and what uses it no longer hangs on a body read from an STL with `Mesher` (a face per triangle): ten bodies of about 10 000 triangles took more than 10 minutes; now the check takes about 30 s once the model is built.

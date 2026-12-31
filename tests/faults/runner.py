@@ -64,6 +64,8 @@ def findings(command, answer):
             return {("push", "tips")}
         down = answer["positions"][answer["from"]["-Z"]]["down"]
         return set() if down[2] < -0.999 else {("tips",)}
+    if command == "drop":
+        return {("short",)} if answer["result"] == "short" else set()
     if command == "disassemble":
         found = {("stuck", body) for body in answer["stuck"]}
         for step in answer["steps"]:

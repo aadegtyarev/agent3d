@@ -22,7 +22,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from . import rest
+from . import landing, rest
 from .printing import fill
 from .sight import vector
 
@@ -33,6 +33,7 @@ GRID = 20000  # directions for the share that is short, and for the force curves
 _CIRCLE = 18000  # directions on the edge of the cone of a sprung group
 _STEP_DEG = 0.05  # between directions on the edge of the cone of a wall
 _APART_DEG, _ROWS = 30, 10
+_LANDINGS = 5
 
 
 class Spring(NamedTuple):
@@ -42,6 +43,8 @@ class Spring(NamedTuple):
     """how far they give; None: squashed to nothing"""
     axis: np.ndarray
     """of a sprung group, else None"""
+    radial: bool
+    """the group gives across the axis, in any direction, not along it"""
     curve: np.ndarray
     """rows (mm, N) from 0 mm, or None"""
     wall: float
@@ -60,11 +63,22 @@ def springs(drop):
             travel = curve[-1, 0]
         if soft.travel_mm is not None:
             travel = soft.travel_mm
-        if soft.axis is not None:
-            found.append(Spring(tuple(soft.bodies), travel, vector(soft.axis), curve, 0))
+        if (way := soft.axis if soft.radial is None else soft.radial) is not None:
+            found.append(Spring(tuple(soft.bodies), travel, vector(way), soft.radial is not None,
+                                curve, 0))
         else:
-            found += [Spring((one,), travel, None, curve, soft.wall_mm) for one in soft.bodies]
+            found += [Spring((one,), travel, None, False, curve, soft.wall_mm)
+                      for one in soft.bodies]
     return found
+
+
+def _reach(spring):
+    """(low, high): the box of the offsets of a sprung group over its travel."""
+    if spring.radial:
+        wide = spring.travel * np.sqrt(1 - spring.axis ** 2)
+        return -wide, wide
+    way = spring.travel * spring.axis
+    return np.minimum(way, 0), np.maximum(way, 0)
 
 
 def _supports(cloud, directions):
@@ -73,11 +87,13 @@ def _supports(cloud, directions):
 
 
 def _angle_cos(spring, directions):
-    """cos of the angle between the floor's push and the axis; 0 where it does
-    not give way."""
+    """cos of the angle between the floor's push and the axis (of a radial group:
+    the plane across it); 0 where it does not give way."""
     if spring.axis is None:
         return np.ones(len(directions))
     cos = -directions @ spring.axis
+    if spring.radial:
+        cos = np.sqrt(np.clip(1 - cos * cos, 0, 1))
     return np.where(cos >= math.cos(math.radians(YIELD_DEG)), cos, 0.0)
 
 
@@ -96,17 +112,16 @@ class Stops:
         """(low, high of X - Y, the spring of X, what is mere touching) for every
         walled X and the body Y = key. A sprung Y is swept over its travel, and X
         over that of every sprung group: what carries X is not known."""
-        sweep = spring.travel * spring.axis if spring and spring.axis is not None else 0
-        points = np.vstack([self.clouds[key], self.clouds[key] + sweep])
-        rides = np.array([s.travel * s.axis for s in self.springs
-                          if s.axis is not None and s.travel is not None])
-        down, up = ((np.minimum(rides, 0).sum(axis=0), np.maximum(rides, 0).sum(axis=0))
-                    if len(rides) else (0, 0))
+        own = _reach(spring) if spring and spring.axis is not None else (0, 0)
+        rides = [_reach(s) for s in self.springs if s.axis is not None and s.travel is not None]
+        down, up = (sum((r[i] for r in rides), 0) for i in (0, 1))
         for other in self.springs:
             if other.wall and (x := other.ids[0]) != key:
                 slack = self.errors[x] + self.errors[key]
-                yield (self.clouds[x].min(axis=0) - points.max(axis=0) - slack + down,
-                       self.clouds[x].max(axis=0) - points.min(axis=0) + slack + up,
+                yield (self.clouds[x].min(axis=0) - (self.clouds[key].max(axis=0) + own[1])
+                       - slack + down,
+                       self.clouds[x].max(axis=0) - (self.clouds[key].min(axis=0) + own[0])
+                       + slack + up,
                        other, slack + rest.TOUCH_MM)
 
     def between(self, key, spring, directions):
@@ -301,7 +316,8 @@ def _critical(stops):
     corners, _, normals = rest._hull(np.vstack(list(stops.clouds.values())))
     normals = np.unique(normals[np.isfinite(normals).all(axis=1)].round(9), axis=0)
     normals /= np.linalg.norm(normals, axis=1, keepdims=True)
-    rims = [_rim(s.axis) for s in stops.springs if s.axis is not None]
+    rims = [_rim(sign * s.axis) for s in stops.springs if s.axis is not None
+            for sign in ((1, -1) if s.radial else (1,))]
     return np.vstack([np.eye(3), -np.eye(3), normals, *rims, *stops.jumps(corners)])
 
 
@@ -334,6 +350,30 @@ def _weigh(parts):
         return None, f"no mass of {', '.join(unknown)}: see agent3d rest"
     total = sum(masses.values())
     return (total, None) if total else (None, "the bodies weigh nothing")
+
+
+def _landings(parts, clouds, stops, positions, drop):
+    """The worst landings with a tilt and a turn (the rows of `landing.land`, judged),
+    or why there are none: {"landings": …} / {"landings_not_known": why}."""
+    found = landing.land(parts, clouds, stops, positions, drop, math.cos(math.radians(YIELD_DEG)))
+    if "rows" not in found:
+        return found
+    rows = []
+    for one in found["rows"]:
+        bad = max(one["g"] / drop.limit_g if drop.limit_g else 0,
+                  1 + 1e-3 if one["hard"] or one["bottoms_out"] else 0)
+        rows.append(dict(one, result="short" if bad > 1 + 1e-6 else "enough",
+                         toward=_round(one["toward"]), down=_round(one["down"]),
+                         g=round(one["g"], 1), g_far=round(one["g_far"], 1),
+                         load=dict(accel_g=_round(one["load"]["accel_g"], 1),
+                                   angular_rad_s2=_round(one["load"]["angular_rad_s2"], 0),
+                                   about=_round(one["load"]["about"], 2)),
+                         soft_mm={k: round(v, 2) for k, v in one["soft_mm"].items()}, _bad=bad))
+    rows.sort(key=lambda one: (-one["_bad"], -one["g"]))
+    cut = sum(bool(r.get("cut_off")) for r in rows)
+    return dict(landings_run=len(rows), landings_short=sum(r["result"] == "short" for r in rows),
+                **({"landings_cut_off": cut} if cut else {}),
+                landings=[{k: v for k, v in one.items() if k != "_bad"} for one in rows[:_LANDINGS]])
 
 
 def answer(parts, drop):
@@ -370,6 +410,14 @@ def answer(parts, drop):
     if record["result"] == "unknown":
         record["why"] = ("the travel is enough, but g is not known: give force to every soft "
                          "body and the masses, or efficiency")
+    if drop.tilt_deg is not None:
+        record.update(_landings(parts, clouds, stops, positions, drop) if mass
+                      else dict(landings_not_known=why))
+        if record.get("landings_short") and record["result"] != "short":
+            record["result"] = "short"
+        elif "landings_not_known" in record and record["result"] == "enough":
+            record["result"] = "unknown"
+            record["why"] = f"the landings could not be run: {record['landings_not_known']}"
     if fall.curved:
         record["curved_mm"] = round(fall.curved, 3)
     return record

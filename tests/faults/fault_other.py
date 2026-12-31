@@ -1,10 +1,11 @@
-"""sight, stack, rest, disassemble, heat, strength, printing."""
+"""sight, stack, rest, drop, disassemble, heat, strength, printing."""
 import math
 from dataclasses import replace
 
 from build123d import Polyline, Pos, extrude, make_face
 
-from agent3d import FOR_GOOD, Body, Chain, Cooling, Enclosure, Joint, Load, PrintSettings, Scene, Sight, State
+from agent3d import (FOR_GOOD, Body, Chain, Cooling, Drop, Enclosure, Instance, Joint, Load, PrintSettings, Scene, Sight, Soft,
+                     State, series)
 from agent3d.scene import Pair
 
 from fault_base import BOUGHT, Case, PRINTED, UP, box, cad, hit, move, product, solid
@@ -487,7 +488,42 @@ def printed_instruction(gap):
                    pairs=(Pair("block", "tray", "held", "its weight"),))
 
 
+def wheel_on_a_ring(way, curve=((0, 0), (8, 600))):
+    """A hub of 30 x 12 x 35 between two soft plates on its sides, the axle along Y. Asked: 5 mm of
+    soft travel whichever way it falls."""
+    hub = Instance("hub", (-15, 15, -6, 6, -35, 0), body=Body(mass_g=300))
+    plates = [Instance(f"plate{n}", (-15, 15, *y, -35, 0), body=Body(mass_g=5))
+              for n, y in enumerate(((6, 14), (-14, -6)))]
+    soft = (Soft(("hub",), force=curve, **way), Soft(("plate0", "plate1"), travel_mm=9))
+    return product([hub, *plates], drop=Drop(height_mm=700, travel_mm=5, soft=soft))
+
+
+def wheel_across_its_axle(give):
+    """A ring spring (radial) gives in every direction across the axle; a spring along an axis
+    only within 45 degrees of it, the rest is hard."""
+    return wheel_on_a_ring(dict(radial="+Y") if give == "radial" else dict(axis="+Z"))
+
+
+def cap_behind_a_spring(capped):
+    """The same wheel on a ring that gives 4 mm: with a cap behind it (series) 7 mm, enough."""
+    spring, cap = ((0, 0), (4, 600)), ((0, 0), (3, 600))
+    return wheel_on_a_ring(dict(radial="+Y"), series(spring, cap) if capped else spring)
+
+
+def spun_block(spin):
+    """A core of 200 g in a soft block, a landing from 70 cm tilted up to 20 degrees, 480 g allowed:
+    the corner comes faster as the thing turns on (a positive spin tips it further): 121.5 rad/s is the limit, g rises 1.3 per rad/s."""
+    core = Instance("core", (-20, 20, -20, 20, -20, 20), body=Body(mass_g=200))
+    shell = Instance("shell", (-30, 30, -30, 30, -30, 30), body=Body(mass_g=20))
+    soft = Soft(("shell",), force=((0, 0), (7, 2000)), wall_mm=3)
+    return product([core, shell], drop=Drop(height_mm=700, travel_mm=5, soft=(soft,), limit_g=480,
+                                            tilt_deg=20, spin_rad_s=spin))
+
+
 CASES = [
+    Case("wheel_across_its_axle", "drop", wheel_across_its_axle, "radial", "axis", ("short",)),
+    Case("cap_behind_the_spring", "drop", cap_behind_a_spring, True, False, ("short",)),
+    Case("landing_with_a_spin", "drop", spun_block, 105, 140, ("short",)),
     Case("assembly_of_a_bad_product", "picture", printed_instruction, 1.0, 0.1,
          ("refused", "not good to print: settle these first"), args=("--assembly",)),
     Case("declared_base_too_close", "requests", short_contact, 0.5, 0.42, hit("off", "at_risk", "rear", "strip")),

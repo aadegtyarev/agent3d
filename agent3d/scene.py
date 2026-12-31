@@ -459,6 +459,9 @@ class Soft:
     """((mm, N), …): the force against how far it has given way"""
     axis: str | tuple = None
     """the way rigid bodies move when they give: a signed axis or a vector"""
+    radial: str | tuple = None
+    """rigid bodies on a ring spring that gives in any direction across this
+    axis (a wheel on a sprung hub); instead of axis"""
     travel_mm: float = None
     """how far they give, then they are hard; None: the last mm of force,
     else squashed to nothing"""
@@ -481,6 +484,38 @@ class Drop:
     """without force: the peak g is taken as height / (efficiency × travel)"""
     state: str = None
     """the state whose bodies are in place; None: the only one, or --state"""
+    tilt_deg: float = None
+    """None: only falls without turning. A number: also landings from each
+    stable rest position tilted 0 to this many degrees, simulated in time"""
+    spin_rad_s: float = 0.0
+    """of a landing: the turn about the horizontal axis that tips it further, at arrival"""
+
+
+def series(*curves):
+    """The force curve of springs one behind another, each ((mm, N), …) as in
+    Soft(force=): at every force the travels add up, a plateau counts for all
+    its length, and a spring at the end of its curve gives no more."""
+    import numpy as np  # not at the top: a project's model3d.py imports this module and stays light
+
+    def travel(curve, forces, side):
+        mm, n = np.array(curve, float).T
+        i = np.searchsorted(n, forces, side) - 1  # the last point below (or at) the force
+        j = np.clip(i, 0, len(n) - 2)
+        part = (forces - n[j]) / np.where(n[j + 1] > n[j], n[j + 1] - n[j], 1)
+        return np.where(i < 0, 0, np.where(i >= len(n) - 1, mm[-1], mm[j] + part * (mm[j + 1] - mm[j])))
+
+    curves = [c if c[0][0] == 0 else ((0, 0), *c) for c in curves]
+    if any(np.diff(np.array(c, float)[:, 1]).min(initial=0) < 0 for c in curves):
+        raise ValueError("series: the force of a curve does not fall")
+    forces = np.unique(np.concatenate([np.array(c, float)[:, 1] for c in curves]))
+    ends = [sum(travel(c, forces, side) for c in curves) for side in ("left", "right")]
+    rows = np.c_[np.stack(ends, 1).ravel(), np.repeat(forces, 2)]
+    keep = np.r_[True, np.abs(np.diff(rows, axis=0)).max(axis=1) > 1e-9]
+    if (np.diff(rows[keep][:, 0]) <= 1e-9).any():
+        raise ValueError("series: one spring is at the end of its curve (hard) before the next "
+                         "starts to give, a step in the force that Soft cannot take: "
+                         "give the curves a common range of force")
+    return tuple((round(float(mm), 6), round(float(n), 6)) for mm, n in rows[keep])
 
 
 PAIRS = ("glued", "slides", "snaps", "accepted", "held")

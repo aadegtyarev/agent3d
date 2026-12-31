@@ -50,20 +50,25 @@ The least travel over **all** directions is found exactly (with `wall_mm` see [w
 | `limit_g` | the largest g allowed; left out: only the travel is judged |
 | `efficiency` | without `force`: peak g is taken as `(height_mm + travel) / (efficiency × travel)`, such as 0.7 for a buckling lattice. It is your assumption: check it on a press |
 | `state` | the state whose bodies are in place; left out: the only one, or `--state` |
+| `tilt_deg` | left out: only falls without turning. A number (0 to 90): also [landings](#landings-with-a-tilt-and-a-turn) from each rest position tilted up to this far |
+| `spin_rad_s` | of a landing: the turn at arrival about the horizontal axis that tips the thing further; 0 |
 
 | Field of `Soft` | Meaning |
 |---|---|
-| `bodies` | IDs. Without `axis` each is squashed by itself; with `axis` they move together |
+| `bodies` | IDs. Without `axis` or `radial` each is squashed by itself; with one of them they move together |
 | `force` | ((mm, N), …): force against how far it has given, straight between the points, from (0, 0) unless a point at 0 mm says otherwise (a preload). Of **one** body; of the whole group with `axis`. The one curve is used from whichever side the body is hit |
 | `travel_mm` | how far it gives, from where the floor first meets it; then it is hard. Left out: the last mm of `force` |
 | `wall_mm` | of a squashed body: the thickness that never squeezes away, such as the wall of a hollow shell. A hard body is reached that much sooner wherever the flattened wall may come between it and the floor; walls add up. See [walls](#walls) |
 | `axis` | of rigid bodies on a spring or a cushion: the way they move when they give, "+Z" or a vector |
+| `radial` | instead of `axis`: rigid bodies on a ring spring that gives in any direction across this axis, "+Y" for a wheel on a sprung hub with its axle along Y |
 
 **Say how far each soft body gives**: `travel_mm`, `force`, or `wall_mm` alone (a hollow shell that collapses until its wall); a `Soft` with none of them is refused. With `wall_mm` alone the rest of its own thickness counts as travel.
 
-Travels in series do not add up: of a tyre on a sprung hub the first one used up ends the fall.
+Travels in series do not add up by themselves: of a tyre on a sprung hub the first one used up ends the fall. Put them in one `Soft` with `force=series(curve_a, curve_b)` (`from agent3d import series`): the curve of springs one behind another, at each force the travels add; a spring at the end of its curve gives no more and the rest go on. Only the project knows that the same force goes through both.
 
 **A sprung group** (a ball in a cup on a cushion) gives only when the floor pushes within 45° of its axis; friction in the guide is neglected. At an angle a between the push and the axis, giving s along the axis lets the floor come s·cos a nearer and takes s of the travel; the force on the floor is F(s) / cos a. Beyond 45° the group is hard. After `travel_mm` it is hard. Whether it hits something while it moves is for `ready`.
+
+**A radial group** (a wheel on a ring spring, `radial="+Y"`) is the same with the plane across that axis instead of the line: at an angle a between the floor's push and that plane it gives along the projection of the push on the plane, the travel s·cos a, the force on the floor F(s) / cos a; beyond 45° from the plane (pushed along the axle) it is hard.
 
 ## Walls
 
@@ -84,11 +89,34 @@ The least travel stays proven on the faces of the hull. The travel jumps where t
 
 The g is of one mass that stops at once: no rate effects of TPU, no parts that lag on their own supports. Weigh and press before you trust it.
 
+## Landings with a tilt and a turn
+
+With `tilt_deg` the answer also has `landings`: the whole assembly as one rigid body (mass, centre of mass and inertia tensor from the bodies, as [`rest`](rest.md) weighs them) lands on the flat floor without friction, simulated in time, from **each stable rest position tilted** 0, ⅓, ⅔ and all of `tilt_deg` toward eight directions, arriving at the speed of the fall with `spin_rad_s` about the horizontal axis that tips it further (a positive spin tips it more). It is followed for **60 ms from the first touch**, whether or not it has left the floor in between: a corner that gives way, then the face that lands; the peak is over the whole run. A second hit after a bounce is not followed; a landing still pushed when the 60 ms end says `cut_off` (and `landings_cut_off` counts them).
+
+- a hard body: its hull corners under the floor push back with a stiff penalty spring. It is "hard", not a number: the g of a hard hit is of its order only, and the landing is `short` anyway;
+- a squashed soft body: its `force` on how far the floor has gone into it, at its deepest corners;
+- a sprung or radial group: as [above](#the-travel), with the travel s = depth / cos a;
+- walls (`wall_mm`) set a hard body back as above, for the way down in the body, read again each time it has turned 2°; a sprung or radial group that has used its travel and then turns out of its 45° stays where it is and is hard there.
+
+A soft body's force acts at the middle of its deepest corners (those within 0.01 mm of the deepest): the energy of a landing then comes back to within a few percent, but a sprung group that tilts while it gives is approximate in its work (up to about 15 % more energy seen on a foot tilted 20° with a hard edge landing on top of it).
+
+It needs the masses and a `force` of **every** soft body (`series` for springs behind each other); otherwise there are no landings and the answer says why (`landings_not_known`, `result` `unknown`): nothing is guessed. A landing is `short` when a hard body touched the floor, a soft one used up its travel, or its g is over `limit_g`; `travel_mm` is judged through the first of these.
+
+| Field of a landing | Meaning |
+|---|---|
+| `rest`, `tilt_deg`, `toward`, `down` | the rest position (as in `worst`), the tilt, the way (model axes) it is tipped to, and the way to the floor at arrival |
+| `g`, `g_far` | the peak force of the floor / weight, and the peak acceleration (without gravity) of the point of the hull farthest from the centre of mass, in g |
+| `hard`, `bottoms_out`, `soft_mm` | the bodies that touched, the soft ones whose travel ran out, the travel each soft one used |
+| `load` | **for `strength`**: `accel_g`, `angular_rad_s2`, `about` at the moment of the largest force, in the axes of the model and the sign of [`Load`](strength.md#inertial-load): `Load("fall", **row["load"])` |
+
+`landings` are the worst five (short ones first, then by g); `landings_run` and `landings_short` count all. The field is what pulls the mass: minus the floor's force over the mass (the weight is in it, add no gravity), minus the angular acceleration, about the centre of mass. The centripetal term (ω²r) is not in `Load` and not in the field.
+
 ## The answer
 
 | Field | Meaning |
 |---|---|
-| `result` | `short`: some direction has less than `travel_mm`, bottoms out or is over `limit_g` (by the bound, the curves or `efficiency`). `unknown`: the travel is enough but `limit_g` is given and no `g` could be computed (`why`, `not_known`). Else `enough` |
+| `result` | `short`: some direction has less than `travel_mm`, bottoms out or is over `limit_g` (by the bound, the curves or `efficiency`), or a [landing](#landings-with-a-tilt-and-a-turn) is short. `unknown`: the travel is enough but `limit_g` is given and no `g` could be computed (`why`, `not_known`), or `tilt_deg` is given and the landings could not be run (`landings_not_known`, also without `limit_g`). Else `enough` |
+| `landings`, `landings_run`, `landings_short`, `landings_cut_off`, `landings_not_known` | only with `tilt_deg`: the worst five landings, how many were run, how many are short, how many ended while still pushed, or why none were run |
 | `least_travel_mm` | over all directions |
 | `short_pct` | share of directions that are short, on a grid of 20000 (about 1.5° apart) |
 | `worst` | rows, the worst first: up to 10 places at least 30° apart, and every stable position of [`rest`](rest.md) (needs the masses), marked by `position` |
@@ -101,4 +129,4 @@ The g with force curves is computed on the hull faces, the grid, the six axes an
 
 ## What it does not prove
 
-Only a flat hard floor and a fall without turning. **A table edge, a step or a pebble reaches deeper** between the soft parts than a floor does: the depth of the layer there is not checked. Not a second hit after a bounce or a tip-over, not the strength of any part, not a soft body bulging sideways or pressing on what is behind it.
+Only a flat hard floor; a fall without turning, and with `tilt_deg` landings on tilted rests. **A table edge, a step or a pebble reaches deeper** between the soft parts than a floor does: the depth of the layer there is not checked. Not a second hit after a bounce or a tip-over, not the strength of any part, not a soft body bulging sideways or pressing on what is behind it.
