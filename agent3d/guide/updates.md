@@ -4,9 +4,12 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up.
 
+## 31.12.2026: printing a body made of a mesh
+
+- `printing` and what uses it no longer hangs on a body read from an STL with `Mesher` (a face per triangle): ten bodies of about 10 000 triangles took more than 10 minutes; now the check takes about 30 s once the model is built.
+
 ## 31.12.2026: `check` is gone, `ready` is the gate
 
-- `printing` (and `ready`, `slice`, `export 3mf`) no longer hangs on a body made of a mesh (an STL read with `Mesher`, a face per triangle): ten bodies of about 10 000 triangles took more than 10 minutes, now about 30 s.
 - **`agent3d check` is removed; run `agent3d ready`.** Questions after each edit (`overlaps`, `screws`, `thin`, `fit`, `sweep`: seconds), `ready` once the changes are done and again after the fixes (minutes). Update the block of the project's `AGENTS.md` from [the guide](../project-guide.md#the-block-for-a-projects-agentsmd) and replace `uv run agent3d check` in docstrings and scripts.
 - `ready` now also runs the `apart:` requests (every part of each state comes out by a straight move; else the line leads to `disassemble --state`), says each part that nothing holds (`held`: draw the fastening or declare `Pair(part, to, "held", why)`) and names in `not checked` the bought bodies with no source of their size, the gaps that wait for a measurement and the bodies in no state.
 - Gone with `check`: `--since`, `--stage`, `--request` of `ready`, the comparison with an earlier report (`changes`), `checked`/`carried_over`, `declared_overlaps` and `snapped` as keys (a declared overlap deeper than its `why` says is a line of `overlaps`), `summary`/`results`/`problems` (now `requests`, `findings`). What bodies meet is still kept in `.cache/`, so a rerun after a small edit is quick.
