@@ -19,6 +19,8 @@ FOLDER = "plugins"
 """next to model3d.py: a file NAME.py with check(model, *args) -> findings"""
 SHIPPED = Path(__file__).parent.parent / "plugins"
 """the plugins of agent3d, the same contract, each with a test"""
+ONCE = ("ways", "held", "printing")
+"""the sources that do not depend on the state"""
 TOOL, PROJECT = "agent3d, tested", "project, not tested"
 
 
@@ -126,21 +128,42 @@ def _thin(model):
             f"{', '.join(f'{v:g}' for v in row['at'])}" for row in ask.thin(model) if made(row["body"])]
 
 
-def _ways(args, model):
-    """What `check` finds on the ways the project declares and the access of the screwdriver to
-    each screw (not the rest of it); a graze under the volume floor of `overlaps` is none."""
+def _check(args):
+    """The answer of `check` on the ways and the apart: requests of the project (what `overlaps`
+    says of the bodies at rest, `assembled:`, is left out)."""
     module = project.open_project(args.project)
     _, _, requests = project.read(module, args.params, args.model)
-    ways = [name for name in requests if not name.startswith((project.ASSEMBLED, project.APART))]
+    ways = [name for name in requests if not name.startswith(project.ASSEMBLED)]
     if not ways:
         raise Refusal(BAD_REQUEST, "no ways declared")
     own = Namespace(**{**vars(args), "request": ways, "stage": None, "report": None,
                        "since": None})
-    problems = [row for row in check.run_model(module, own)[0]["problems"] if not (
+    return check.run_model(module, own)[0]
+
+
+def _ways(answer):
+    """What `check` finds on the ways the project declares, on each state taken apart and on the
+    access of the screwdriver to each screw (not the rest of it); a graze under the volume floor
+    of `overlaps` is none."""
+    return lines_of.lines([row for row in answer["problems"] if not (
         row["request"].startswith("screw:") and (
             row["what"].get("reason") == fastening.NO_HOLE  # `screws` says that
-            or row["what"].get("overlap_mm3", ask.LEAST_MM3) < ask.LEAST_MM3))]
-    return lines_of.lines(problems)
+            or row["what"].get("overlap_mm3", ask.LEAST_MM3) < ask.LEAST_MM3))])
+
+
+def _held(answer):
+    """The parts with a free way that nothing declared holds, a line each."""
+    return [f"{row['model'] + ' ' if row.get('model') else ''}{' + '.join(row['bodies'])}: leaves by "
+            f"{', '.join(row['leaves'])} and nothing declared holds it: draw the fastening or say "
+            'it, Pair(part, to, "held", why)' for row in answer.get("not_held", ())]
+
+
+def _no_source(answer):
+    """The item of `not checked` for the bought bodies with no source of their size."""
+    names = answer.get("no_source", ())
+    more = f" +{len(names) - 3}" if len(names) > 3 else ""
+    return [f"sizes of {len(names)} bought bodies with no source ({', '.join(names[:3])}{more})"] \
+        if names else []
 
 
 def _printing(args):
@@ -153,10 +176,13 @@ def _printing(args):
             for row in rows if row["kind"] not in ("small_overhangs", "thin_wall")]
 
 
-def _sources(args, model):
+def _sources(args, model, checked):
     """name -> the work that finds lines, for the model of one state; args are those of the
-    command, whatever its state: the ways and the printing are of all states."""
-    sources = {"overlaps": lambda: _overlaps(model), "ways": lambda: _ways(args, model),
+    command, whatever its state: the ways, the held and the printing are of all states. `check`
+    runs once, for both ways and held: its answer is kept in `checked`."""
+    answer = lambda: checked[0] if checked else (checked.append(_check(args)), checked[0])[1]
+    sources = {"overlaps": lambda: _overlaps(model), "ways": lambda: _ways(answer()),
+               "held": lambda: _held(answer()),
                "screws": lambda: _screws(model), "thin": lambda: _thin(model),
                "printing": lambda: _printing(args)}
     sources |= {name: lambda file=file: _checked(model, file)[1] for name, file in _files(model.cache.parent).items()}
@@ -175,31 +201,41 @@ def _models(args):
 
 
 def ready(args):
-    """Answers: is the product fit to print. The run before printing: bodies that overlap and
-    are not declared to (or cannot be told), the ways the project declares and the access of
-    the screwdriver to each screw (what `check` says of them), screws, thin walls, what the
-    printer will not print (`printing`) and every plugin of the project (`run`). A project
-    with several states is run in each; a finding of several states is given once, with
-    them. It prints only findings, a line each, `source [states]: finding`; the last line
-    says what was not checked (nothing declared to check).
-    Exit 3 when something is found, 0 when not. It takes a minute or more on a large model;
-    one question at a time is quicker."""
+    """Answers: is the product fit to print. The one run before printing, for what the questions
+    (`overlaps`, `screws`, `thin`, `fit`, ...) answer one at a time while you edit: bodies that
+    overlap and are not declared to (or cannot be told), screws, thin walls, what the printer
+    will not print (`printing`), every plugin of the project (`run`) and what `check` finds
+    of the ways the project declares, of each state taken apart (every part must come out by a
+    straight move, else `disassemble`), of the access of the screwdriver to each screw and of
+    the parts that nothing declared holds (`held`). A project with several states is run in
+    each; a finding of several states is given once, with them. It prints only findings, a
+    line each, `source [states]: finding`; the last line says what was not checked (nothing
+    declared to check, bought bodies with no source of their size).
+    Exit 3 when something is found, 0 when not. It takes minutes on a large model: run it
+    once when a series of changes is done and again after the fixes, until it finds nothing
+    or the owner accepts each line in writing. While editing, ask the question of the change
+    (seconds)."""
     runs = _models(args)
-    found, skipped = [], []
+    found, skipped, checked = [], [], []
     for number, (own, model) in enumerate(runs):
         state = [model.state.name] if len(runs) > 1 else []
-        sources = _sources(args, model)
-        if number:  # the ways and the printing do not depend on the state: once, with no label
-            sources.pop("ways"), sources.pop("printing")
+        sources = _sources(args, model, checked)
+        if number:  # these do not depend on the state: once, with no label
+            for once in ONCE:
+                sources.pop(once)
         if not model.scene.screws:
             sources.pop("screws"), skipped.append("screws (none declared)")
-        for source, work in sources.items():
-            states = [] if source in ("ways", "printing") else state
+        for source, work in list(sources.items()):
+            if source not in sources:
+                continue
+            states = [] if source in ONCE else state
             try:
                 found += [dict(source=source, states=states, what=line) for line in work()]
             except Refusal as refusal:
                 skipped.append(f"{source}{_label(states)} ({refusal.record['reason']})")
-    skipped = list(dict.fromkeys(skipped))
+                if source == "ways":  # `held` has the same answer to wait for
+                    sources.pop("held", None)
+    skipped = list(dict.fromkeys(skipped)) + (_no_source(checked[0]) if checked else [])
     found = _merged(found)
     args.brief = lambda record: "\n".join(
         [*(f"{row['source']}{_label(row['states'])}: {row['what']}" for row in record["findings"]),

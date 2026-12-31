@@ -37,6 +37,14 @@ PIN = """hole = cad.cylinder(6, -1, 11)
 APART = """parts = (cad.solid("a", cad.box(0, 10, 0, 10, 0, 10)),
              cad.solid("b", cad.box(13, 23, 0, 10, 0, 10)),
              cad.solid("c", cad.box(100, 110, 0, 10, 0, 10)))"""
+APART_LOOSE = """
+PAIRS = ()
+def load():
+    parts = (cad.solid("a", cad.box(0, 10, 0, 10, 0, 100)), cad.solid("b", cad.box(20, 30, 0, 10, 0, 10), Body(made="bought")),
+             cad.solid("c", cad.box(40, 50, 0, 10, 0, 10)))
+    return Scene("t", parts, pairs=PAIRS), {"s": State("s", ("a", "b", "c"))}, {}
+"""
+ONE = """parts = (cad.solid("a", cad.box(0, 10, 0, 10, 0, 10)),)"""
 SNAP = """parts = (cad.solid("a", cad.box(0, 10, 0, 10, 0, 10)),
              cad.solid("b", cad.box(9, 19, 0, 10, 0, 10)))"""
 
@@ -467,12 +475,21 @@ class Ready(unittest.TestCase):
         self.assertTrue(lines[0].startswith("overlaps: a / b: "), lines)
         self.assertEqual([line for line in lines if line.startswith("width: ")],
                          ["width: a is 10 wide at 1, 2, 3", "width: b is 10 wide at 1, 2, 3"])
-        self.assertIn("ways (no ways declared)", lines[-1])
+        self.assertIn("ways: unknown a: no straight way out, in the way: b", text)
+        self.assertIn("agent3d disassemble", text)
         self.assertIn("screws (none declared)", lines[-1])
         self.assertIn("printing (no body is made", lines[-1])
 
+    def test_a_part_that_nothing_holds_is_a_line_and_a_declared_one_is_not(self):
+        text = say("ready", "--project", str(model_file(self, APART_LOOSE)))[1]
+        self.assertIn("held: b: leaves by", text)
+        self.assertIn('Pair(part, to, "held", why)', text)
+        self.assertIn("sizes of 1 bought bodies with no source (b)", text.splitlines()[-1])
+        held = APART_LOOSE.replace("PAIRS = ()", 'PAIRS = (Pair("b", "a", "held", "a latch"), Pair("c", "a", "held", "a latch"))')
+        self.assertNotIn("held:", say("ready", "--project", str(model_file(self, held)))[1])
+
     def test_nothing_found_is_exit_0(self):
-        code, text = say("ready", "--project", str(with_checks(self, APART, "clean.py")))
+        code, text = say("ready", "--project", str(with_checks(self, ONE, "clean.py")))
         self.assertEqual(code, 0)
         self.assertTrue(text.startswith("nothing found"), text)
 
@@ -569,8 +586,10 @@ TWO_LIDS = """
 def load():
     parts = (cad.solid("case", cad.box(0, 20, 0, 20, 0, 10)), cad.solid("lid_a", cad.box(0, 20, 0, 20, 10, 12)),
              cad.solid("lid_b", cad.box(0, 20, 0, 20, 10, 13)))
-    return Scene("t", parts), {"a": State("a", ("case", "lid_a"), absent={"lid_b": "other version"}),
-                               "b": State("b", ("case", "lid_b"), absent={"lid_a": "other version"})}, {}
+    pairs = (Pair("lid_a", "case", "held", "screws"), Pair("lid_b", "case", "held", "screws"))
+    return Scene("t", parts, pairs=pairs), {
+        "a": State("a", ("case", "lid_a"), absent={"lid_b": "other version"}),
+        "b": State("b", ("case", "lid_b"), absent={"lid_a": "other version"})}, {}
 """
 
 
