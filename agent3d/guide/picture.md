@@ -65,7 +65,7 @@ SHEETS = {"face": Sheet(title="Face: camera and sensor", columns=2, panels=[
 ## The order of assembly
 
 ```sh
-uv run agent3d ready                                          # once the changes are done, until it finds nothing
+uv run agent3d ready                                          # once the changes are done, once more after the fixes
 uv run agent3d picture --assembly --state closed --out assembly.pdf
 ```
 

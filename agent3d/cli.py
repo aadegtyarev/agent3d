@@ -123,7 +123,7 @@ def start():
     lines += ["", "Work order:", "  agent3d init (a new project) or agent3d list, then agent3d picture",
               "  after each edit: the question of what changed, a command of Ask (seconds)",
               "  once the changes are done: agent3d ready (minutes)",
-              "  each line of it: fix, check with that line's question; ready again when all are done", "",
+              "  its lines: fix, check each with its question (not ready); ready once more, then the owner", "",
               "Help of a command: agent3d COMMAND --help", project.GUIDE]
     return "\n".join(lines) + "\n"
 

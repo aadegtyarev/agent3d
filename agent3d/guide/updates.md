@@ -6,7 +6,7 @@
 
 ## 01.01.2027: the loop of `ready`, updating the tool
 
-- The fix of each line of `ready` is checked with that line's question (seconds); `ready` runs again only when every line is fixed or accepted, not after each fix, and a task does not end with it ([ready](ready.md)). Before, "run it again after the fixes" read as after each fix: agents ran the minutes-long gate a dozen times in one task. Update the line of the [block](../project-guide.md#the-block-for-a-projects-agentsmd) in the project's `AGENTS.md`.
+- `ready` runs once when all the changes are done and once more after its lines are fixed; then the owner gets what it still finds. A fix is checked with its line's question (seconds), not with `ready`, and a sub-agent's brief carries this rule, never "ready until clean" ([ready](ready.md)). Before, "run it again after the fixes" read as after each fix: agents ran the minutes-long gate a dozen times in one task. Update the line of the [block](../project-guide.md#the-block-for-a-projects-agentsmd) in the project's `AGENTS.md`.
 - The `[build] … is built every time` line says what it costs: the part is built in every command, and `ready` and `--since` lose what they keep about it when its version changes.
 - The skill says when to update agent3d: the session that leads the work, before its first edit (not a sub-agent, not in the middle of a series), and a problem is checked on the updated tool before it is reported.
 
