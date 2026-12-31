@@ -6,6 +6,8 @@ thread while children are forked.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import fcntl
+import json
 import multiprocessing
 import os
 import resource
@@ -14,16 +16,23 @@ import time
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from concurrent.futures.process import BrokenProcessPool
 from contextlib import contextmanager
+from pathlib import Path
 
 WORKERS = min(8, os.cpu_count() or 1)
 RESERVE = 0.1
 """the share of the machine's memory that workers leave free"""
+HEAVY = 0.25
+"""a parallel phase whose workers together may take more of the machine's memory than this
+share runs alone on the machine"""
+MEMINFO = "/proc/meminfo"
 
 # Inherited by the children, so the function needs no pickling.
 _FUNCTION = None
 _SAID = set()
 QUIET_S = 20
 """a stage says where it is after this long without a line"""
+ESTIMATE_AFTER_S = 10
+"""a line says how long is left only after this long"""
 _last = 0.0
 
 
@@ -36,18 +45,30 @@ def say(stage, detail=""):
         print(f"agent3d: {stage}{detail}", file=sys.stderr, flush=True)
 
 
-def progress(done, total, what):
+def _left(done, total, started):
+    """, ~35 min left (seconds under a minute): the time so far per item done, for the items
+    left. Nothing before one item is done and 10 s have passed: no history is kept."""
+    elapsed = time.monotonic() - started
+    if not done or done == total or elapsed < ESTIMATE_AFTER_S:
+        return ""
+    seconds = elapsed / done * (total - done)
+    return f", ~{round(seconds / 60)} min left" if seconds >= 60 else f", ~{round(seconds)} s left"
+
+
+def progress(done, total, what, workers, started):
     """One line on stderr that a person watching a long run sees change; where
-    nobody watches, that the stage has begun and then a line every QUIET_S."""
+    nobody watches, that the stage has begun (with its workers) and then a line every QUIET_S.
+    Past ESTIMATE_AFTER_S with something done a line says how long is left."""
     global _last
+    left = _left(done, total, started)
     if not sys.stderr.isatty():
         if total > 1:
-            say(what, f": {total}")
+            say(what, f": {total}, at {workers} worker{'s' * (workers > 1)}")
         if time.monotonic() - _last >= QUIET_S:
             _last = time.monotonic()
-            print(f"agent3d: {what}: {done} of {total} done", file=sys.stderr, flush=True)
+            print(f"agent3d: {what}: {done} of {total} done{left}", file=sys.stderr, flush=True)
     elif total > 1:
-        print(f"\r{what}: {done} of {total} done, {total - done} left ", end="\n" if
+        print(f"\r{what}: {done} of {total} done{left or f', {total - done} left'} ", end="\n" if
               done == total else "", file=sys.stderr, flush=True)
 
 
@@ -57,18 +78,20 @@ def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
     global _FUNCTION
     _FUNCTION = function
     try:
-        with _single_threaded_cad():
-            workers = _by_memory(max(1, min(workers, len(names))))
+        workers = max(1, min(workers, len(names)))
+        with _single_threaded_cad(), _alone_if_heavy(workers):
+            workers = _by_memory(workers)
             pool = ProcessPoolExecutor(workers,
                                        mp_context=multiprocessing.get_context("fork"),
                                        initializer=_one_thread if workers > 1 else None)
             try:
                 runs = {pool.submit(_call, name): name for name in names}
-                progress(0, len(runs), what)
-                done = {}
-                for run in _as_they_end(runs, timeout, lambda: progress(len(done), len(runs), what)):
+                started, done = time.monotonic(), {}
+                show = lambda: progress(len(done), len(runs), what, workers, started)
+                show()
+                for run in _as_they_end(runs, timeout, show):
                     done[runs[run]] = run.result()
-                    progress(len(done), len(runs), what)
+                    show()
                 return {name: done[name] for name in names}
             except BrokenProcessPool as error:
                 error.done = done  # what ended before a child died
@@ -83,23 +106,68 @@ def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
         _FUNCTION = None
 
 
+def _memory():
+    """(MemTotal, MemAvailable, what this process has grown to), kB; None when not known."""
+    try:
+        with open(MEMINFO) as file:
+            info = dict(line.split()[:2] for line in file
+                        if line.startswith(("MemTotal:", "MemAvailable:")))
+        return (int(info["MemTotal:"]), int(info["MemAvailable:"]),
+                resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)  # the most so far
+    except (OSError, ValueError, KeyError):
+        return None
+
+
 def _by_memory(workers):
     """As many workers as the free memory holds, each taken as large as this process
     has grown: a forked child shares its pages until it writes them, so it takes
     no more than that unless its own work is larger. Not known: as asked."""
-    try:
-        with open("/proc/meminfo") as file:
-            info = dict(line.split()[:2] for line in file
-                        if line.startswith(("MemTotal:", "MemAvailable:")))
-        room = int(info["MemAvailable:"]) - RESERVE * int(info["MemTotal:"])
-    except (OSError, ValueError, KeyError):
+    if not (memory := _memory()):
         return workers
-    each = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss  # kB, the most so far
+    total, available, each = memory
+    room = available - RESERVE * total
     fits = max(1, int(room // each))
     if fits < workers:
         say(f"workers: {fits} of {workers}", f", as many as {max(room, 0) / 2**20:.1f} GB of free "
                                              f"memory holds at up to {each / 2**20:.1f} GB each")
     return min(workers, fits)
+
+
+@contextmanager
+def _alone_if_heavy(workers):
+    """One heavy run of this machine at a time (two of them ran it out of memory): a lock in
+    the user cache, taken by the top process only (a child never waits), and only when the
+    workers together may take over HEAVY of the memory. Small runs do not wait. A waiting
+    run says who has the lock; the lock goes with its process, a note of a dead one is ignored."""
+    memory = _memory()
+    if multiprocessing.parent_process() or not memory or workers * memory[2] <= HEAVY * memory[0]:
+        yield
+        return
+    folder = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "agent3d"
+    folder.mkdir(parents=True, exist_ok=True)
+    note = folder / "heavy.holder"
+    with open(folder / "heavy.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            say("waiting", _holder(note))
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        note.write_text(json.dumps([os.getpid(), " ".join([Path(sys.argv[0]).name, *sys.argv[1:]])[:80],
+                                    time.strftime("%H:%M")]))
+        try:
+            yield
+        finally:
+            note.unlink(missing_ok=True)
+
+
+def _holder(note):
+    """: another agent3d run (pid N, `COMMAND`, since HH:MM); what is known of the one that holds the lock."""
+    try:
+        pid, command, since = json.loads(note.read_text())
+        os.kill(pid, 0)
+        return f": another agent3d run (pid {pid}, `{command}`, since {since})"
+    except (OSError, ValueError):  # no note, or the note of a dead process
+        return ": another agent3d run"
 
 
 def _as_they_end(runs, timeout, waiting):

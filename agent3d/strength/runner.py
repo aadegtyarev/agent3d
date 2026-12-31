@@ -9,6 +9,7 @@ the other answers are carried over and named in the report.
 import json
 import os
 import sys
+import time
 import traceback
 from hashlib import sha256
 from concurrent.futures.process import BrokenProcessPool
@@ -109,12 +110,12 @@ def _computed(scenes, size_mm, groups, workers, keep):
     workers = max(1, min(workers, len(groups)))
     threads = max(1, min(core.THREADS, os.cpu_count() // workers))
     if workers == 1:
-        done = []
+        done, started = [], time.monotonic()
         for group in groups:
-            progress(len(done), len(groups), "solutions")
+            progress(len(done), len(groups), "solutions", 1, started)
             done.append(_answers(scenes, size_mm, group, threads, workers, keep)[0])
         if groups:
-            progress(len(done), len(groups), "solutions")
+            progress(len(done), len(groups), "solutions", 1, started)
     else:
         try:
             run = forked(lambda index: _answers(scenes, size_mm, groups[index], threads,

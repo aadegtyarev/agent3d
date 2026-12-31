@@ -1,6 +1,12 @@
 """Workers that the free memory holds (issue 41)."""
 import io
+import os
+import subprocess
+import sys
+import tempfile
+import time
 import unittest
+from pathlib import Path
 from contextlib import redirect_stderr
 from types import SimpleNamespace
 from unittest.mock import mock_open, patch
@@ -36,6 +42,91 @@ class ByMemory(unittest.TestCase):
     def test_a_machine_that_does_not_say_its_free_memory_keeps_the_workers_asked(self):
         with patch("builtins.open", mock_open(read_data="MemTotal: 1000 kB\nOdd:\n")):
             self.assertEqual(forking._by_memory(6), 6)
+
+
+class Estimate(unittest.TestCase):
+    def line(self, done, total, elapsed, workers=3):
+        said = io.StringIO()
+        forking._SAID.clear()
+        forking._SAID.update({"paths judged"} if done else ())  # the stage began long ago
+        with patch("sys.stderr", said), patch.object(forking.time, "monotonic", return_value=1000 + elapsed):
+            forking._last = 0.0
+            forking.progress(done, total, "paths judged", workers, 1000)
+        return said.getvalue().splitlines()
+
+    def test_the_first_line_says_the_workers(self):
+        self.assertEqual(self.line(0, 340, 0), ["agent3d: paths judged: 340, at 3 workers"])
+        self.assertEqual(self.line(0, 340, 0, workers=1), ["agent3d: paths judged: 340, at 1 worker"])
+
+    def test_a_line_says_the_minutes_left_from_the_time_per_item_done(self):
+        """120 done in 20 min of 340: 220 left at 10 s each, 36.7 min."""
+        self.assertEqual(self.line(120, 340, 1200)[-1], "agent3d: paths judged: 120 of 340 done, ~37 min left")
+
+    def test_under_a_minute_it_says_seconds(self):
+        self.assertEqual(self.line(30, 40, 60)[-1], "agent3d: paths judged: 30 of 40 done, ~20 s left")
+
+    def test_no_estimate_before_an_item_is_done_or_before_ten_seconds(self):
+        self.assertNotIn("left", self.line(0, 340, 50)[-1])
+        self.assertNotIn("left", self.line(5, 340, 9)[-1])
+
+
+RUN = """
+import sys, time
+from agent3d import forking
+forking.MEMINFO = sys.argv[1]
+def work(name):
+    time.sleep(float(sys.argv[2]))
+    return name
+print(forking.forked(work, ["a", "b"], workers=2))
+"""
+
+
+class OneHeavyRun(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.env = {**os.environ, "XDG_CACHE_HOME": self.folder.name}
+
+    def machine(self, total_kb):
+        """A fake /proc/meminfo with plenty free, so only the lock is in question."""
+        path = Path(self.folder.name, f"meminfo{total_kb}")
+        path.write_text(f"MemTotal: {total_kb} kB\nMemAvailable: 100000000000 kB\n")
+        return str(path)
+
+    def start(self, total_kb, sleep):
+        return subprocess.Popen([sys.executable, "-c", RUN, self.machine(total_kb), str(sleep)], env=self.env,
+                                stderr=subprocess.PIPE, text=True, stdout=subprocess.PIPE)
+
+    def test_a_second_heavy_run_waits_for_the_first_and_says_who_has_it(self):
+        """Two workers of tens of MB over a quarter of a 1 MB machine."""
+        first = self.start(1000, 3)
+        note = Path(self.folder.name, "agent3d", "heavy.holder")
+        for _ in range(100):
+            if note.exists():
+                break
+            time.sleep(0.1)
+        second = self.start(1000, 0)
+        out, error = second.communicate(timeout=60)
+        first.communicate(timeout=60)
+        self.assertEqual(second.returncode, 0, error)
+        self.assertIn(f"waiting: another agent3d run (pid {first.pid}, `-c", error)
+        self.assertIn("since ", error)
+        self.assertFalse(note.exists())
+
+    def test_a_small_run_neither_waits_nor_takes_the_lock(self):
+        first = self.start(10**12, 3)
+        time.sleep(1)
+        second = self.start(10**12, 0)
+        self.assertEqual(second.communicate(timeout=60)[1].count("waiting"), 0)
+        first.communicate(timeout=60)
+        self.assertFalse(Path(self.folder.name, "agent3d").exists())
+
+    def test_the_note_of_a_dead_run_is_ignored(self):
+        note = Path(self.folder.name, "note")
+        note.write_text('[999999999, "agent3d ready", "09:15"]')
+        self.assertEqual(forking._holder(note), ": another agent3d run")
+        note.write_text(f'[{os.getpid()}, "agent3d ready", "09:15"]')
+        self.assertEqual(forking._holder(note), f": another agent3d run (pid {os.getpid()}, `agent3d ready`, since 09:15)")
 
 
 if __name__ == "__main__":

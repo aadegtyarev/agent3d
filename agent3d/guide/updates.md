@@ -8,6 +8,7 @@
 
 - `ready` runs once when all the changes are done and once more after its lines are fixed; then the owner gets what it still finds. A fix is checked with its line's question (seconds), not with `ready`, and a sub-agent's brief carries this rule, never "ready until clean" ([ready](ready.md)). Before, "run it again after the fixes" read as after each fix: agents ran the minutes-long gate a dozen times in one task. Update the line of the [block](../project-guide.md#the-block-for-a-projects-agentsmd) in the project's `AGENTS.md`.
 - Each line of `ready` ends with the command that checks its fix, `overlap a / b … → agent3d overlaps a b`; in `--json` it is `check` of the row ([ready](ready.md)). `disassemble` now also says `not_held` (parts that nothing holds), so a fix of a `held` line is checked with it.
+- Two heavy runs of a machine no longer run at once (the second waits and says who has the lock), and a progress line says the workers and, once one item is done, the time left ([cli](cli.md)).
 - The `[build] … is built every time` line says what it costs: the part is built in every command, and `ready` and `--since` lose what they keep about it when its version changes.
 - The skill says when to update agent3d: the session that leads the work, before its first edit (not a sub-agent, not in the middle of a series), and a problem is checked on the updated tool before it is reported.
 

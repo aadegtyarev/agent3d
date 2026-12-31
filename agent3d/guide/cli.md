@@ -27,7 +27,8 @@ One meaning, one name in every command.
 - **Output.** Text, also to a pipe; `--json` gives JSON (`--report FILE` always writes JSON). The text is drawn from the same JSON, so it has the same keys; long lists are cut, `--json` has them whole. A refusal in text goes to stderr. `NO_COLOR` turns colour off.
 - **`next`** in an answer or a refusal holds one to three ready commands for the next step. They are written as `agent3d …`: in a uv project type `uv run` before them.
 - **Options are written whole:** a shortened one is refused.
-- **Progress** of a long calculation goes to stderr: a counter in a terminal, else one line per stage (`agent3d: pairs judged: 45`). Silence for minutes does not mean that it hangs, stdout holds the answer only.
+- **Progress** of a long calculation goes to stderr: a counter in a terminal, else one line per stage with its workers (`agent3d: paths judged: 340, at 3 workers`), then a line every 20 s. Once an item is done and 10 s have passed a line says the time left, from the time so far per item (`paths judged: 120 of 340 done, ~35 min left`); before that none. Silence for minutes does not mean that it hangs, stdout holds the answer only.
+- **One heavy run per machine.** A run whose workers together may take over a quarter of the memory (workers times what the main process has grown to) takes a lock first, `agent3d/heavy.lock` in `$XDG_CACHE_HOME` or `~/.cache`, and a second one waits for it, saying once who holds it (`agent3d: waiting: another agent3d run (pid 4711, `agent3d ready`, since 23:15)`); free memory is counted after the wait. Small runs never wait. Linux only; the lock goes with its process.
 
 Verdicts and exit codes: [reading an answer](../project-guide.md#reading-an-answer).
 
