@@ -7,7 +7,7 @@ One meaning, one name in every command.
 | Option | Meaning | Where |
 |---|---|---|
 | `--project`, `--model`, `--params`, `--variant` | which build: the project folder, a model of `MODELS`, other parameters, a what-if variant | all commands |
-| `--workers N`, `--timeout SECONDS` | processes and time limit | all accept them; `--workers` acts in `ready`, `challenge`, `disassemble`, `strength`, `--timeout` in the first three (and per body in `export`); both in `picture --problem` |
+| `--workers N`, `--timeout SECONDS` | processes and time limit | all accept them; `--workers` acts in `ready`, `challenge`, `disassemble`, `strength`, `--timeout` in the first three (and per body in `export`); both in `picture --problem`. Fewer workers start when free memory does not hold them: each is taken as large as the main process has grown, a tenth of the memory stays free, and a line `workers: N of M` says so |
 | `--json`, `--text` | form of the output | all |
 | `--state NAME` | a state; may be left out if there is only one (`picture` and `view` draw every body when there are several; `printing`, `export` and `parts` take [all states](printing.md)) | `rest`, `heat`, `sight`, `stack`, `disassemble`, `picture`, `view`, `printing`, `export`, `parts` |
 | `--body PATTERN` | bodies: an ID or a pattern such as `'lid*'`, may be repeated | `drawings`, `strength`, `picture`, `view`, `printing`, `export` |

@@ -4,6 +4,10 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up.
 
+## 31.12.2026: workers that free memory holds
+
+- `ready`, `challenge`, `disassemble` and every other command with `--workers` start no more workers than free memory holds, each taken as large as the main process has grown, a tenth of the machine's memory left free. When it cuts the number, stderr says `workers: N of M`. A large model with 12 workers took 20 GB and, with other services, the machine ran out of memory.
+
 ## 31.12.2026: printing a body made of a mesh
 
 - `printing` and what uses it no longer hangs on a body read from an STL with `Mesher` (a face per triangle): ten bodies of about 10 000 triangles took more than 10 minutes; now the check takes about 30 s once the model is built.
