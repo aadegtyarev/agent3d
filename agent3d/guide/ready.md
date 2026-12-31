@@ -40,6 +40,7 @@ A project with several states is run in each, one with [`MODELS`](model3d.md#sev
 | `not_held` | rows `bodies`, `leaves` |
 | `snapped` | rows `bodies`, `why`, `depth_mm`, `request`: the snaps taken by hand, the deepest of each pair |
 | `declared_bases` | the `base_mm` claims of the model, nothing proves them |
+| `waiting` | rows `request`, `bodies`, `gap_mm`, `required_mm`, `measured_need_mm`: gaps short only for a guessed size |
 | `measure_first` | [the bodies to measure](#what-to-measure-first), the most useful first |
 | `no_source`, `never_installed` | names of bodies |
 | `wires` | per wire: `path_mm`, `buy_mm`, `spare_mm`, `bend_mm`, `min_mm`, `apart_mm` ([wires](wires.md#the-answer-of-ready)) |
@@ -69,11 +70,11 @@ For each state that holds most the tool adds a request `apart:NAME`: it takes th
 |---|---|---|
 | `unknown` with `knot` | no straight way out along the axes and no declared path: what is in the way, a smallest set of pairs that lets the rest go on | make room; or declare the path, or [the pair](declare.md#how-two-bodies-part-anyway) |
 | `knot` "… hold each other" | bodies that are out together and that no straight move parts | the same |
-| `at_risk`, `unknown` | a step meets a gap below the required one, or one that cannot be told | change the gap, measure, or accept it. A pair that touches by design (a drawer on its floor, a battery in its tunnel) is declared [`slides`](declare.md#how-two-bodies-part-anyway): no clearance is asked; the text says so in the line `touch on the way`. A gap that is clear once the guessed bodies are measured is not a finding: those bodies are in `not checked` (`measure them`), the rows stay in `--json` with `waits_for_a_size`. A shrinkage counted over the whole length of a part can be counted from a [declared base](declare.md#a-base-for-one-pair) |
+| `at_risk`, `unknown` | a step meets a gap below the required one, or one that cannot be told | change the gap, measure, or accept it. A pair that touches by design (a drawer on its floor, a battery in its tunnel) is declared [`slides`](declare.md#how-two-bodies-part-anyway); the text says so in the line `touch on the way`. A gap that is clear once the guessed bodies are measured is not a finding: those bodies are in `not checked` (`measure them`), the rows stay in `--json` under `waiting`; a gap short even then says `(N once measured)`. A shrinkage counted over the whole length of a part can be counted from a [declared base](declare.md#a-base-for-one-pair) |
 
 **`ready` does not search a way of two moves** (a short shift, then out), so a knot is `unknown`, not `blocked`: run [`agent3d disassemble --state NAME`](disassemble.md), which does. If it finds the way, declare that path as a request and `ready` takes it; if the body stays, change the design.
 
-Short gaps are one row per move (the worst pair, others in `also`); a gap a request of the project already names, as small or smaller, is not repeated. A short gap above 0 beside a never measured body is no problem of the design yet: the body goes to [`measure_first`](#what-to-measure-first). `steps`, `knots`, `stuck`, `good_to_print` are in [`disassemble --json`](disassemble.md). `good_to_print`: no knot, no short or unknown gap, nothing to measure, nothing `not_held` and nothing left out but wires (excluded bodies and bodies without `Body` are left out). Only then is the order [one to print](picture.md#the-order-of-assembly). `picture --problem apart:STATE:BODY` draws the pair that moves `BODY`.
+Short gaps are one row per move (the worst pair, others in `also`); a gap a request of the project already names, as small or smaller, is not repeated. A short gap beside a never measured body that is clear once it is measured is no finding yet (see the row `at_risk` above): the body goes to [`measure_first`](#what-to-measure-first). `steps`, `knots`, `stuck`, `good_to_print` are in [`disassemble --json`](disassemble.md). `good_to_print`: no knot, no short or unknown gap, nothing to measure, nothing `not_held` and nothing left out but wires (excluded bodies and bodies without `Body` are left out). Only then is the order [one to print](picture.md#the-order-of-assembly). `picture --problem apart:STATE:BODY` draws the pair that moves `BODY`.
 
 ### Is every part held
 
