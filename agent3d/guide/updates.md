@@ -18,6 +18,10 @@
 
 - `ready`: a pair declared `Pair(a, b, "glued"/"slides"/"snaps", why)` that overlaps where it stands and is also in `State.mated` with its depth in mm (`"0.3 mm press fit"`) is accepted at rest by that depth (before: the `Pair` hid the `mated`, and the line said it may not overlap); on the way apart it is judged as `mated`, and the snap only lets the order part it by hand. The refusal now says where a meant press fit goes ([declare](declare.md#overlaps-as-assembled-and-mated)).
 
+## 31.12.2026: a body that encloses no volume
+
+- `cad.solid` and what reshapes a body refuse a shape without a volume (an open shell, a face) as the model is read, with the name of the body: `moss: a Shell without a volume, not a solid`. Before, `list` passed and `printing`, `overlaps` and `export` stopped later with no name. A shape of many faces gets a hint: `Mesher` can read a sound mesh as an open shell; try another `simplify` tolerance.
+
 ## 31.12.2026: printing a body made of a mesh
 
 - `printing` and what uses it no longer hangs on a body read from an STL with `Mesher` (a face per triangle): ten bodies of about 10 000 triangles took more than 10 minutes; now the check takes about 30 s once the model is built.

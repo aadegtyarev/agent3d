@@ -117,7 +117,8 @@ class Rests(unittest.TestCase):
         self.assertEqual(positions[0]["next"], 2)
 
     def test_a_shape_without_a_solid_is_refused(self):
-        face = cad.solid("sheet", cad.cad.Rectangle(5, 5).face(), GRAM)
+        sheet = cad.cad.Rectangle(5, 5).face()  # cad.solid refuses it; an Instance made by hand
+        face = Instance("sheet", cad.bounds(sheet), sheet, body=GRAM)
         with self.assertRaisesRegex(ValueError, "without a volume"):
             rest([face])
 

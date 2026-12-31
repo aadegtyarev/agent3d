@@ -98,6 +98,13 @@ def powered(name):
     return scene, {"closed": replace(states["closed"], power_w={name: 0.4})}, requests
 
 
+def boxed_faces(faces):
+    """A body given as the first faces of a 20 mm cube: five of them enclose nothing."""
+    from build123d import Box, Shell, Solid
+    shell = Shell(Box(20, 20, 20).faces()[:faces])
+    return product([solid("moss", Solid(shell) if faces == 6 else shell)])
+
+
 def accepted_gap(gap):
     """A slider passes a rib `gap` beside it, below the clearance; 0.5 is accepted."""
     return product([box("rib", 20, 22, 10 + gap, 14, 0, 6), box("slider", 0, 10, 0, 10, 0, 6)],
@@ -394,6 +401,8 @@ CASES = [
     Case("power_of_no_body", "requests", powered, "main.REL1", "REL1",
          ("refused", "ValueError: state 'closed', power_w of 'REL1': the scene does not have "
                      "it; the nearest: main.REL1")),
+    Case("open_shell_body", "requests", boxed_faces, 6, 5,
+         ("refused", "ValueError: moss: a Shell without a volume, not a solid")),
     Case("caught_in_shell", "requests", caught_in_shell, 0, 2,
          hit("apart:closed", "unknown", "cup", "shell")),
     Case("thin_rib_on_the_way", "requests", post_by_rib, -5, 0.3,

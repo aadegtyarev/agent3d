@@ -194,6 +194,16 @@ class CloseToTheSurface(unittest.TestCase):
                                  cad.box(-9, 9, -9, 9, 12, 30))
         self.assertEqual(assembled(scene, state)["result"], "unknown")
 
+    def test_an_open_mesh_is_refused_by_name_with_a_hint(self):
+        """Mesher can read a sound mesh as an open shell (issue 40)."""
+        faces = bd.Sphere(5).faces()[0]
+        many = bd.Compound([bd.Pos(12 * i, 0, 0) * faces for i in range(cad.MESH_FACES + 1)])
+        for shape, hint in ((bd.Shell(bd.Box(2, 2, 2).faces()[:5]), False), (many, True)):
+            with self.assertRaises(ValueError) as said:
+                cad.solid("moss", shape)
+            self.assertTrue(str(said.exception).startswith("moss: a "))
+            self.assertEqual("simplify" in str(said.exception), hint)
+
     def test_an_inside_out_solid_is_never_clear(self):
         scene, state = self.pair(bd.Solid(cad.box(0, 10, 0, 10, 0, 10).wrapped.Reversed()),
                                  cad.box(3, 20, 3, 20, 3, 20))
