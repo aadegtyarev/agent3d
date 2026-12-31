@@ -106,7 +106,7 @@ def _checked(scene, state):
     for cooling in (spec.vents, *(spec.options or {}).values()):
         _check_cooling(cooling or Cooling())
     _check_sink_air(scene, spec)
-    _check_in_jet(state, spec)
+    _check_in_jet(scene, spec)
     return replace(spec, covered=covered, peak_min=peak)
 
 
@@ -153,9 +153,10 @@ def _check_sink_air(scene, spec):
             raise ValueError(f"Cooling.sink_air names bodies without sink[\"air\"]: {sorted(bad)}")
 
 
-def _check_in_jet(state, spec):
-    """Cooling.in_jet names bodies installed in the state, in a Cooling whose fan
-    blows through, with a cross-section above zero."""
+def _check_in_jet(scene, spec):
+    """Cooling.in_jet names bodies of the scene (one that the state does not install
+    carries nothing there), in a Cooling whose fan blows through, with a cross-section
+    above zero."""
     for cooling in (spec.vents, *(spec.options or {}).values()):
         jet = cooling.in_jet if cooling else None
         if jet is None:
@@ -165,9 +166,10 @@ def _check_in_jet(state, spec):
         if not cooling.fan_m3_h:
             raise ValueError("Cooling.in_jet is the stream of a fan that blows through "
                              "(fan_m3_h): this Cooling has none")
-        if set(jet) - set(state.installed):
-            raise ValueError(f"Cooling.in_jet names bodies that are not installed in "
-                             f"{state.name!r}: {sorted(set(jet) - set(state.installed))}")
+        unknown = set(jet) - {p.id for p in scene.instances if not _virtual(p)}
+        if unknown:
+            raise ValueError(f"Cooling.in_jet names bodies that are not bodies of the scene: "
+                             f"{sorted(unknown)}")
 
 
 def _shape(part):
@@ -278,6 +280,7 @@ def _size_of(part):
     areas = (area, area) if not fins else (max(area, fins * 1e-4), min(area, fins * 1e-4))
     # a flat board is as long lying down as on edge
     return dict(areas=areas, length=max(dims[2], sorted(dims)[1], 1.0) / 1000,
+                size=float(dims.max()) / 1000,
                 faces=(float(faces.max()), float(faces.min())))
 
 
@@ -378,7 +381,7 @@ def _node(one, ids, edges, walls, covered, level, e, kw):
             links.append((ids.index(other), 1 / pair[kw]))
     own = 0.0 if "air" in one["paths"] else one["areas"][e]
     return heat.Node(one["power"][level] if one["power"] else 0.0, own, one["length"],
-                     one["inside"], air, tuple(links), tuple(spots))
+                     one["inside"], air, tuple(links), tuple(spots), 0.0, one["size"])
 
 
 def _network(bodies, spec, open_m2):
@@ -511,7 +514,7 @@ def _after_peak(load, nodes, j_k, rises, room, end, cooling):
 def _alone(one, end, jet):
     """The nodes of a body of no declared path, at typical and at peak power."""
     return [(heat.Node(watts, one["areas"][ENDS.index(end)], one["length"], one["inside"],
-                       0.0, (), (), jet),) for watts in one["power"]]
+                       0.0, (), (), *(jet or (0.0, 0.0))),) for watts in one["power"]]
 
 
 def _one_end(cooling, bodies, load, end, room, kw):
@@ -528,7 +531,8 @@ def _one_end(cooling, bodies, load, end, room, kw):
     found = {"air": air}
     for one in bodies:
         key = one["id"]
-        jet = _jet(cooling, key, end, room)
+        speed = _jet(cooling, key, end, room)
+        jet = (speed, one["size"]) if speed and not one["wall"] else ()
         if one["power"] and one["power"][1] or one["max_c"] is not None:
             found[key] = [paths[level][key] if key in load.ids
                           else _temperature(one, level, air[level], room, end, stirred, jet)

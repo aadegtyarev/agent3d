@@ -14,7 +14,7 @@ Said once, in the scene: `Scene(…, pairs=(Pair("ski", "body", "glued", "PTFE t
 | `held` | something not drawn keeps them together; ways and gaps are judged as without it |
 | `accepted` | a gap below the required one that you keep: `Pair("lid", "rail", "accepted", "tried on a print", gap_mm=0.2)` |
 
-- `glued` and `slides` mean **touch**: no clearance is asked, but an overlap, at rest or growing on a move, is a finding unless the pair is also in `State.mated`. Their touch is accepted anywhere between the two, not only where it was meant.
+- `glued` and `slides` mean **touch**: no clearance is asked, but an overlap, at rest or growing on a move, is a finding unless the pair is also in `State.mated`; so is an overlap at rest of a `snaps` pair. A meant press fit goes into `State.mated` with its depth in mm (`"0.3 mm press fit"`), also when the pair is declared `glued`, `slides` or `snaps`: `mated` wins, the overlap is accepted at rest by that depth, and on the way apart the pair is judged as `mated` (a `snaps` pair only lets the order part it by hand). Their touch is accepted anywhere between the two, not only where it was meant.
 - `snaps` counts only for the order of disassembly, which may then drive one into the other; requests judge the pair as before. Name only the pair meant.
 - `accepted` moves a gap of the two no smaller than `gap_mm` (to two places) from `problems` to `accepted`. A smaller gap, an overlap or an unknown stays a finding. Do not accept in a comment of the model: the tool cannot read it.
 - `State.mated` is for what is so in one state only. A screw and its `through` are asked no gap ([`screw:`](#screws) looks at the hole).
@@ -23,7 +23,7 @@ Said once, in the scene: `Scene(…, pairs=(Pair("ski", "body", "glued", "PTFE t
 
 For each state `assembled:NAME` looks for installed bodies that overlap where they stand (touching is no error; `excluded` take no part). A state used only by requests with their own `scene` is not checked, and one that does not name all bodies is `unknown`.
 
-A meant overlap (a plug in its socket, a press fit) is named with the reason: `State("closed", installed=("board", "plug"), mated={("plug", "board"): "2 mm of the plug in the socket"})`. A pair that is also declared `Pair(a, b, "snaps" or "slides", why)` may be named there too: `mated` wins at rest (the overlap is accepted when its depth is within the mm named), and the pair is still judged as a snap or a slide on the way apart. A `glued`, `slides` or `snaps` pair that overlaps and is not in `mated` is refused by `ready` ("a meant press fit goes into State.mated with its depth in mm"). A [`Screw`](#screws) does this for its thread; a thread drawn by hand needs it. A sharp rise of the volume means more than the thread went in. A squeezed soft part is better given its [shape in the state](model3d.md#a-bodys-shape-in-a-state).
+A meant overlap (a plug in its socket, a press fit) is named with the reason: `State("closed", installed=("board", "plug"), mated={("plug", "board"): "2 mm of the plug in the socket"})`. A [`Screw`](#screws) does this for its thread; a thread drawn by hand needs it. A sharp rise of the volume means more than the thread went in. A squeezed soft part is better given its [shape in the state](model3d.md#a-bodys-shape-in-a-state).
 
 On a straight path a `mated` pair has no clearance and is judged by how its overlap changes (turning paths know no `mated`: the overlap blocks):
 

@@ -257,9 +257,38 @@ class Paths(unittest.TestCase):
         # the empirical 10.45 - v + 10 sqrt(v) gives 22.6 (the 15-20 of a rule of
         # thumb is for a rough or shaded plate). End factors 1 for this check.
         end = heat.KIND._replace(inner=1.0)
-        h = heat._convection(10, 300.0, 0.05, end, False, jet=2.0)
+        h = heat._convection(10, 300.0, 0.05, end, False, jet=(2.0, 0.05))
         self.assertAlmostEqual(h, 24, delta=2)
-        self.assertGreater(heat._convection(10, 300.0, 0.05, heat.KIND, False, jet=2.0), h)
+        self.assertGreater(heat._convection(10, 300.0, 0.05, heat.KIND, False, jet=(2.0, 0.05)), h)
+
+    def test_the_jet_flows_over_the_largest_size_of_the_box(self):
+        part = Instance("bar", (0, 120, 0, 15, 0, 15), body=Body(material="pcb_fr4", made="bought"))
+        size = thermal._size_of(part)
+        self.assertAlmostEqual(size["size"], 0.12)
+        self.assertLess(size["length"], 0.12)  # the natural one is shorter
+        scene, state = model(vents=Cooling(low_cm2=4, high_cm2=4, fan_m3_h=20, in_jet={"chip": 4}))
+        lengths = []
+        real = heat._convection
+        with mock.patch.object(heat, "_convection",
+                               lambda *a, **k: lengths.append(a[5] if len(a) > 5 else k.get("jet")) or real(*a, **k)):
+            thermal.answer(scene, state)
+        plates = {round(jet[1], 3) for jet in lengths if jet}
+        self.assertEqual(plates, {0.03})  # the chip 30 x 30 x 4 mm
+
+    def test_a_turbulent_jet_is_refused(self):
+        scene, state = model(vents=Cooling(low_cm2=4, high_cm2=4, fan_m3_h=20, in_jet={"chip": 0.1}))
+        with self.assertRaisesRegex(ValueError, "not laminar"):
+            thermal.answer(scene, state)
+
+    def test_a_jet_of_a_body_the_state_does_not_install_is_ignored(self):
+        scene, state = model(vents=Cooling(low_cm2=4, high_cm2=4, fan_m3_h=20, in_jet={"chip": 4}))
+        state = replace(state, installed=tuple(i for i in state.installed if i != "chip"))
+        self.assertNotIn("chip", [r["body"] for r in thermal.answer(scene, state)["temperatures_c"]])
+
+    def test_slits_of_numpy_numbers_are_several_slits_or_one(self):
+        three = tuple(np.int64(v) for v in (120, 2, 3))
+        self.assertEqual(heat.slits(three), (three,))
+        self.assertEqual(len(heat.slits((three, three))), 2)
 
     def test_a_body_in_the_jet_is_cooler(self):
         def chip_c(in_jet):

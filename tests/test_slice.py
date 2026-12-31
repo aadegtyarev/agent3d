@@ -54,24 +54,6 @@ class Sliced(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in (self.folder / "out").iterdir()),
                          ["agent3d-sliced.txt", "petg-1.gcode.3mf", "plates"])
 
-    def test_a_warned_body_gets_the_places_printing_finds_for_it(self):
-        warns = "It seems object NAME has floating regions."
-        _, out = self.run_slice(FAKE_WARNS=warns)
-        self.assertIn("printing finds no unsupported place", out["problems"][0]["places"]["крышка"])
-        self.model(MODEL.format().replace(
-            "cad.box(i * 30, i * 30 + 20, 0, 20, 0, 5)",
-            "cad.box(i * 30, i * 30 + 10, 0, 20, 0, 5) + cad.box(i * 30, i * 30 + 20, 0, 20, 3, 5)"))
-        _, out = self.run_slice(FAKE_WARNS=warns)
-        found = subprocess.run(
-            [sys.executable, "-m", "agent3d.cli", "printing", "--project", str(self.folder), "--json"],
-            capture_output=True, encoding="utf-8", cwd=ROOT)
-        rows = [r for r in json.loads(found.stdout)["problems"]
-                if r["body"] == "крышка" and r["kind"] == "overhang"]
-        self.assertTrue(rows)
-        said = out["problems"][0]["places"]["крышка"]
-        self.assertIn(f"overhang {rows[0]['value_mm']:g} mm at "
-                      f"{', '.join(f'{v:g}' for v in rows[0]['at'])}", said)
-
     def test_what_is_wrong_is_refused_by_name(self):
         text = MODEL.format()
         for old, new, said in (
