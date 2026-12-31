@@ -207,8 +207,8 @@ def _mesh_to(path, geo, size, settings):
 
 def meshed(geo, job, path):
     """(the mesh, the number of the setting that gave it, whether a setting ran
-    out of time, whether its edges are straight)."""
-    failed, late = [], False
+    out of time or memory, whether its edges are straight)."""
+    failed, chance = [], False
     for n, settings in enumerate(MESH_SETTINGS):
         say(f"meshing {', '.join(job['bodies'])} at {job['size']} mm, setting {n + 1}")
         child = multiprocessing.get_context("fork").Process(
@@ -218,8 +218,9 @@ def meshed(geo, job, path):
         if child.is_alive():
             child.kill()
             child.join()
-            late, why = True, f"no mesh in {MESH_SECONDS} s"
+            chance, why = True, f"no mesh in {MESH_SECONDS} s"
         elif child.exitcode < 0:
+            chance = chance or child.exitcode == -signal.SIGKILL  # the system's out-of-memory kill
             why = f"the mesher crashed, signal {-child.exitcode}"
         elif child.exitcode:
             raise RuntimeError(f"the meshing process ended with code {child.exitcode}")
@@ -227,11 +228,12 @@ def meshed(geo, job, path):
             with open(path, "rb") as file:
                 mesh, why, straight = pickle.load(file)
             if mesh:
-                return mesh, n, late, straight
+                return mesh, n, chance, straight
+            chance = chance or "bad_alloc" in why
         failed.append(f"setting {n + 1}: {why}")
     raise Unsettled(f"no mesh of {', '.join(job['bodies'])}: {'; '.join(failed)}; "
                     "simplify the small details of the solid or give another --mesh-mm",
-                    late)
+                    chance)
 
 
 # --- the surfaces ------------------------------------------------------------
@@ -298,7 +300,8 @@ class Model:
 
     def __init__(self, job, mesh, spots):
         self.job, self.mesh = job, mesh
-        self.loads = [spot for key, spot in spots.items() if key[0] == "load"]
+        self.loads = [(job["loads"][key[1]][key[2]], spot)
+                      for key, spot in spots.items() if key[0] == "load"]
         self.spots = spots = {key: spot for key, spot in spots.items() if key[0] != "load"}
         self.names = list(job["bodies"])
         self.faces = {name: sorted({f for f in mesh.GetBoundaries()
@@ -367,8 +370,8 @@ class Model:
         strain = Sym(Grad(u))
         self.a += Variation((mu * InnerProduct(strain, strain) + lam / 2 * Trace(strain) ** 2
                              + SPRING / 2 * u * u) * dx)
-        for name, faces, _ in self.loads:
-            self.a += Variation(-self.traction(name, faces) * u * ds(_any(faces)))
+        for load, spot in self.loads:
+            self.a += Variation(-self.traction(load, spot.faces) * u * ds(_any(spot.faces)))
         for i, n in enumerate(self.rigid):
             q = self.q[6 * i:6 * i + 6]
             moved = CF((q[0], q[1], q[2])) + ng.Cross(CF((q[3], q[4], q[5])),
@@ -376,7 +379,7 @@ class Model:
             d = u - moved
             faces = self.spots["a", n].faces | self.spots["b", n].faces
             self.terms[n] = Variation((STIFFNESS / 2 * d * d).Compile() * ds(_any(faces)))
-        self.inertial = 0.0
+        self.inertial, self.free = 0.0, None
         if self.job["inertia"]:
             self.add_inertia(self.job["inertia"])
         for n, joint in enumerate(self.job["joints"]):
@@ -407,22 +410,63 @@ class Model:
         return Variation(STIFFNESS / 2 * ((u * away) ** 2 + (u * along) ** 2)
                          * ds(_any(self.spots["hinge", n].faces)))
 
+    def moving(self):
+        """(region, density) of every body that carries mass; a mass is spread over
+        the volume of its body."""
+        parts = []
+        for b, name in enumerate(self.names):
+            if not self.job["bodies"][name]["fixed"]:
+                where = self.mesh.Materials(f"m{b}")
+                volume = ng.Integrate(CF(1), self.mesh, definedon=where)
+                parts.append((where, self.job["bodies"][name]["mass_t"] / volume))
+        return parts
+
     def add_inertia(self, load):
         """The body force of every body: its density times the acceleration of
-        the field there, a0 + angular x (x - about); a mass of the body is
-        spread over its volume. self.inertial is the largest force, N."""
+        the field there, a0 + angular x (x - about). self.inertial is the largest
+        force, N."""
         a0 = np.array(load.accel_g or (0, 0, 0), float) * G
-        alpha = CF(tuple(map(float, load.angular_rad_s2 or (0, 0, 0))))
-        about = CF(tuple(map(float, load.about or (0, 0, 0))))
-        field = CF(tuple(a0)) + ng.Cross(alpha, P - about)
-        for b, name in enumerate(self.names):
-            if self.job["bodies"][name]["fixed"]:
-                continue
-            where = self.mesh.Materials(f"m{b}")
-            rho = self.job["bodies"][name]["mass_t"] / ng.Integrate(CF(1), self.mesh,
-                                                                    definedon=where)
+        if load.free:
+            alpha, about = self.free_motion(a0)
+            self.free = dict(angular_rad_s2=_round(alpha), about=_round(about))
+        else:
+            alpha, about = (np.array(value or (0, 0, 0), float)
+                            for value in (load.angular_rad_s2, load.about))
+        field = CF(tuple(a0)) + ng.Cross(CF(tuple(alpha)), P - CF(tuple(about)))
+        for where, rho in self.moving():
             self.a += Variation(-rho * field * self.u * dx(definedon=where))
             self.inertial += ng.Integrate(rho * ng.Norm(field), self.mesh, definedon=where)
+
+    def free_motion(self, a0):
+        """(alpha, the centre of mass): the angular acceleration about the centre
+        of mass c at which the push of the supports carries no moment. It balances
+        the force m a0 of the field and the forces F of the loads of the case, and acts
+        through the centroid p of the faces of the supports:
+        I alpha = (p - c) x (m a0 + sum F) - sum (x - c) x F - sum M, I the inertia
+        tensor about c, a force F at the centre x of its spot, M its moment."""
+        parts = self.moving()
+        total = lambda cf, where=None, **how: ng.Integrate(
+            cf, self.mesh, definedon=where, **how)
+        mass = sum(rho * total(CF(1), where) for where, rho in parts)
+        centre = sum(rho * np.array(total(P, where)) for where, rho in parts) / mass
+        r = P - CF(tuple(centre))
+        inertia = np.array([[sum(rho * total((r * r if i == j else 0) - r[i] * r[j], where)
+                                 for where, rho in parts) for j in range(3)]
+                            for i in range(3)])
+        faces = set().union(*(spot.faces for key, spot in self.spots.items()
+                              if key[0] == "clamp"))
+        if not faces:
+            raise Unsettled("a free body needs a support or a rigid joint to the ground: "
+                            "the push of the floor that decides the moment")
+        floor = self.region(faces)
+        push = np.array(total(P, floor, order=3)) / total(CF(1), floor, order=3)
+        loads = [load for own in self.job["loads"].values() for load in own]
+        forces = [np.array(load.force_n, float) for load in loads]
+        moment = sum((np.cross(np.array(load.at[0], float) - centre, force)
+                      + np.array(load.moment_n_mm or (0, 0, 0), float)
+                      for load, force in zip(loads, forces)), np.zeros(3))
+        pushed = np.cross(push - centre, mass * a0 + sum(forces, np.zeros(3)))
+        return np.linalg.solve(inertia, pushed - moment), centre
 
     def bind(self, n, form):
         """The energy of one joint into a form; the pairs of a contact are
@@ -439,10 +483,9 @@ class Model:
     def point(self, n):
         return CF(tuple(map(float, self.job["joints"][n].at[0])))
 
-    def traction(self, name, faces):
+    def traction(self, load, faces):
         """The force spread the way a rigid body would spread it: the tractions
         add up to the force, their moments about the point to the declared one."""
-        load = self.job["loads"][name]
 
         def total(cf):
             return ng.Integrate(cf, self.mesh, definedon=self.region(faces), order=5)
@@ -560,7 +603,7 @@ class Solved:
         """The forces of the loads, and their moments as forces on a 10 mm arm."""
         return self.model.inertial + sum(
             np.linalg.norm(load.force_n) + np.linalg.norm(load.moment_n_mm or 0) / 10
-            for load in self.job["loads"].values() if load)
+            for own in self.job["loads"].values() for load in own)
 
     def check(self):
         """Every body is held, and no body passed through another."""
@@ -765,7 +808,7 @@ class Solved:
         tets = np.array([[v.nr for v in el.vertices]
                          for el in self.mesh.Elements(ng.VOL) if el.mat == f"m{b}"])
         held = set().union(*(spot.faces
-                             for spot in [*self.model.spots.values(), *self.model.loads]
+                             for spot in [*self.model.spots.values(), *(spot for _, spot in self.model.loads)]
                              if spot.body == name))
         triangles = []
         for el in self.mesh.Elements(ng.BND):
@@ -851,6 +894,10 @@ def _one_line(hinges):
                for p, j in zip(points, hinges))
 
 
+def _round(vector):
+    return [float(f"{value:.6g}") + 0.0 for value in vector]
+
+
 def _any(faces):
     return "|".join(sorted(faces))
 
@@ -866,7 +913,7 @@ def calculate(job, folder, out):
     removed once the mesh is read. The size of the mesh goes to out before the
     solve, so the parent can say it if the process dies."""
     geo, spots = geometry(job)
-    mesh, setting, late, straight = meshed(geo, job, os.path.join(folder, "mesh"))
+    mesh, setting, chance, straight = meshed(geo, job, os.path.join(folder, "mesh"))
     shutil.rmtree(folder)
     signal.signal(signal.SIGTERM, signal.SIG_DFL)  # nothing is left to remove
     size = f"{mesh.ne} tetrahedra at {job['size']:g} mm"
@@ -882,13 +929,20 @@ def calculate(job, folder, out):
             solved.check()
             joints = solved.joints()
             results = {name: dict(solved.fields(name), joints=joints[name])
-                       for name, part in job["bodies"].items() if not part["fixed"]}
+                       for name, part in job["bodies"].items()
+                       if not part["fixed"] and not part.get("block")}  # a block is not judged
             return dict(results=results, free=solved.free(), turns=solved.turns(), setting=setting,
-                        straight=straight, by_chance=late)
+                        straight=straight, by_chance=chance, free_motion=model.free)
     except Exception as error:  # NGSolve says it in more than one class
-        if not isinstance(error, MemoryError) and "allocate" not in str(error):
+        if not lacks_memory(error):
             raise
         raise Unsettled(out_of_memory(size), True) from None
+
+
+def lacks_memory(error):
+    """Is this how the libraries say that memory ran out?"""
+    return isinstance(error, MemoryError) or any(word in str(error)
+                                                 for word in ("allocate", "bad_alloc"))
 
 
 def main(job_path):
@@ -915,6 +969,10 @@ def main(job_path):
         answer = dict(unknown=str(why), by_chance=why.by_chance, at=why.at)
     except ValueError as why:
         answer = dict(refused=str(why))
+    except Exception as error:  # the bodies were not even imprinted or meshed
+        if not lacks_memory(error):
+            raise
+        answer = dict(unknown=out_of_memory("the bodies"), by_chance=True, at=None)
     pickle.dump(answer, out)
 
 

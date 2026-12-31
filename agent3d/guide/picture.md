@@ -82,7 +82,7 @@ uv run agent3d strength --report strength.json --fields stress.npz   # make the 
 uv run agent3d picture --fields stress.npz --case steady       # one case on the bodies
 ```
 
-The bodies of the case are coloured by the largest principal stress: the top of the scale is the limit of the case, magenta is above it, grey is a body without a field. Tension only: compression reads 0. The peak of each body is a numbered dot, its numbers and mesh size are written under the picture. `--case` may be left out when the file holds one case; `--state`, `--body`, `--hide` and `--from` work as usual, `--cut`, `--problem`, `--sheet` and a second `--from` are refused. What the map is worth is [what strength is worth](strength.md#the-stress-fields): **at the edges of joints, contacts, loads and sharp corners it may read 2 to 5 times too low.**
+The bodies of the case are coloured by the largest principal stress: the top of the scale is the limit of the case (with [a limit per body](strength.md#declaring-loads) each body is drawn as a share of its own), magenta is above it, grey is a body without a field. Tension only: compression reads 0. The peak of each body is a numbered dot, its numbers and mesh size are written under the picture. `--case` may be left out when the file holds one case; `--state`, `--body`, `--hide` and `--from` work as usual, `--cut`, `--problem`, `--sheet` and a second `--from` are refused. What the map is worth is [what strength is worth](strength.md#the-stress-fields): **at the edges of joints, contacts, loads and sharp corners it may read 2 to 5 times too low.**
 
 ## View in 3D
 

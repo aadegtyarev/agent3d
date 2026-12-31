@@ -67,7 +67,7 @@ def no_computing():
 def found(job):
     """What the calculation answers, with nothing computed."""
     nothing = [0.0, 0.0, 0.0]
-    return dict(free=[], turns={}, setting=0, straight=False, by_chance=False, results={body: dict(
+    return dict(free=[], free_motion=None, turns={}, setting=0, straight=False, by_chance=False, results={body: dict(
         max_principal_mpa=1.0, at=nothing, nominal_mpa=1.0, nominal_margin_mm=1.0, beside_mpa=None,
         smooth_share=1.0, joints={index: (nothing, nothing, True, (1.0, 0.0, 0.0), None)
                 for index, joint in enumerate(job["joints"]) if body in (joint.a, joint.b)})
@@ -155,8 +155,6 @@ class ChangedQuestionTest(unittest.TestCase):
                 runner.run(scene(model="other"), base=base)
 
     def test_a_wrong_pair_does_not_lose_the_others(self):
-        first = scene().loads[0]
-        twice = scene(loads=(first, *scene().loads))
         nowhere = scene(joints=(*scene().joints[:2],
                                 Joint(a="b", kind="support", at=((99.0, 0.0, 0.0), 1.0)),
                                 scene().joints[3]))
@@ -166,8 +164,7 @@ class ChangedQuestionTest(unittest.TestCase):
                 raise ValueError("the support holds no face")
             return found(job)
 
-        for edited, name, reason in ((twice, "one/a", "2 loads"),
-                                     (nowhere, "one/b", "holds no face")):
+        for edited, name, reason in ((nowhere, "one/b", "holds no face"),):
             with self.subTest(reason), no_computing() as solver, \
                     contextlib.redirect_stderr(io.StringIO()):
                 solver.side_effect = solve

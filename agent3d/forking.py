@@ -12,6 +12,7 @@ import resource
 import sys
 import time
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
+from concurrent.futures.process import BrokenProcessPool
 from contextlib import contextmanager
 
 WORKERS = min(8, os.cpu_count() or 1)
@@ -69,6 +70,9 @@ def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
                     done[runs[run]] = run.result()
                     progress(len(done), len(runs), what)
                 return {name: done[name] for name in names}
+            except BrokenProcessPool as error:
+                error.done = done  # what ended before a child died
+                raise
             except TimeoutError:
                 for child in multiprocessing.active_children():
                     child.kill()

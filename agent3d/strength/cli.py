@@ -79,11 +79,15 @@ def _run_model(core, runner, module, args):
                 if cases is None or case in cases]
     if unjudged:
         current["not_judged"] = unjudged
+    loose = {record["case"]: record["inertia"]["no_joint"] for record in records.values()
+             if record.get("inertia", {}).get("no_joint")}
     problems = _problems(core, records)
     changes = report.diff(earlier, current, item="pair", verdict="status") if earlier else None
     out = {**project.head(args, scene), **({} if records else {"note": NOTHING}),
            "summary": current["summary"], "problems": problems,
            **({"not_judged": unjudged} if unjudged else {}),
+           **({"no_joint": [dict(case=case, bodies=bodies) for case, bodies in loose.items()]}
+              if loose else {}),
            **_shapes_not_used(states, records),
            **({"details": {name: {key: value for key, value in record.items() if key != "note"}
                            for name, record in sorted(records.items(), key=lambda item: (

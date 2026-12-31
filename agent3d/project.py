@@ -341,6 +341,11 @@ def _check_scene(scene, states):
             except (ValueError, ZeroDivisionError, TypeError):
                 raise ValueError(f"axis of a joint of {joint.a!r} is a signed axis or a "
                                  f"vector that is not zero: {joint.axis!r}") from None
+    cases = {load.case for load in scene.loads} | set(scene.limits)
+    for joint in scene.joints:
+        if joint.cases is not None and (isinstance(joint.cases, str) or set(joint.cases) - cases):
+            raise ValueError(f"cases of a joint of {joint.a!r} is a tuple of cases that have a "
+                             f"load or a limit ({sorted(cases)}): {joint.cases!r}")
     for part in scene.instances:
         if unknown := set(part.body and part.body.base_mm or ()) - ids:
             raise ValueError(f"base_mm of {part.id!r} names what the scene does not have: "
@@ -354,6 +359,14 @@ def _check_scene(scene, states):
         _allowed(f"state of a load of the case {load.case!r}", load.state, (None, *states))
         if problem := _load_problem(load):
             raise ValueError(f"load of the case {load.case!r}: {problem}")
+    for load in scene.loads:
+        if load.free and (bad := [joint for joint in scene.joints
+                                  if joint.b is None and (joint.kind == "hinge" or joint.kind == "stop")
+                                  and (joint.cases is None or load.case in joint.cases)]):
+            raise ValueError(f"free body of the case {load.case!r}: it stands on its supports "
+                             f"only (support, or rigid joint to the ground); the {bad[0].kind} of "
+                             f"{bad[0].a!r} to the ground is not allowed in it: give it "
+                             "`cases` that leave this case out")
     fields = [load.case for load in scene.loads if load.on is None]
     if twice := sorted({case for case in fields if fields.count(case) > 1}):
         raise ValueError(f"two inertial loads in one case: {twice}; add the fields into one")
@@ -372,7 +385,11 @@ def _load_problem(load):
             return "give on, at and force_n for a force, accel_g or angular_rad_s2 for a field"
         if load.angular_rad_s2 is not None and load.about is None:
             return "angular_rad_s2 needs about, the point it turns about"
-    elif any(value is None for value in force.values()) \
+        if load.free and (load.accel_g is None or load.angular_rad_s2 is not None
+                          or load.about is not None):
+            return ("a free body is accel_g and free=True: the angular acceleration and the "
+                    "point it turns about are found, not given")
+    elif any(value is None for value in force.values()) or load.free \
             or any(value is not None for value in field.values()):
         return "a force needs on, at and force_n and no field; an inertial load has no on"
     return None
