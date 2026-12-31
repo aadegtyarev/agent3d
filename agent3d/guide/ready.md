@@ -1,51 +1,55 @@
-# check: can it be assembled and serviced
+# ready: the run before printing
 
 [Guide](../project-guide.md) · [model3d.py](model3d.md) · [screws, turns, pairs](declare.md)
 
 ```sh
-uv run agent3d check --report checks.json   # a full run
-uv run agent3d check --since checks.json    # after an edit: only the requests it touched
+uv run agent3d ready                      # the whole run, minutes on a large model
+uv run agent3d ready --state with_stop    # one state
+uv run agent3d ready --report ready.json  # also the report that `view --show` reads
 ```
 
-After every edit of the model run `check` again; before publishing run it without `--stage`, with `--report` (differences from an earlier report are in `changes`). Before printing: [the rule](../project-guide.md#the-block-for-a-projects-agentsmd). `--workers` sets the number of processes (default: cores, at most 8). After an update of the tool `--since` runs everything and says `recalculated_all`.
+While editing ask the question of the change (`overlaps`, `screws`, `thin`, `fit`, `sweep`, `holes`, `near`, `section`: seconds each). Run `ready` once when a series of changes is done and again after the fixes, until it finds nothing or the owner has accepted each line in writing. A model that is not built and checked this way is not fit to print. `--workers` sets the number of processes (default: cores, at most 8); what bodies meet is [kept between runs](#what-is-remembered), so the second run after a small edit is much quicker.
+
+## What it runs
+
+| Source | What it says |
+|---|---|
+| `overlaps` | bodies that overlap where they stand and are not declared to, those that could not be told, and declared ones that go deeper than their `why` says (`is it meant?`) |
+| `ways` | every request of the project except `assembled:`: its moves, [wires](wires.md), the access of the screwdriver to each [screw](declare.md#screws), and [whether each state comes apart](#does-it-come-apart) |
+| `held` | [parts that nothing holds](#is-every-part-held) |
+| `screws`, `thin` | the screws (thread in the hole, the tip) and walls of made bodies thinner than the limit |
+| `printing` | what the printer will not print (`printing`) |
+| a plugin | every `plugins/NAME.py` of the project (`run`) |
+
+A project with several states is run in each, one with [`MODELS`](model3d.md#several-models) (without `--model`) in each model; a finding of several states is given once, with them. A model that does not build is one line, `not built: …`, and the rest are run.
 
 ## The answer
 
-`summary`, then `problems`, the worst first. **The text** is for reading: one line per fault, not per request that meets it, `[request +N]` being the request to ask about and how many more meet it. A line of a way lists the pairs in the way of that request, `body / obstacle mm3, …`; `screw s1, s2 / tray` names the screws with the same trouble. Then knots not said above, and last the narrowest short gaps with the rest counted. **JSON** (`--json`, `--report`) keeps one row per pair and request:
+**The text** prints only findings, a line each, `source [states]: finding`, and last `not checked:`. A line of `ways` is one fault, not one request that meets it: `[request +N]` is the request it comes from and how many more meet it; `screw s1, s2 / tray` names the screws with the same trouble. Exit 3 when something is found, 0 when not.
 
-| Field | Meaning |
+**`not checked`** says what the run could not look at: no screws declared, no printed body, no ways declared; `sizes of N bought bodies with no source (…)` ([below](#sizes-without-a-source)); `gaps short beside the guessed sizes of N bodies, measure them (…)` ([below](#what-to-measure-first)); `N bodies in no state, never asked about`; `N bodies left out of the question of taking apart` (excluded bodies, bodies without `Body`, wires).
+
+**JSON** (`--json`) has `findings` (`source`, `states`, `what`), `not_checked`, and the rows the requests found, one per pair and request, so a program can read them:
+
+| Key | Meaning |
 |---|---|
-| `request`, `result`, `bodies` | the request, the verdict of this pair (a request takes its worst), the two bodies |
-| `at` | the path and the millimetre or angle of it where the pair was found; none for `assembled:` |
-| `what` | `overlap_mm3`, or `gap_mm` and `required_mm` (`after_mm` for a seat), or `reason`; `at` is a point `[x, y, z]`, mm: inside the common solid of an overlap, in the narrowest place of a short gap on straight moves |
+| `requests` | rows `request`, `result` (`blocked`, `at_risk`, `unknown`), `bodies`, `at` (the path and the millimetre or angle of it; none for a state taken apart), `what`: `overlap_mm3`, or `gap_mm` and `required_mm` (`after_mm` for a seat), or `reason`, and `at` a point `[x, y, z]`, mm |
+| `not_held` | rows `bodies`, `leaves` |
+| `measure_first` | [the bodies to measure](#what-to-measure-first), the most useful first |
+| `no_source`, `never_installed` | names of bodies |
+| `wires` | per wire: `path_mm`, `buy_mm`, `spare_mm`, `bend_mm`, `min_mm`, `apart_mm` ([wires](wires.md#the-answer-of-ready)) |
+| `checks` | [what has not been run](#what-has-not-been-run) |
 
-Beside them, only when there is something to say:
+With `--model` a row has no `model`; of several models each has it. `--report FILE` (one model) writes the whole run, with the version of every body, for `view --show`; `--variant NAME` answers about the [edited build](model3d.md#variants-parameters-own-scenes). `clears` (in the line of an overlap): the named body moved by `mm` along `axis` frees it, so it is drawn off by that much, not a snap; a real fit overlaps on both sides and has none. No `clears` proves nothing. **A declaration does not make a depth right:** when the `why` of a `glued`, `slides`, `snaps` or [`mated`](declare.md#overlaps-as-assembled-and-mated) pair gives no length in mm as large as the depth, `overlaps` asks whether it is meant: find out with the person or by measuring, then write the length in `why`, or move the part.
 
-- `declared_overlaps`: the pairs you declare meant (`glued`, `slides`, `snaps`, [`mated`](declare.md#overlaps-as-assembled-and-mated); not screw threads) that overlap where they stand, with `depth_mm` (the thickness of what they share across its largest face: how far one must give; null if it cannot be told) and `overlap_mm3`. `clears` (also in the `problems` row of an overlap at rest): the named `body` moved by `mm` (at most twice the depth of the overlap and 0.1, and 2) along `axis` frees it to within `limit_mm3`, so it is drawn off by that much, not a snap; a real fit overlaps on both sides and has none. No `clears` proves nothing: a round part off-centre in a round hole often has none. **A declaration does not make a depth right.** `ask` (the `why` gives no length in mm as large as the depth): find out with the person or by measuring whether it is meant; then write the length in `why`, or move the part.
-- `snapped`: the snaps the order of disassembly takes by hand, with `depth_mm`; the same question. The depth of a snap is the least that is not zero of the move chosen and the six axes, so a ring rolled off sideways because of the neighbours reads as the thickness of its ridge, not as its width.
-- [`not_held`](#is-every-part-held), `accepted`, `left_out`, `not_good_to_print`, `never_installed` (bodies no state holds: nothing was checked against them), [`declared_bases`](declare.md#a-base-for-one-pair), [`measure_first`](#what-to-measure-first), [`no_source`](#sizes-without-a-source).
-- `checked`, `carried_over`, `changes`, `results` (name → verdict), `limitation`, `next`.
+## What has not been run
 
-`--request NAME` (or a pattern) adds `details`, the whole evidence of those requests, bad ones first, **in JSON only** (the text stays short): `witnesses`, `risks`, `unresolved`, `paths`, the terms of the required clearance, the steps. `clearance_not_evaluated` counts pairs with a body without `Body` (only geometry judged); `threaded`, pairs counted neither free nor in the way; `seats` and `mated`, pairs a path takes apart without a finding.
-
-## Stages
-
-| Run | What it looks at |
-|---|---|
-| `check --stage look` | only what overlaps where it stands (`assembled:`) |
-| `check --stage layout` | also the requests of the project (moves), wires, screws |
-| `check` | also [whether it comes apart](#does-it-come-apart) |
-
-The answer of a stage names it in `stage` and what it left out in `not_checked`: a pass of an early stage is not a pass.
-
-## What has not been checked
-
-A full `check` (no `--stage`, `--request`, `--variant`, `--params`) ends with `checks`: what the other checking commands say about the model as it is now. It changes no exit code; before printing run what matters, or tell the owner what stays unchecked.
+`--json` ends with `checks`: what the other checking commands say about the model as it is now. It changes no exit code; before printing run what matters, or tell the owner what stays unchecked.
 
 | Key | Meaning |
 |---|---|
 | `passed` | run on this model, nothing found; `(read it)`: its answer has no verdict |
-| `look_at` | not passed: the number of `problems` or the verdict; a run of a part is named with its options |
+| `look_at` | not passed: the number of findings or the verdict; a run of a part is named with its options |
 | `run` | `never`, `outdated` (model or tool changed), `only …` (a part), `not run for …` (states of a one-state command) |
 | `nothing_declared` | `model3d.py` gives the command nothing to check. This is not a pass |
 | `not_needed` | `model3d.py` says so: `NOT_NEEDED = {"drop": "it stands on a shelf"}` |
@@ -62,13 +66,13 @@ For each state that holds most the tool adds a request `apart:NAME`: it takes th
 | `knot` "… hold each other" | bodies that are out together and that no straight move parts | the same |
 | `at_risk`, `unknown` | a step meets a gap below the required one, or one that cannot be told | change the gap, measure, or accept it |
 
-**`check` does not search a way of two moves** (a short shift, then out), so a knot is `unknown`, not `blocked`: run [`agent3d disassemble --state NAME`](disassemble.md), which does. If it finds the way, declare that path as a request and `check` takes it; if the body stays, change the design.
+**`ready` does not search a way of two moves** (a short shift, then out), so a knot is `unknown`, not `blocked`: run [`agent3d disassemble --state NAME`](disassemble.md), which does. If it finds the way, declare that path as a request and `ready` takes it; if the body stays, change the design.
 
-Short gaps are one row per move (the worst pair, others in `also`); a gap a request of the project already names, as small or smaller, is not repeated. A short gap above 0 beside a never measured body is no problem of the design yet: the body goes to [`measure_first`](#what-to-measure-first). `steps`, `knots`, `stuck`, `good_to_print` are in `--request apart:…`. `good_to_print`: no knot, no short or unknown gap, nothing to measure, nothing `not_held` and nothing left out but wires (excluded bodies and bodies without `Body` are left out). Only then is the order [one to print](picture.md#the-order-of-assembly). `picture --problem apart:STATE:BODY` draws the pair that moves `BODY`.
+Short gaps are one row per move (the worst pair, others in `also`); a gap a request of the project already names, as small or smaller, is not repeated. A short gap above 0 beside a never measured body is no problem of the design yet: the body goes to [`measure_first`](#what-to-measure-first). `steps`, `knots`, `stuck`, `good_to_print` are in [`disassemble --json`](disassemble.md). `good_to_print`: no knot, no short or unknown gap, nothing to measure, nothing `not_held` and nothing left out but wires (excluded bodies and bodies without `Body` are left out). Only then is the order [one to print](picture.md#the-order-of-assembly). `picture --problem apart:STATE:BODY` draws the pair that moves `BODY`.
 
 ### Is every part held
 
-A part, or declared `group`, that leaves the finished product by a straight way or a declared path with nothing taken off, and that nothing declared holds, is a row of `not_held` (`bodies`, `leaves`), and `good_to_print` is false.
+A part, or declared `group`, that leaves the finished product by a straight way or a declared path with nothing taken off, and that nothing declared holds, is a line of `held` (a row of `not_held`: `bodies`, `leaves`), and `good_to_print` is false.
 
 - **Holds:** geometry that locks it, a [`mated`](declare.md#overlaps-as-assembled-and-mated) pair, `glued`, `snaps`, `held`. **Does not:** `slides`, `accepted`, a flat contact.
 - **Answer each row:** draw the fastening, or say it once: `Pair("lid", "box", "held", "two magnets")` (friction, weight, a cable tie, a screw not drawn); the [instruction](picture.md#the-order-of-assembly) says it at the step.
@@ -107,10 +111,6 @@ A path takes the worst of its pairs: `blocked` (overlap above `limit_mm3`), `unk
 ### Sizes without a source
 
 `no_source` lists bought bodies that do not say where their sizes come from. **The tool cannot know whether a drawn part is like the real one.** Find the maker's drawing and write `Body(source="https://…")` or `source="calliper"`; before printing the list should be empty or known to the owner.
-
-## Variants
-
-`check --variant NAME` answers about the edited build and names it in `variant`; `changes` is against the ordinary build; `--since` carries nothing out of its report. [Declaring variants](model3d.md#variants-parameters-own-scenes).
 
 ## What is remembered
 

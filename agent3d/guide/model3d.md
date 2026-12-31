@@ -32,7 +32,7 @@
 | `mass_g`, `fill` | weighed or datasheet mass; without it `fill`, the share of the volume filled with material (0…1), or `print_settings`. Needed for masses only, as in [`rest`](rest.md) |
 | `print_settings` | walls, solid layers and infill of a printed body, instead of `fill`: [printing](printing.md#print-settings-of-a-body) |
 | `measured` | `False`: the size or position is not measured, so 1 mm (or your `unmeasured_mm`) is added to the required clearance |
-| `source` | where the sizes of a bought body come from: a link to the drawing of this very model, or `"calliper"`; leave it out for sizes from memory: [`check` lists them](check.md#sizes-without-a-source). Changing it recalculates nothing |
+| `source` | where the sizes of a bought body come from: a link to the drawing of this very model, or `"calliper"`; leave it out for sizes from memory: [`ready` lists them](ready.md#sizes-without-a-source). Changing it recalculates nothing |
 | `drawn_margin_mm` | the part of that allowance already drawn into the model, so it is not counted twice |
 
 `material_data` is merged with the reference by top-level key: a key you give replaces the reference's value, the others stay. So your `force` replaces the whole `force` of the reference. If neither has a number, the pair is `unknown`. The clearance reads the upper keys, strength reads `force`:
@@ -54,14 +54,14 @@ A body that is in place but is no obstacle (a wire that leaves with its module) 
 
 Each state gets an [`assembled:` request](declare.md#overlaps-as-assembled-and-mated) by itself. Bodies that overlap on purpose are named in [`mated`](declare.md#overlaps-as-assembled-and-mated).
 
-The states that hold most are also [taken apart](check.md#does-it-come-apart). What two bodies are to each other (glued, sliding, snapping, [held](check.md#is-every-part-held) by something not drawn) is said once in `Scene(pairs=…)`, see [pairs](declare.md#how-two-bodies-part-anyway): a glued or sliding pair touches: no clearance is asked of it, an overlap is still a finding unless it is in `mated`.
+The states that hold most are also [taken apart](ready.md#does-it-come-apart). What two bodies are to each other (glued, sliding, snapping, [held](ready.md#is-every-part-held) by something not drawn) is said once in `Scene(pairs=…)`, see [pairs](declare.md#how-two-bodies-part-anyway): a glued or sliding pair touches: no clearance is asked of it, an overlap is still a finding unless it is in `mated`.
 
 ## A body's shape in a state
 
 A soft part is drawn as printed and stands squeezed; a sprung part stands lower. `State(..., shapes={ID: solid})` gives a body the solid it is in that state, in the coordinates of the scene: another shape, or the same one elsewhere. Its `Body` stays. A few states describe a stroke; the tool neither bends anything nor computes forces.
 
 ```python
-"""A cup on a soft cushion: uv run agent3d check"""
+"""A cup on a soft cushion: uv run agent3d ready"""
 from build123d import Pos
 
 from agent3d import Body, Operation, Scene, State, Step, cad
@@ -86,7 +86,7 @@ def load():
     return Scene("cup", parts), states, {"fallen:room": room}
 ```
 
-- **Looked at in the state:** `check` (moves, `assembled:`, also in the request's own `scene`; `screw:` in the state the screw is driven in; `wire:` checks the ends in every state that holds the wire and shapes an end body), [`challenge`](challenge.md), [`disassemble`](disassemble.md), [`rest`](rest.md), [`heat`](heat.md), [`stack`](stack.md), [`sight`](sight.md), [`drop`](drop.md), [`export mujoco`](export.md), and [`picture`](picture.md) and `view` with `--state` (without it, when there are several states, every body is drawn as drawn).
+- **Looked at in the state:** `ready` (moves, `assembled:`, also in the request's own `scene`; `screw:` in the state the screw is driven in; `wire:` checks the ends in every state that holds the wire and shapes an end body), [`challenge`](challenge.md), [`disassemble`](disassemble.md), [`rest`](rest.md), [`heat`](heat.md), [`stack`](stack.md), [`sight`](sight.md), [`drop`](drop.md), [`export mujoco`](export.md), and [`picture`](picture.md) and `view` with `--state` (without it, when there are several states, every body is drawn as drawn).
 - **As drawn:** [`printing`, `parts`, `export 3mf`](printing.md) and [`drawings`](drawings.md): that is how it is made. [`strength`](strength.md) computes the drawn body too and names it in `shapes_not_used`.
 - `assembled:` judges overlaps only, not clearances. For the gaps of a buckled state add a short move request in it, as `fallen:room`. Nothing is checked between two states.
 - A [variant](#variants-parameters-own-scenes) that edits the body edits its shapes too (`grow_mm` needs a box). A wire and a screw cannot have shapes. A body installed nowhere in the state cannot either.
@@ -115,7 +115,7 @@ Declare each screw once, as a [`Screw` record](declare.md#screws) in `Scene.scre
 
 `PRINTER = Printer(...)` in `model3d.py`, once for all models: [printing](printing.md#the-printer).
 
-`NOT_NEEDED = {"drop": "why"}`: the checks the product does not need, so that `check` stops [reminding of them](check.md#what-has-not-been-checked).
+`NOT_NEEDED = {"drop": "why"}`: the checks the product does not need, so that `ready` stops [reminding of them](ready.md#what-has-not-been-run).
 
 ## Loads
 
@@ -149,7 +149,7 @@ VARIANTS = {"board_thicker": [dict(instance="board", axis="+Z", grow_mm=3.0)],
 - An edit names a body, a signed axis and either `grow_mm` or `move_mm`.
 - `move_mm` moves any body; `grow_mm` only a body that is exactly a box.
 - One edit per body in a variant. A [screw](declare.md#screws) cannot be edited.
-- The answer is about the edited build; [`check`](check.md#variants) also says what differs from the ordinary one.
+- The answer is about the edited build.
 
 **Sizes as parameters.** `assemble(params)` returns the same `(scene, states, requests)` as `load()`; `PARAMETERS = {name: description}` is what `list` shows. It is run with [`--params`](cli.md#another-build---params):
 
@@ -177,7 +177,7 @@ def assemble(params):
 Variants of a product or concepts live in one `model3d.py`: instead of `load()`, a dictionary `MODELS` of functions without arguments, each returning `(scene, states, requests)`. `load()` together with `MODELS` is an error. The file runs as it is:
 
 ```python
-"""Two enclosures: uv run agent3d check"""
+"""Two enclosures: uv run agent3d ready"""
 from functools import partial
 
 from agent3d import Body, Instance, Scene, State
@@ -199,26 +199,17 @@ MODELS = {
 ```
 
 ```sh
-uv run agent3d check --report reports       # all models in turn
-uv run agent3d check --since reports        # after an edit
-uv run agent3d check --model tight          # one model, the whole answer
-uv run agent3d check --model tight --request assembled:closed
+uv run agent3d ready                        # all models in turn
+uv run agent3d ready --model tight          # one model
+uv run agent3d ready --model tight --report tight.json   # and the report for view --show
 ```
 
 Many models of one kind: `MODELS = {n: partial(assemble, {"concept": n}) for n in CONCEPTS}`. **Not a `lambda` in a loop:** `{n: lambda: assemble(n) for n in CONCEPTS}` reads the variable when called, so every name would check the last model; two entries with one function are rejected (code 2).
 
 - **Functions of `MODELS` do not change module variables:** the models are built in one process, and the change would reach the next ones.
 - A name in `MODELS` is the name of a report file, so names that differ only in case are rejected. Each model has its own `Scene.model`, which does not change between revisions.
-- **`--model NAME`** is in all commands. Without it only `check` and `strength` take all models; the other commands, and `--request`, `--case`, `--body` and `--variant` of these two, are refused (code 2) with the names in `models`. `list` without `--model` names the models.
+- **`--model NAME`** is in all commands. Without it only `ready` and `strength` take all models; the other commands, and `--report` and `--variant` of `ready` and `--case`, `--body` and `--variant` of `strength`, are refused (code 2) with the names in `models`. `list` without `--model` names the models.
 - **`--params` does not work with `MODELS`** (code 2): add the other build as a model.
 - **`--timeout`** is per model, not for the whole run.
 
-**The answer over all models:**
-
-- `summary` (counts over all), one table `problems` with a `model` column, `failed` (models that did not build; also in `problems` with `failed`), a table `models` (model, number of bodies, counts by verdict);
-- `changes` of all models with a `model` column (with `--report` or `--since`), `report` (the folder of reports), and `notes`: what not every model has (`never_installed`, `recalculated_all`, `no_earlier_report`, `old_report`);
-- the evidence is in the model's report, or in the answer with `--model` and `--request`.
-
-**Reports:** `--report FOLDER` writes `NAME.json` per model, `--since FOLDER` reads them. The answer and report of one model name it in `model_name`. A new model has no report in the `--since` folder: it is computed whole, with `no_earlier_report` in `notes`. With `--model` it is a file, `--model tight --report reports/tight.json`, or the folder: a path that is one or does not end in `.json` means `reports/tight.json` in it (`--report` makes the folder; `--since` without that file computes the model whole).
-
-**A model that did not build** does not stop the others: it is in `failed` and in `problems` with the reason, and the exit code is 2. Its report of the previous run in the `--report` folder is renamed to `NAME.json.old` (`old_report` in `notes`), so that it does not pass for a fresh one.
+**The answer over all models** is that of one model, each line with the name of its model in front (`bad: overlaps: a / b: …`), and in `--json` each row with `model`. **A model that did not build** does not stop the others: it is the line `NAME: not built: reason`, and the exit code is 3.

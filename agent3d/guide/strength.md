@@ -70,7 +70,7 @@ Joint(a="base", kind="support", at=((0.0, 10.0, 5.0), 12.0))  # the ground
 - **A rigid joint with a point carries a force, and the answer says it** (`joints` of each of its two bodies, with opposite signs): `force_n`, and `along_n` (signed, along `Joint.axis`) with `across_n` (the shear), or `magnitude_n` when no axis is given. A [`Screw`](declare.md#screws) hands its axis to its joints; for a joint you write, `axis` (a signed axis `"+Z"` or a vector, not zero) is the direction the screw goes in. `along_n` is the way the joint pushes this body: a head that holds a lid shows it on the lid, the pull on the thread on the body that has it. The forces of the joints of one body add up to its loads (statics).
 - **Read `along_n` as the force of the spot, not the tension of the screw.** The spot is one rigid pad, and it also carries a moment (`moment_n_mm`, listed beside the force), so a lever on two screws shows less tension than the lever rule (a test: −29.7 and +39.7 N against −42 and +52, the pads take 123 of 420 N·mm), and `across_n` is a shear that the pad locks in (30 N for a 10 N load). The smaller the radius of the spot, the less moment it carries and the nearer the lever rule (radius 1.2 mm in the same test: −40.2 and +50.2 N, shear 13 N). Take the radius of a screw's seat, not of a wide glued area, and add `moment_n_mm` of the joint to the judgment.
 - **Groups with dozens of screws:** use `--mesh-mm 3` or coarser. A 120×80 lid on a box at 2 mm takes about 2 minutes.
-- Strength does not check the thickness in `Screw.through`: first `screw:ID` in [`check`](declare.md#screws) must be `clear`.
+- Strength does not check the thickness in `Screw.through`: first `screw:ID` in [`ready`](declare.md#screws) must be `clear`.
 
 ## Hinges
 

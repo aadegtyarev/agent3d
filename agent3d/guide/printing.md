@@ -127,7 +127,7 @@ PRINTER = Printer(bed_mm=(256, 256, 256), profile="Bambu Lab P2S 0.4 nozzle",
 
 **PrusaSlicer by an exported configuration**, for a printer it has no profile of, or your own settings: in its window File → Export → Export config, put the file beside `model3d.py` and declare `Printer(bed_mm=..., profile="old.ini", filaments={"petg": "..."})`. A filament is the name that file has, or an exported `.ini` of another filament: such a file carries a whole printer too, and only its filament's settings are taken. A config bundle is refused, and so is a `post_process` script. `complete_objects` is turned off (`note` says so): parts a few mm apart, printed one by one, are hit by the head.
 
-**Two printers.** Instead of `PRINTER`: `PRINTERS = {"p2s": Printer(...), "old": Printer(...)}`. `printing`, `export 3mf` and `slice` take `--printer NAME`, without it the first; `slice` writes to `<model>-sliced-NAME`, the name also without `--printer`. `check` lists the printers with no `slice` yet.
+**Two printers.** Instead of `PRINTER`: `PRINTERS = {"p2s": Printer(...), "old": Printer(...)}`. `printing`, `export 3mf` and `slice` take `--printer NAME`, without it the first; `slice` writes to `<model>-sliced-NAME`, the name also without `--printer`. `ready` lists the printers with no `slice` yet.
 
 The Creality Ender-3 profile of PrusaSlicer is of a 225 × 225 × 250 bed: for a printer with a 220 bed export your own `.ini`.
 

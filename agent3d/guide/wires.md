@@ -1,8 +1,8 @@
 # Wires: is there room for the harness
 
-[Guide](../project-guide.md) · [model3d.py](model3d.md) · [check](check.md)
+[Guide](../project-guide.md) · [model3d.py](model3d.md) · [ready](ready.md)
 
-A model without wires says that everything fits although nobody left room for them. Give a wire as a few points and a thickness: the tool makes a tube of it, and from then on it is an ordinary body of the assembly. `check` also answers how tightly it bends and how long it has to be. You lay it; [`route`](route.md) proposes a way.
+A model without wires says that everything fits although nobody left room for them. Give a wire as a few points and a thickness: the tool makes a tube of it, and from then on it is an ordinary body of the assembly. `ready` also answers how tightly it bends and how long it has to be. You lay it; [`route`](route.md) proposes a way.
 
 ```python
 from agent3d import cad
@@ -18,7 +18,7 @@ Put it into `Scene.instances` next to the other bodies. The first point goes int
 A box with a rib between the battery and the board, and an LED glued into the lid. The lid comes off upwards.
 
 ```python
-"""A lamp: a battery, a board, an LED on the lid: uv run agent3d check"""
+"""A lamp: a battery, a board, an LED on the lid: uv run agent3d ready"""
 from agent3d import Body, Instance, Operation, Scene, State, Step, cad
 
 PRINTED = Body(material="petg", made="printed", hole=False)
@@ -52,7 +52,7 @@ def load():
     return scene, {"closed": closed}, requests
 ```
 
-`uv run agent3d check` answers (shortened):
+`uv run agent3d ready` answers (shortened):
 
 ```text
 problems:
@@ -102,7 +102,7 @@ Inside radius, in thicknesses, for a wire that stays put. It is an assumption, t
 | `cable` | 5 × diameter | [SAB USB 2.0 cable](https://www.sab-cable.com/products/automation-cables-and-wires/usb-20-s.html), 5 × for fixed laying |
 | `ffc` | 10 × thickness | a rule of thumb, not a maker's figure: [wireharnessassembly.com](https://www.wireharnessassembly.com/news/flexible-flat-cables-ffc) |
 
-## The answer of check
+## The answer of ready
 
 - **Room** is judged as for any body: `assembled:` finds overlaps where things stand (touching is fine, so wires in one channel may lie against each other), paths also ask for the clearance.
 - **At its ends** the wire may overlap its end body within `end_mm` of the end point. The same body met anywhere else is a finding, and so is any other body.
@@ -122,4 +122,4 @@ Inside radius, in thicknesses, for a wire that stays put. It is an assumption, t
 
 ## What it does not see
 
-`check` searches no route and nothing sags: the wire is stiff and stays where you drew it, without clips. Not checked: a wire crossing itself; the length for a request with its own `scene`; a moving end snagging the wire. Connector plugs are not part of a wire: draw them as bodies. A cable of several cores is one tube. Twisting, wear on edges, current and heating are not looked at.
+`ready` searches no route and nothing sags: the wire is stiff and stays where you drew it, without clips. Not checked: a wire crossing itself; the length for a request with its own `scene`; a moving end snagging the wire. Connector plugs are not part of a wire: draw them as bodies. A cable of several cores is one tube. Twisting, wear on edges, current and heating are not looked at.

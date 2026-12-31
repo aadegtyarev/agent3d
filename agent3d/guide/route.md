@@ -1,8 +1,8 @@
 # route: a way for a wire
 
-[Guide](../project-guide.md) · [wires](wires.md) · [model3d.py](model3d.md) · [check](check.md)
+[Guide](../project-guide.md) · [wires](wires.md) · [model3d.py](model3d.md) · [ready](ready.md)
 
-Name the two places the wire joins and its thickness; the tool proposes the points of the wire and the holes through printed walls. **It proposes and does not check, and changes nothing in the model.** You decide, move a point if you like, write the wire and the holes into `model3d.py` and run [`check`](check.md).
+Name the two places the wire joins and its thickness; the tool proposes the points of the wire and the holes through printed walls. **It proposes and does not check, and changes nothing in the model.** You decide, move a point if you like, write the wire and the holes into `model3d.py` and run [`ready`](ready.md).
 
 ```bash
 uv run agent3d route --project examples/warm-box --end board@80,35,11,+X --end battery@90,35,11,-X --diameter-mm 2
@@ -20,7 +20,7 @@ An end is `body@x,y,z`, the place of the connector, with the way the wire leaves
 | `why` | of `none`: what fails and where, or that no way was found at a grid of so many mm. Give a point to pass with `--through` |
 | `wire` | the [`cad.wire`](wires.md#the-wire) line to paste |
 | `length_mm` | of the path |
-| `room_mm` | the least gap between the wire and a body, its ends' contact aside, up to 5. It may be under 0.5: `check` judges overlaps where things stand |
+| `room_mm` | the least gap between the wire and a body, its ends' contact aside, up to 5. It may be under 0.5: `ready` judges overlaps where things stand |
 | `leaves_the_product_at` | the first point where the path runs outside the product |
 | `holes` | the body, the centre, the axis, the diameter (the wire and 0.5 mm round it), the thickness of the wall there, `through the outside` when a mouth is outside the product, and `cut`: what to take out of the body, `wall -= cad.drill(…)`, in the coordinates of the product: a part drawn once and placed, or used twice, needs the cut in its own |
 
@@ -35,7 +35,7 @@ Several wires: one after another; put each into the model before asking for the 
 ## Limits
 
 - One way of many, not the best one: one search, straightened once and judged once. What fails is not searched round: give `--through`. No bundles, no choice of all wires together, no sagging, no clips, no connector housings.
-- The search walks a grid of cubes a quarter of the wire across, coarser for a large product, and keeps a step farther off the bodies than the wire needs: a narrow slot may be missed. What is proposed is judged on the solids, as `check` judges a wire where it stands.
-- Gaps and lengths on the moves of the requests are not looked at: `check` does that, and may ask for `slack_mm`.
+- The search walks a grid of cubes a quarter of the wire across, coarser for a large product, and keeps a step farther off the bodies than the wire needs: a narrow slot may be missed. What is proposed is judged on the solids, as `ready` judges a wire where it stands.
+- Gaps and lengths on the moves of the requests are not looked at: `ready` does that, and may ask for `slack_mm`.
 - Holes in walls that are not at right angles to X, Y or Z are not proposed.
 - Ends a few millimetres apart or not facing each other often give `too_tight`.

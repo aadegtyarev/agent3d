@@ -2,7 +2,7 @@
 
 [Guide](../project-guide.md) · [model3d.py](model3d.md)
 
-`check` compares two bodies at their drawn sizes. Every printed or bought part is a little larger or smaller, and several parts that stand one on another add their deviations: the lid does not close, the battery rattles, the shaft jams. `stack` answers about such a chain.
+`ready` compares two bodies at their drawn sizes. Every printed or bought part is a little larger or smaller, and several parts that stand one on another add their deviations: the lid does not close, the battery rattles, the shaft jams. `stack` answers about such a chain.
 
 ```sh
 uv run agent3d stack                          # every declared chain
@@ -94,7 +94,7 @@ The ± of one link, the first of these that is there:
 | `made="virtual"` | 0 |
 | no `Body`, or no `made` | `unknown` |
 
-`measured=False` adds `unmeasured_mm` (1 mm) to all but the first two, as in `check`. A print that is not `compensated` also comes out smaller by `shrink_xy` of the material: this moves `centre_mm` and not the spread. **On Z this is rough:** the same number is applied, though the height of a print depends more on the first layer and the layer height than on shrinkage.
+`measured=False` adds `unmeasured_mm` (1 mm) to all but the first two, as in `ready`. A print that is not `compensated` also comes out smaller by `shrink_xy` of the material: this moves `centre_mm` and not the spread. **On Z this is rough:** the same number is applied, though the height of a print depends more on the first layer and the layer height than on shrinkage.
 
 **The printed number is not your printer's.** Published studies put desktop FDM at ±0.1 to ±0.3 mm (Byczuk and others, [euspen ICE26126, 2026](https://www.euspen.eu/knowledge-base/ICE26126.pdf), which also measured a systematic −0.12 mm on uncompensated outer sizes); a service bureau guarantees only [±0.5 %, at least ±0.5 mm](https://www.hubs.com/knowledge-base/dimensional-accuracy-3d-printed-parts/). Print a part, measure it, set `size_tol_mm` or `measured_mm`.
 

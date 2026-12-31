@@ -1,6 +1,6 @@
 # challenge: doubting the answers before printing
 
-[Guide](../project-guide.md) · [check](check.md)
+[Guide](../project-guide.md) · [ready](ready.md)
 
 A false `clear` shows up only on the printed part. Before printing, the tool itself doubts the overlaps it did not find, on the project's real geometry. **Only overlaps are challenged:** not measured gaps, not the required clearance, not how a screw sits.
 
@@ -9,7 +9,7 @@ uv run agent3d challenge                      # all requests
 uv run agent3d challenge --request 'service:*'  # some
 ```
 
-It takes the requests answered `clear` or `at_risk`; the report of `check` and the project's files do not change.
+It takes the requests answered `clear` or `at_risk`; the report of `ready` and the project's files do not change.
 
 The answer begins with `verdict`:
 
@@ -44,4 +44,4 @@ Then `summary` (`requests` is how many were taken, `challenged` how many of them
 - Give the model for review to a second agent that knows what the product is for and does not see the tool's answers. This finds forgotten operations, bodies and states.
 - Instead of the whole part, print a small sample with the same hole and slot: it shows the fit on your printer.
 - Who answers for what: the developer for the sizes of their parts, the shared catalogue [model-parts](https://github.com/aadegtyarev/model-parts) for its own, the tool for what follows from these sizes.
-- [Measure](check.md#what-to-measure-first) the parts in `measure_first`; compare the print with [drawings](drawings.md).
+- [Measure](ready.md#what-to-measure-first) the parts in `measure_first`; compare the print with [drawings](drawings.md).

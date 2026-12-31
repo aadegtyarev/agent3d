@@ -63,7 +63,7 @@ The least travel over **all** directions is found exactly (with `wall_mm` see [w
 
 Travels in series do not add up: of a tyre on a sprung hub the first one used up ends the fall.
 
-**A sprung group** (a ball in a cup on a cushion) gives only when the floor pushes within 45° of its axis; friction in the guide is neglected. At an angle a between the push and the axis, giving s along the axis lets the floor come s·cos a nearer and takes s of the travel; the force on the floor is F(s) / cos a. Beyond 45° the group is hard. After `travel_mm` it is hard. Whether it hits something while it moves is for `check`.
+**A sprung group** (a ball in a cup on a cushion) gives only when the floor pushes within 45° of its axis; friction in the guide is neglected. At an angle a between the push and the axis, giving s along the axis lets the floor come s·cos a nearer and takes s of the travel; the force on the floor is F(s) / cos a. Beyond 45° the group is hard. After `travel_mm` it is hard. Whether it hits something while it moves is for `ready`.
 
 ## Walls
 

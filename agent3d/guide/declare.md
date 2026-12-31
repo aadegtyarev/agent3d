@@ -1,6 +1,6 @@
-# Screws, turns and pairs: what `model3d.py` declares for `check`
+# Screws, turns and pairs: what `model3d.py` declares for `ready`
 
-[Guide](../project-guide.md) · [check](check.md)
+[Guide](../project-guide.md) · [ready](ready.md)
 
 ## How two bodies part anyway
 
@@ -81,5 +81,5 @@ Shrinkage and expansion are counted over a body's largest dimension. When someth
 Body("petg", "printed", base_mm={"cup_strip": (32, "the strip holds the rear in place, 32 mm long")})
 ```
 
-It holds for every gap between the two, in every state and along the whole way, also after the part has left what held it: if that is not true, do not declare it. It is your claim, nothing proves it, so `check` and `disassemble` repeat it in `declared_bases`. Copies need their own names in `base_mm`; a name the scene does not have is an error.
+It holds for every gap between the two, in every state and along the whole way, also after the part has left what held it: if that is not true, do not declare it. It is your claim, nothing proves it, so `ready` and `disassemble` repeat it in `declared_bases`. Copies need their own names in `base_mm`; a name the scene does not have is an error.
 

@@ -40,7 +40,8 @@ After writing a [`model3d.py`](agent3d/project-guide.md#a-minimal-model3dpy):
 ```sh
 uv run agent3d list       # what is declared
 uv run agent3d picture    # a PNG of the model
-uv run agent3d check      # can it be assembled and serviced
+uv run agent3d overlaps   # a question, seconds: do bodies overlap
+uv run agent3d ready      # once the changes are done: the run before printing
 ```
 
 The [guide](agent3d/project-guide.md) has the rest: where to begin, the file, a page per command, [what changed after an update](agent3d/guide/updates.md).
@@ -63,12 +64,12 @@ We add what we need ourselves. Need another slicer? It is one small module like 
 ```sh
 git clone https://github.com/aadegtyarev/agent3d && cd agent3d
 uv sync
-uv run agent3d check --project examples/cassette                 # boxes only, no CAD
-uv run agent3d check --project examples/rounded                  # build123d solids and the cache of parts
+uv run agent3d ready --project examples/cassette                 # boxes only, no CAD
+uv run agent3d ready --project examples/rounded                  # build123d solids and the cache of parts
 uv run agent3d strength --project examples/beam                  # cases of loading
 uv run agent3d heat --project examples/warm-box                  # how warm it gets inside
 uv run agent3d board --pcb examples/kicad-board/board.kicad_pcb  # what is on a KiCad board
-uv run agent3d check --project examples/kicad-board              # the board in a tray
+uv run agent3d ready --project examples/kicad-board              # the board in a tray
 uv run agent3d sight --project examples/rounded                  # is a field of view free
 uv run agent3d slice --project examples/printer-test           # files for the printer; needs Bambu Studio or PrusaSlicer
 uv run agent3d route --project examples/warm-box --end board@80,35,11,+X --end battery@90,35,11,-X --diameter-mm 2  # a way for a wire

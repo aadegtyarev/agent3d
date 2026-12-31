@@ -2,7 +2,7 @@
 
 [Guide](../project-guide.md) · [model3d.py](model3d.md)
 
-**A picture checks nothing:** a thin overlap or a gap is not visible on it. Judge by [`check`](check.md).
+**A picture checks nothing:** a thin overlap or a gap is not visible on it. Judge by [`overlaps`](ready.md#what-it-runs) and [`ready`](ready.md).
 
 ```sh
 uv run agent3d picture                                        # isometric view
@@ -15,7 +15,7 @@ uv run agent3d picture --out board.png --body board --body 'tr*'    # only these
 - **Which bodies.** `--state STATE`: those installed in it; without it the only state of the project, and all bodies when there are several.
 - **From where.** `--from`: `front` (from −Y), `back`, `left` (from −X), `right`, `top`, `bottom`, `iso` (default) or `"elevation,azimuth"`; the azimuth counts from +X towards +Y. Write a negative elevation with `=`: `--from=-30,45`. The projection is parallel.
 - **A section.** `--cut X=…`, `Y=…` or `Z=…`: the half on the camera's side is removed, the cut faces are painted in a dark shade of the body. `cut_seen` of the answer says from where one looks and which half is kept: `seen from -Y, kept y > 0`.
-- **A problem.** For a request with a finding (`blocked`, `at_risk`, `unknown`): `uv run agent3d picture --problem REQUEST`. It runs the request and shows its worst pair, the one `check` names first in `problems`, in the pose of the path where it was found, or, if a gap has no such pose, where the pair is closest: the two bodies red and blue, the others transparent, the common volume yellow and labelled; without an overlap the gap of the answer is labelled. The other pairs are in `problem.other_pairs`. A request without findings has nothing to show (code 2). Without `--out` the file name is made of the model and the request.
+- **A problem.** For a request with a finding (`blocked`, `at_risk`, `unknown`): `uv run agent3d picture --problem REQUEST`. It runs the request and shows its worst pair, the one `ready` names first in `problems`, in the pose of the path where it was found, or, if a gap has no such pose, where the pair is closest: the two bodies red and blue, the others transparent, the common volume yellow and labelled; without an overlap the gap of the answer is labelled. The other pairs are in `problem.other_pairs`. A request without findings has nothing to show (code 2). Without `--out` the file name is made of the model and the request.
 - **The answer** names the file (`--out` without an extension gets `.png`), the drawn bodies with their colours, `hidden` (not taken) and `cut_away` (cut off whole). The picture lists the bodies while there are at most 16. Nothing to draw (`--body`, `--hide`) is a refusal, as in `view`.
 
 No window or screen is needed (server, SSH). On Linux without them VTK needs the system's `libEGL` or `libOSMesa`; without both the answer is a refusal that names them (code 2).
@@ -65,13 +65,13 @@ SHEETS = {"face": Sheet(title="Face: camera and sensor", columns=2, panels=[
 ## The order of assembly
 
 ```sh
-uv run agent3d check                                          # until it passes
+uv run agent3d ready                                          # once the changes are done, until it finds nothing
 uv run agent3d picture --assembly --state closed --out assembly.pdf
 ```
 
-A4 pages of a PDF: the order that [`check`](check.md#does-it-come-apart) and [`view`](#view-in-3d) have, reversed, from the same kept answers. First what stands at the start, then one picture per step: what already stands is pale, what is added is orange, drawn off its place with an arrow for every move; identical screws or printed parts put in one after another the same way are one step. A group that comes apart itself is put together first, aside, in pictures of its own, and goes in as one. `glued` pairs are listed over the first page with their reasons, and so are the wires, to be laid by hand, with the step after which both ends are in place and the step before which the wire must lie, when a later one closes over it; a step over a `snaps` pair says so. The place of what goes in is outlined, but not of a set of several different bodies. The title and the default file name carry the model, `--variant` and `--params`, the title also the date and time of the run.
+A4 pages of a PDF: the order that [`ready`](ready.md#does-it-come-apart) and [`view`](#view-in-3d) have, reversed, from the same kept answers. First what stands at the start, then one picture per step: what already stands is pale, what is added is orange, drawn off its place with an arrow for every move; identical screws or printed parts put in one after another the same way are one step. A group that comes apart itself is put together first, aside, in pictures of its own, and goes in as one. `glued` pairs are listed over the first page with their reasons, and so are the wires, to be laid by hand, with the step after which both ends are in place and the step before which the wire must lie, when a later one closes over it; a step over a `snaps` pair says so. The place of what goes in is outlined, but not of a set of several different bodies. The title and the default file name carry the model, `--variant` and `--params`, the title also the date and time of the run.
 
-- **Only of a good model:** the order must be `good_to_print` and the last full [`check`](check.md#what-has-not-been-checked) of this very version of the model (of its `--variant` and `--params`) must have passed. Else this is refused (code 2) with what is unsettled, the check missing, outdated or not passed, and the commands that ask. A state of one body is refused: nothing to assemble. `--draft` draws it anyway, every page marked DRAFT, the held bodies and the open points at the end. `picture` itself records no check.
+- **Only of a good model:** the order must be `good_to_print` and the last full [`ready`](ready.md#what-has-not-been-run) of this very version of the model (of its `--variant` and `--params`) must have passed. Else this is refused (code 2) with what is unsettled, the `ready` missing, outdated or not passed, and the commands that ask. A state of one body is refused: nothing to assemble. `--draft` draws it anyway, every page marked DRAFT, the held bodies and the open points at the end. `picture` itself records nothing.
 - The view is chosen for each step among six oblique ones, its caption says when it turns, and what hides the place is see-through (`see_through`). Names that do not fit a caption are listed in full at the end. A body or a place too small to see is said on its picture and in `notes`.
 - This is one order of several, and solder and tightening are not known to the tool: read the pages before you give them to whoever assembles.
 
@@ -88,8 +88,8 @@ The bodies of the case are coloured by the largest principal stress: the top of 
 
 ```sh
 uv run agent3d view --out model.html                  # open the file in a browser, on a phone too
-uv run agent3d check --report check.json
-uv run agent3d view --fields stress.npz --show strength.json --show check.json --out model.html
+uv run agent3d ready --report ready.json
+uv run agent3d view --fields stress.npz --show strength.json --show ready.json --out model.html
 ```
 
 One page with no network or server: turn, zoom (mouse or fingers), cut by three planes (the Clip tab), hide bodies in the list (Tree). The library's button that pulls all bodies apart at once closes the panels. On a narrow screen the Tools button opens the list. `--state` and `--params` work as for the picture. The page only shows finished answers; it judges nothing.
@@ -112,21 +112,21 @@ A row over the two panel buttons shows a group of bodies in one tap. A button th
 
 The buttons set the eyes of the list, so taking apart never brings a hidden body back. Marks of findings stay.
 
-**Take apart** is one slider over the order in which the state comes apart, as [`check`](check.md#does-it-come-apart) found it (its title says whether it is good to print; without kept answers the first page takes as long as that part of `check`). The line under the slider names the move (no directions: the tool does not know which side of a product is its front), a part that is out goes on past its checked way until it is clear of the rest and of the way of every part taken later, so what leaves first ends furthest (an exploded view), and the view backs off to show it all unless you have turned or zoomed it. A group that comes off as one is taken apart once it is out: tap a part of it and the group goes out first, then the part. "Back" and "Forward" go by one move, "Assemble all" puts everything back.
+**Take apart** is one slider over the order in which the state comes apart, as [`ready`](ready.md#does-it-come-apart) found it (its title says whether it is good to print; without kept answers the first page takes as long as that part of `ready`). The line under the slider names the move (no directions: the tool does not know which side of a product is its front), a part that is out goes on past its checked way until it is clear of the rest and of the way of every part taken later, so what leaves first ends furthest (an exploded view), and the view backs off to show it all unless you have turned or zoomed it. A group that comes off as one is taken apart once it is out: tap a part of it and the group goes out first, then the part. "Back" and "Forward" go by one move, "Assemble all" puts everything back.
 
 - **A tap on a body**, while this panel is open (else it only names the body), selects it, and the same slider now takes out this body: first only what it waits for, then the body. What is out stays out, and steps further away when it would stand in the way of a part taken later. A tap beside the model gives the slider back to the whole: to the right the rest comes apart, to the left what is out goes back.
 - **A tap on a body that is out**: the slider stands at its right end, and dragged left puts it back. What it waits for and was put back meanwhile comes off first.
 - **A body that does not come off** says what is in the way, and those bodies turn red. One that leaves only together with another says with which; one the state excludes says it is left out.
-- **Other moves**, folded: the paths of your requests (from `--show` of a `check` report), each with its verdict and a slider of its own.
+- **Other moves**, folded: the paths of your requests (from `--show` of a `ready` report), each with its verdict and a slider of its own.
 
-The slider knows only the moves of the order: see [what it does not try](check.md#the-moves-it-tries).
+The slider knows only the moves of the order: see [what it does not try](ready.md#the-moves-it-tries).
 
 **Findings (N)** holds the layers and the findings, N of them waiting for a decision (no number: none is listed, which without a report of `--show` says nothing): a finding that several states share is listed once, the bodies still to be measured are counted in one line; red is `blocked`, amber `at_risk` or `unknown`, and the gaps a [`Pair(…, "accepted", …)`](declare.md#how-two-bodies-part-anyway) keeps are grey, folded and not counted. On the model the red ones are marked; a tap on a row marks its place and lights its two bodies. What the options add:
 
 | Option | What appears |
 |---|---|
 | `--fields stress.npz` | a switch: material colours, or the stress and the displacement of each case, with its scale and peak; `--case` takes only some cases |
-| `--show check.json` | the findings of a `check --report` as numbered marks and a list (a click brings the camera there), and the paths of the requests under "Other moves" |
+| `--show ready.json` | the findings of a `ready --report` as numbered marks and a list (a click brings the camera there), and the paths of the requests under "Other moves" |
 | `--show strength.json` | the pairs of a `strength --report` that are not `within_limit` as marks at their places; under a stress or displacement layer only those of its case |
 | `--show steps.json` | the order of `disassemble --json > steps.json` as another order to choose for the slider |
 | `--show heat.json` | from `heat --json > heat.json`: a temperature layer per way of cooling and the bodies not within their limit as marks, see [below](#temperatures) |

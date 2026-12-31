@@ -5,12 +5,12 @@ description: Checks a product from its 3D model before it is made, by commands t
 
 # agent3d
 
-agent3d is a command-line tool that measures the solids of a product described in `model3d.py`. It answers short questions (do these parts overlap, does the screw reach its hole, is this wall thin) and runs one check before printing. Ask it instead of writing a script for every question: it is quicker, and it says what it does not prove.
+agent3d is a command-line tool that measures the solids of a product described in `model3d.py`. It answers short questions in seconds (do these parts overlap, does the screw reach its hole, is this wall thin) and runs one gate before printing. Ask it instead of writing a script for every question: it is quicker, and it says what it does not prove.
 
 - The model lives in `model3d.py`; `uv run agent3d init` writes it from STEP files. Not installed: `uv add --dev "agent3d @ git+https://github.com/aadegtyarev/agent3d"`. The owner of a STEP file works in a CAD: do not redraw its shape in code.
-- Ask with commands: `uv run agent3d --help` lists them, `uv run agent3d COMMAND --help` explains one. What is not found is not a pass.
+- After each edit ask the question of what changed (`overlaps`, `screws`, `thin`, `fit`, `sweep`, `holes`, `near`, `section`: seconds). `uv run agent3d --help` lists the commands, `COMMAND --help` explains one. What is not found is not a pass.
 - Your own scripts use `agent3d.load()`.
 - Strength or heat of one part: `uv run agent3d run` lists the tool's tested plugins (stress, fem, skin_heat), with nothing to declare; `run NAME --help` says what it proves. Your own plugins go in `plugins/NAME.py`.
-- Before printing run `uv run agent3d ready`; fix what it finds or write down why the owner accepts it.
+- Once the changes are done, before printing, run `uv run agent3d ready` (minutes, not after every edit); fix what it finds and run it again, until it finds nothing or the owner accepts each line in writing.
 - Something is missing or wrong: say so and report it as an issue at https://github.com/aadegtyarev/agent3d/issues; do not work around it silently.
 - The rules for writing `model3d.py` are in the file `uv run agent3d --help` names, for the project's `AGENTS.md` too.

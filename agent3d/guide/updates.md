@@ -4,6 +4,14 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up.
 
+## 31.12.2026: `check` is gone, `ready` is the gate
+
+- **`agent3d check` is removed; run `agent3d ready`.** Questions after each edit (`overlaps`, `screws`, `thin`, `fit`, `sweep`: seconds), `ready` once the changes are done and again after the fixes (minutes). Update the block of the project's `AGENTS.md` from [the guide](../project-guide.md#the-block-for-a-projects-agentsmd) and replace `uv run agent3d check` in docstrings and scripts.
+- `ready` now also runs the `apart:` requests (every part of each state comes out by a straight move; else the line leads to `disassemble --state`), says each part that nothing holds (`held`: draw the fastening or declare `Pair(part, to, "held", why)`) and names in `not checked` the bought bodies with no source of their size, the gaps that wait for a measurement and the bodies in no state.
+- Gone with `check`: `--since`, `--stage`, `--request` of `ready`, the comparison with an earlier report (`changes`), `checked`/`carried_over`, `declared_overlaps` and `snapped` as keys (a declared overlap deeper than its `why` says is a line of `overlaps`), `summary`/`results`/`problems` (now `requests`, `findings`). What bodies meet is still kept in `.cache/`, so a rerun after a small edit is quick.
+- `ready --report FILE` writes the report that `view --show` reads (it replaces the report of `check`); `ready --json` has the rows of the requests (`requests`, `not_held`, `no_source`, `wires`, `checks`). A project of several `MODELS` is run model by model, one that does not build is a line.
+- `picture --assembly` wants the last full `ready` of this version of the model to have found nothing (it wanted `check`).
+
 ## 30.12.2026: strength, hinges, screw forces and inertia
 
 - `strength`: `Joint(a, kind="hinge", at=(point on the axis, r), axis=(x, y, z))` is a support that does not hold the turn about its axis (a wheel on its sleeves); no `b`.
@@ -49,7 +57,7 @@
 
 - **Own scripts are allowed** where no command answers the question or where they are quicker; the model stays in `model3d.py`. Renew the project's block in `AGENTS.md` ([the block](../project-guide.md#the-block-for-a-projects-agentsmd)).
 - `check` **no longer searches a way of two moves** (a short shift, then straight out). A part that does not leave straight is a knot with `result` `unknown` (was `blocked`), saying so. If `agent3d disassemble --state NAME` finds the way, declare it as a path of a request: `check` takes declared paths. Without that an order that was `good_to_print` may be no longer. `disassemble`, the page of `view` and `picture --assembly` search as before.
-- The **text** of `check` is one line per fault ([the answer](check.md#the-answer)); JSON keeps every row. A script must read JSON, not the text.
+- The **text** of `check` is one line per fault ([the answer](ready.md)); JSON keeps every row. A script must read JSON, not the text.
 - `check` tries the axis of a tilted screw only for what that screw is or holds (`disassemble` for every body): much faster, and a part that leaves a tilted face without a screw of its own is now `unknown` there.
 - `depth_mm` of `snapped` is the thickness of what the move adds to the overlap where the two stand (was the narrowest side of a box): a round or turned pair reads far less.
 - A straight `Step` takes a vector as `axis` (was refused): declare the way `disassemble` found along a tilted axis and `check` confirms it. The text of `check` never cuts its lists.
@@ -111,18 +119,18 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 ## 28.12.2026: what bodies meet is remembered
 
-- `check` after an edit computes only the pairs of the parts that changed, also [without `--since`](check.md#what-is-remembered). No answer changes.
+- `check` after an edit computes only the pairs of the parts that changed, also [without `--since`](ready.md). No answer changes.
 
 ## 28.12.2026: where a gap is short, and what a trial found
 
-- A row of a short gap says [`at`](check.md#the-answer), the middle of its narrowest place.
+- A row of a short gap says [`at`](ready.md), the middle of its narrowest place.
 - A `Screw` whose end stands out of a nut drawn with its tapping hole is no longer held by it: `apart:` and paths that take the screw out by itself [may turn from blocked or at risk to clear](declare.md#screws). Draw the thread as it is. A head that runs into its own `into` is still found.
 - `check` and `strength` make the folder of `--report` (and `--fields`) before computing.
 - `from agent3d import Pair`; [`cad.moved`](model3d.md) takes `id` and says what it takes.
 
 ## 28.12.2026: where sizes come from
 
-- `check` lists in `no_source` the bought bodies without `Body(source=…)`: give the link to the drawing or `"calliper"`. No verdict changes. [More](check.md#sizes-without-a-source).
+- `check` lists in `no_source` the bought bodies without `Body(source=…)`: give the link to the drawing or `"calliper"`. No verdict changes. [More](ready.md).
 - `check` and `printing` are two to four times faster; the first `check` after the update recalculates everything.
 
 ## 27.12.2026: progress without a terminal
@@ -139,7 +147,7 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 ## 27.12.2026: where an overlap is
 
-- Every row of an overlap says [`at`](check.md#the-answer), a point inside the common solid. No verdict changes.
+- Every row of an overlap says [`at`](ready.md), a point inside the common solid. No verdict changes.
 
 ## 27.12.2026: a screw along any direction
 
@@ -155,17 +163,17 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 ## 27.12.2026: `check` asks whether every part is held
 
-- A full `check` may get a new list, [`not_held`](check.md#is-every-part-held): parts that leave the finished product with nothing taken off and that nothing declared holds. `good_to_print` is false meanwhile. Draw the fastening or declare the new `Pair(part, to, "held", why)`. No verdict changes.
+- A full `check` may get a new list, [`not_held`](ready.md): parts that leave the finished product with nothing taken off and that nothing declared holds. `good_to_print` is false meanwhile. Draw the fastening or declare the new `Pair(part, to, "held", why)`. No verdict changes.
 
 ## 27.12.2026: the order of assembly in pictures
 
-- New [`picture --assembly`](picture.md#the-order-of-assembly): pages to print from the order that [`check`](check.md#does-it-come-apart) finds, refused unless it says `good_to_print` and the last full `check` of this version of the model passed.
+- New [`picture --assembly`](picture.md#the-order-of-assembly): pages to print from the order that [`check`](ready.md) finds, refused unless it says `good_to_print` and the last full `check` of this version of the model passed.
 - **The order of disassembly changed** (`disassemble`, `view`, `apart:`): the biggest body is taken only when nothing else is free. A short gap may now be listed with the other body as the moving one.
 - **Wires no longer keep the order from being `good_to_print`:** a product with a [wire](wires.md) may now be good to print; excluded bodies and bodies without `Body` still forbid it.
 
 ## 27.12.2026: `check` says what has not been checked
 
-- A full `check` ends with [`checks`](check.md#what-has-not-been-checked): which checking commands passed, what to look at and what to run for the model as it is. New optional `NOT_NEEDED` in `model3d.py`. The results are kept in `.cache/`: nothing run before the update is listed. No other answer changes.
+- A full `check` ends with [`checks`](ready.md): which checking commands passed, what to look at and what to run for the model as it is. New optional `NOT_NEEDED` in `model3d.py`. The results are kept in `.cache/`: nothing run before the update is listed. No other answer changes.
 
 ## 27.12.2026: the page of `view`
 
@@ -175,10 +183,10 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 - **Also asked:** a declared `group` is taken apart itself once it is out, and a state is asked apart unless another answers for all of it (in `results`: `in apart:…`). `glued` pairs join everything they chain into one body; a Pair of a body with itself is refused. `good_to_print` is false while something is `left_out`.
 
-- **A full `check` of an existing project will suddenly get new problems.** It adds a request [`apart:state`](check.md#does-it-come-apart) for the states that hold most: bodies without a way out, and short or unknown gaps met on the way out, one row per move; gaps above 0 beside a body never measured go to `measure_first` instead (most often flat contacts that slide, and gaps meant by design: say those as `Pair(…, "slides", …)`). A sealed housing drawn in one piece with parts inside is `blocked`. Nothing you checked before changed its answer. Settle each row: change the design, measure, or [say what the two are to each other](declare.md#how-two-bodies-part-anyway) in the new `Scene(pairs=…)`: `glued`, `slides`, `snaps`, and `accepted` with the `gap_mm` you keep (move here what you accepted in comments). A path of several moves that a request of yours declares is [a way out](check.md#the-moves-it-tries).
+- **A full `check` of an existing project will suddenly get new problems.** It adds a request [`apart:state`](ready.md) for the states that hold most: bodies without a way out, and short or unknown gaps met on the way out, one row per move; gaps above 0 beside a body never measured go to `measure_first` instead (most often flat contacts that slide, and gaps meant by design: say those as `Pair(…, "slides", …)`). A sealed housing drawn in one piece with parts inside is `blocked`. Nothing you checked before changed its answer. Settle each row: change the design, measure, or [say what the two are to each other](declare.md#how-two-bodies-part-anyway) in the new `Scene(pairs=…)`: `glued`, `slides`, `snaps`, and `accepted` with the `gap_mm` you keep (move here what you accepted in comments). A path of several moves that a request of yours declares is [a way out](ready.md).
 - The first full run takes longer, seconds to a minute or more with dozens of bodies; later runs only judge what changed. Add `.cache/` to `.gitignore` if it is not there.
-- New [`check --stage look|layout`](check.md#stages) for an early design: the answer says what was not checked.
-- `disassemble` names `knots`, takes two bodies that hold each other together, and finds ways of [several moves](check.md#the-moves-it-tries); a step may hold `moves` and `request`.
+- New [`check --stage look|layout`](ready.md) for an early design: the answer says what was not checked.
+- `disassemble` names `knots`, takes two bodies that hold each other together, and finds ways of [several moves](ready.md); a step may hold `moves` and `request`.
 - The page of [`view`](picture.md) always carries the order of disassembly and says whether it is good to print; it can take as long as that part of `check` the first time.
 
 ## 27.12.2026: a base for one pair
@@ -234,7 +242,7 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 ## 27.12.2026: seats judged more strictly
 
-- **A move off a seat in `check`** is now `at_risk` also beside a rib or lip that the first version of this rule passed as `clear` ([what stays hidden](check.md#how-a-pair-is-judged)). Run the full check again if you took bodies out of `excluded` or accepted such a move today.
+- **A move off a seat in `check`** is now `at_risk` also beside a rib or lip that the first version of this rule passed as `clear` ([what stays hidden](ready.md)). Run the full check again if you took bodies out of `excluded` or accepted such a move today.
 - **[`disassemble`](disassemble.md) takes the screws out first:** a part is no longer pulled off a thread. The order of steps may change.
 - With one state declared, `--state` may be left out also when the project has a `Screw`.
 
@@ -248,7 +256,7 @@ After every update do a full run with `--report`: `changes` shows which answers 
 
 ## 27.12.2026: seats a move leaves, `mated` on a path
 
-- **A part lifted off its support is no longer `at_risk` with `gap_mm: 0`** on a straight path of `check` and in `disassemble`: the gap is measured once the move has left the seat ([how](check.md#how-a-pair-is-judged)). Before you drop an accepted `at_risk` of such a seat, look at its row in `seats` (`check --request NAME`): `required_mm` says how low a lip or a rib beside the seat stays unseen ([limits](check.md#how-a-pair-is-judged)); look for one in the model. Where a pair is still `at_risk`, its `gap_mm` is now a real shortage.
+- **A part lifted off its support is no longer `at_risk` with `gap_mm: 0`** on a straight path of `check` and in `disassemble`: the gap is measured once the move has left the seat ([how](ready.md)). Before you drop an accepted `at_risk` of such a seat, look at its row in `seats` (`check --request NAME`): `required_mm` says how low a lip or a rib beside the seat stays unseen ([limits](ready.md)); look for one in the model. Where a pair is still `at_risk`, its `gap_mm` is now a real shortage.
 - **`mated` acts on straight paths of `check`** ([how](declare.md#overlaps-as-assembled-and-mated)): a pair that comes apart is free, one that drags through the other is `at_risk`, one whose overlap grows is `blocked`. Remove a body from `excluded` of a state where it was excluded only because its `mated` overlap locked a move. A screw moved alone comes out of its thread along its axis; anything else moved against a thread is `blocked`, as before. [`disassemble`](disassemble.md) takes a pair apart only when nothing new is passed at all (before: up to 1 % more than at rest). [`challenge`](challenge.md) does not challenge mated pairs.
 
 ## 27.12.2026: wires

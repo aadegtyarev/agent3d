@@ -10,9 +10,9 @@ agent3d answers only about what `model3d.py` declares, and every answer says wha
 flowchart TD
     M["model3d.py of the project<br/>bodies, states, requests, cases of loading<br/>solids by build123d"] --> R["reading the project<br/>parts made by build() cached in .cache/"]
     R --> L["Look: list, picture (PyVista),<br/>view (three-cad-viewer)"]
-    R --> C["Check: check, sight, stack, disassemble, rest, drop<br/>(build123d solids, Manifold)"]
+    R --> C["Check: sight, stack, disassemble, rest, drop<br/>(build123d solids, Manifold)"]
     R --> S["Calculate: strength (NGSolve),<br/>heat (ht, fluids),<br/>route (dijkstra3d)"]
-    R --> P["Before printing:<br/>challenge, drawings, printing,<br/>parts, export 3mf<br/>(build123d, Manifold, lib3mf)"]
+    R --> P["Before printing:<br/>ready, challenge, drawings, printing,<br/>parts, export 3mf<br/>(build123d, Manifold, lib3mf)"]
     L --> A["answer: JSON or text,<br/>PNG, HTML, SVG, report files"]
     C --> A
     S --> A
@@ -30,11 +30,11 @@ Write down in two or three lines what the thing is, how big it is and what must 
 
 Both lead here:
 
-1. **Show.** [`agent3d picture` or `agent3d view`](guide/picture.md): the owner looks at the shape while changing it still costs nothing. Stage [`look`](guide/check.md#stages): `check --stage look`, and [`agent3d rest`](guide/rest.md) for mass and balance.
-2. **Lay out.** Shell and contents together, stage `layout`: [`agent3d check --stage layout`](guide/check.md) (does everything fit and go together). Lay the [wires](guide/wires.md) too ([`agent3d route`](guide/route.md) proposes a way), or nobody has left room for them.
+1. **Show.** [`agent3d picture` or `agent3d view`](guide/picture.md): the owner looks at the shape while changing it still costs nothing. Ask [`agent3d overlaps`](guide/ready.md#what-it-runs) for what overlaps, and [`agent3d rest`](guide/rest.md) for mass and balance.
+2. **Lay out.** Shell and contents together: `agent3d overlaps`, `agent3d fit` (does a plug or a card pass), `agent3d sweep` (what a body pushed along a way meets first). Lay the [wires](guide/wires.md) too ([`agent3d route`](guide/route.md) proposes a way), or nobody has left room for them.
 3. **It does not fit: find a compromise.** Show the owner a picture of the place that is in the way (`agent3d picture --problem REQUEST`) and two or three ways out, each with its price: move parts, take another one, enlarge the enclosure by so many millimetres, change the shape here. The owner chooses. Then step 1 again.
-4. **Detail.** Real walls, fixings, screws; from here on `check` without `--stage` after every edit: it also asks [whether it comes apart](guide/check.md#does-it-come-apart) and [whether every part is held](guide/check.md#is-every-part-held) ([`agent3d disassemble`](guide/disassemble.md) for another state). Loaded: [`agent3d strength`](guide/strength.md). A camera or sensors: [`agent3d sight`](guide/sight.md). Parts that stand one on another: [`agent3d stack`](guide/stack.md). Warm electronics: [`agent3d heat`](guide/heat.md). Can fall: [`agent3d rest`](guide/rest.md) and [`agent3d drop`](guide/drop.md).
-5. **Before printing**: the rule is in [the block](#the-block-for-a-projects-agentsmd); run `agent3d ready` (it prints only what it finds and what it did not check; `agent3d run` lists the tool's tested plugins and the project's own in `plugins/`), the full `check` for the report, and read [what has not been checked](guide/check.md#what-has-not-been-checked) at its end; [`agent3d challenge`](guide/challenge.md); measure the parts in [`measure_first`](guide/check.md#what-to-measure-first), find drawings for those in [`no_source`](guide/check.md#sizes-without-a-source), and let another agent compare the bought parts of the model with their drawings: the checks cannot; [`agent3d printing`](guide/printing.md) (which side down, what will not print), then `agent3d export 3mf` for the slicer and `agent3d parts` for what to buy; [`agent3d drawings`](guide/drawings.md) gives sheets to compare the print with.
+4. **Detail.** Real walls, fixings, screws. After every edit ask the question of what changed, each takes seconds: `overlaps`, `screws`, `thin`, `fit`, `sweep`, `near`, `section`, `holes`. A part that does not come out: [`agent3d disassemble`](guide/disassemble.md). Loaded: [`agent3d strength`](guide/strength.md) (one body: `agent3d run fem`). A camera or sensors: [`agent3d sight`](guide/sight.md). Parts that stand one on another: [`agent3d stack`](guide/stack.md). Warm electronics: [`agent3d heat`](guide/heat.md). Can fall: [`agent3d rest`](guide/rest.md) and [`agent3d drop`](guide/drop.md).
+5. **Before printing**, once the changes are done: [`agent3d ready`](guide/ready.md) (minutes on a large model; it prints only what it finds and what it did not check, and covers the ways, whether every part comes out and is held, screws, thin walls, printing and the plugins in `plugins/`); fix and run it again, until it finds nothing or the owner accepts each line in writing. Then [`agent3d challenge`](guide/challenge.md); measure the bodies it names (`measure first`) and find drawings for those without a source of their size, and let another agent compare the bought parts of the model with their drawings: the tool cannot; [`agent3d printing`](guide/printing.md) (which side down, what will not print), then `agent3d export 3mf` for the slicer and `agent3d parts` for what to buy; [`agent3d drawings`](guide/drawings.md) gives sheets to compare the print with.
 6. **Hand over**, if an engineer finishes the model in a CAD: [`agent3d export step`](guide/export.md#after-the-hand-over). From then on the CAD file is the source of the shape and agent3d only checks it.
 
 The agent leads: it checks by itself, asks only what the person decides and offers the next step in time. What to offer when: [Take the initiative](guide/initiative.md).
@@ -53,7 +53,7 @@ Only Linux on x86-64 is supported (ordinary computers and servers), not ARM such
    ```
 
 3. Add `.cache/` to the project's `.gitignore`.
-4. Create `model3d.py` like the one below and run `uv run agent3d check`.
+4. Create `model3d.py` like the one below, run `uv run agent3d list` and ask a question (`uv run agent3d overlaps`); when the changes are done, `uv run agent3d ready`.
 5. Copy [the block](#the-block-for-a-projects-agentsmd) into the project's `AGENTS.md`.
 
 To update: `uv lock --upgrade-package agent3d && uv sync`, then read [Updates](guide/updates.md) (a new project does not). A local copy instead of GitHub: `uv add --dev --editable /path/to/agent3d`.
@@ -63,7 +63,7 @@ To update: `uv lock --upgrade-package agent3d && uv sync`, then read [Updates](g
 The product exists as one STEP file per body, all in the coordinates of the assembly, in `bodies/`. One STEP file of the whole assembly: take its solids by the names they have there, `named = {solid.label: solid for solid in import_step(path).leaves}`, and `cad.solid("lid", named["Lid"], body)`; copies share a name: tell them apart by place. For a new design make the solids by build123d functions through [`build()`](guide/parts.md) instead. Declare: **bodies** (what each is made of; `measured=False` if not from a sample), **screws** (`Screw` records, `at` and `axis` from the holes of the CAD), **states** (each body installed or absent), **ways** (a request per part that goes in or out), and what holds what without screws (`Pair`).
 
 ```python
-"""Assembly checks of this project: uv run agent3d check"""
+"""Assembly checks of this project: uv run agent3d ready"""
 from pathlib import Path
 
 from build123d import import_step
@@ -105,8 +105,8 @@ def load():
 
 ```sh
 uv run agent3d list                      # what is declared
-uv run agent3d check                     # all checks
-uv run agent3d check --request "lid off" --json  # one request, the whole evidence (the text is short)
+uv run agent3d overlaps                  # a question, seconds; after each edit
+uv run agent3d ready                     # once the changes are done: everything, minutes
 ```
 
 ## Commands
@@ -117,8 +117,9 @@ uv run agent3d check --request "lid off" --json  # one request, the whole eviden
 | `agent3d board` | What is on a KiCad board? | [kicad](guide/kicad.md) |
 | `agent3d picture` | What does the model look like, cut, or where is the problem? | [picture](guide/picture.md) |
 | `agent3d view` | A page where a person turns, cuts and takes the model apart, with stress maps and findings | [picture](guide/picture.md#view-in-3d) |
-| `agent3d check` | Can it be assembled and serviced? | [check](guide/check.md), [screws, turns, pairs](guide/declare.md) |
-| `agent3d ready` | Is it fit to print? Only the findings, and what was not checked | `agent3d ready --help` |
+| `agent3d init` | A `model3d.py` for a folder of STEP files | `agent3d init --help` |
+| `agent3d overlaps`, `sweep`, `near`, `section`, `holes`, `screws`, `thin`, `fit` | A short question about the bodies where they stand or move, seconds | `agent3d COMMAND --help` |
+| `agent3d ready` | Is it fit to print? Only the findings, and what was not checked: ways, whether it comes apart and is held, screws, walls, printing, plugins | [ready](guide/ready.md), [screws, turns, pairs](guide/declare.md) |
 | `agent3d run` | Plugins: the tool's (`stress`, `skin_heat`, tested) and the project's (`plugins/NAME.py`, `check(model, *args)`) | `agent3d run --help` |
 | `agent3d sight` | Is a field of view free, and where does its spot lie on the floor? | [sight](guide/sight.md) |
 | `agent3d drop` | Is there enough soft travel before anything hard, whichever way it falls? | [drop](guide/drop.md) |
@@ -144,7 +145,7 @@ uv run agent3d check --request "lid off" --json  # one request, the whole eviden
 | `result` | Meaning | What to do |
 |---|---|---|
 | `blocked` | a confirmed overlap: bodies and volume in `problems`, the pose in `witnesses` | change the design or the order of assembly |
-| `unknown` | it cannot be decided: `reason`, or a part that does not leave straight (`check` does not search a way of two moves: `agent3d disassemble`) | give what is missing or check another way; this is not "free" |
+| `unknown` | it cannot be decided: `reason`, or a part that does not leave straight (`ready` does not search a way of two moves: `agent3d disassemble`) | give what is missing or check another way; this is not "free" |
 | `at_risk` | no overlap, but the gap is below the required clearance: `gap_mm` and `required_mm` | widen the gap, measure the part, or accept it on purpose and write that down |
 | `clear` | on this path no gap is below the required clearance | nothing |
 
@@ -154,8 +155,8 @@ uv run agent3d check --request "lid off" --json  # one request, the whole eviden
 |---|---|
 | 0 | answered; this does not mean "everything is free", read `result` |
 | 1 | no such model, request, state, body or variant |
-| 2 | an error in the command or in `model3d.py`, or a library did not load (usually an unsupported platform); the reason is in `reason`. Over [all models](guide/model3d.md#several-models): at least one is in `failed` |
-| 3 | [challenge](guide/challenge.md): `verdict` is `not_confirmed` or `nothing_challenged` |
+| 2 | an error in the command or in `model3d.py`, or a library did not load (usually an unsupported platform); the reason is in `reason`. |
+| 3 | `ready`: something found; [challenge](guide/challenge.md): `verdict` is `not_confirmed` or `nothing_challenged` |
 
 **The answer is wrong or a rule is in the way:** do not work around it in `model3d.py`. Open an issue in [the tool's repository](https://github.com/aadegtyarev/agent3d/issues) with the model or `model3d.py`, the tool's version (its line in `uv.lock`), the command, the answer and what you expected.
 
@@ -166,7 +167,7 @@ uv run agent3d check --request "lid off" --json  # one request, the whole eviden
 - The 3D model lives in `model3d.py` (`uv run agent3d init` writes it from STEP files): add every new body, state or screw to it at once. Rules and limits: the guide, whose path `uv run agent3d --help` prints.
 - Ask with commands: `uv run agent3d --help` lists them, `uv run agent3d COMMAND --help` explains one. Your own scripts use `agent3d.load()`.
 - A script that pays off goes in `plugins/NAME.py` (a docstring, `check(model, *args)` that prints numbers and returns problems; `uv run agent3d run`).
-- Before printing: `uv run agent3d ready`, and a second agent that does not see its answers reviews the model (`uv run agent3d challenge`).
+- While editing, ask the question of what changed (`overlaps`, `screws`, `thin`, `fit`, `sweep`: seconds). Before printing, once the changes are done: `uv run agent3d ready` (minutes); fix what it finds and run it again, until it finds nothing or the owner accepts each line in writing. A second agent that does not see its answers reviews the model (`uv run agent3d challenge`).
 - `blocked`, `unknown` and `exceeded` are not a pass; write down each accepted `at_risk` with its reason.
 - Something missing or wrong: an issue at https://github.com/aadegtyarev/agent3d/issues, not a silent workaround.
 ```
