@@ -31,7 +31,8 @@ class CommandLine(unittest.TestCase):
         self.assertEqual([(row["result"], row["bodies"], row["what"]) for row in out["requests"]],
                          [("blocked", ["tab", "stop"], {"overlap_mm3": 4.0, "at": [4.5, 5.5, 2.0]}),
                           ("at_risk", ["body", "stop"],
-                           {"gap_mm": 1.0, "required_mm": 1.666, "at": [4.5, 4.5, 2.0]})])
+                           {"gap_mm": 1.0, "required_mm": 1.666, "at": [4.5, 4.5, 2.0],
+                            "waits_for_a_size": True})])
         self.assertIn("gaps short beside the guessed sizes of 1 body, measure them (stop)",
                       out["not_checked"][-1])
 

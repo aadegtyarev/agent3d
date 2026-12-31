@@ -8,7 +8,7 @@ from agent3d.checks import apart, runner
 from agent3d.checks.challenge import never_installed
 from agent3d.checks.clearance import declared_bases
 from agent3d.checks.engine import AT_RISK, BLOCKED, CLEAR, SHOWN_MM, UNKNOWN, bad_pairs, what_is_wrong
-from agent3d.checks.measure import measure_first, no_source
+from agent3d.checks.measure import measure_first, no_source, waits_for_a_size
 from agent3d.boxes import opposite
 from agent3d.common import options
 from agent3d.render import scalar
@@ -129,7 +129,9 @@ def _rows(name, record, said):
                 others[id(pairs[0][2])] = list(also)
     rows = [dict(request=name, result=result, bodies=bodies, at=_at(record, row),
                  what=dict(what_is_wrong(row),
-                           **({"also": others[id(row)]} if id(row) in others else {})))
+                           **({"also": others[id(row)]} if id(row) in others else {}),
+                           **({"waits_for_a_size": True} if result == AT_RISK and waits_for_a_size(row)
+                              else {})))
             for result, bodies, row in kept]
     return rows if found else [dict(request=name, result=record["result"], bodies=[],
                                     at=record.get("operation"), what={})]

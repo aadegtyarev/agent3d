@@ -42,8 +42,10 @@ def measure_first(results, instances):
 
 
 def waits_for_a_size(row):
-    """Is a short gap, one above contact, beside a body never measured?"""
-    return bool(row.get("clearance")) and row["gap_mm"] > 0 and bool(guessed([row]))
+    """Is a short gap, one above contact, short only for the guess of a body never measured:
+    with no allowance for the guess the pair is clear?"""
+    return (bool(row.get("clearance")) and row["gap_mm"] > 0 and bool(guessed([row]))
+            and row["gap_mm"] >= _need({side: row["clearance"][side] for side in SIDES}, *SIDES))
 
 
 def guessed(rows):

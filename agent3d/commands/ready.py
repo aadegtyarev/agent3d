@@ -153,9 +153,10 @@ def _thin(model):
 def _ways(answer):
     """What the requests find on the ways the project declares, on each state taken apart and on
     the access of the screwdriver to each screw (not the rest of it); a graze under the volume
-    floor of `overlaps` is none."""
-    return lines_of.lines([row for row in answer["requests"] if not (
-        row["request"].startswith("screw:") and (
+    floor of `overlaps` is none, and a gap that is clear once the guessed bodies are measured
+    is in `not checked` (the rows stay in --json)."""
+    return lines_of.lines([row for row in answer["requests"] if not row["what"].get("waits_for_a_size")
+                           and not (row["request"].startswith("screw:") and (
             row["what"].get("reason") == fastening.NO_HOLE  # `screws` says that
             or row["what"].get("overlap_mm3", ask.LEAST_MM3) < ask.LEAST_MM3))])
 
