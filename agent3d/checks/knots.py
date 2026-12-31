@@ -139,10 +139,13 @@ class _World:
         return self.add(sorted(joined, key=lambda group: list(map(self.order.index, group))))
 
 
-def units(order, pairs):
+def units(order, pairs, closed=()):
     """{body: the bodies that move as one with it}: itself and all that is glued
-    to it, directly or through another."""
+    to it, directly or through another; a group of `closed` (judged in another model) is one."""
     together = {key: {key} for key in order}
+    for group in closed:
+        joined = set().union(*(together[key] for key in group if key in together))
+        together.update(dict.fromkeys(joined, joined))
     for pair in pairs:
         if pair.kind == "glued" and {pair.part, pair.to} <= together.keys():
             joined = together[pair.part] | together[pair.to]
@@ -151,12 +154,11 @@ def units(order, pairs):
             for key, group in together.items()}
 
 
-def solve(order, candidates, computed, by_hand, unit, paths=None, closed=()):
+def solve(order, candidates, computed, by_hand, unit, paths=None):
     """(steps, stuck, knots). computed gives {(group, axis): way} of the groups.
 
     What leaves as one step though it is more than one unit is asked the same
-    once it is out, of its own bodies: those steps say `within` which. A step of `closed`
-    (sets of bodies) is not taken apart."""
+    once it is out, of its own bodies: those steps say `within` which."""
     world = _World(order, list(candidates), computed, by_hand, unit, paths)
     steps, stuck, knots, wholes = [], {}, [], [set(order)]
     for whole in wholes:  # grows while read
@@ -173,8 +175,7 @@ def solve(order, candidates, computed, by_hand, unit, paths=None, closed=()):
         steps += [dict(step, within=within,
                        after=[key for key in step["after"] if key in whole]) if inside else step
                   for step in out]
-        wholes += [set(move["bodies"]) for move in moves if len(world.units(move["bodies"])) > 1
-                  and set(move["bodies"]) not in closed]
+        wholes += [set(move["bodies"]) for move in moves if len(world.units(move["bodies"])) > 1]
     return steps, stuck, knots
 
 

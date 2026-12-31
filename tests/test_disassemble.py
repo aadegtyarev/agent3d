@@ -342,6 +342,19 @@ class Knots(unittest.TestCase):
         self.assertEqual(sorted(stuck), ["hub_l", "hub_r", "rim_l", "rim_r"])
         self.assertEqual(sorted(knot["bodies"][0] for knot in knots), ["rim_l", "rim_r"])
 
+class ClosedGroup(unittest.TestCase):
+    def test_a_group_judged_elsewhere_is_one_unit_and_its_bodies_are_no_candidates(self):
+        from agent3d.checks import knots
+        from agent3d.checks.disassemble import _candidates
+        order = ["base", "a", "b", "c"]
+        unit = knots.units(order, (Pair("c", "b", "glued", "x"),), [("a", "b")])
+        self.assertEqual(unit["a"], ("a", "b", "c"))
+        self.assertEqual(unit["c"], ("a", "b", "c"))
+        self.assertEqual(_candidates(order, [("a", "b"), ("b", "c")], unit),
+                         [("base",), ("a", "b", "c")])
+        self.assertEqual(knots.units(order, (), ()), {key: (key,) for key in order})
+
+
 class Review(unittest.TestCase):
     """What a review found: each a sound model beside the broken one."""
 

@@ -49,7 +49,7 @@ def answer(scene, state, groups, *, requested=(), kept=None, whole=True, workers
     one in the state."""
     order, steps, stuck, found, pairs, paths = _taken(
         scene, state, groups, requested, kept, search, closed, workers=workers, timeout=timeout)
-    loose = _not_held(scene, state, order, groups, pairs, paths) if whole else []
+    loose = _not_held(scene, state, order, groups, pairs, paths, closed) if whole else []
     left_out = _left_out(scene, state, order)
     gaps, accepted = _gap_rows(scene, order, steps, pairs, paths)
     # A gap that only a measurement settles is not a problem of the design.
@@ -79,19 +79,18 @@ def disassemble(scene, state, groups, *, requested=(), workers=WORKERS, timeout=
 
 
 def _taken(scene, state, groups, requested, kept, search, closed=(), **running):
-    """(the bodies asked about, steps, stuck, knots, their pairs, their paths). The groups of
-    `closed` leave as one step and are not taken apart: that is judged in another model."""
+    """(the bodies asked about, steps, stuck, knots, their pairs, their paths). A group of
+    `closed` is one body here: it is judged in another model how it comes apart."""
     order = held(scene, state)
     state = replace(state, excluded={**state.excluded, **dict.fromkeys(
         set(state.installed) - set(order) - set(state.excluded), "a wire")})
-    unit = knots.units(order, scene.pairs)
+    unit = knots.units(order, scene.pairs, closed)
     candidates = _candidates(order, groups, unit)
     kept = kept or Kept(None)
     pairs = Pairs(scene, state, order, kept=kept, **running)
     paths = Paths(scene, state, order, requested, unit, prints=pairs.prints, kept=kept,
                   search=search, **running)
-    closed = [set(group) for group in _candidates(order, closed, unit)]
-    taken = lambda: knots.solve(order, candidates, pairs.computed, giving(scene), unit, paths, closed)
+    taken = lambda: knots.solve(order, candidates, pairs.computed, giving(scene), unit, paths)
     steps, stuck, found = taken()
     pairs.judge_gaps(_free_ways(order, steps, stuck, pairs))
     # Again: of the ways that are free, one without a short gap is taken first.
@@ -100,13 +99,13 @@ def _taken(scene, state, groups, requested, kept, search, closed=(), **running):
     return order, steps, stuck, found, pairs, paths
 
 
-def _not_held(scene, state, order, groups, pairs, paths):
+def _not_held(scene, state, order, groups, pairs, paths, closed=()):
     """[{bodies, leaves}] of the units and groups that leave the complete state,
     with nothing taken off, and that nothing declared holds: a Pair of HOLDS or a
     mated one (a thread, an interference fit) with a body outside. The biggest
     unit is what the others are held to: it is not asked, nor is a group around
     one that is already named or around the biggest."""
-    unit = knots.units(order, scene.pairs)
+    unit = knots.units(order, scene.pairs, closed)
     biggest = lambda bodies: set(max((unit[key] for key in bodies), key=paths.size, default=()))
     base = biggest(order)
     ties = [{p.part, p.to} for p in scene.pairs if p.kind in HOLDS] + list(map(set, state.mated))
