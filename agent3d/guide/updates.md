@@ -2,9 +2,9 @@
 
 [Guide](../project-guide.md)
 
-**A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up.
+**A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
-## 01.01.2027: the loop of `ready`, updating the tool
+## 0.2.0 (01.01.2027): the loop of `ready`, updating the tool
 
 - `ready` runs once when all the changes are done and once more after its lines are fixed; then the owner gets what it still finds. A fix is checked with its line's question (seconds), not with `ready`, and a sub-agent's brief carries this rule, never "ready until clean" ([ready](ready.md)). Before, "run it again after the fixes" read as after each fix: agents ran the minutes-long gate a dozen times in one task. Update the line of the [block](../project-guide.md#the-block-for-a-projects-agentsmd) in the project's `AGENTS.md`.
 - The `[build] … is built every time` line says what it costs: the part is built in every command, and `ready` and `--since` lose what they keep about it when its version changes.
