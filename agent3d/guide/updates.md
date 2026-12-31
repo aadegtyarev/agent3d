@@ -8,7 +8,7 @@
 
 - `Scene.limits[case]` may be `{body ID: limit in MPa}`; the tuple `(limit, (IDs))` still works. The `unknown` of a body that no limit of its case names now says so and what to write.
 - `Joint(..., cases=("nose", "flat"))`: the joint exists only in those cases; without `cases` it is in every case (nothing changes for a project that does not write it). A case name that has no load or limit is refused.
-- The stress picture and page scale each body by its own limit when the limits differ (top = the largest limit).
+- The stress picture and page draw each body as a share of its own limit when the limits of a case differ (top = 1); with one limit they stay in MPa.
 - A screw's automatic joint is left out only in the cases of a joint of your own between the same two bodies, if that has `cases`.
 - `look` lists `limits_mpa` for a case with a limit per body (`limit_mpa` is None then).
 - Several `Load`s on one body in one case are no longer refused: they add up, and the answer lists them in `loads`.

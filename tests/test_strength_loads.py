@@ -207,10 +207,12 @@ class ReviewedTest(unittest.TestCase):
         from agent3d.visual import layers
         entry = lambda limit: dict(limit_mpa=limit, mpa=np.array([30.0, -1.0]), at=None)
         layer = layers.stress("c", {"frame": entry(35.0), "shell": entry(25.0)})
-        self.assertEqual(layer["top"], 35.0)
-        self.assertAlmostEqual(layer["values"]["frame"][0], 30.0)
-        self.assertGreater(layer["values"]["shell"][0], 35.0)  # drawn above the limit
+        self.assertEqual((layer["top"], layer["unit"]), (1, "share of the body's limit"))
+        self.assertAlmostEqual(layer["values"]["frame"][0], 30 / 35)
+        self.assertGreater(layer["values"]["shell"][0], 1)  # drawn above its limit
         self.assertEqual(layer["values"]["shell"][1], 0.0)
+        same = layers.stress("c", {"frame": entry(25.0), "shell": entry(25.0)})
+        self.assertEqual((same["top"], same["values"]["frame"][0]), (25.0, 30.0))  # MPa
 
     def test_a_block_has_no_pair_whatever_names_it(self):
         base = BoughtBlockTest().scene(Load(case="c", accel_g=(0, 0, -100.0)))
