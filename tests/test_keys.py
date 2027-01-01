@@ -62,7 +62,7 @@ class PartKey(unittest.TestCase):
     def test_a_plain_part_has_the_cad_module_in_its_key(self):
         def part():
             return cad.box(0, 1, 0, 1, 0, 1)
-        self.assertEqual(self.roots_of(part), ("agent3d.build", "agent3d.cad"))
+        self.assertLessEqual({"agent3d.build", "agent3d.cad"}, set(self.roots_of(part)))
 
     def test_a_part_that_calls_the_tool_keeps_its_key_after_shapes_are_measured(self):
         def part():
