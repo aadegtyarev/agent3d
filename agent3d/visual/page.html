@@ -49,6 +49,10 @@ button.on { background: #dbe9ff; }
 .bar { height: 14px; } .ticks { display: flex; justify-content: space-between; }
 .swatch { margin-right: 10px; white-space: nowrap; }
 .swatch i { display: inline-block; width: 12px; height: 12px; margin-right: 4px; }
+/* One line per body with findings; its findings one level down. */
+.panel li.bodyrow { display: block; cursor: default; } .bodyline { display: flex; justify-content: space-between;
+  align-items: center; min-height: 44px; cursor: pointer; gap: 8px; }
+.bodyrow ol { margin: 0 0 6px; padding-left: 18px; }
 /* The row of views stands over the bar; what is above it moves up. */
 #views { position: fixed; left: 8px; right: 8px; bottom: 56px; display: flex; gap: 6px; justify-content: center;
   z-index: 1000; }

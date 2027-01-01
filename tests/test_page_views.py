@@ -134,3 +134,8 @@ class Phone(unittest.TestCase):
         self.assertIn('theme: "browser"', text)
         self.assertIn("@media (prefers-color-scheme: dark)", text)
         self.assertIn('textContent: "Explode"', text)
+
+    def test_the_findings_are_one_line_per_body_and_the_bodies_are_tinted(self):
+        text = (VIEWS.parent / "layers.js").read_text(encoding="utf-8")
+        for word in ("function byBody(", "function bodyRow(", "function tintBodies(", 'className: "bodyline"'):
+            self.assertIn(word, text)

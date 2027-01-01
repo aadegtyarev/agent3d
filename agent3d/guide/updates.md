@@ -12,6 +12,8 @@
 
 - The page of `view` on a phone: targets of at least 44 px (the library's toolbar, Tools, Info, the tree), a dark theme when the browser asks for one, and the library's all-bodies button is labelled "Explode": [picture](picture.md#view-in-3d).
 
+- The findings of the `view` page are one line per body (count, worst result) instead of one per finding; the bodies with a finding are tinted red (`blocked`) or amber on the model, and a tap on a line flies to the body and opens its findings: [picture](picture.md#view-in-3d).
+
 ## 0.4.0 (01.01.2027): rules for agents in `AGENTS.md` and a hook of the plugin, a finding of one body accepted, `disassemble --body`, worktrees share the cache, `printing` and `thin` kept
 
 - **Run `uv run agent3d rules --write` once.** The rules for agents are one text now, kept in the project's `AGENTS.md` between markers with the version; `quick` and `ready` say when it is missing or older. Replace a block copied by hand earlier. The skill opens with the same rules, and a sub-agent started in a project with `model3d.py` is told to load the skill.

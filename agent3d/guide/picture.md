@@ -121,7 +121,7 @@ The buttons set the eyes of the list, so taking apart never brings a hidden body
 
 The slider knows only the moves of the order: see [what it does not try](ready.md#the-moves-it-tries).
 
-**Findings (N)** holds the layers and the findings, N of them waiting for a decision (no number: none is listed, which without a report of `--show` says nothing): a finding that several states share is listed once, the bodies still to be measured are counted in one line; red is `blocked`, amber `at_risk` or `unknown`, and the gaps a [`Pair(…, "accepted", …)`](declare.md#how-two-bodies-part-anyway) keeps are grey, folded and not counted. On the model the red ones are marked; a tap on a row marks its place and lights its two bodies. What the options add:
+**Findings (N)** holds the layers and the findings, N of them waiting for a decision (no number: none is listed, which without a report of `--show` says nothing): a finding that several states share is listed once, the bodies still to be measured are counted in one line; red is `blocked`, amber `at_risk` or `unknown`, and the gaps a [`Pair(…, "accepted", …)`](declare.md#how-two-bodies-part-anyway) keeps are grey, folded and not counted. There are hundreds at times, so the list is one line per body (its name, how many findings, the worst result), the worst first; the bodies with a finding are tinted on the model, red for `blocked` and amber for the rest that waits. A tap on a line flies to the body and opens its findings one level down, with a numbered dot for each at its place; a tap on one of those marks its place and lights its two bodies. A finding of no single body is in the line "not of one body". What the options add:
 
 | Option | What appears |
 |---|---|
