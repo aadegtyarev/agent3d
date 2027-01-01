@@ -166,7 +166,7 @@ def step(args):
     state = state_of(args, "export step", scene, states)
     virtual = [p.id for p in scene.instances
                if p.id in state.installed and p.body and p.body.made == "virtual"]
-    wanted = select(state.installed, args.body, f"body of state {state.name!r}")
+    wanted = select(state.installed, args.body, f"body of state {state.name!r}", commas=True)
     solids = _named_solids(scene, state, set(wanted) - set(virtual))
     file = Path(args.out or "-".join(map(safe, (scene.model, state.name, *args.body))) + ".step")
     if file.suffix.lower() not in (".step", ".stp"):

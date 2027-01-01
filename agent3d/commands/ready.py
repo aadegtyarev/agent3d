@@ -223,15 +223,48 @@ def _unsaid(answer):
               if names)]
 
 
-def _printing(args, here, model, only=None):
+def _signature(part):
+    """What makes a printed body the same wherever it stands, turned or not: its body, volume and
+    the areas of its faces (a cut elsewhere or of another size changes them)."""
+    from agent3d import cad
+    solid = part.shape if part.shape is not None else cad.box(*part.bounds)
+    return part.body, round(cad.volume(solid), 3), sorted(round(face.area, 2) for face in solid.faces())
+
+
+def _printed_elsewhere(module, scene, requests):
+    """({body ID: model}, [why an owner is not used]): the bodies of the groups that requests
+    give to another model (`apart_in`) that that model builds as the same printed body (the
+    same body, volume and face areas wherever it stands). Each owner is built once."""
+    owners, notes, built = {}, [], {}
+    here = {part.id: part for part in scene.instances}
+    for request in requests.values():
+        name = request.get("apart_in")
+        if name is None or "scene" in request:
+            continue
+        try:
+            built[name] = built.get(name) or project.built(module, name)[0]
+        except Exception as error:  # the owner's own fault is not the fixture's
+            notes.append(f"printing of the group of {request['group'][0]} in {name} "
+                         f"(the model does not build: {type(error).__name__}: {error})")
+            continue
+        theirs = {part.id: part for part in built[name].instances}
+        owners.update({i: name for i in request["group"] if i in here and i in theirs
+                       and here[i].body and here[i].body.made == "printed"
+                       and _signature(here[i]) == _signature(theirs[i])})
+    return owners, notes
+
+
+def _printing(args, here, model, only=None, elsewhere=()):
     """What `printing` finds; a short overhang is not one, and `thin` has the thin walls. A line
     says the side that was taken down (chosen by the tool unless `print_down` says) and the
     place, so the face can be found."""
     made = {part.id: getattr(part.body, "made", None) for part in model.scene.instances}
-    mine = [] if only is None else [name for name in sorted(only) if made.get(name) == "printed"]
-    if only is not None and not mine:
+    asked = sorted(made) if only is None else sorted(only)
+    mine = [name for name in asked if made.get(name) == "printed" and name not in elsewhere]
+    narrowed = only is not None or bool(elsewhere)
+    if narrowed and not mine:
         return []
-    own = Namespace(**{**vars(args), "state": args.state, "body": mine, "printer": None})
+    own = Namespace(**{**vars(args), "state": args.state, "body": mine if narrowed else [], "printer": None})
     answer = printing.printing(own)
     down = {one["bodies"][0]: (one["orientations"][0]["down"], one["chosen_by"])
             for one in answer["bodies"] if len(one["bodies"]) == 1 and one["orientations"]}
@@ -252,7 +285,7 @@ def _down(side, chosen):
     return f", printed with {side} down" + ("" if chosen == "print_down" else " (the tool's choice: set print_down)")
 
 
-def _sources(args, own, model, answer, only=None, printed=None):
+def _sources(args, own, model, answer, only=None, printed=None, elsewhere=()):
     """name -> the work that finds (line, check) pairs, for the model of one state: args are those
     of the command, whatever its state, own those of this state (what the requests say and the
     printing are of all states). `answer` is what the requests of the project said, run once;
@@ -267,7 +300,7 @@ def _sources(args, own, model, answer, only=None, printed=None):
                     "snaps": lambda: _snaps(answer, model, here)}
     sources |= {"screws": lambda: _screws(model, here, only), "thin": lambda: _thin(model, here, only)}
     if printed is None or printed:
-        sources["printing"] = lambda: _printing(args, here, model, printed)
+        sources["printing"] = lambda: _printing(args, here, model, printed, elsewhere)
     if only is None:
         sources |= {name: lambda name=name, file=file: [(line, here("run", name))
                                                          for line in _checked(model, file)[1]]
@@ -345,13 +378,13 @@ def ready(args):
             **({"fixed": fixed} if fixed else {}), **({} if several else {"ran": ran})}, FOUND if found else 0
 
 
-def _over(args, runs, answer, only=None, printed=None):
+def _over(args, runs, answer, only=None, printed=None, elsewhere=()):
     """(findings, what was not checked, the sources that ran) of the sources over the states of
     `runs`; `quick` gives `only` (state name -> its bodies to ask about) and `printed`."""
     found, skipped, ran = [], [], []
     for number, (own, model) in enumerate(runs):
         state = [model.state.name] if len(runs) > 1 else []
-        sources = _sources(args, own, model, answer, only and only[model.state.name], printed)
+        sources = _sources(args, own, model, answer, only and only[model.state.name], printed, elsewhere)
         for once in ONCE if number else ():  # these do not depend on the state: once, no label
             sources.pop(once, None)
         if not model.scene.screws:
@@ -373,13 +406,17 @@ def _over(args, runs, answer, only=None, printed=None):
 def _one(args, module):
     """(findings, what was not checked, the sources that ran, the rows of the requests) of one model."""
     runs = _models(args)
-    skipped = []
+    built = build(module, args)
+    elsewhere, skipped = _printed_elsewhere(module, built[0], built[2])
+    if elsewhere:
+        skipped.append(f"printing of {', '.join(sorted(elsewhere))} (printed in "
+                       f"{', '.join(sorted(set(elsewhere.values())))})")
     try:
-        answer = asked.run(args, module, *build(module, args))
+        answer = asked.run(args, module, *built)
     except Refusal as refusal:
         answer = None
         skipped.append(f"ways ({refusal.record['reason']})")
-    found, left, ran = _over(args, runs, answer)
+    found, left, ran = _over(args, runs, answer, elsewhere=elsewhere)
     skipped += left
     if answer:
         skipped += _unsaid(answer)

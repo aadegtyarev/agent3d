@@ -343,6 +343,34 @@ def _in_the_way(grid, stubs, through):
     return ", ".join(sorted({grid.parts[n].id for n in owners}))
 
 
+def swept(parts, requests, state, ends):
+    """The volumes that moving bodies sweep on the paths of the requests of a state, as
+    boxes of their own with no gaps: each is the box round two poses next to each other
+    (about every 10 degrees of a turn, and every twice the body's size along a stroke),
+    so a body is kept out of more than it sweeps. A request that moves an end body of
+    the wire takes the wire along: not one."""
+    from .checks.turning import motions
+    found, by_id = [], {part.id: part for part in parts}
+    for request in requests.values():
+        group = request.get("group", ())
+        if request.get("state") != state or "scene" in request or set(group) & set(ends):
+            continue
+        for part in (by_id[i] for i in group if i in by_id):
+            solid = _solid(part)
+            size = max(b - a for a, b in zip(part.bounds[::2], part.bounds[1::2]))
+            for path in request["paths"]:
+                for _, step, motion, _ in motions(path):
+                    count = math.ceil(step.stroke / (2 * size)) + math.ceil(step.angle_deg / 10)
+                    boxes = [cad.bounds(cad.posed(solid, motion.at(t)))
+                             for t in np.linspace(0, 1, 1 + max(1, count))]
+                    found += [replace(part, id=f"{part.id}~swept", shape=None, body=None,
+                                      geometry=None,
+                                      bounds=tuple(f(pair) for f, pair in zip(
+                                          (min, max) * 3, zip(one, other))))
+                              for one, other in pairwise(boxes)]
+    return found
+
+
 def find(parts, ends, diameter, name, through=(), wall_cost=20):
     """(the proposal or None, [why there is none]). parts: the bodies that are
     in the way; ends: two of (body ID or None, point, "+X"… or None)."""

@@ -96,6 +96,8 @@ OPTIONS = {
     "--wall-cost": dict(type=float, default=20, metavar="N",
                         help="a mm through a printed wall counts as N mm of free way "
                              "(default 20); 0: no holes"),
+    "--bought-mm": dict(type=float, metavar="MM",
+                        help="the length of the cable you bought: no way longer is proposed"),
     "--name": dict(default="lead", help="the ID of the new wire (default: lead)"),
     "bodies": dict(nargs="*", metavar="BODY", help="body IDs or patterns; left out: all"),
     "sweepers": dict(nargs="+", metavar="BODY[,BODY]", help="the bodies to move together"),

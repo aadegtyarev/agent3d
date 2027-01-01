@@ -66,7 +66,7 @@ def chosen(args, command, built=lambda module, scene: None):
     scene, states, _ = build(module, args)
     built(module, scene)
     ids = [part.id for part in scene.instances]
-    named = set(select(ids, args.body, "body")) if args.body else {
+    named = set(select(ids, args.body, "body", commas=True)) if args.body else {
         part.id for part in scene.instances
         if part.body is not None and part.body.made == "printed"}
     if args.state:

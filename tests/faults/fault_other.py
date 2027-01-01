@@ -140,6 +140,16 @@ def behind_two_slits(gap):
     return replace(scene, heat=replace(scene.heat, vents=vents)), states, requests
 
 
+def behind_a_named_slit(named):
+    """behind_slit(0.5) on one of two vents of the low row: a slit 0.5 mm open; named,
+    only the air through that vent meets it, the other vent stays free; unnamed it
+    is in series with all the air."""
+    scene, states, requests = on_heatsink(20)
+    slit = (200, 0.5, 30, ("gill",)) if named else (200, 0.5, 30)
+    vents = Cooling(low_cm2={"gill": 40, "grille": 40}, high_cm2=40, slot_mm=slit)
+    return replace(scene, heat=replace(scene.heat, vents=vents)), states, requests
+
+
 def in_a_jet(cm2):
     """The 2 W chip of warm() (limit 85 °C), a fan of 10 m³/h through two openings
     of 40 cm², the chip in a stream `cm2` wide (a wide one is hardly a jet)."""
@@ -298,6 +308,16 @@ def narrow_slot(width):
 def ledge(reach):
     """A flat ledge; 2.5 mm and less are small_overhangs."""
     return printed(cad.box(0, 4, 0, 20, 0, 20) + cad.box(4, 4 + reach, 0, 20, 14, 18))[0]
+
+
+def posed_ledge(owner):
+    """ledge(2.7) on a station that lifts it out (the request `lift`); `owner` names the
+    other model that prints the part, None: this model does."""
+    scene, states, requests = ledge(2.7)
+    requests = move("lift", ("part",), UP)
+    if owner:
+        requests["lift"]["apart_in"] = owner
+    return scene, states, requests
 
 
 def slope(degrees):
@@ -468,6 +488,12 @@ def peak_of_a_state(minutes):
     return scene, {name: replace(state, peak_min=minutes) for name, state in states.items()}, requests
 
 
+def cell_limit_of_a_state(limit):
+    """warm_cell(2): the cell's own limit is 45 °C; the state says `limit` for it."""
+    scene, states, requests = warm_cell(2)
+    return scene, {name: replace(state, max_c={"cell": limit}) for name, state in states.items()}, requests
+
+
 def beam_with_a_stand_in(present):
     """beam(4) with a pad of PETG on its side, stopped by it, neither loaded nor
     fixed: in the state of the case or not."""
@@ -573,6 +599,9 @@ CASES = [
     Case("thin_wall", "printing", thin_wall, 0.9, 0.7, ("part", "thin_wall")),
     Case("narrow_slot", "printing", narrow_slot, 0.38, 0.22, ("part", "narrow_gap")),
     Case("ledge_overhang", "printing", ledge, 2.3, 2.7, ("part", "overhang")),
+    Case("printing_of_another_model", "ready", posed_ledge, "ledge_overhang.bad", None, ("printing",)),
+    Case("printing_of_a_body_built_otherwise", "ready", posed_ledge, "ledge_overhang.bad",
+         "ledge_overhang.good", ("printing",)),
     Case("steep_slope", "printing", slope, 42, 55, ("part", "overhang")),
     Case("tooth_in_air", "printing", hanging_tooth, 0, 1, ("part", "in_air")),
     Case("does_not_fit_bed", "printing", big, 49.9, 50.1, ("part", "too_big")),
@@ -597,11 +626,13 @@ CASES = [
     Case("chip_without_way_out", "heat", on_heatsink, 5, 200, ("chip", "exceeded")),
     Case("vents_into_a_slit", "heat", behind_slit, 20, 0.5, ("chip", "at_risk")),
     Case("two_slits_in_series", "heat", behind_two_slits, 20, 0.5, ("chip", "at_risk")),
+    Case("slit_on_chosen_vents", "heat", behind_a_named_slit, True, False, ("chip", "at_risk")),
     Case("chip_in_the_jet", "heat", in_a_jet, 2, 200, ("chip", "at_risk")),
     Case("fan_air_escaping_beside", "heat", fan_beside, 0.01, 200, ("cell", "at_risk")),
     Case("heatsink_in_a_cooling", "heat", heatsink_in_this_cooling, 5, 200, ("chip", "exceeded")),
     Case("covered_side_share", "heat", warm_covered, 0.2, 1.0, ("chip", "at_risk")),
     Case("peak_of_a_state", "heat", peak_of_a_state, 5, FOR_GOOD, ("chip", "at_risk")),
+    Case("limit_of_a_state", "heat", cell_limit_of_a_state, 60, 20, ("cell", "exceeded")),
     Case("stand_in_not_in_the_state", "strength", beam_with_a_stand_in, False, True,
          ("push/beam", "floating")),
     Case("robot_head_more_walls", "rest", filled_head, 1, 10, ("tips",)),
