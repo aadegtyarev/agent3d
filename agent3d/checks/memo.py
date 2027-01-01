@@ -19,6 +19,7 @@ from hashlib import sha256
 
 import numpy as np
 
+from agent3d import forking
 from agent3d.part_key import checks_hash
 from agent3d.scene import Instance
 
@@ -38,6 +39,8 @@ def store(file):
     global _FILE, _TOOL
     before = _FILE, _TOOL
     _close()
+    if forking.ESTIMATING and file and not file.exists():  # `--estimate` makes no file
+        file = None
     _FILE, _TOOL = file, file and checks_hash()
     try:
         _prune()
@@ -110,7 +113,9 @@ def body_key(part):
 
 def _db():
     global _DB
-    if _DB is None:
+    if _DB is None and forking.ESTIMATING:  # read only: `--estimate` writes nothing
+        _DB = sqlite3.connect(f"file:{_FILE}?mode=ro", uri=True, timeout=WAIT_S, isolation_level=None)
+    elif _DB is None:
         _FILE.parent.mkdir(parents=True, exist_ok=True)
         _DB = sqlite3.connect(_FILE, timeout=WAIT_S, isolation_level=None)  # _close ends it
         _DB.execute("PRAGMA journal_mode=WAL")
@@ -140,7 +145,7 @@ def _get(key):
         row = _db().execute("SELECT value, used FROM answers WHERE key=?", (key,)).fetchone()
         if row is None:
             return _MISS
-        if row[1] != hour():  # at most once an hour
+        if row[1] != hour() and not forking.ESTIMATING:  # at most once an hour
             _db().execute("UPDATE answers SET used=? WHERE key=?", (hour(), key))
         return json.loads(row[0], object_hook=_unpack)
     except (sqlite3.Error, OSError, ValueError, TypeError) as error:
@@ -149,6 +154,8 @@ def _get(key):
 
 
 def _put(key, value):
+    if forking.ESTIMATING:
+        return
     try:
         _db().execute("INSERT OR REPLACE INTO answers VALUES(?,?,?)",
                       (key, json.dumps(value, default=_pack), hour()))
@@ -185,7 +192,7 @@ def _prune(last=False):
     """First: make the store, before any child does (a file that is no database is made anew),
     and stamp the rows of the old format (a day, not an hour) as used now. Last: drop what no run
     read for UNUSED_HOURS."""
-    if not _FILE:
+    if not _FILE or forking.ESTIMATING:
         return
     try:
         if last:

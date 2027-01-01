@@ -23,6 +23,10 @@ def load():
 """
 
 
+LESS = MODEL.replace('{"closed": State("closed", installed=("a", "b", "c"))}',
+                     '{"closed": State("closed", installed=("a", "b", "c")), "open": State("open", installed=("a", "b"), absent={"c": "off"})}')
+
+
 class Look(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -74,6 +78,16 @@ class Look(unittest.TestCase):
     def test_assembly_of_an_order_kept_is_drawn(self):
         self.ask("disassemble")
         self.ask("picture", "--assembly", "--draft", "--out", str(self.folder / "m.pdf"))
+        self.assertTrue((self.folder / "m.pdf").exists())
+
+    def test_a_state_that_holds_less_keeps_its_order(self):
+        (self.folder / "model3d.py").write_text(LESS)
+        said = self.ask("view", "--state", "open", "--out", str(self.folder / "m.html"))
+        self.assertIn("--state open", said["order_not_checked"][0])
+        self.ask("disassemble", "--state", "open")
+        said = self.ask("view", "--state", "open", "--out", str(self.folder / "m.html"))
+        self.assertNotIn("order_not_checked", said)
+        self.ask("picture", "--assembly", "--state", "open", "--draft", "--out", str(self.folder / "m.pdf"))
         self.assertTrue((self.folder / "m.pdf").exists())
 
 

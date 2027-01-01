@@ -516,9 +516,10 @@ def printed_instruction(gap):
     """A printed block in a printed tray, `gap` mm aside: the order of assembly is
     drawn only of a gap that is enough."""
     tray = cad.box(0, 24, 0, 20, 0, 10) - cad.box(2, 22, 2, 18, 2, 11)
-    return product([solid("tray", tray), solid("block", cad.box(2 + gap, 22 - gap, 2 + gap,
-                                                              18 - gap, 2, 8))],
-                   pairs=(Pair("block", "tray", "held", "its weight"),))
+    scene, states, requests = product(
+        [solid("tray", tray), solid("block", cad.box(2 + gap, 22 - gap, 2 + gap, 18 - gap, 2, 8))],
+        pairs=(Pair("block", "tray", "held", "its weight"),))
+    return replace(scene, model="fault_instruction"), states, requests  # its own kept answers
 
 
 def wheel_on_a_ring(way, curve=((0, 0), (8, 600))):

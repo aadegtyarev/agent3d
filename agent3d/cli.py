@@ -13,16 +13,15 @@ from agent3d.options import GONE_COMMANDS, add, add_common, former
 from agent3d.strength import cli as strength
 
 ABOUT = "agent3d answers questions about a product from its 3D model (model3d.py)."
+ESTIMATED = ("ready", "challenge", "disassemble", "strength", "drop", "heat")
+"""the commands that take --estimate: the heavy ones"""
 GROUPS = {"Quick, seconds (ask after each edit)": ("quick", "overlaps", "thin", "fit", "screws", "sweep",
                                                    "near", "section", "holes", "origin", "list", "printing"),
           "Heavy, minutes to an hour on a large model (once all the edits are done; also `export mujoco`; "
-          "`--estimate` says the time at once, without running)": (
-              "ready", "challenge", "disassemble", "strength", "drop", "heat"),
+          "`--estimate` says the time at once, without running)": ESTIMATED,
           "Look, seconds (the order of taking apart only from kept answers: not kept, `disassemble` "
           "checks it first)": ("picture", "view", "board"),
           "Other": ("init", "sight", "stack", "rest", "run", "route", "drawings", "parts", "slice", "export", "ps", "rules")}
-ESTIMATED = GROUPS[next(group for group in GROUPS if group.startswith("Heavy"))]
-"""the commands that take --estimate: the heavy ones"""
 EXITS = "Exit codes: 0 answered, 1 no such name in the project, 2 invalid command or project"
 STOPPED = " 130, 143, 129: stopped by Ctrl-C, SIGTERM, SIGHUP; the answer says during what."
 
@@ -225,9 +224,7 @@ def _params(text):
 def _command(args):
     args.params = _params(args.params)
     if getattr(args, "estimate", False):
-        if not (paced := journal.paced_file(args)):
-            raise Refusal(BAD_REQUEST, f"--estimate of {args.command}: only `export mujoco` is heavy")
-        return pace.estimate(args, paced)
+        return pace.estimate(args, journal.paced_file(args))
     started = journal.before(args)
     out = args.run(args)
     journal.note(args, out[0] if isinstance(out, tuple) else out)

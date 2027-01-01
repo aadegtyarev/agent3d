@@ -14,17 +14,25 @@ NOT_COUNTED = ("drop", "heat", "strength")
 
 def key(args):
     """What a record stands for: the command and its state."""
-    return " ".join(filter(None, (args.command, args.state)))
+    return " ".join(filter(None, (args.command, getattr(args, "state", None))))
 
 
 def recorded(old, args, seconds):
-    """The `pace` of the journal with this run in it: the seconds, the jobs computed and kept, the
-    stages. A run that computed nothing says nothing of the time of a job: the last one that did stays."""
-    computed = sum(stage["jobs"] for stage in forking.STAGES)
+    """The `pace` of the journal with this run in it: the seconds, the jobs computed and kept, and per
+    stage (what it forks) its jobs and seconds, summed over the run, and the seconds outside the stages.
+    A run that computed nothing says nothing of the time of a job: the last one that did stays."""
+    stages = {}
+    for stage in forking.STAGES:
+        one = stages.setdefault(stage["what"], dict(what=stage["what"], jobs=0, seconds=0))
+        one["jobs"] += stage["jobs"]
+        one["seconds"] = round(one["seconds"] + stage["seconds"], 1)
+    computed = sum(one["jobs"] for one in stages.values())
     if not computed and args.command not in NOT_COUNTED:
         return old
+    outside = max(0, seconds - sum(one["seconds"] for one in stages.values()))
     return {**old, key(args): dict(at=time.time(), seconds=round(seconds, 1), computed=computed,
-                                   kept=sum(forking.KEPT.values()), stages=list(forking.STAGES))}
+                                   kept=sum(forking.KEPT.values()), stages=list(stages.values()),
+                                   outside=round(outside, 1))}
 
 
 def said(seconds):
@@ -65,9 +73,7 @@ def estimate(args, paced):
         except forking.Estimate as found:
             stopped = found
         finally:
-            armed, forking.ESTIMATING = forking.ESTIMATING, None
-        if stopped is None and armed == "build":
-            raise Refusal(BAD_REQUEST, f"--estimate of {args.command}: the model was not built, nothing to count")
+            forking.ESTIMATING = None
     record = answer(args, last, stopped, time.monotonic() - started)
     args.brief = lambda found: f"`{said_command(found)}`: {found['about']} ({found['basis']})"
     return record
@@ -79,14 +85,19 @@ def last_of(paced, args):
         record = json.loads(paced[0].read_text(encoding="utf-8"))["pace"]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
-    return record.get(key(args)) or record.get(key(_Bare(args.command, None)))
+    return record.get(key(args)) or record.get(args.command)
 
 
-class _Bare:
-    """What `key` reads of a command asked without a state or --assembly."""
-
-    def __init__(self, command, state):
-        self.command, self.state = command, state
+def _stages(last, what, jobs):
+    """The seconds of a run that computes `jobs` of the stage `what`: its seconds per job of the last run,
+    what the stages after it took then (the ones before it are kept now) and the time outside the
+    stages; None when the stage had no jobs then."""
+    stages = {stage["what"]: stage for stage in last["stages"]}
+    if what not in stages:
+        return None
+    later = list(stages)[list(stages).index(what) + 1:]
+    one = stages[what]
+    return one["seconds"] / one["jobs"] * jobs + sum(stages[name]["seconds"] for name in later) + last.get("outside", 0)
 
 
 def answer(args, last, stopped, read=0):
@@ -107,11 +118,10 @@ def answer(args, last, stopped, read=0):
     elif last is None or not last["computed"]:
         seconds, basis = None, f"no earlier run of `{command}` is recorded: {jobs} jobs to compute, the time is not known"
     else:
-        there = sum(stage["jobs"] for stage in last["stages"] if stage["what"] == what) or last["computed"]
-        seconds = last["seconds"] * jobs / there
+        seconds = _stages(last, what, jobs)
         basis = f"{before}; now {jobs}{f' of {total}' if total else ''} not kept"
     seconds = None if seconds is None else round(seconds)
-    record = dict(command=args.command, state=args.state, seconds=seconds, about=about(seconds), jobs=jobs, jobs_total=total,
+    record = dict(command=args.command, state=getattr(args, "state", None), seconds=seconds, about=about(seconds), jobs=jobs, jobs_total=total,
                   stage=what, basis=basis,
                   last_run=last and dict(at=last["at"], seconds=last["seconds"], computed=last["computed"],
                                          kept=last["kept"]))

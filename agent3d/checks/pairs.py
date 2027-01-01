@@ -8,6 +8,7 @@ the gap, only of the pairs asked for, those of the ways that are free.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import fcntl
 import json
 import os
 from dataclasses import replace
@@ -15,6 +16,7 @@ from itertools import combinations
 
 from agent3d.cachedir import shared
 from agent3d.boxes import AXES, along, box_gap, opposite, swept_box
+from agent3d import forking
 from agent3d.forking import forked, took_kept
 from agent3d.operation import Step
 from agent3d.part_key import checks_hash
@@ -38,8 +40,7 @@ class Kept:
 
     def __init__(self, file):
         self.file, self.asked = file, {}
-        self.old, self.hours = _read(file)
-        self.written = self.old, self.hours
+        self.old = _read(file)[0]
 
     def __contains__(self, key):
         return key in self.asked or key in self.old
@@ -51,18 +52,24 @@ class Kept:
 
     def save(self, *, prune=False):
         """Every answer keeps the hour it was last used; one unused for UNUSED_HOURS is dropped.
-        prune: all states were asked, so what this run did not ask goes too, unless another
-        worktree may need it."""
+        The file is read again under a lock and this run's answers join what other runs wrote
+        since. prune: all states were asked, so what this run found there at its start and did not
+        ask goes too, unless another worktree may need it. `--estimate` writes nothing."""
+        if not self.file or forking.ESTIMATING:
+            return
         now = hour()
-        found = {**self.old, **self.asked}
-        if prune and not (self.file and shared(self.file.parent.parent)):
-            found = self.asked
-        hours = {key: now if key in self.asked else self.hours.get(key, now) for key in found}
-        hours = {key: day for key, day in hours.items() if day > now - UNUSED_HOURS}
-        found = {key: found[key] for key in hours}
-        if self.file and (found, hours) != self.written:
-            _write(self.file, found, hours)
-            self.written = dict(found), hours
+        self.file.parent.mkdir(parents=True, exist_ok=True)
+        with open(f"{self.file}.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            fresh, fresh_hours = _read(self.file)
+            found = {**fresh, **self.asked}
+            if prune and not shared(self.file.parent.parent):
+                found = {key: met for key, met in found.items() if key in self.asked or key not in self.old}
+            hours = {key: now if key in self.asked else fresh_hours.get(key, now) for key in found}
+            hours = {key: day for key, day in hours.items() if day > now - UNUSED_HOURS}
+            found = {key: found[key] for key in hours}
+            if (found, hours) != (fresh, fresh_hours):
+                _write(self.file, found, hours)
 
 
 class Pairs:

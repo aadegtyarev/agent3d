@@ -272,7 +272,7 @@ def disassemble(args):
     first = asked or next((one for key, one in requests.items() if key.startswith(project.APART)), {})
     steps, stuck, knots, *loose_parts = take_apart(
         scene, state, groups, whole=asked.get("whole", False), closed=first.get("closed", ()),
-        kept=Kept(asked["kept"]) if asked else None, only=named,
+        kept=Kept(first["kept"]) if first.get("kept") else None, only=named,
         requested=first.get("paths_of", project.declared(requests)), **options(args))
     loose_parts = loose_parts and loose_parts[0]
     # One move is said by axis and stroke_mm; a list of moves would break the table.

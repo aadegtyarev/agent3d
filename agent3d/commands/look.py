@@ -373,7 +373,7 @@ def _orders(args, scene, states, requests, name):
     if name and project.APART + name not in asked:  # a state that holds less
         first = next(iter(asked.values()), {})
         asked = {project.APART + name: dict(
-            state=name, apart=first.get("apart", []), kept=None, whole=False,
+            state=name, apart=first.get("apart", []), kept=first.get("kept"), whole=False,
             paths_of=first.get("paths_of", project.declared(requests)),
             **({"closed": first["closed"]} if "closed" in first else {}))}
     elif name:
@@ -383,6 +383,7 @@ def _orders(args, scene, states, requests, name):
     for key, one in asked.items():
         try:
             forking.ESTIMATING = "count"  # the first job that is not kept ends it
+            forking.KEPT.clear()
             kept[one["state"]] = runner.run_requests(scene, states, {key: dict(one, search=True)},
                                                      **options(args))[key]
         except forking.Estimate as found:

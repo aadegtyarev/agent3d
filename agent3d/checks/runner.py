@@ -9,7 +9,7 @@ import json
 from dataclasses import replace
 from hashlib import sha256
 
-from agent3d import fastening, wires
+from agent3d import fastening, forking, wires
 from agent3d.part_key import checks_hash
 from agent3d.project import state_problem
 from agent3d.forking import WORKERS, forked, say
@@ -117,7 +117,7 @@ def run(project, scene, states, requests, *, store=None, last=None, **options):
                   summary=summary(results, "result"), results=results,
                   geometry=versions(scene),
                   tool=tool, fingerprints=prints)
-    if last:
+    if last and not forking.ESTIMATING:  # `--estimate` writes nothing
         whole(last, report)
     return report
 

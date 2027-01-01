@@ -80,7 +80,8 @@ def after(args, started):
         except (OSError, ValueError):
             old = {}
         seconds = time.monotonic() - started - forking.WAITED
-        old["pace"] = pace.recorded(old.get("pace", {}), args, seconds)
+        if not any(getattr(args, name, None) for name in _PARTS if name != "state"):  # a partial run keeps the pace
+            old["pace"] = pace.recorded(old.get("pace", {}), args, seconds)
         if not any(getattr(args, name, None) for name in _PARTS):  # a part does not stand for the whole
             old["took"] = {**old.get("took", {}), args.command: [seconds, time.time()]}
         pending = Path(f"{paced[0]}.{os.getpid()}")

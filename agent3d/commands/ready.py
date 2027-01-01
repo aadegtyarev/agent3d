@@ -8,7 +8,7 @@ from collections import Counter
 from argparse import Namespace
 from pathlib import Path
 
-from agent3d import ask, fastening, journal, project, render, report
+from agent3d import ask, fastening, forking, journal, project, render, report
 from agent3d.answer import NOT_FOUND, Refusal, trace
 from agent3d.scene import ACCEPTED
 from agent3d.checks import runner
@@ -427,6 +427,7 @@ def _one(args, module):
         answer = None
         skipped.append(f"ways ({refusal.record['reason']})")
     found, left, ran, alone = _over(args, runs, answer, elsewhere=elsewhere)
+    forking.stop_if_estimating()  # everything is kept: no more is counted, and nothing below is written
     skipped += left
     if answer:
         skipped += _unsaid(answer)

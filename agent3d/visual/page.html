@@ -80,6 +80,9 @@ body:has(#views) #name { bottom: 160px; }
   .tv-icon { box-sizing: content-box; padding: 10px; }
   .panel select, .panel input { min-height: 44px; }
   .panel li { min-height: 44px; display: flex; align-items: center; }
+  /* a flex row has no marker of its own: the number of the row, as the numbered dots say it */
+  .panel ol { counter-reset: row; }
+  .panel ol > li::before { counter-increment: row; content: counter(row) "."; margin-right: 6px; }
   .panel summary { min-height: 44px; line-height: 44px; }
 }
 /* The library's explode button is a picture: a word beside it, or it is taken for "Take apart". */
