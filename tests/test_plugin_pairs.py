@@ -25,16 +25,18 @@ def load():
 # the calls are counted by files it makes (it runs in workers; `open` would make its code unfollowable)
 PLUGIN = '''"""Says a body is narrow."""
 import os
+from dataclasses import astuple
 
 KIND = "snaps"
 REACH_MM = 5
 
 
 def check_pair(model, pair, known):
-    os.mknod(os.path.join("{calls}", f"{{pair.part}}-{{pair.to}}-{{os.getpid()}}"))
+    first, second = astuple(pair)[:2]  # (a global `part` of another project's model would make the code unfollowable)
+    os.mknod(os.path.join("{calls}", f"{{first}}-{{second}}-{{os.getpid()}}"))
     {body}
-    width = model.bodies[pair.part].bounds[1]
-    return [f"{{pair.part}} is {{width:g}} wide, under {{least}}"] if width < least else []
+    width = model.bodies[first].bounds[1]
+    return [f"{{first}} is {{width:g}} wide, under {{least}}"] if width < least else []
 '''
 SOUND = 'least = pair.params.get("least", 0)\n    _ = {version}'
 BROKEN = 'raise ValueError("it does not work")'
