@@ -49,14 +49,54 @@ button.on { background: #dbe9ff; }
 .bar { height: 14px; } .ticks { display: flex; justify-content: space-between; }
 .swatch { margin-right: 10px; white-space: nowrap; }
 .swatch i { display: inline-block; width: 12px; height: 12px; margin-right: 4px; }
+/* One line per body with findings; its findings one level down. */
+.panel li.bodyrow { display: block; cursor: default; } .bodyline { display: flex; justify-content: space-between;
+  align-items: center; min-height: 44px; cursor: pointer; gap: 8px; }
+.bodyrow ol { margin: 0 0 6px; padding-left: 18px; }
 /* The row of views stands over the bar; what is above it moves up. */
 #views { position: fixed; left: 8px; right: 8px; bottom: 56px; display: flex; gap: 6px; justify-content: center;
   z-index: 1000; }
 #views button { padding: 0 8px; font-size: 14px; white-space: nowrap; }
+#views button, #bar button { min-width: 44px; }
 body:has(#views) .panel { bottom: 106px; }
 body:has(#views) #name { bottom: 160px; }
 @media (orientation: landscape) and (max-height: 500px) {
   body:has(#views) .panel { max-height: calc(100% - 160px); }
+}
+/* A finger, not a mouse: every target of the page is at least 44 px (the library's are 30). */
+@media (pointer: coarse), (max-width: 700px) {
+  .tcv_button_frame { width: 46px; height: 46px; display: inline-flex; align-items: center;
+    justify-content: center; margin: 0; }
+  .tcv_btn { width: 44px; height: 44px; }
+  .tcv_ellipsis { width: 44px; height: 46px; box-sizing: border-box; padding: 0; line-height: 46px; text-align: center; }
+  .tcv_cad_toolbar { align-items: center; }
+  .tcv_toggle_tools_wrapper, .tcv_toggle_info_wrapper { height: 44px !important; line-height: 44px;
+    min-width: 88px; margin: 0; }
+  .tcv_cad_navigation { height: auto !important; }
+  .tcv_cad_info_wrapper { margin-top: 0; }
+  .tcv_tab { height: 44px !important; line-height: 44px; }
+  .tcv_btn.tcv_small_btn { width: 44px !important; height: 44px !important; background-size: 20px; }
+  .tv-node-content { min-height: 44px; align-items: center; }
+  .tv-icon { box-sizing: content-box; padding: 10px; }
+  .panel select, .panel input { min-height: 44px; }
+  .panel li { min-height: 44px; display: flex; align-items: center; }
+  .panel summary { min-height: 44px; line-height: 44px; }
+}
+/* The library's explode button is a picture: a word beside it, or it is taken for "Take apart". */
+.explode_label { font: 13px sans-serif; margin-right: 6px; cursor: pointer; display: inline-flex;
+  align-items: center; min-height: 44px;
+  color: var(--tcv-fg-color, inherit); }
+.tcv_tooltip:has(.tcv_button_explode) { display: inline-flex !important; align-items: center; }
+/* Dark: the library follows the browser (theme "browser"), so does this page. */
+@media (prefers-color-scheme: dark) {
+  [data-theme="dark"] { --tcv-bg-overlay-color: #222c; --tcv-bg-overlay-rest-color: #222c; }
+  body { background: #1e1e1e; color: #e6e6e6; }
+  button { background: #2b2b2b; color: #eee; border-color: #777; }
+  button.on { background: #1f3b63; }
+  .panel { background: #1e1e1ef0; border-color: #555; color: #e6e6e6; }
+  .panel small { color: #aaa; }
+  .panel code { color: #9cf; }
+  #name { background: #eee; color: #111; }
 }
 .mark { position: fixed; width: 20px; height: 20px; margin: -10px; border-radius: 10px; color: #fff;
   border: 2px solid #fff; box-sizing: border-box; text-align: center; font: bold 11px/16px sans-serif;
@@ -77,7 +117,7 @@ const size = () => ({
   glass: narrow(),
 });
 const options = {
-  ...size(), up: "Z", theme: "light", pinning: false, measureTools: false,
+  ...size(), up: "Z", theme: "browser", pinning: false, measureTools: false,
   selectTool: false, explodeTool: true, zebraTool: false, studioTool: false,
 };
 const display = new CadViewer.Display(document.getElementById("view"), options);
@@ -124,6 +164,10 @@ canvas.addEventListener("click", (e) => {
 @APART@
 @LAYERS@
 @VIEWS@
+// The library's button that pulls every body apart gets its word.
+const explode = document.querySelector(".tcv_button_explode");
+explode?.closest(".tcv_tooltip")?.append(
+  element("span", { className: "explode_label", textContent: "Explode", onclick: () => explode.click() }));
 </script>
 </body>
 </html>

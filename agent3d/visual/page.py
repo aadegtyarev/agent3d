@@ -100,8 +100,12 @@ def views(parts):
     if electric and electric < every:
         unsaid = sum(1 for part in parts if part.body and part.body.made == "bought"
                      and part.body.electronics is None and not _electric(part))
-        found.append(dict(title="Electronics", off=sorted(every - electric),
-                          note=f"Not shown, unmarked bought bodies: {unsaid}" if unsaid else ""))
+        # The housing stays as a ghost: the wires and boards are placed in it, and the camera
+        # has something to frame when what is picked is small.
+        ghost = housing - electric
+        found.append(dict(title="Electronics", off=sorted(every - electric - ghost), ghost=sorted(ghost),
+                          note=f"Not shown, unmarked bought bodies: {unsaid}. Mark each with "
+                               "Body(electronics=True): guide picture.md, Electronics" if unsaid else ""))
     return [dict(title="All"), *found] if found else []
 
 

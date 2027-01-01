@@ -121,6 +121,10 @@ class Pictures(unittest.TestCase):
     def test_only_a_product_that_the_last_ready_passed_is_drawn_the_group_first(self):
         code, out = self.show("all.pdf")
         self.assertEqual(code, 2, out)
+        self.assertIn("is not checked", out["reason"])  # the order is not searched here
+        self.assertEqual(self.run_command("disassemble")[0], 0)
+        code, out = self.show("all.pdf")
+        self.assertEqual(code, 2, out)
         self.assertIn("missing", out["ready"][0])
         self.assertTrue(out["next"][0].startswith("agent3d ready"), out)
         self.assertFalse((self.folder / "all.pdf").exists())
@@ -136,11 +140,13 @@ class Pictures(unittest.TestCase):
         model = self.folder / "model3d.py"
         model.write_text(MODEL.replace("30, 38, 2, 3", "30, 37, 2, 3"), encoding="utf-8")
         self.addCleanup(model.write_text, MODEL, encoding="utf-8")
+        self.run_command("disassemble")  # the new version's order, else it is not kept
         self.assertIn("outdated", self.show("all.pdf")[1]["ready"][0])
 
     def test_a_product_not_good_to_print_is_refused_or_drawn_as_a_draft(self):
         tight = ("--params", '{"gap": 0.05}')
         self.run_command("ready", *tight)  # kept for this build alone
+        self.run_command("disassemble", *tight)
         code, out = self.show("no.pdf", *tight)
         self.assertEqual(code, 2, out)
         self.assertIn("findings", out["ready"][0])

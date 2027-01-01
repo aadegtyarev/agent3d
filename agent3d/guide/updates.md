@@ -13,6 +13,15 @@
 - No run hangs: an item (a pair, a path, a part) that does not finish in 10 minutes is killed and named in `status: stuck`, the rest is answered and kept; a process silent for 30 minutes ends with where it stood ([exit codes](../project-guide.md#reading-an-answer)).
 - A run stopped by Ctrl-C, SIGTERM or SIGHUP answers what it was doing (exit 128 + the signal), and the next heavy run names one that was killed without a word, with its last step ([exit codes](../project-guide.md#reading-an-answer)).
 - `--workers`: the workers together take at most half of the free memory (a tenth of the machine's memory left out first), each counted as 0.4 of what the main process has grown to, not as much as the whole of it. On a machine with free memory the count does not change; a busy one gets a few workers more or less, and `workers: N of M` says it ([cli](cli.md)).
+- `--estimate` on `ready`, `challenge`, `disassemble`, `strength`, `drop` and `heat` says at once how long the run would take now (`seconds`, `about`, `jobs`, `basis`; `seconds` is `null` with no earlier run): [cli](cli.md#cost-of-a-command).
+
+- `view` and `picture --assembly` no longer search the order of taking apart. A kept order (from `ready` or `disassemble` of this version of the model) is drawn as before; else `view` writes the page at once and its Take apart panel and the answer (`order_not_checked`) name the command that checks it and its time, and `picture --assembly` refuses with it: [picture](picture.md#view-in-3d).
+
+- The page of `view` on a phone: targets of at least 44 px (the library's toolbar, Tools, Info, the tree), a dark theme when the browser asks for one, and the library's all-bodies button is labelled "Explode": [picture](picture.md#view-in-3d).
+
+- The findings of the `view` page are one line per body (count, worst result) instead of one per finding; the bodies with a finding are tinted red (`blocked`) or amber on the model, and a tap on a line flies to the body and opens its findings: [picture](picture.md#view-in-3d).
+
+- The Electronics view of the `view` page keeps the housing see-through instead of hiding it, and its note says to mark unmarked bought bodies with `Body(electronics=True)`.
 
 ## 0.4.0 (01.01.2027): rules for agents in `AGENTS.md` and a hook of the plugin, a finding of one body accepted, `disassemble --body`, worktrees share the cache, `printing` and `thin` kept
 

@@ -16,7 +16,7 @@ from types import SimpleNamespace
 from hashlib import sha256
 from pathlib import Path
 
-from . import forking
+from . import forking, pace
 from .part_key import installed
 from .render import PASSED
 from .fastening import declared
@@ -33,7 +33,8 @@ _GOOD = ("passed", "read")
 _READ = {}
 """model name or None -> what project.read() has just given"""
 HEAVY = ("ready", "challenge", "disassemble", "strength", "drop", "heat", "export")
-"""the commands that take minutes on a large model: how long the last run took is kept and said"""
+"""the commands that take minutes on a large model: how long the last run took is kept and said;
+of `export` only mujoco"""
 
 
 def seen(module, model, scene, states, requests):
@@ -41,7 +42,7 @@ def seen(module, model, scene, states, requests):
     _READ[model] = module, scene, states, requests
 
 
-def _paced(args):
+def paced_file(args):
     """(the file that keeps the time of the runs of this model, the name to say) of a heavy
     command; None for any other."""
     if args.command not in HEAVY or args.command == "export" and args.format != "mujoco":
@@ -54,8 +55,10 @@ def _paced(args):
 def before(args):
     """At the start of a heavy command, one line on stderr: how long the last run of it took on
     this model and when; the time to measure this run by, none for a command that is quick."""
-    if not (paced := _paced(args)):
+    if not (paced := paced_file(args)):
         return None
+    forking.STAGES.clear()
+    forking.KEPT.clear()
     try:
         seconds, at = json.loads(paced[0].read_text(encoding="utf-8"))["took"][args.command]
         print(f"agent3d: last {args.command} of {paced[1]}: "
@@ -67,15 +70,19 @@ def before(args):
 
 
 def after(args, started):
-    """Keep how long a heavy command took, in the file of the journal of the model (its `took`)."""
-    if started is None or not (paced := _paced(args)) or any(getattr(args, name, None) for name in _PARTS):
-        return  # a run of a part does not stand for the whole
+    """Keep how long a heavy command took, in the file of the journal of the model: its `took`,
+    and its `pace` per command and state (see pace.py)."""
+    if started is None or not (paced := paced_file(args)):
+        return
     try:
         try:
             old = json.loads(paced[0].read_text(encoding="utf-8"))
         except (OSError, ValueError):
             old = {}
-        old["took"] = {**old.get("took", {}), args.command: [time.monotonic() - started - forking.WAITED, time.time()]}
+        seconds = time.monotonic() - started - forking.WAITED
+        old["pace"] = pace.recorded(old.get("pace", {}), args, seconds)
+        if not any(getattr(args, name, None) for name in _PARTS):  # a part does not stand for the whole
+            old["took"] = {**old.get("took", {}), args.command: [seconds, time.time()]}
         pending = Path(f"{paced[0]}.{os.getpid()}")
         paced[0].parent.mkdir(parents=True, exist_ok=True)
         pending.write_text(json.dumps(old), encoding="utf-8")

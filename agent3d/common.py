@@ -10,6 +10,7 @@ from fnmatch import fnmatch
 from . import project
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal  # noqa: F401 (callers)
 from .checks import runner, variants
+from . import forking
 from .forking import WORKERS
 
 
@@ -27,6 +28,8 @@ def build(module, args):
         scene = variants.apply(scene, edits)
         states = variants.apply_to_states(states, edits)
         requests = variants.apply_to_requests(requests, edits)
+    if forking.ESTIMATING == "build":  # the model is built: what follows is counted
+        forking.ESTIMATING = "count"
     return scene, states, requests
 
 

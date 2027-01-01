@@ -70,9 +70,11 @@ class Views(unittest.TestCase):
             shim=Body(electronics=False, power_w=1, **BOUGHT),
             tank=Body("petg", "printed", power_w=5), clip=Body("petg", "printed", electronics=True),
             room=None)])["Electronics"]
-        self.assertEqual(found["off"], ["bearing", "nut", "room", "shim", "tank"])
+        self.assertEqual(found["off"], ["bearing", "nut", "room", "shim"])
+        self.assertEqual(found["ghost"], ["tank"])  # the housing stays, see-through
         # the nut and the bearing: nothing says what they are
-        self.assertEqual(found["note"], "Not shown, unmarked bought bodies: 2")
+        self.assertTrue(found["note"].startswith("Not shown, unmarked bought bodies: 2."))
+        self.assertIn("Body(electronics=True)", found["note"])
 
     def test_the_mark_is_no_part_of_a_version(self):
         marked = Body(electronics=True, **BOUGHT)
@@ -121,3 +123,21 @@ class Tap(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Phone(unittest.TestCase):
+    """What the page promises a finger and a dark screen (checked in a browser at 390 px and at
+    desktop width: the size of every target, the theme, the word beside the explode button)."""
+
+    def test_the_page_has_big_targets_a_dark_theme_and_a_word_for_the_explode_button(self):
+        text = (VIEWS.parent / "page.html").read_text(encoding="utf-8")
+        self.assertIn("@media (pointer: coarse), (max-width: 700px)", text)
+        self.assertIn(".tcv_toggle_tools_wrapper, .tcv_toggle_info_wrapper { height: 44px", text)
+        self.assertIn('theme: "browser"', text)
+        self.assertIn("@media (prefers-color-scheme: dark)", text)
+        self.assertIn('textContent: "Explode"', text)
+
+    def test_the_findings_are_one_line_per_body_and_the_bodies_are_tinted(self):
+        text = (VIEWS.parent / "layers.js").read_text(encoding="utf-8")
+        for word in ("function byBody(", "function bodyRow(", "function tintBodies(", 'className: "bodyline"'):
+            self.assertIn(word, text)

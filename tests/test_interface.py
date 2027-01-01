@@ -139,6 +139,8 @@ class Examples(unittest.TestCase):
                 with self.subTest(command=name, line=line):
                     # a coarse mesh: the line is the subject, not the stresses
                     coarse = ["--mesh-mm", "6"] if name == "strength" else []
+                    if "--assembly" in line:  # the order is drawn only when it is kept
+                        run(folder, ["disassemble", "--state", "with_stop"])
                     done = run(folder, [name, *shlex.split(line), *coarse])
                     self.assertIn(done.returncode, (0, 3), done.stdout + done.stderr)
 

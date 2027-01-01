@@ -3,10 +3,11 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import re
+from argparse import Namespace
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
-from agent3d import cad, fastening, journal, project
+from agent3d import cad, fastening, forking, journal, pace, project
 from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.checks import runner
 from agent3d.checks.engine import what_is_wrong
@@ -210,8 +211,11 @@ def _assembly(args, module):
     out = out if Path(out).suffix else f"{out}.pdf"
     if Path(out).suffix.lower() != ".pdf":
         raise Refusal(BAD_REQUEST, f"--out {out}: the pictures of --assembly are a .pdf")
-    say("the order of assembly")
-    record, = _orders(args, scene, states, requests, state.name)
+    records, missing = _orders(args, scene, states, requests, state.name)
+    if missing:
+        row, = _not_checked(args, missing)
+        raise Refusal(BAD_REQUEST, row["words"], next=[row["command"]], estimate=missing[state.name])
+    record = records[state.name]
     open_points = _printable(args, record)
     there, drawn = _assembled_bodies(scene, state)
     sequences = booklet.order(record, there, scene.screws, scene.pairs)
@@ -345,9 +349,11 @@ def _over(args, scene, states, requests, drawn, name):
     data["findings"], data["paths"], data["notes"], shown_layers = findings.read(
         args.show, scene, states, requests, drawn)
     data["layers"] = data.get("layers", []) + shown_layers
-    paths, notes = findings.orders(_orders(args, scene, states, requests, name), states, drawn)
+    records, missing = _orders(args, scene, states, requests, name)
+    paths, notes = findings.orders(records.values(), states, drawn)
     data["paths"] += paths
     data["notes"] += notes
+    data["unchecked"] = _not_checked(args, missing)
     if stale:
         data["notes"].append(f"stress not shown, older than the model: {', '.join(stale)}")
     if unused:
@@ -355,13 +361,14 @@ def _over(args, scene, states, requests, drawn, name):
                              + ", ".join(unused))
     told = dict(layers=[layer["title"] for layer in data.get("layers", ())],
                 findings=len(data["findings"]), paths=[path["title"] for path in data["paths"]],
-                notes=data["notes"])
+                notes=data["notes"], order_not_checked=[one["words"] for one in data["unchecked"]])
     return data, {key: value for key, value in told.items() if value}
 
 
 def _orders(args, scene, states, requests, name):
-    """The apart: answers of the state shown, or of the states that `ready` asks
-    about: the same answers, from what it kept."""
+    """({state: the apart: answer} of the state shown, or of the states that `ready` asks
+    about, as far as it is kept; {state: the record of `--estimate` of `disassemble`} of the
+    states whose order is not kept). Nothing is searched here: a look never starts a heavy run."""
     asked = {key: one for key, one in requests.items() if key.startswith(project.APART)}
     if name and project.APART + name not in asked:  # a state that holds less
         first = next(iter(asked.values()), {})
@@ -371,16 +378,44 @@ def _orders(args, scene, states, requests, name):
             **({"closed": first["closed"]} if "closed" in first else {}))}
     elif name:
         asked = {project.APART + name: asked[project.APART + name]}
-    # What is drawn is the whole order, so what `check` leaves out is searched here.
-    asked = {key: dict(one, search=True) for key, one in asked.items()}
-    return runner.run_requests(scene, states, asked, **options(args)).values()
+    # What is drawn is the whole order, so what `ready` leaves out is searched there.
+    kept, missing = {}, {}
+    for key, one in asked.items():
+        try:
+            forking.ESTIMATING = "count"  # the first job that is not kept ends it
+            kept[one["state"]] = runner.run_requests(scene, states, {key: dict(one, search=True)},
+                                                     **options(args))[key]
+        except forking.Estimate as found:
+            missing[one["state"]] = _estimated(args, one["state"], found)
+        finally:
+            forking.ESTIMATING = None
+    return kept, missing
+
+
+def _estimated(args, state, stopped):
+    """The record of `--estimate` of the command that checks the order of a state."""
+    asked = Namespace(**{**vars(args), "command": "disassemble", "state": state})
+    return pace.answer(asked, pace.last_of(journal.paced_file(asked), asked), stopped)
+
+
+def _not_checked(args, missing):
+    """[{state, command, about, seconds, jobs, words}] of the orders that are not kept: the
+    command that checks one and its time, which the page and the answer both say."""
+    rows = []
+    for state, one in missing.items():
+        command = command_line(args, "disassemble", ("--state", state))
+        how_long = one["about"] if one["seconds"] is not None else f"{one['jobs']} jobs, time not known"
+        rows.append(dict(state=state, command=command, about=how_long, seconds=one["seconds"],
+                         jobs=one["jobs"],
+                         words=f"the order of {state} is not checked: `{command}`, {how_long}"))
+    return rows
 
 
 def view(args):
     module = project.open_project(args.project)
     from agent3d.visual import model, page
     scene, states, requests = build(module, args)
-    say("the order of disassembly and the page")
+    say("the page")
     name, parts = shown(args, "view", scene, states)
     parts, hidden = _drawn(args, scene, parts)
     colours = model.colours(scene.instances)

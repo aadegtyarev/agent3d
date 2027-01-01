@@ -121,9 +121,10 @@ function listed(layer) {
 }
 
 // The dots of all red findings would do; an amber one comes with its row.
-let tapped;
+let tapped, layerShown = false;  // layerShown: a layer of a property colours the bodies
 function lightPair() {
   Object.values(bodies()).forEach((group) => light(group));
+  if (!layerShown) tintBodies();
   tapped?.bodies?.forEach((id) => named(id) && light(named(id), CHOSEN));
   viewer.update(true);
 }
@@ -144,15 +145,71 @@ function row(mark) {
 const hint = element("b", { hidden: true,
   textContent: "Parts are apart: \"Assemble all\" first, then the row shows its place." });
 
-function dot(mark, number) {
+function dot(mark, number, finding) {
   if (!mark.at) return;
   const node = element("div", { className: "mark", textContent: number, title: mark.text,
     hidden: true });
   node.style.background = mark.colour;
   node.onclick = () => goTo(mark.at);
   document.body.append(node);
-  marks.push({ dot: node, mark, at: mark.at,
-    always: RED.includes(mark.result) || mark.colour === "#000000" });
+  marks.push({ dot: node, mark, at: mark.at, finding,
+    always: finding || mark.colour === "#000000" });
+}
+
+// The dots of the findings of the opened body only: hundreds of dots are not a picture.
+function dotsOf(group) {
+  marks.filter((one) => one.finding).forEach((one) => one.dot.remove());
+  marks = marks.filter((one) => !one.finding);
+  group?.items.forEach((mark, i) => dot(mark, i + 1, true));
+}
+
+// One line per body with findings: its count and its worst result; a tap flies to the body
+// and opens its findings, one level down.
+const WORST = ["blocked", "exceeded", "failed", "unknown", "at_risk"];
+const rank = (result) => (WORST.includes(result) ? WORST.indexOf(result) : WORST.length);
+function byBody(waiting) {
+  const groups = new Map();
+  for (const mark of waiting) {
+    for (const id of mark.bodies?.length ? mark.bodies : [""]) {
+      if (!groups.has(id)) groups.set(id, { body: id, items: [] });
+      groups.get(id).items.push(mark);
+    }
+  }
+  return [...groups.values()]
+    .map((group) => ({ ...group, worst: group.items.map((m) => m.result).sort((a, b) => rank(a) - rank(b))[0] }))
+    .sort((a, b) => rank(a.worst) - rank(b.worst) || b.items.length - a.items.length);
+}
+
+function bodyRow(group) {
+  const details = element("ol", { hidden: true }, ...group.items.map(row));
+  const line = element("div", { className: "bodyline" },
+    element("b", { textContent: group.body || "not of one body" }),
+    element("span", { textContent: `${group.items.length} · ${group.worst}` }));
+  const item = element("li", { className: "bodyrow" }, line, details);
+  item.style.color = hue(group.worst);
+  line.onclick = () => {
+    details.hidden = !details.hidden;
+    dotsOf(details.hidden ? null : group);
+    tapped = group.body && named(group.body) ? { bodies: [group.body] } : undefined;
+    lightPair();
+    hint.hidden = !moved_apart;
+    const box = group.body && boxes()[group.body.replaceAll("/", "|")];
+    if (box && !moved_apart) goTo(box[0].map((low, i) => (low + box[1][i]) / 2));
+  };
+  return item;
+}
+
+// The bodies with a finding that waits, in the colour of its worst one, while the take-apart
+// panel does not colour them itself.
+const TINT = { red: 0xd32f2f, amber: 0xf0a000 };
+function tintBodies() {
+  const take = document.getElementById("take");
+  if (take && !take.hidden) return;
+  const waiting = DATA.findings.filter((one) => one.result && one.result !== "accepted");
+  for (const group of byBody(waiting)) {
+    const body = group.body && named(group.body);
+    if (body) light(body, RED.includes(group.worst) ? TINT.red : TINT.amber);
+  }
 }
 
 // The findings numbered, the peaks of a layer apart, the accepted folded;
@@ -162,7 +219,7 @@ function showMarks(list, peaks, folded, layer) {
   marks = [];
   const all = listed(layer), accepted = all.filter((mark) => mark.result === "accepted");
   const waiting = all.filter((mark) => mark.result && mark.result !== "accepted");
-  list.replaceChildren(...waiting.map((mark, i) => { dot(mark, i + 1); return row(mark); }));
+  list.replaceChildren(...byBody(waiting).map(bodyRow));
   peaks.replaceChildren(...all.filter((mark) => !mark.result)
     .map((mark) => { dot(mark, "▲"); return row(mark); }));
   folded.hidden = !accepted.length;
@@ -225,12 +282,14 @@ function findingsPanel() {
   if (!layers.length && !DATA.findings.length && !DATA.notes.length) return;
   const { box, button } = dock("Findings", "over", () => {
     hint.hidden = true;
-    if (box.hidden && tapped) { tapped = undefined; lightPair(); }
+    if (box.hidden && tapped) { tapped = undefined; lightPair(); } else if (!layerShown) tintBodies();
   });
   const list = element("ol"), peaks = element("ul"), folded = element("details"), legend = element("div");
   const choose = (layer) => {
     Object.values(bodies()).forEach((group) => light(group));  // paint the own material
     Object.entries(bodies()).forEach(([id, group]) => paint(group, layer, layer?.bodies[id]));
+    layerShown = !!layer;
+    if (!layerShown) tintBodies();
     legend.replaceChildren(...scale(layer));
     const waiting = showMarks(list, peaks, folded, layer);
     button.textContent = waiting ? `Findings (${waiting})` : "Findings";  // 0 would read as "all is well"
@@ -249,10 +308,13 @@ function findingsPanel() {
 function takePanel() {
   const orders = DATA.paths.filter((path) => path.held);
   const others = DATA.paths.filter((path) => !path.held);
-  if (!DATA.paths.length) return;
+  const unchecked = DATA.unchecked || [];  // an order that nobody has checked is not drawn
+  if (!DATA.paths.length && !unchecked.length) return;
   let apart;
   const { box } = dock("Take apart", "take", () => apart?.draw());
   if (orders.length) apart = takeApart(orders, box);
+  unchecked.forEach((one) => box.append(element("div", {},
+    `The order of ${one.state} is not checked: `, element("code", {}, one.command), `, ${one.about}.`)));
   if (others.length) box.append(otherMoves(others));
   return apart;
 }
