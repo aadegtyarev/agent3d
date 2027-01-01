@@ -19,8 +19,8 @@ from hashlib import sha256
 from agent3d.part_key import checks_hash
 from agent3d.scene import Instance
 
-UNUSED_DAYS = 30
-"""an answer nobody asked for this long is dropped"""
+UNUSED_HOURS = 12
+"""an answer that no run read for this long is dropped (a model is developed over a few days)"""
 WAIT_S = 2.0
 """for another process that writes; then the answer is computed or not kept"""
 
@@ -40,6 +40,7 @@ def store(file):
         _prune()
         yield
     finally:
+        _prune(last=True)  # what this run needed it has read by now
         _close()
         _FILE, _TOOL = before
 
@@ -110,8 +111,8 @@ def _close():
 os.register_at_fork(before=_close)
 
 
-def _today():
-    return int(time.time() // 86400)
+def hour():
+    return int(time.time() // 3600)
 
 
 def _get(key):
@@ -119,8 +120,8 @@ def _get(key):
         row = _db().execute("SELECT value, used FROM answers WHERE key=?", (key,)).fetchone()
         if row is None:
             return _MISS
-        if row[1] != _today():
-            _db().execute("UPDATE answers SET used=? WHERE key=?", (_today(), key))
+        if row[1] != hour():  # at most once an hour
+            _db().execute("UPDATE answers SET used=? WHERE key=?", (hour(), key))
         return json.loads(row[0])
     except (sqlite3.Error, OSError, ValueError, TypeError) as error:
         _failed(error)
@@ -130,7 +131,7 @@ def _get(key):
 def _put(key, value):
     try:
         _db().execute("INSERT OR REPLACE INTO answers VALUES(?,?,?)",
-                      (key, json.dumps(value), _today()))
+                      (key, json.dumps(value), hour()))
     except (sqlite3.Error, OSError, ValueError, TypeError) as error:
         _failed(error)
 
@@ -144,13 +145,17 @@ def _failed(error):
         _FILE = None
 
 
-def _prune():
-    """Make the store, before any child does, and drop what was not asked for
-    long; a file that is no database is made anew."""
+def _prune(last=False):
+    """First: make the store, before any child does (a file that is no database is made anew),
+    and stamp the rows of the old format (a day, not an hour) as used now. Last: drop what no run
+    read for UNUSED_HOURS."""
     if not _FILE:
         return
     try:
-        _db().execute("DELETE FROM answers WHERE used<?", (_today() - UNUSED_DAYS,))
+        if last:
+            _db().execute("DELETE FROM answers WHERE used<?", (hour() - UNUSED_HOURS,))
+        else:
+            _db().execute("UPDATE answers SET used=? WHERE used<?", (hour(), 10 ** 5))
     except (sqlite3.OperationalError, OSError) as error:
         _failed(error)
     except sqlite3.DatabaseError:

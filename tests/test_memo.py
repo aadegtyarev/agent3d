@@ -132,10 +132,21 @@ class Memo(unittest.TestCase):
     def test_what_was_not_asked_for_long_is_dropped(self):
         self.ask(cube())
         with sqlite3.connect(self.file) as db:
-            db.execute("UPDATE answers SET used = used - ?", (memo.UNUSED_DAYS + 1,))
+            db.execute("UPDATE answers SET used = used - ?", (memo.UNUSED_HOURS + 1,))
         db.close()
+        with memo.store(self.file):  # a run that reads nothing drops it
+            pass
         self.ask(cube())
         self.assertEqual(len(CALLS), 2)
+
+    def test_what_a_run_reads_is_kept_though_old(self):
+        self.ask(cube())
+        with sqlite3.connect(self.file) as db:
+            db.execute("UPDATE answers SET used = used - ?", (memo.UNUSED_HOURS + 1,))
+        db.close()
+        self.ask(cube())  # reads first, prunes after
+        self.ask(cube())
+        self.assertEqual(len(CALLS), 1)
 
 
 def scene(pin):

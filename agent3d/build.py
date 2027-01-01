@@ -21,6 +21,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from .cachedir import cache_of
 from .forking import WORKERS, forked
 from .part_key import Unfollowable, part_key
 
@@ -31,10 +32,10 @@ def _cache_of(file):
     here = Path(file).resolve().parent
     for folder in (here, *here.parents):
         if (folder / "model3d.py").exists():
-            return folder / ".cache"
+            return cache_of(folder)
         if (folder / ".git").exists() or (folder / "pyproject.toml").exists():
             break
-    return here / ".cache"
+    return cache_of(here)
 
 
 def build(parts, *, cache=None, workers=None):

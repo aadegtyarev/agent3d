@@ -13,6 +13,7 @@ import os
 from dataclasses import replace
 from itertools import combinations
 
+from agent3d.cachedir import shared
 from agent3d.boxes import AXES, along, box_gap, opposite, swept_box
 from agent3d.forking import forked
 from agent3d.operation import Step
@@ -20,6 +21,7 @@ from agent3d.part_key import checks_hash
 from agent3d.scene import TOUCH
 from .disassemble import _mated, _snap_depth, _stroke
 from .knots import units
+from .memo import UNUSED_HOURS, hour
 from .prints import print_of
 from .engine import (FREE, RISK, UNRESOLVED, WITNESS, _far, _judge, _leaving, _mates,
                      _needs, _pair, unscrews)
@@ -34,8 +36,9 @@ class Kept:
     past both bodies of a pair, and nothing more is met beyond."""
 
     def __init__(self, file):
-        self.file, self.old, self.asked = file, _read(file), {}
-        self.written = self.old
+        self.file, self.asked = file, {}
+        self.old, self.hours = _read(file)
+        self.written = self.old, self.hours
 
     def __contains__(self, key):
         return key in self.asked or key in self.old
@@ -46,11 +49,19 @@ class Kept:
         return value
 
     def save(self, *, prune=False):
-        """prune drops what was not asked for: only after all was."""
-        found = self.asked if prune else {**self.old, **self.asked}
-        if self.file and found != self.written:
-            _write(self.file, found)
-            self.written = dict(found)
+        """Every answer keeps the hour it was last used; one unused for UNUSED_HOURS is dropped.
+        prune: all states were asked, so what this run did not ask goes too, unless another
+        worktree may need it."""
+        now = hour()
+        found = {**self.old, **self.asked}
+        if prune and not (self.file and shared(self.file.parent.parent)):
+            found = self.asked
+        hours = {key: now if key in self.asked else self.hours.get(key, now) for key in found}
+        hours = {key: day for key, day in hours.items() if day > now - UNUSED_HOURS}
+        found = {key: found[key] for key in hours}
+        if self.file and (found, hours) != self.written:
+            _write(self.file, found, hours)
+            self.written = dict(found), hours
 
 
 class Pairs:
@@ -229,13 +240,15 @@ def _read(file):
     """The kept answers of this very tool and these packages."""
     try:
         found = json.loads(file.read_text(encoding="utf-8")) if file else {}
-        return found["pairs"] if found.get("tool") == checks_hash() else {}
+        if found.get("tool") != checks_hash():
+            return {}, {}
+        return found["pairs"], found.get("hours", {})  # none: used now
     except (OSError, ValueError, KeyError, AttributeError):
-        return {}
+        return {}, {}
 
 
-def _write(file, answers):
-    whole(file, dict(tool=checks_hash(), pairs=answers))
+def _write(file, answers, hours):
+    whole(file, dict(tool=checks_hash(), pairs=answers, hours=hours))
 
 
 def whole(file, data):

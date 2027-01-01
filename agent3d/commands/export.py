@@ -7,6 +7,7 @@ from pathlib import Path
 
 from agent3d.answer import BAD_REQUEST, Refusal
 from agent3d import project
+from agent3d.cachedir import cache_of
 from agent3d.commands.look import safe
 from agent3d.commands.printing import analyses, chosen, printer_of
 from agent3d.commands.moves import state_of
@@ -150,7 +151,7 @@ def mujoco(args):
     scene, states, _ = build(module, args)
     state = state_of(args, "export mujoco", scene, states)
     folder = args.out or f"{safe(scene.model)}-mujoco"
-    cache = Path(module.__file__).parent / ".cache" / safe(args.model or scene.model)
+    cache = cache_of(Path(module.__file__).parent) / safe(args.model or scene.model)
     return {**project.head(args, scene), "state": state.name,
             **mjcf.write(scene, state, folder, cache=cache,
                          timeout=args.timeout or collision.TIMEOUT),

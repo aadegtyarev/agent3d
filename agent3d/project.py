@@ -19,6 +19,7 @@ from time import monotonic
 
 from . import fastening, journal, wires
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal
+from .cachedir import cache_of
 from .boxes import AXES, along, is_number, unit, validate_box
 from .forking import say
 from .operation import is_axis, is_point
@@ -293,8 +294,8 @@ def _apart(module, scene, states, requests, judged):
     # A path of a part of a closed group is judged in the other model, not on the whole group.
     paths = tuple(one for one in declared(requests)
                   if not any(set(one[1]) < set(group) for group in closed))
-    kept = file and Path(file).parent / ".cache" / re.sub(r"[^\w.-]", "_",
-                                                         f"apart.{scene.model}.json")
+    kept = file and cache_of(Path(file).parent) / re.sub(r"[^\w.-]", "_",
+                                                       f"apart.{scene.model}.json")
     return {APART + name: dict(state=name, apart=groups, paths_of=paths, stands_for=stands[name],
                                # A state with bodies taken off is not asked what holds them.
                                whole=not any(held[name] < held[other] for other in names),

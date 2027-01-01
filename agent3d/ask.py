@@ -25,6 +25,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
+from .cachedir import cache_of
 from . import boxes, cad, common, fastening, project as project_
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal
 from .boxes import along, box_gap, shifted, swept_box
@@ -104,7 +105,7 @@ def in_one_state(module, scene, states, state):
     """The model of a state of a project that is built already."""
     state = _state(scene, states, state)
     scene = in_state(scene, state)
-    cache = Path(module.__file__).parent / ".cache"
+    cache = cache_of(Path(module.__file__).parent)
     bodies = {one.id: _meshed(one, cache / "meshes") for one in scene.instances
               if one.id in state.installed}
     return Model(scene, state, bodies, cache)
