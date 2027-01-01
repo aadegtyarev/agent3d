@@ -219,8 +219,9 @@ class Documents(unittest.TestCase):
                                              "holes", "list", "printing"}, True)
         self.assertEqual(groups["Heavy"], {"ready", "challenge", "disassemble", "strength", "drop", "heat"})
         skill = (ROOT / "skills/agent3d/SKILL.md").read_text(encoding="utf-8")
+        rules = (ROOT / "agent3d/rules.md").read_text(encoding="utf-8").splitlines()[1:]
+        self.assertEqual([line for line in rules if line not in skill], [])  # the same rules, one text
         self.assertIn("After each edit run `uv run agent3d quick`", skill)
-        self.assertIn("Once all the edits are done, `uv run agent3d ready`", skill)
 
     def test_the_package_carries_every_file_of_its_own(self):
         listed = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))

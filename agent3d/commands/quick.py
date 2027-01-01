@@ -9,7 +9,7 @@ from agent3d import ask, fastening, forking, project
 from agent3d.part_key import checks_hash
 from agent3d.checks import incremental, runner
 from agent3d.common import build, command_line, options
-from agent3d.commands import requests as asked
+from agent3d.commands import requests as asked, rules
 from agent3d.commands.ready import FOUND, _files, _line, _merged, _over, _ways
 from agent3d.checks.engine import AT_RISK, BLOCKED
 
@@ -65,7 +65,7 @@ def _quick(args):
             "updated": bool(old) and old.get("tool") != checks_hash(),
             "findings": found, "not_checked": [one for one in dict.fromkeys(skipped) if not one.endswith("(none declared)")],
             "ran": list(dict.fromkeys(one.split("|")[0] for one in ran)),
-            "left": _left(args, module, scene, requests)}, FOUND if found else 0
+            "left": _left(args, module, scene, requests), **({"rules": stale} if (stale := rules.stale(module.__file__)) else {})}, FOUND if found else 0
 
 
 def _models(args, module, scene, states, touched, moved):
@@ -127,5 +127,6 @@ def _text(record):
              *map(_line, record["findings"]),
              *([f"not checked: {', '.join(record['not_checked'])}"] if record["not_checked"] else []),
              f"ran: {', '.join(record['ran'])}" if record["ran"] else nothing,
-             *(f"left: {what} \u2192 {command}" for what, command in record["left"])]
+             *(f"left: {what} \u2192 {command}" for what, command in record["left"]),
+             *filter(None, [record.get("rules")])]
     return "\n".join(lines)

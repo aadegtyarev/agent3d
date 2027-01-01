@@ -1,0 +1,11 @@
+{
+  "description": "In a project with a model3d.py, tells each session and each sub-agent to load the agent3d skill and follow its rules. It approves, denies and changes nothing.",
+  "hooks": {
+    "SessionStart": [
+      {"hooks": [{"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/rules.sh\" SessionStart", "timeout": 10}]}
+    ],
+    "SubagentStart": [
+      {"hooks": [{"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/rules.sh\" SubagentStart", "timeout": 10}]}
+    ]
+  }
+}

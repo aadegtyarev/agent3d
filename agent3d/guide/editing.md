@@ -30,7 +30,7 @@ A fixture model (a robot on its station) holds only the bodies that touch the pr
 
 A brief of about 8 lines:
 
-1. the goal;
+1. the goal, and "load the agent3d skill; its rules are mandatory" (the rules: `agent3d rules`);
 2. the owner's decision, quoted;
 3. the modules and functions to touch (from `list`);
 4. the guide page of each command it needs;

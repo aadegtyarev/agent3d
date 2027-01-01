@@ -46,7 +46,8 @@ def load():
 def init(args):
     """Writes model3d.py into the project folder (--project, default: here), one body per
     .step file of --step (default: bodies/), named by the file; the material and the way of
-    making are a guess, marked "# check". It never overwrites a model3d.py.
+    making are a guess, marked "# check". It never overwrites a model3d.py. It also puts the rules
+    for agents into the project's AGENTS.md (`agent3d rules`).
 
     Then: agent3d overlaps, agent3d near, or your own script on agent3d.load()."""
     folder = Path(args.project)
@@ -62,7 +63,8 @@ def init(args):
     relative = os.path.relpath(steps.resolve(), folder.resolve())
     file.write_text(TEMPLATE.format(folder=json.dumps(relative), bodies=bodies,
                                     model=json.dumps(folder.resolve().name)), encoding="utf-8")
-    return {"wrote": str(file), "bodies": names,
+    from agent3d.commands import rules
+    return {"wrote": [str(file), str(rules.write(folder))], "bodies": names,
             "next": ["agent3d overlaps", "agent3d near", "agent3d --help"]}
 
 

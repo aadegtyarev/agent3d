@@ -56,7 +56,7 @@ Only Linux on x86-64 is supported (ordinary computers and servers), not ARM such
 
 3. Add `.cache/` to the project's `.gitignore`.
 4. Create `model3d.py` like the one below, run `uv run agent3d list` and ask a question (`uv run agent3d overlaps`); when the changes are done, `uv run agent3d ready`.
-5. Copy [the block](#the-block-for-a-projects-agentsmd) into the project's `AGENTS.md`.
+5. Run `uv run agent3d rules --write`: it puts [the rules for agents](#the-block-for-a-projects-agentsmd) into the project's `AGENTS.md`.
 
 To update: `uv lock --upgrade-package agent3d && uv sync`, then read [Updates](guide/updates.md) (a new project does not). A local copy instead of GitHub: `uv add --dev --editable /path/to/agent3d`.
 
@@ -124,7 +124,7 @@ uv run agent3d ready                     # once all the edits are done: everythi
 | `agent3d ps` | Which heavy runs hold this machine, from which folder | [cli](guide/cli.md#cost-of-a-command) |
 | `agent3d overlaps`, `sweep`, `near`, `section`, `holes`, `screws`, `thin`, `fit` | A short question about the bodies where they stand or move, seconds | `agent3d COMMAND --help` |
 | `agent3d ready` | Is it fit to print? Only the findings, and what was not checked: ways, whether it comes apart and is held, screws, walls, printing, plugins | [ready](guide/ready.md), [screws, turns, pairs](guide/declare.md) |
-| `agent3d run` | Plugins: the tool's (`stress`, `skin_heat`, tested) and the project's (`plugins/NAME.py`, `check(model, *args)`) | `agent3d run --help` |
+| `agent3d run` | Plugins: the tool's (`stress`, `fem`, `skin_heat`, tested) and the project's (`plugins/NAME.py`, `check(model, *args)`) | `agent3d run --help` |
 | `agent3d sight` | Is a field of view free, and where does its spot lie on the floor? | [sight](guide/sight.md) |
 | `agent3d drop` | Is there enough soft travel before anything hard, whichever way it falls? | [drop](guide/drop.md) |
 | `agent3d stack` | Do the deviations of a named loop of parts add up to a jam or a rattle? | [stack](guide/stack.md) |
@@ -166,12 +166,4 @@ uv run agent3d ready                     # once all the edits are done: everythi
 
 ## The block for a project's AGENTS.md
 
-```markdown
-## Assembly checks
-- The 3D model lives in `model3d.py` (`uv run agent3d init` writes it from STEP files): add every new body, state or screw to it at once. Rules and limits: the guide, whose path `uv run agent3d --help` prints.
-- Ask with commands: `uv run agent3d --help` lists them, `uv run agent3d COMMAND --help` explains one. Your own scripts use `agent3d.load()`.
-- A script that pays off goes in `plugins/NAME.py` (a docstring, `check(model, *args)` that prints numbers and returns problems; `uv run agent3d run`).
-- While editing, ask the question of what changed (`overlaps`, `screws`, `thin`, `fit`, `sweep`: seconds). When all the changes are done: `uv run agent3d ready` (minutes), once, and once more after its lines are fixed; check each fix with its question, not with `ready`; then the owner gets what it still finds. A sub-agent's brief carries this, never "ready until clean". A second agent that does not see its answers reviews the model (`uv run agent3d challenge`).
-- `blocked`, `unknown` and `exceeded` are not a pass; write down each accepted `at_risk` with its reason.
-- Something missing or wrong: an issue at https://github.com/aadegtyarev/agent3d/issues, not a silent workaround.
-```
+The rules that every agent working on the model follows are one text, [rules.md](rules.md), shipped with the tool. `uv run agent3d rules --write` puts them into the project's `AGENTS.md` (the nearest `AGENTS.md`, else `CLAUDE.md`, up to the root of the repository), between markers that name the version, in place of an older block; the rest of the file stays. `quick` and `ready` end with a line when the block is missing or older than the tool. Do not copy the rules by hand or edit them inside the markers: the next `--write` replaces them. The project's own rules go outside the block.

@@ -10,6 +10,7 @@
 - `disassemble` keeps its answers where `ready` does (a repeat after an edit: seconds), and `disassemble --state S --body PATTERN` takes out only the named bodies and what must come off before them; a line of `ready` about a state taken apart ends with that command: [disassemble](disassemble.md).
 - A finding of one body (`thin`, and the `printing` kinds with a number) is accepted on its `Body`: `Body(..., accepted={"thin": (0.55, "a hook, computed")})` ([how](declare.md#how-two-bodies-part-anyway)): no worse than that stays counted under `accepted`, a worse one is shown again with `(accepted 0.55)`.
 - Every `git worktree` uses the `.cache/` of the main checkout (the journal stays in the worktree), so a new worktree is not cold: [Parts](parts.md#the-cache-of-parts).
+- **Run `uv run agent3d rules --write` once.** The rules for agents are one text now, kept in the project's `AGENTS.md` between markers with the version; `quick` and `ready` say when it is missing or older. Replace a block copied by hand earlier. The skill opens with the same rules, and a sub-agent started in a project with `model3d.py` is told to load the skill.
 
 ## 0.3.1 (01.01.2027)
 
