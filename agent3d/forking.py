@@ -6,6 +6,7 @@ thread while children are forked.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import ctypes
 import faulthandler
 import fcntl
 import json
@@ -18,7 +19,7 @@ import time
 from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, wait
 from concurrent.futures.process import BrokenProcessPool
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 from pebble import ProcessExpired, ProcessPool
@@ -130,10 +131,10 @@ def progress(done, total, what, workers, started):
               done == total else "", file=sys.stderr, flush=True)
 
 
-def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
+def forked(function, names, *, workers=WORKERS, timeout=None, what="computing", item_s=None):
     """{name: function(name)}, computed in forked children. A run past the timeout kills them;
-    an item past ITEM_S kills its child and ends in Stuck, a child that dies in BrokenProcessPool;
-    both after the rest has ended, holding it in `done`."""
+    an item past item_s (ITEM_S) kills its child and ends in Stuck, a child that dies in BrokenProcessPool,
+    both after the rest has ended. Whatever ends the run, its error holds the answers so far in `done`."""
     global _FUNCTION
     if ESTIMATING == "count" and names:
         raise Estimate(what, len(names))
@@ -144,10 +145,10 @@ def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
             workers = _by_memory(workers)
             pool = ProcessPool(workers, context=multiprocessing.get_context("fork"),
                                initializer=_worker, initargs=(workers > 1,))
+            started, done, stuck, died = time.monotonic(), {}, [], []
+            item_s = item_s or ITEM_S
             try:
-                item_s = min(ITEM_S, timeout or ITEM_S)
                 runs = {pool.schedule(_call, (name,), timeout=item_s): name for name in names}
-                started, done, stuck, died = time.monotonic(), {}, [], []
                 show = lambda: progress(len(done) + len(stuck) + len(died), len(runs), what, workers, started)
                 show()
                 for run in _as_they_end(runs, timeout, show):
@@ -163,16 +164,14 @@ def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
                 STAGES.append(dict(what=what, jobs=len(names),
                                    seconds=round(time.monotonic() - started, 1)))
                 if stuck:
-                    raise Stuck(what, stuck, item_s, done)
+                    raise Stuck(what, stuck, item_s, died)
                 if died:
-                    error = BrokenProcessPool(f"a worker died on {_named(died)}: out of memory or killed")
-                    error.done = done
-                    raise error
+                    raise BrokenProcessPool(f"a worker died on {_named(died)}: out of memory or killed")
                 return {name: done[name] for name in names}
-            except TimeoutError as error:
-                if isinstance(error, Stuck) or error.args:
-                    raise
-                raise TimeoutError(f"the run did not finish in {timeout} s") from None
+            except _RunOut:
+                raise _holding(TimeoutError(f"the run did not finish in {timeout} s"), done) from None
+            except BaseException as error:  # a stop, Ctrl-C, a dead worker or the function's own error
+                raise _holding(error, done)
             finally:
                 pool.stop()  # kills what still runs: a stop, Ctrl-C or the run's timeout
                 pool.join()
@@ -180,14 +179,24 @@ def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
         _FUNCTION = None
 
 
+def _holding(error, done):
+    error.done = done
+    return error
+
+
+class _RunOut(TimeoutError):
+    """The run's own time is over (not an item's, not the function's)."""
+
+
 class Stuck(TimeoutError):
     """Items that did not end in their time; `done` holds the answers of the rest."""
 
-    def __init__(self, what, items, seconds, done):
+    def __init__(self, what, items, seconds, died=()):
         super().__init__(f"{what}: {_named(items)} did not finish in {seconds:g} s: the geometry kernel spins "
                          "on something it cannot do, most often a face thinner than 0.05 mm left where a cut "
-                         "met an old edge; `agent3d quick` names such faces. The rest is answered and kept")
-        self.items, self.done = items, done
+                         "met an old edge. The rest is answered"
+                         + (f"; a worker died on {_named(died)}" if died else ""))
+        self.items, self.done = items, {}
 
 
 def _named(items, most=5):
@@ -269,12 +278,12 @@ def _alone_if_heavy(workers):
     folder.mkdir(parents=True, exist_ok=True)
     note = folder / "heavy.holder"
     with open(folder / "heavy.lock", "w") as lock:
-        try:  # lockf, not flock: the workers inherit the file and would keep an flock when the parent dies
-            fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:  # held (EACCES or EAGAIN)
+        if not _took(lock):
             say("waiting", _holder(note))
             waiting = time.monotonic()
-            fcntl.lockf(lock, fcntl.LOCK_EX)
+            while not _took(lock):
+                _alive()  # waiting is not hanging: the watchdog does not count it
+                time.sleep(QUIET_S)
             WAITED += time.monotonic() - waiting
         _say_dead(note)
         _write(note, dict(pid=os.getpid(), started=_started(os.getpid()),
@@ -361,7 +370,7 @@ def _as_they_end(runs, timeout, waiting):
                               return_when=FIRST_COMPLETED)
         if not ready:
             if time.monotonic() >= end:
-                raise TimeoutError
+                raise _RunOut
             waiting()
         yield from ready
 
@@ -375,6 +384,15 @@ def _one_thread():
     ball = Manifold.sphere(1.0, 100)
     (ball - ball.translate((0.5, 0.0, 0.0))).volume()
     os.sched_setaffinity(0, cores)
+
+
+def _took(lock):
+    """lockf, not flock: the workers inherit the file and would keep an flock when the parent dies."""
+    try:
+        fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:  # held (EACCES or EAGAIN)
+        return False
 
 
 def watch(on):
@@ -399,6 +417,8 @@ def _worker(shared):
     _WATCHING = False
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, signal.SIG_DFL)
+    with suppress(OSError, AttributeError):  # Linux: dies with the parent, even one the watchdog ended
+        ctypes.CDLL(None).prctl(1, signal.SIGKILL)  # PR_SET_PDEATHSIG
     if shared:
         _one_thread()
 

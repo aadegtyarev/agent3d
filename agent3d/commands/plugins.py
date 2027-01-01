@@ -262,14 +262,19 @@ def answers(model, file, pairs, workers, timeout, quick=False):
     got = {number: memo.recall(key) for number, (_, _, key) in enumerate(jobs)}
     cold = [number for number, one_ in got.items() if one_ is None]
     what = f"{file.stem} pairs"
+    limit = timeout + 60  # the pair's own alarm comes first; this one, when the kernel ignores it
     try:
-        got.update(forking.forked(one, cold, workers=workers, what=what) if cold else {})
+        got.update(forking.forked(one, cold, workers=workers, what=what, item_s=limit) if cold else {})
+    except forking.Stuck as error:  # a kernel that spins past the alarm: unknown, never tried again
+        got.update(error.done)
+        got.update({number: ([], [f"unknown: no answer in {limit:g} s"], False)
+                    for number in cold if number not in error.done})
     except BrokenProcessPool as error:  # one worker died and took the pool with it: the rest one by one
         got.update(error.done)
         for number in (number for number in cold if number not in error.done):
             try:
-                got.update(forking.forked(one, [number], workers=1, what=what))
-            except BrokenProcessPool:
+                got.update(forking.forked(one, [number], workers=1, what=what, item_s=limit))
+            except (BrokenProcessPool, forking.Stuck):
                 got[number] = _dead()
     return {pair: got[number] for number, (pair, _, _) in enumerate(jobs)}
 

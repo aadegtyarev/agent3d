@@ -15,9 +15,7 @@ from itertools import combinations
 
 from agent3d.cachedir import shared
 from agent3d.boxes import AXES, along, box_gap, opposite, swept_box
-from concurrent.futures.process import BrokenProcessPool
-
-from agent3d.forking import Stuck, forked, took_kept
+from agent3d.forking import forked, took_kept
 from agent3d.operation import Step
 from agent3d.part_key import checks_hash
 from agent3d.scene import TOUCH
@@ -162,7 +160,7 @@ class Pairs:
         try:
             done = forked(lambda pair: [self._meet(kind, *pair, axis) for kind, axis in jobs[pair]],
                           list(jobs), what=PAIRS, **self.running)
-        except (Stuck, BrokenProcessPool) as error:
+        except BaseException as error:  # stuck, a dead worker, Ctrl-C, the run's timeout
             done = getattr(error, "done", {})
             raise
         finally:  # a run that is cut short keeps what it has

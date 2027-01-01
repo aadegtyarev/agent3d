@@ -9,7 +9,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout, suppress
 from functools import partial
 from io import StringIO
 from types import SimpleNamespace
@@ -117,10 +117,10 @@ class OneHeavyRun(unittest.TestCase):
         self.assertIn("since ", error)
         self.assertFalse(note.exists())
 
-    def test_the_lock_goes_with_the_parent_though_its_workers_live_on(self):
+    def test_the_lock_and_the_workers_go_with_the_parent(self):
         first = subprocess.Popen([sys.executable, "-c", RUN, self.machine(1000), "30"], env=self.env,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        self.addCleanup(os.killpg, first.pid, signal.SIGKILL)  # the orphans wait for work for ever
+        self.addCleanup(_kill_group, first.pid)
         note = Path(self.folder.name, "agent3d", "heavy.holder")
         for _ in range(100):
             if note.exists():
@@ -129,6 +129,14 @@ class OneHeavyRun(unittest.TestCase):
         time.sleep(1)  # the workers are forked
         first.kill()
         first.wait()
+        for _ in range(50):  # the workers die with their parent (PR_SET_PDEATHSIG), not live on as orphans
+            try:
+                os.killpg(first.pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.1)
+        else:
+            self.fail("the workers outlived their parent")
         second = self.start(1000, 0)
         self.assertEqual(second.communicate(timeout=20)[1].count("Traceback"), 0)
         self.assertEqual(second.returncode, 0)
@@ -202,11 +210,31 @@ class NeverHangs(unittest.TestCase):
         self.assertIn("spins: b did not finish in 2 s", said)
         self.assertIn("done ['a', 'c']", said)
 
+    def test_whatever_ends_a_run_its_error_holds_what_was_done(self):
+        with patch.object(forking, "LOCK", False), redirect_stderr(StringIO()):
+            with self.assertRaises(TimeoutError) as late:
+                forking.forked(lambda name: time.sleep(60) if name == "b" else name, ["a", "b"], workers=2,
+                               timeout=3)
+            self.assertEqual(str(late.exception), "the run did not finish in 3 s")
+            self.assertEqual(late.exception.done, {"a": "a"})
+            with self.assertRaises(TimeoutError) as own:  # the function's own is not the run's
+                forking.forked(_own_timeout, ["a"], workers=1)
+            self.assertEqual(own.exception.args, ())
+
     def test_a_process_silent_past_its_watch_prints_where_it_stood_and_ends(self):
         run = subprocess.run([sys.executable, "-c", SILENT], capture_output=True, text=True, timeout=120)
         self.assertEqual(run.returncode, 1)
         self.assertIn("Timeout", run.stderr)
         self.assertIn("silent", run.stderr)  # the function it stood in
+
+
+def _kill_group(pid):
+    with suppress(ProcessLookupError):
+        os.killpg(pid, signal.SIGKILL)
+
+
+def _own_timeout(name):
+    raise TimeoutError
 
 
 SPINNING = """

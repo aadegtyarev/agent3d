@@ -26,8 +26,8 @@ def line(row, now):
     run = f"`{row['command']}` in {row['cwd']}"
     minutes, at = round((now - row["since"]) / 60), row.get("progress") or "the start"
     if _alive(row["pid"]):
-        return (f"agent3d runs now: {run}, {minutes} min so far, at: {at}. No item of it runs past 10 min "
-                "(it would end as `status: stuck`). When the person asks how it goes, tell this, not a guess.")
+        return (f"agent3d runs now: {run}, {minutes} min so far, at: {at}. No item of it runs without a limit "
+                "(one past it ends as `status: stuck`). When the person asks how it goes, tell this, not a guess.")
     if now - row["since"] < DAY_S:
         return (f"The last heavy agent3d run, {run}, started {minutes} min ago, was killed without a word "
                 f"during: {at}. What it answered is kept; say so if the person asks about it.")

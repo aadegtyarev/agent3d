@@ -12,7 +12,7 @@ from itertools import product
 from math import ceil
 
 from agent3d.boxes import AXES, along, box_gap, nearest_axis, opposite, parse_axis, said, shifted, swept_box, unit
-from agent3d.forking import WORKERS, Stuck, forked
+from agent3d.forking import WORKERS, forked
 from agent3d.operation import Operation, Step
 from .disassemble import _mated, _snap_depth, _passed_from, giving, met
 from .engine import FREE, _judge, _mates, _needs, evaluate, unscrews
@@ -143,8 +143,13 @@ class Paths:
                 finally:
                     self.forking = True
             if missing:
-                done.update(forked(lambda job: self._pass(*job, tried[job], standing), missing,
-                                   what="shifts tried", **self.running))
+                try:
+                    done.update(forked(lambda job: self._pass(*job, tried[job], standing), missing,
+                                       what="shifts tried", **self.running))
+                except BaseException as error:  # what ended is kept
+                    for _, _, answers in getattr(error, "done", {}).values():
+                        self.kept.asked.update(answers)
+                    raise
             for group, then in jobs:
                 way, further, answers = done[group, then]
                 self.kept.asked.update(answers)
@@ -183,8 +188,8 @@ class Paths:
         if missing:
             try:
                 self.kept.asked.update(self._in_children(lambda key: self._rows(*missing[key]), list(missing)))
-            except Stuck as stuck:  # what ended is kept
-                self.kept.asked.update(stuck.done)
+            except BaseException as error:  # what ended is kept
+                self.kept.asked.update(getattr(error, "done", {}))
                 raise
 
     def _in_children(self, function, jobs):
