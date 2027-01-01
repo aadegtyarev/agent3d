@@ -12,6 +12,7 @@ import build123d
 import numpy as np
 
 from dataclasses import replace
+from functools import partial
 
 from agent3d.boxes import AXES, along, parse_axis, shifted, swept_box, unit
 from agent3d.cad import bounds, box, volume
@@ -123,7 +124,7 @@ def clears(first, second, limit):
     least, found = max(limit, NOISE_MM3), []
     for axis in AXES:
         ways = [along(axis, n * CLEARS_STEP_MM) for n in range(1, count + 1)]
-        for n, (common, _, inexact) in enumerate(shared_at(small, big, ways), start=1):
+        for n, (common, inexact, _) in enumerate(shared_at(small, big, ways), start=1):
             if common - 4 * inexact <= limit and volume(
                     solid(small).moved(build123d.Location(ways[n - 1])) & solid(big)) <= least:
                 found.append((n, axis))
@@ -141,7 +142,7 @@ def centred(moving, fixed, axis, cleared, limit):
     side only. The middle of the free stretch; None when nothing is met."""
     start = round(cleared / CLEARS_STEP_MM)
     ways = [along(axis, n * CLEARS_STEP_MM) for n in range(start + 1, start + 1 + round(CLEARS_MAX_MM / CLEARS_STEP_MM))]
-    for n, (common, _, inexact) in enumerate(shared_at(moving, fixed, ways), start=start + 1):
+    for n, (common, inexact, _) in enumerate(shared_at(moving, fixed, ways), start=start + 1):
         if common - 4 * inexact > limit:
             return round((cleared + (n - 1) * CLEARS_STEP_MM) / 2, 1)
 
@@ -203,17 +204,22 @@ def passed(placed, moving, fixed, axis, stroke, offset):
 
 
 def shared_at(moving, fixed, ways):
-    """(volume the two share, of it outside the overlap at rest, what the
-    triangles may add) with the moving body, as drawn, shifted by each way."""
+    """(volume the two share, what the triangles may add, a call for the
+    volume of it outside the overlap at rest) with the moving body, as drawn,
+    shifted by each way. The call keeps the shared solid; the volume is not
+    paid for unless it is called."""
     body, slack = _mesh(moving)
     obstacle, more = _mesh(fixed)
     rest = body ^ obstacle
     for way in ways:
         common = body.translate(way) ^ obstacle
-        # New to the fixed body, or to the moving one, which carries rest along.
-        new = max((common - rest).volume(), (common - rest.translate(way)).volume())
-        yield (common.volume(), new,
-               (slack + more) * common.surface_area() / 2)
+        yield (common.volume(), (slack + more) * common.surface_area() / 2,
+               partial(_outside, common, rest, way))
+
+
+def _outside(common, rest, way):
+    """New to the fixed body, or to the moving one, which carries rest along."""
+    return max((common - rest).volume(), (common - rest.translate(way)).volume())
 
 
 @kept

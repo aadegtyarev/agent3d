@@ -6,6 +6,7 @@ where it fails the check looks at poses, to tell a drag from a growth.
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from dataclasses import replace
+from functools import partial
 from math import ceil, prod
 
 from agent3d.boxes import along, opposite, shifted, swept_box
@@ -98,8 +99,8 @@ def judge(moving, fixed, step, offset, limit, screw=None):
 
 def _poses(moving, fixed, step, offset, rest, limit):
     """(does the overlap grow in a pose, the largest volume seen and where, the
-    largest volume outside the overlap at rest and where, was the whole contact
-    looked at closely enough)."""
+    largest volume outside the overlap at rest and where (not looked for after
+    the overlap grows), was the whole contact looked at closely enough)."""
     extent = extent_along(shifted(moving.bounds, offset), step.axis)
     window = contact_window(extent, extent_along(fixed.bounds, step.axis),
                             step.axis, step.stroke)
@@ -111,10 +112,11 @@ def _poses(moving, fixed, step, offset, rest, limit):
     distances = [start + (end - start) * k / count for k in range(count + 1)]
     ways = [tuple(o + s for o, s in zip(offset, along(step.axis, d))) for d in distances]
     grown, largest, elsewhere = False, (0.0, 0.0), (0.0, 0.0)
-    for distance, (volume, new, inexact) in zip(distances, _shared_at(moving, fixed, ways)):
+    for distance, (volume, inexact, new) in zip(distances, _shared_at(moving, fixed, ways)):
         grown |= volume > max((1 + TOLERANCE) * rest + inexact + NOISE_MM3, limit)
         largest = max(largest, (volume, distance), key=lambda seen: seen[0])
-        elsewhere = max(elsewhere, (new, distance), key=lambda seen: seen[0])
+        if not grown:  # a growth answers with the largest volume alone
+            elsewhere = max(elsewhere, (new(), distance), key=lambda seen: seen[0])
     return grown, *largest, elsewhere, wanted <= POSES_MAX
 
 
@@ -136,17 +138,19 @@ def _passed(moving, fixed, axis, stroke, offset):
 
 
 def _shared_at(moving, fixed, ways):
-    """(volume the two share, of it outside the overlap at rest, what the
-    triangles may add) at every offset."""
+    """(volume the two share, what the triangles may add, a call for the
+    volume of it outside the overlap at rest) at every offset."""
     if _boxes(moving, fixed):
         rest = _meet(moving.bounds, fixed.bounds)
         shared = ((_meet(shifted(moving.bounds, way), fixed.bounds), way) for way in ways)
-        # New to the fixed body, or to the moving one, which carries rest along.
-        return ((_volume(one), _volume(one) - min(_volume(_meet(one, rest)),
-                                                  _volume(_meet(one, shifted(rest, way)))), 0.0)
-                for one, way in shared)
+        return ((_volume(one), 0.0, partial(_outside, one, rest, way)) for one, way in shared)
     from .probe import shared_at
     return shared_at(moving, fixed, ways)
+
+
+def _outside(one, rest, way):
+    """New to the fixed body, or to the moving one, which carries rest along."""
+    return _volume(one) - min(_volume(_meet(one, rest)), _volume(_meet(one, shifted(rest, way))))
 
 
 def _meet(a, b):

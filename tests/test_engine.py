@@ -4,8 +4,10 @@
 import unittest
 from dataclasses import replace
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from agent3d import cad
+from agent3d.checks import mated
 from agent3d.checks.engine import assembled, evaluate
 from agent3d.operation import Operation, Step
 from agent3d.project import read
@@ -453,6 +455,36 @@ class MatedMoves(unittest.TestCase):
         body = cad.box(0, 2, 0, 2, 0, 2) + cad.box(2.5, 3, 0, 2, 3, 6)
         out = move(solids(plug, body, mated=self.MATED), ("+Z", 3), ("+X", 1.5))
         self.assertNotEqual(out["result"], "clear")
+
+
+class PosesTest(unittest.TestCase):
+    """What mated._poses asks of each pose."""
+
+    STEP = SimpleNamespace(axis="+Z", stroke=3.0)
+
+    def run_poses(self, shared, rest=1.0):
+        box = SimpleNamespace(bounds=(0, 1, 0, 1, 0, 1), shape=None)
+        with patch.object(mated, "_shared_at", lambda *_: iter(shared)), \
+                patch.object(mated, "contact_window", lambda *_: (0.0, 3.0)):
+            return mated._poses(box, box, self.STEP, (0, 0, 0), rest, 0.0)
+
+    def test_a_growth_does_not_pay_for_the_volume_outside_the_rest(self):
+        asked = []
+        def ask(pose):
+            asked.append(pose)
+            return 0.0
+        shared = [(1.0, 0.0, lambda pose=pose: ask(pose)) for pose in range(13)]
+        shared[3] = (9.0, 0.0, lambda: ask(3))
+        grown, volume, distance, elsewhere, _ = self.run_poses(shared)
+        self.assertEqual((grown, volume, distance, elsewhere), (True, 9.0, 0.75, (0.0, 0.0)))
+        self.assertEqual(asked, [0, 1, 2])
+
+    def test_the_earlier_pose_keeps_a_tie_and_nothing_new_is_nowhere(self):
+        calls = [(1.0, 0.0, lambda value=value: value) for value in (0.0, 2.0, 5.0, 5.0, 1.0)]
+        *_, elsewhere, _ = self.run_poses(calls * 3)
+        self.assertEqual(elsewhere, (5.0, 0.5))
+        *_, elsewhere, _ = self.run_poses([(1.0, 0.0, lambda: 0.0)] * 13)
+        self.assertEqual(elsewhere, (0.0, 0.0))
 
 
 if __name__ == "__main__":
