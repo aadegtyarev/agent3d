@@ -40,11 +40,15 @@ WAITED = 0.0
 """seconds this run has waited for the lock"""
 _NOTE = None
 """the holder note of this run while it holds the heavy lock"""
+STAGE = ""
+"""what the run does now: the last stage or progress said"""
 
 
 def say(stage, detail=""):
     """One line on stderr, once per stage of a run: what is being done."""
-    global _last
+    global _last, STAGE
+    STAGE = stage
+    _note(progress=stage)
     if stage not in _SAID:
         _SAID.add(stage)
         _last = time.monotonic()
@@ -65,8 +69,9 @@ def progress(done, total, what, workers, started):
     """One line on stderr that a person watching a long run sees change; where
     nobody watches, that the stage has begun (with its workers) and then a line every QUIET_S.
     Past ESTIMATE_AFTER_S with something done a line says how long is left."""
-    global _last
+    global _last, STAGE
     left = _left(done, total, started)
+    STAGE = f"{what}: {done} of {total}"
     _note(progress=f"{what}: {done} of {total}{left}")
     if not sys.stderr.isatty():
         if total > 1:
@@ -192,6 +197,7 @@ def _alone_if_heavy(workers):
             waiting = time.monotonic()
             fcntl.lockf(lock, fcntl.LOCK_EX)
             WAITED += time.monotonic() - waiting
+        _say_dead(note)
         _write(note, dict(pid=os.getpid(), started=_started(os.getpid()),
                           command=" ".join([Path(sys.argv[0]).name, *sys.argv[1:]])[:300],
                           cwd=os.getcwd(), since=time.time(), progress=""))
@@ -201,6 +207,18 @@ def _alone_if_heavy(workers):
         finally:
             _NOTE = None
             note.unlink(missing_ok=True)
+
+
+def _say_dead(note):
+    """A note left behind when the lock is free: its run was killed without a word (out of memory,
+    SIGKILL, the machine went down). Say so, once."""
+    try:
+        row = json.loads(note.read_text())
+    except (OSError, ValueError):
+        return
+    when = time.strftime("%d.%m %H:%M", time.localtime(row.get("since", 0)))
+    say("the last heavy run did not end", f": `{row.get('command', '')[:120]}` (pid {row.get('pid')}, since {when}) "
+        f"was killed during: {row.get('progress') or 'the start'}; out of memory, SIGKILL or the machine went down")
 
 
 def _read(note):

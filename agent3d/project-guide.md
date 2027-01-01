@@ -161,6 +161,7 @@ uv run agent3d ready                     # once all the edits are done: everythi
 | 1 | no such model, request, state, body or variant |
 | 2 | an error in the command or in `model3d.py`, or a library did not load (usually an unsupported platform); the reason is in `reason`. `strength` over [all models](guide/model3d.md#several-models): at least one is in `failed` |
 | 3 | `ready`: something found; [challenge](guide/challenge.md): `verdict` is `not_confirmed` or `nothing_challenged` |
+| 130, 143, 129 | stopped by Ctrl-C, SIGTERM or SIGHUP: `reason` says what it was doing; what was done is kept. A run killed without a word (out of memory, SIGKILL) is named by the next heavy run on its stderr, with its last step |
 
 **The answer is wrong or a rule is in the way:** do not work around it in `model3d.py`. Open an issue in [the tool's repository](https://github.com/aadegtyarev/agent3d/issues) with the model or `model3d.py`, the tool's version (its line in `uv.lock`), the command, the answer and what you expected.
 

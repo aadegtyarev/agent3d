@@ -150,6 +150,36 @@ class OneHeavyRun(unittest.TestCase):
         note.write_text(json.dumps(dict(pid=os.getpid(), started=1, command="agent3d ready", since=0)))  # the PID, reused
         self.assertEqual(forking._holder(note), ": another agent3d run")
 
+    def test_a_run_killed_without_a_word_is_named_by_the_next_heavy_run(self):
+        folder = Path(self.folder.name, "agent3d")
+        folder.mkdir()
+        (folder / "heavy.holder").write_text(json.dumps(dict(
+            pid=999999999, command="agent3d ready --model dock", since=0, progress="plugin snapfit")))
+        _, err = self.start(1000, 0).communicate(timeout=120)
+        self.assertIn("the last heavy run did not end: `agent3d ready --model dock`", err)
+        self.assertIn("killed during: plugin snapfit", err)
+
+
+class Stopped(unittest.TestCase):
+    def test_a_run_stopped_by_a_signal_says_what_it_was_doing(self):
+        run = subprocess.Popen([sys.executable, "-c", STOPPED], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True)
+        run.stderr.readline()  # the stage is said: the handler is in place
+        run.send_signal(signal.SIGTERM)
+        out, err = run.communicate(timeout=60)
+        self.assertEqual(run.returncode, 128 + signal.SIGTERM)
+        self.assertIn("stopped by SIGTERM during: judging pairs", err)
+
+
+STOPPED = """
+import time
+from agent3d import answer, forking
+def command(args):
+    forking.say("judging pairs")
+    time.sleep(60)
+raise SystemExit(answer.run_command(command, None, readable=True))
+"""
+
 
 if __name__ == "__main__":
     unittest.main()

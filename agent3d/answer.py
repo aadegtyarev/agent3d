@@ -9,6 +9,7 @@ import json
 import os
 import platform
 import shutil
+import signal
 import sys
 import traceback
 from functools import partial
@@ -29,6 +30,18 @@ DOUBTED = 3
 """a second check did not confirm the answers (agent3d challenge)"""
 
 _STATUS = {NOT_FOUND: "not_found", BAD_REQUEST: "invalid_request"}
+STOPPING = (signal.SIGTERM, signal.SIGHUP)
+"""signals that end a run with an answer (Ctrl-C is SIGINT, a KeyboardInterrupt)"""
+
+
+class Stopped(BaseException):
+    """A signal to stop the run: it answers what it was doing."""
+
+
+def _stop(number, frame, *, main):
+    if os.getpid() != main:  # a forked worker: as by default
+        os._exit(128 + number)
+    raise Stopped(signal.Signals(number).name)
 
 
 class Refusal(Exception):
@@ -99,11 +112,23 @@ def _refused(stack):
         and stack[-1].line.startswith("raise ")
 
 
+def _stopped(name, readable):
+    """The answer of a run stopped by a signal, and its exit code 128 + the signal."""
+    from . import forking
+    emit(dict(status="stopped", reason=f"stopped by {name} during: {forking.STAGE or 'the start'}; "
+              "what was done is kept for the next run"), readable=readable, refused=True)
+    return 128 + signal.Signals[name].value
+
+
 def run_command(command, args, *, readable):
     """The exit code of a command. Whatever goes wrong, there is an answer:
-    a failure says so, and stderr says where."""
+    a failure says so, and stderr says where; a run stopped by a signal says what it was doing."""
+    for number in STOPPING:
+        signal.signal(number, partial(_stop, main=os.getpid()))
     try:
         out = command(args)
+    except (KeyboardInterrupt, Stopped) as stop:
+        return _stopped(str(stop) or "SIGINT", readable)
     except Refusal as refusal:
         emit(refusal.record, readable=readable, refused=True)
         return refusal.code
