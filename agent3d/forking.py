@@ -21,6 +21,11 @@ from pathlib import Path
 WORKERS = min(8, os.cpu_count() or 1)
 RESERVE = 0.1
 """the share of the machine's memory that workers leave free"""
+SHARE = 0.5
+"""the share of the free memory (beyond the reserve) that workers may take together"""
+CHILD = 0.4
+"""what a worker adds, as a share of what the main process has grown to: it shares the pages it
+does not write, and grew by 0.25 to 0.4 of them in a few hundred jobs (a large robot, `ready`)"""
 HEAVY = 0.25
 """a parallel phase whose workers together may take more of the machine's memory than this
 share runs alone on the machine"""
@@ -126,17 +131,16 @@ def _memory():
 
 
 def _by_memory(workers):
-    """As many workers as the free memory holds, each taken as large as this process
-    has grown: a forked child shares its pages until it writes them, so it takes
-    no more than that unless its own work is larger. Not known: as asked."""
+    """As many workers as half of the free memory holds, each taken as CHILD of what this
+    process has grown to. Not known: as asked."""
     if not (memory := _memory()):
         return workers
-    total, available, each = memory
-    room = available - RESERVE * total
+    total, available, grown = memory
+    room, each = SHARE * (available - RESERVE * total), CHILD * grown
     fits = max(1, int(room // each))
     if fits < workers:
-        say(f"workers: {fits} of {workers}", f", as many as {max(room, 0) / 2**20:.1f} GB of free "
-                                             f"memory holds at up to {each / 2**20:.1f} GB each")
+        say(f"workers: {fits} of {workers}", f", as many as {max(room, 0) / 2**20:.1f} GB (half of the "
+                                             f"free memory) holds at up to {each / 2**20:.1f} GB each")
     return min(workers, fits)
 
 
