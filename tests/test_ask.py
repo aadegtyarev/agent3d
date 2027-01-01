@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import agent3d
@@ -362,6 +363,15 @@ class Screws(unittest.TestCase):
 
 
 class Thin(unittest.TestCase):
+    def test_a_repeat_feels_no_body_again_and_gives_the_same_rows(self):
+        slab = 'parts = (cad.solid("slab", cad.box(0, 30, 0, 30, 0, 0.5)),)'
+        folder = project(self, slab)
+        from agent3d.checks import walls
+        with patch.object(walls, "surface", wraps=walls.surface) as felt:
+            first = agent3d.thin(agent3d.load(folder))
+            again = agent3d.thin(agent3d.load(folder))
+        self.assertEqual((again, felt.call_count), (first, 1))
+
     def test_a_wall_under_the_limit_and_a_wall_round_a_hole(self):
         slab = 'parts = (cad.solid("slab", cad.box(0, 30, 0, 30, 0, 0.5)),)'
         row, = agent3d.thin(agent3d.load(project(self, slab)))

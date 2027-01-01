@@ -18,9 +18,10 @@ from xml.etree import ElementTree
 import build123d as cad
 import numpy as np
 
-from agent3d import Body, Printer, State
+from agent3d import Body, PrintSettings, Printer, State
 from agent3d import cad as solids
 from agent3d.answer import Refusal
+from agent3d.checks import memo
 from agent3d.commands.printing import analysed, analyses
 from agent3d.printing import layers, orient, parts
 
@@ -248,6 +249,60 @@ class Parts(unittest.TestCase):
             analyses([dict(copies=[part])], None)
 
 
+class Kept(unittest.TestCase):
+    """A part judged once is not judged again while nothing it depends on changes."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.file = Path(folder.name, "meets.sqlite")
+        self.marks = Path(folder.name, "marks")
+        real = orient.choose
+
+        def counted(*args):
+            with open(self.marks, "a") as file:  # a child writes it as well
+                file.write(".")
+            return real(*args)
+        patcher = patch.object(orient, "choose", counted)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def judged(self, *jobs, printer=Printer()):
+        self.marks.write_text("")
+        done = analyses(list(jobs), printer, memo.store(self.file))
+        return done, len(self.marks.read_text())
+
+    def job(self, id="a", body=None, copies=1, box_mm=10):
+        part = solids.solid(id, box(0, box_mm, 0, 10, 0, 10), body or Body(made="printed"))
+        return dict(copies=[part] * copies, down="-Z")
+
+    def test_a_repeat_judges_no_part_and_gives_the_same_answer(self):
+        first, made = self.judged(self.job("a"), self.job("b", box_mm=12))
+        again, made_again = self.judged(self.job("a"), self.job("b", box_mm=12))
+        self.assertEqual((made, made_again), (2, 0))
+        for one, other in zip(first, again):
+            self.assertEqual(json.dumps(one["rows"]), json.dumps(other["rows"]))
+            self.assertTrue(np.array_equal(one["vertices"], other["vertices"]))
+            self.assertTrue(np.array_equal(one["faces"], other["faces"]))
+            self.assertEqual((one["volume"], one["result"], one["orientations"]),
+                             (other["volume"], other["result"], other["orientations"]))
+
+    def test_the_number_of_copies_does_not_judge_again(self):
+        self.judged(self.job(copies=1))
+        self.assertEqual(self.judged(self.job(copies=3))[1], 0)
+
+    def test_an_edit_of_one_body_judges_only_it(self):
+        self.judged(self.job("a"), self.job("b"))
+        self.assertEqual(self.judged(self.job("a"), self.job("b", box_mm=11))[1], 1)
+
+    def test_another_printer_or_settings_or_side_judge_again(self):
+        self.judged(self.job())
+        self.assertEqual(self.judged(self.job(), printer=Printer(nozzle_mm=0.6))[1], 1)
+        self.assertEqual(self.judged(self.job(body=Body(made="printed", print_settings=PrintSettings(
+            layer_mm=0.3))))[1], 1)
+        self.assertEqual(self.judged(dict(self.job(), down="+X"))[1], 1)
+
+
 MODEL = '''
 import build123d as cad
 from agent3d import Body, Printer, Scene, Screw, State
@@ -290,6 +345,13 @@ class Commands(unittest.TestCase):
                          ([60, 60, 60], True))
         self.assertEqual(answer["summary"], {"clear": 2})
         self.assertEqual(answer["bodies"][0]["bodies"], ["left", "right"])
+
+    def test_a_repeated_printing_is_the_same_bytes(self):
+        run = lambda: subprocess.run([sys.executable, "-m", "agent3d.cli", "printing", "--project",
+                                      self.folder.name, "--json"], capture_output=True, text=True,
+                                     cwd=ROOT).stdout
+        self.assertEqual(run(), run())
+        self.assertTrue(Path(self.folder.name, ".cache", "meets.sqlite").exists())
 
     def test_parts_counts_copies_screws_and_bought_bodies(self):
         table = str(Path(self.folder.name, "list.csv"))

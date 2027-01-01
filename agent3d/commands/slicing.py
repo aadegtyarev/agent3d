@@ -7,7 +7,7 @@ from agent3d import project
 from agent3d.answer import BAD_REQUEST, Refusal
 from agent3d.commands.export import _items, _old, _plates
 from agent3d.commands.look import safe
-from agent3d.commands.printing import chosen, printer_of
+from agent3d.commands.printing import chosen, printer_of, store_of
 from agent3d.forking import say
 
 DECLARE = ('declare the printer in model3d.py by the names the slicer has: Printer(bed_mm=..., '
@@ -37,7 +37,7 @@ def slice_plates(args):
     slicer, ready = _declared(printer, jobs, Path(module.__file__).parent)
     plates = _old(out / "plates")  # refused before the long part
     say("printed bodies judged for the printer", f": {len(jobs)}")
-    items, judged, risky, _, places = _items(scene, jobs, printer)
+    items, judged, risky, _, places = _items(scene, jobs, printer, store_of(module, scene))
     heights = _heights(judged, printer, ready["area"])
     laid = _plates(out / "plates", plates, items, printer, declared, ready["area"], named=True)
     rows = [_plate(ready, one, jobs, heights, risky, out) for one in laid["files"]]

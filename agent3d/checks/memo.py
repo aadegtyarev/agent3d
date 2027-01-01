@@ -1,4 +1,4 @@
-"""The answers of the pure functions of probe.py, kept between runs in a file.
+"""The answers of the pure functions of probe.py and of printing/analysis.py, kept between runs in a file.
 
 While a store is open (runner.py: a `ready`, never a `challenge`) a function
 under `@kept` asks the file first. Its key is the code the checks run (part_key.checks_hash), the version of the shape and the bounds of every body, and every other
@@ -9,12 +9,15 @@ compute.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import functools
 import inspect
+import base64
 import json
 import os
 import sqlite3
 import time
 from contextlib import contextmanager
 from hashlib import sha256
+
+import numpy as np
 
 from agent3d.part_key import checks_hash
 from agent3d.scene import Instance
@@ -122,7 +125,7 @@ def _get(key):
             return _MISS
         if row[1] != hour():  # at most once an hour
             _db().execute("UPDATE answers SET used=? WHERE key=?", (hour(), key))
-        return json.loads(row[0])
+        return json.loads(row[0], object_hook=_unpack)
     except (sqlite3.Error, OSError, ValueError, TypeError) as error:
         _failed(error)
         return _MISS
@@ -131,9 +134,25 @@ def _get(key):
 def _put(key, value):
     try:
         _db().execute("INSERT OR REPLACE INTO answers VALUES(?,?,?)",
-                      (key, json.dumps(value), hour()))
+                      (key, json.dumps(value, default=_pack), hour()))
     except (sqlite3.Error, OSError, ValueError, TypeError) as error:
         _failed(error)
+
+
+def _pack(thing):
+    """An array of numbers, as the json of a kept answer has it."""
+    if isinstance(thing, np.generic):
+        return thing.item()
+    if isinstance(thing, np.ndarray):
+        return {"array": [str(thing.dtype), thing.shape, base64.b64encode(thing.tobytes()).decode()]}
+    raise TypeError(type(thing))
+
+
+def _unpack(found):
+    if found.keys() != {"array"}:
+        return found
+    dtype, shape, data = found["array"]
+    return np.frombuffer(base64.b64decode(data), dtype).reshape(shape).copy()
 
 
 def _failed(error):

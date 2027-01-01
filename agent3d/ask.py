@@ -29,7 +29,7 @@ from .cachedir import cache_of
 from . import boxes, cad, common, fastening, project as project_
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal
 from .boxes import along, box_gap, shifted, swept_box
-from .checks import engine, memo, probe, triangles
+from .checks import engine, memo, probe, triangles, walls
 from .common import select
 from .forking import forked
 from .part_key import tool_hash
@@ -57,19 +57,8 @@ WALL_CAP_MM = 2.0
 """`screws` measures the wall round a thread up to this"""
 WALL_ANGLE = 15
 """degrees between the rays across a screw"""
-SPACING_MM = 0.5
-"""how far apart the points are that `thin` feels the wall at"""
-MIN_PATCH_MM2 = 1.0
-"""a wall thinner than asked over less than this is a nick, not a wall"""
-ACROSS = 0.3
-"""an axis a wall is thin along has at least this share of the way through it"""
-NOISE_MM = 0.02
 MISSED_MM = 0.3
 """a hole this far off the axis of a screw is not the hole of that screw"""
-PARALLEL = 0.9
-"""cos of the most the far face may lean: a wedge, taper or chamfer edge is not a wall"""
-AT_LIMIT_MM = 0.01
-"""a wall drawn at the limit is not thinner than it, within this"""
 
 
 @dataclass(frozen=True)
@@ -519,7 +508,7 @@ def screws(model):
         into = model.bodies[screw.into]
         measured = not (into.body and (into.body.made in ("bought", "machined", "virtual") or into.body.thread))
         if measured and screw.into not in surfaces:
-            surfaces[screw.into] = _surface(into)
+            surfaces[screw.into] = walls.surface(into)
         wall, at = _wall(surfaces[screw.into], screw, engaged) if measured else (None, None)
         if wall is not None and wall < THREAD_WALL_MM:
             faults.append(f"wall {wall:.2f} mm beside the thread at "
@@ -527,16 +516,6 @@ def screws(model):
         rows.append(dict(screw=screw.id, into=screw.into, engaged_mm=engaged, tip_mm=tip,
                          wall_mm=wall and round(wall, 2), faults=faults))
     return sorted(rows, key=lambda row: not row["faults"])
-
-
-def _surface(part):
-    """(corners of the triangles, their cross products, a locator of the first hit)."""
-    mesh = part.mesh.to_mesh64()
-    corners = mesh.vert_properties[:, :3][mesh.tri_verts]
-    locator = vtk.vtkStaticCellLocator()
-    locator.SetDataSet(pv.PolyData.from_regular_faces(mesh.vert_properties[:, :3], mesh.tri_verts))
-    locator.BuildLocator()
-    return corners, np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), locator
 
 
 def _first(locator, start, end):
@@ -636,54 +615,10 @@ def thin(model, body=None, under=0.8):
     points spread over the surface; where the opposite face is near, parallel to this one
     (not a knife edge) and the spot is at least MIN_PATCH_MM2 big, there is a wall."""
     rows = []
-    for name in select(model.bodies, [body] if body else [], "body"):
-        rows += _walls(model.bodies[name], under)
+    with _kept(model):
+        for name in select(model.bodies, [body] if body else [], "body"):
+            rows += walls.walls(model.bodies[name], under)
     return sorted(rows, key=lambda row: row["mm"])
-
-
-def _walls(part, under):
-    """The regions of a body where the wall is thinner than under."""
-    corners, cross, seen = _surface(part)
-    area = np.linalg.norm(cross, axis=1) / 2
-    normals = cross / np.maximum(2 * area, 1e-12)[:, None]
-    chosen = np.repeat(np.arange(len(area)), np.random.default_rng(0).poisson(area / SPACING_MM**2))
-    weights = np.random.default_rng(1).dirichlet((1, 1, 1), len(chosen))
-    points = np.einsum("ij,ijk->ik", weights, corners[chosen])
-    inward = -normals[chosen]
-    found, ends, widths = [], [], []
-    hit, at, ignore, cell = vtk.mutable(0.0), [0.0] * 3, [0.0] * 3, vtk.mutable(0)
-    for number, (point, way) in enumerate(zip(points, inward)):
-        start = point + way * 1e-3
-        if seen.IntersectWithLine(start, point + way * (under - AT_LIMIT_MM), 1e-6, hit, at, ignore,
-                                  vtk.mutable(0), cell) and hit.get() * under > NOISE_MM \
-                and normals[cell.get()] @ way > PARALLEL:
-            found.append(number)
-            ends.append(at[:])
-            widths.append(np.linalg.norm(np.array(at) - point))
-    return _regions(part.id, points[found], np.array(ends), np.array(widths))
-
-
-def _regions(body, points, ends, widths):
-    """The patches of thin points that touch, as rows; the small ones are left out."""
-    if not len(points):
-        return []
-    pairs = cKDTree(points).query_pairs(1.6 * SPACING_MM, output_type="ndarray")
-    graph = coo_matrix((np.ones(len(pairs)), pairs.T), (len(points),) * 2)
-    count, label = connected_components(graph, directed=False)
-    rows = []
-    for one in range(count):
-        here = label == one
-        if here.sum() * SPACING_MM**2 < MIN_PATCH_MM2:
-            continue
-        thinnest = np.argmin(np.where(here, widths, np.inf))
-        size = points[here].max(0) - points[here].min(0)
-        way = (ends[thinnest] - points[thinnest]) / widths[thinnest]
-        rows.append(dict(body=body, mm=round(float(widths[thinnest]), 2),
-                         across="".join(axis for axis, part in zip("XYZ", way) if abs(part) > ACROSS),
-                         area_mm2=round(float(here.sum() * SPACING_MM**2), 1),
-                         size_mm="x".join(f"{value:.1f}" for value in size),
-                         at=[round(float(v), 2) for v in (points[thinnest] + ends[thinnest]) / 2]))
-    return rows
 
 
 def fit(model, size, at, way, mm=60.0):
