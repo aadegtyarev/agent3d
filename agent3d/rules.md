@@ -7,3 +7,4 @@
 6. Report `blocked` findings first; only the owner's written acceptance closes a finding.
 7. Only the session that leads the work updates agent3d, before the first edit of a series.
 8. Something wrong, missing or too slow in agent3d: investigate and report it, an issue or a pull request (guide/feedback.md), never a silent workaround.
+9. Before the work of a task, tell the person a short plan: the steps, the check each ends with, the heavy runs and plugins (strength, simulations) it needs with the time `--estimate` says, and what you will show; say so when the plan changes.

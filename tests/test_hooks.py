@@ -51,11 +51,14 @@ class Hooks(unittest.TestCase):
         self.assertEqual(set(events), {"SessionStart", "SubagentStart", "UserPromptSubmit"})
 
     def test_when_the_person_writes_the_agent_is_told_how_the_heavy_run_goes(self):
-        """R-CLI-023: a run that goes, one killed without a word, none."""
+        """R-CLI-023: the plan always; a run that goes, one killed without a word, none."""
         with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / "model3d.py").write_text("")
             cache = Path(folder) / "cache"
-            self.assertEqual(hook("UserPromptSubmit", folder, cache), "")
+            self.assertEqual(hook("UserPromptSubmit", folder, cache), "")  # not a model project
+            (Path(folder) / "model3d.py").write_text("")
+            alone = json.loads(hook("UserPromptSubmit", folder, cache))["hookSpecificOutput"]["additionalContext"]
+            self.assertIn("short plan", alone)
+            self.assertNotIn("agent3d run", alone)
             (cache / "agent3d").mkdir(parents=True)
             note = cache / "agent3d" / "heavy.holder"
             for pid, said in ((os.getpid(), "agent3d runs now"), (2 ** 22 + 7, "killed without a word")):
