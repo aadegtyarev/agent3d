@@ -14,7 +14,8 @@ if [ "$1" = UserPromptSubmit ]; then  # the heavy run of this machine, if any: h
 fi
 old=""
 if [ "$1" = SessionStart ]; then  # a sub-agent never updates: only the session that leads the work
-  lock=$(cd "$cwd" && find . -maxdepth 3 -name '.?*' -prune -o -name uv.lock -print 2>/dev/null | head -n 1)
+  lock=uv.lock  # the project's own, else the first one below
+  [ -f "$cwd/$lock" ] || lock=$(cd "$cwd" && find . -maxdepth 3 -name '.?*' -prune -o -name uv.lock -print 2>/dev/null | head -n 1)
   have=$(awk '/^name = "agent3d"$/ { getline; gsub(/^version = "|"$/, ""); print; exit }' "$cwd/$lock" 2>/dev/null)
   plugin=$(sed -n 's/.*"version" *: *"\([^"]*\)".*/\1/p' "$(dirname "$0")/../.claude-plugin/plugin.json" | head -n 1)
   if awk -v a="$have" -v b="$plugin" 'BEGIN { if (a == "" || b == "") exit 1; split(a, x, "."); split(b, y, ".")
