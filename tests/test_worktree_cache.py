@@ -1,8 +1,10 @@
 """A linked git worktree uses the cache of the main checkout; its journal stays its own."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import json
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -73,6 +75,15 @@ class WorktreeCache(unittest.TestCase):
             return set(Kept(file).old)
         self.assertEqual(keep(self.tree / "robot", {"a"}), {"a"})
         self.assertEqual(keep(self.main / "robot", {"b"}), {"a", "b"})  # the main one has a worktree
+        # an answer unused for 12 hours goes even from a shared cache; a file without days is "today"
+        file = cache_of(self.tree / "robot") / "apart.m.json"
+        data = json.loads(file.read_text())
+        data["hours"]["a"] = int(time.time() // 3600) - 13
+        file.write_text(json.dumps(data))
+        self.assertEqual(keep(self.tree / "robot", {"c"}), {"b", "c"})
+        del data["hours"]
+        file.write_text(json.dumps(data))
+        self.assertEqual(set(Kept(file).old) | set(Kept(file).hours), set(data["pairs"]))
         # the same prune in a folder outside a worktree drops what was not asked for
         with tempfile.TemporaryDirectory() as tmp:
             file = Path(tmp) / ".cache" / "apart.m.json"
