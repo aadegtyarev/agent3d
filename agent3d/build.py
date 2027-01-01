@@ -57,7 +57,10 @@ def build(parts, *, cache=None, workers=None):
         except Exception:  # absent or unreadable: built again
             pass
     todo = {name: function for name, function in parts.items() if name not in results}
-    for name, result in _run(todo, workers or WORKERS).items():
+    started = time.monotonic()
+    built = _run(todo, workers or WORKERS)
+    _say_slow(built, time.monotonic() - started)
+    for name, result in built.items():
         results[name] = result
         if name in files:
             results[name] = _store(files[name], result)
@@ -67,6 +70,28 @@ def build(parts, *, cache=None, workers=None):
             _cad().MADE_BY.setdefault(
                 id(shape), (shape, f"{code.co_filename}:{code.co_name}:{code.co_firstlineno}"))
     return {name: results[name] for name in parts}
+
+
+SLOW_S, MANY = 10.0, 20
+"""a piece that takes this long to build and holds this many bodies is better split by node"""
+
+
+def _say_slow(built, seconds):
+    """One line on stderr when large pieces took long: an edit anywhere in one builds all of it."""
+    big = [f"{name} ({count} bodies)" for name, result in built.items() if (count := _bodies(result)) >= MANY]
+    if big and seconds >= SLOW_S:
+        print(f"[build] {', '.join(big)} built in {seconds:.0f} s: an edit anywhere in a piece builds all its "
+              "bodies again; a piece per node through build() builds only the node edited "
+              "(guide: editing.md, Layout)", file=sys.stderr)
+
+
+def _bodies(thing):
+    """How many bodies a result holds: CAD shapes and the parts of agent3d (cad.solid)."""
+    if isinstance(thing, dict):
+        return sum(map(_bodies, thing.values()))
+    if isinstance(thing, (list, tuple)):
+        return sum(map(_bodies, thing))
+    return int(hasattr(thing, "wrapped") or hasattr(getattr(thing, "shape", None), "wrapped"))
 
 
 def _stem(name):

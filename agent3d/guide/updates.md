@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- A large piece of `build()` that takes long is named on stderr: keep each node a piece of its own, not the whole model one ([editing](editing.md#layout)).
 - `disassemble` keeps its answers where `ready` does (a repeat after an edit: seconds), and `disassemble --state S --body PATTERN` takes out only the named bodies and what must come off before them; a line of `ready` about a state taken apart ends with that command: [disassemble](disassemble.md).
 - A finding of one body (`thin`, and the `printing` kinds with a number) is accepted on its `Body`: `Body(..., accepted={"thin": (0.55, "a hook, computed")})` ([how](declare.md#how-two-bodies-part-anyway)): no worse than that stays counted under `accepted`, a worse one is shown again with `(accepted 0.55)`.
 - Every `git worktree` uses the `.cache/` of the main checkout (the journal stays in the worktree), so a new worktree is not cold: [Parts](parts.md#the-cache-of-parts).

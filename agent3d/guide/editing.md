@@ -12,7 +12,7 @@ A model file of more than about 500 lines costs every edit: the agent reads it w
 
 An edit then reads `layout.py` and one module. On a 140-body robot, 2734 lines became 13 modules of 50 to 540 lines, about 450 lines read per edit. A sub-agent gets one node and its module, so its brief is short and two sub-agents do not edit one file. Move the code first, unchanged, in a commit of its own, so that no edit hides in the move.
 
-Keep a piece that does not depend on the rest (screws, wires, a bought part) through `build()` inside its node: [the cache of parts](parts.md#the-cache-of-parts).
+Keep each node through `build()` as a piece of its own, and a piece that does not depend on the rest (screws, wires, a bought part) inside its node: [the cache of parts](parts.md#the-cache-of-parts). Not the whole model as one piece: an edit anywhere in it then builds every body again (40 s after each edit on a 195-body robot); agent3d says so on stderr when a large piece takes long.
 
 ## Text in code
 

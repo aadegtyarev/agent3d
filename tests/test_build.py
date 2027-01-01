@@ -441,5 +441,22 @@ class Measures(unittest.TestCase):
             self.assertEqual(calls, [1])
 
 
+
+class Slow(unittest.TestCase):
+    def test_a_large_piece_that_takes_long_is_said_to_be_split_by_node(self):
+        import contextlib
+        import io
+        from unittest import mock
+        from agent3d import build as building
+        from agent3d import cad
+        many = lambda: [cad.box(0, 1, 0, 1, 0, 1) for _ in range(3)]
+        with tempfile.TemporaryDirectory() as folder:
+            for slow, said in ((0.0, True), (1e9, False)):
+                with self.subTest(slow=slow), mock.patch.multiple(building, SLOW_S=slow, MANY=3), \
+                        contextlib.redirect_stderr(io.StringIO()) as err:
+                    build({"robot": many}, cache=Path(folder) / str(slow))
+                self.assertEqual("robot (3 bodies) built in" in err.getvalue(), said, err.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
