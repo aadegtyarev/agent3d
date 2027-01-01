@@ -87,7 +87,7 @@ def _within(args, parts, ends, through):
             return proposal, []
     if shortest is None:
         return None, why
-    return None, [f"{LONG} is {shortest:.0f} mm, more than the bought {args.bought_mm:g} mm"]
+    return None, [f"{LONG} is {math.ceil(shortest * 10) / 10:g} mm, more than the bought {args.bought_mm:g} mm"]
 
 
 def route(args):
@@ -97,9 +97,9 @@ def route(args):
     parts = {part.id: part for part in in_state(scene, state).instances
              if part.id in state.installed and part.id not in state.excluded}
     if len(args.end) != 2 or args.diameter_mm is None or not 0 < args.diameter_mm < 100 \
-            or args.wall_cost < 0:
+            or args.wall_cost < 0 or args.bought_mm is not None and args.bought_mm <= 0:
         raise Refusal(BAD_REQUEST, "give --end twice and --diameter-mm above 0; --wall-cost "
-                                   f"is 0 or more; an end: {WRITE}")
+                                   f"is 0 or more; --bought-mm is above 0; an end: {WRITE}")
     if args.name in {part.id for part in scene.instances}:
         raise Refusal(BAD_REQUEST, f"--name {args.name}: the model has a body of that name")
     ends = [_end(text, parts) for text in args.end]
@@ -107,16 +107,16 @@ def route(args):
     _placed(args, parts.values(), ends, through)
     from agent3d import routing
     sweeps = routing.swept(list(parts.values()), requests, state.name, {b for b, _, _ in ends if b})
+    moving = sorted({part.id.removesuffix("~swept") for part in sweeps})
     proposal, why = _within(args, [*parts.values(), *sweeps], ends, through)
     if proposal is None and sweeps and not any(text.startswith(LONG) for text in why):
         if routing.find(list(parts.values()), ends, args.diameter_mm, args.name, through,
                         args.wall_cost)[0]:
             why = [f"a way exists only through the volumes swept by the moves of "
-                   f"{', '.join(sorted({part.id[:-6] for part in sweeps}))}: none is proposed"]
+                   f"{', '.join(moving)}: none is proposed"]
     excluded = sorted(set(state.excluded) & set(state.installed))
     head = dict(**project.head(args, scene), state=state.name,
-                **({"keeps_out_of_the_swept": sorted({part.id[:-6] for part in sweeps})}
-                   if sweeps else {}),
+                **({"keeps_out_of_the_swept": moving} if sweeps else {}),
                 **({"excluded_not_in_the_way": excluded} if excluded else {}))
     if proposal is None:
         return {**head, "result": "none", "why": why,

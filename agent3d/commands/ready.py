@@ -217,23 +217,47 @@ def _unsaid(answer):
               if names)]
 
 
-def _printed_elsewhere(module, args, requests):
-    """{body ID: model} of the printed bodies of the groups that requests give to
-    another model (`apart_in`), where that model builds a printed body of the same ID."""
-    owners = {}
+def _signature(part):
+    """What makes a printed body the same wherever it stands: its body, volume and sizes."""
+    from agent3d import cad
+    solid = part.shape if part.shape is not None else cad.box(*part.bounds)
+    return part.body, round(cad.volume(solid), 3), sorted(round(b - a, 2) for a, b in zip(
+        part.bounds[::2], part.bounds[1::2]))
+
+
+def _printed_elsewhere(module, scene, requests):
+    """({body ID: model}, [why an owner is not used]): the bodies of the groups that requests
+    give to another model (`apart_in`) that that model builds as the same printed body (the
+    same body, volume and sizes wherever it stands). Each owner is built once."""
+    owners, notes, built = {}, [], {}
+    here = {part.id: part for part in scene.instances}
     for request in requests.values():
-        if "apart_in" in request and "scene" not in request:
-            owner = project._builder(module, args.params, request["apart_in"])()[0]  # as it is drawn: its own requests are not judged here
-            owners.update({part.id: request["apart_in"] for part in owner.instances
-                           if part.id in request["group"] and part.body and part.body.made == "printed"})
-    return owners
+        name = request.get("apart_in")
+        if name is None or "scene" in request:
+            continue
+        try:
+            built[name] = built.get(name) or project.built(module, name)[0]
+        except Exception as error:  # the owner's own fault is not the fixture's
+            notes.append(f"printing of the group of {request['group'][0]} in {name} "
+                         f"(the model does not build: {type(error).__name__}: {error})")
+            continue
+        theirs = {part.id: part for part in built[name].instances}
+        owners.update({i: name for i in request["group"] if i in here and i in theirs
+                       and here[i].body and here[i].body.made == "printed"
+                       and _signature(here[i]) == _signature(theirs[i])})
+    return owners, notes
 
 
-def _printing(args, here, elsewhere):
+def _printing(args, here, elsewhere, model):
     """What `printing` finds; a short overhang is not one, and `thin` has the thin walls. A line
     says the side that was taken down (chosen by the tool unless `print_down` says) and the
     place, so the face can be found."""
-    own = Namespace(**{**vars(args), "state": args.state, "body": [], "printer": None})
+    mine = [part.id for part in model.scene.instances
+            if part.body and part.body.made == "printed" and part.id not in elsewhere]
+    if elsewhere and not mine:
+        return []
+    own = Namespace(**{**vars(args), "state": args.state, "body": mine if elsewhere else [],
+                       "printer": None})
     answer = printing.printing(own)
     down = {one["bodies"][0]: (one["orientations"][0]["down"], one["chosen_by"])
             for one in answer["bodies"] if len(one["bodies"]) == 1 and one["orientations"]}
@@ -243,8 +267,7 @@ def _printing(args, here, elsewhere):
                   + (f" at {', '.join(f'{v:g}' for v in row['at'])}" if row.get("at") else "")
                   + _down(*down.get(row["body"], (None, None))), [f"{row['body']} {row['kind']}"]),
              here("printing", state=args.state, options=(("--body", row["body"]),)))
-            for row in answer["problems"]
-            if row["kind"] not in ("small_overhangs", "thin_wall") and row["body"] not in elsewhere]
+            for row in answer["problems"] if row["kind"] not in ("small_overhangs", "thin_wall")]
 
 
 def _down(side, chosen):
@@ -267,7 +290,7 @@ def _sources(args, own, model, answer, elsewhere):
         sources |= {"ways": lambda: _ways(answer, here), "held": lambda: _held(answer, here),
                     "snaps": lambda: _snaps(answer, model, here)}
     sources |= {"screws": lambda: _screws(model, here), "thin": lambda: _thin(model, here),
-                "printing": lambda: _printing(args, here, elsewhere)}
+                "printing": lambda: _printing(args, here, elsewhere, model)}
     sources |= {name: lambda name=name, file=file: [(line, here("run", name))
                                                      for line in _checked(model, file)[1]]
                 for name, file in _files(model.cache.parent).items()}
@@ -349,7 +372,7 @@ def _one(args, module):
     runs = _models(args)
     found, skipped, ran = [], [], []
     built = build(module, args)
-    elsewhere = _printed_elsewhere(module, args, built[2])
+    elsewhere, skipped = _printed_elsewhere(module, built[0], built[2])
     if elsewhere:
         skipped.append(f"printing of {', '.join(sorted(elsewhere))} (printed in "
                        f"{', '.join(sorted(set(elsewhere.values())))})")

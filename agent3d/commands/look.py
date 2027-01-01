@@ -70,7 +70,7 @@ def drawings(args):
     module = project.open_project(args.project)
     scene, _, _ = build(module, args)
     ids = [part.id for part in scene.instances]
-    named = set(select(ids, args.body, "body")) if args.body else {
+    named = set(select(ids, args.body, "body", commas=True)) if args.body else {
         part.id for part in scene.instances
         if part.body is not None and part.body.made == "printed"}
     if not named:
@@ -97,9 +97,9 @@ def filtered(args, scene, parts, always=()):
     """The bodies that --body and --hide leave of those shown."""
     ids = [part.id for part in scene.instances]
     try:
-        kept = set(select(ids, args.body, "body"))
+        kept = set(select(ids, args.body, "body", commas=True))
         if args.hide:
-            kept -= set(select(ids, args.hide, "body"))
+            kept -= set(select(ids, args.hide, "body", commas=True))
     except Refusal as refusal:
         refusal.record["bodies"] = ids
         raise

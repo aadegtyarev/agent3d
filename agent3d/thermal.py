@@ -119,6 +119,12 @@ def covers(covered):
     return dict(covered) if isinstance(covered, dict) else dict.fromkeys(covered, 1.0)
 
 
+def _names(names):
+    """Vent names of a slit: a name or a tuple of names, all text."""
+    return isinstance(names, str) or isinstance(names, (tuple, list)) and all(
+        isinstance(name, str) for name in names)
+
+
 def _check_cooling(cooling):
     for name in ("low_cm2", "high_cm2", "fan_m3_h", "height_mm", "fan_w", "fan_pa", "fan_leak_cm2"):
         value = getattr(cooling, name)
@@ -129,11 +135,17 @@ def _check_cooling(cooling):
         raise ValueError("Cooling(fan_m3_h=…) blows through openings: give low_cm2 and "
                          "high_cm2; a fan that only moves the air inside is stir=True")
     slot = cooling.slot_mm
-    known = {name for row in (cooling.low_cm2, cooling.high_cm2) for name in heat.vents_of(row)}
+    rows = [heat.vents_of(row) for row in (cooling.low_cm2, cooling.high_cm2)]
+    both = set(rows[0]) & set(rows[1]) - {""}
+    if both:
+        raise ValueError(f"Cooling: a vent is in low_cm2 or in high_cm2, not both: {sorted(both)}")
+    if any(v <= 0 for row in rows for v in row.values()):
+        raise ValueError("Cooling: a named vent of low_cm2 or high_cm2 has an area above zero")
+    known = (set(rows[0]) | set(rows[1])) - {""}
     if slot is not None and not all(
             isinstance(slit, (tuple, list)) and len(slit) in (3, 4)
             and all(is_number(v) and v > 0 for v in slit[:3])
-            and set(heat.vent_names(slit)) <= known - {""}
+            and (len(slit) == 3 or _names(slit[3]) and set(heat.vent_names(slit)) <= known)
             for slit in heat.slits(slot) or (None,)):
         raise ValueError(f"Cooling.slot_mm is (width, gap, length[, vent names]) in mm, or several "
                          f"of them in a tuple; a name is a key of low_cm2 or high_cm2 given "

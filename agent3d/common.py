@@ -2,6 +2,7 @@
 and the commands an answer suggests."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import re
 import json
 import shlex
 from fnmatch import fnmatch
@@ -29,14 +30,15 @@ def build(module, args):
     return scene, states, requests
 
 
-def select(names, wanted, what):
+def select(names, wanted, what, commas=False):
     """The names that are asked for, all when none is. A name that matches
-    exactly wins over a pattern; a comma list is each item apart; what matches
-    nothing is a mistake."""
+    exactly wins over a pattern; with `commas` a comma list is each item apart (not
+    inside [...]); what matches nothing is a mistake."""
     if not wanted:
         return list(names)
     chosen, missing = set(), []
-    for one in (item for text in wanted for item in ([text] if text in names else text.split(","))):
+    for one in (item for text in wanted for item in (
+            re.split(r",(?![^\[]*\])", text) if commas and text not in names else [text])):
         found = [one] if one in names else [name for name in names if fnmatch(name, one)]
         chosen.update(found)
         if not found:

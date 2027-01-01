@@ -191,25 +191,47 @@ def vents_of(area):
 
 
 def unnamed(slot_mm):
-    """The slits of Cooling.slot_mm with no vent names: in series with all the air."""
+    """The same slits with their names taken off: every one in series with all the air."""
     return tuple(one[:3] for one in slits(slot_mm)) or None
 
 
-def _parallel(ways):
-    """(a, b) of ways side by side, a quadratic and a linear part each: exact for ways
-    alike and for one kind of drop, an estimate in between."""
-    linear = [b for _, b in ways]
-    return (sum(a ** -0.5 for a, _ in ways) ** -2,
-            0.0 if 0 in linear else 1 / sum(1 / b for b in linear))
+class Way(NamedTuple):
+    """The pressure drop of the air's way: a·Q² + b·Q in series, and `rows` of vents
+    side by side, each (a, b) of one vent with its slits; Q m³/s, Pa."""
+    a: float
+    b: float
+    rows: tuple = ()
+
+    def drop(self, q):
+        return self.a * q * q + self.b * q + sum(_row_drop(row, q) for row in self.rows)
+
+    def flow(self, pressure, extra_b=0.0):
+        """Q with drop(Q) + extra_b·Q = pressure; 0 when nothing resists."""
+        if not self.rows:
+            return _flow(pressure, self.a, self.b + extra_b)
+        if not pressure:
+            return 0.0
+        high = 1e-9
+        while self.drop(high) + extra_b * high < pressure:
+            high *= 2
+        return brentq(lambda q: self.drop(q) + extra_b * q - pressure, 0.0, high)
+
+
+def _row_drop(row, q):
+    """Pa that Q takes through vents side by side: the pressure at which their flows add to Q."""
+    if not q:
+        return 0.0
+    alone = min(a * q * q + b * q for a, b in row)  # all of Q through one vent: more than the truth
+    return brentq(lambda p: sum(_flow(p, a, b) for a, b in row) - q, 0.0, alone)
 
 
 def _resistance(t_k, end, cooling):
-    """(a, b) of the pressure drop a·Q² + b·Q, Pa at Q m³/s, of all the air
-    passes in series: the openings and each slit as orifices, and the laminar
-    friction between each slit's two walls, 12·µ·L·Q / (width·gap³); the
-    pressure drops add. The vents of one row (`low_cm2` or `high_cm2` as a dict)
-    are side by side, each with the slits that name it; a slit that names none is
-    in series with everything."""
+    """The Way of all the air passes in series: the openings and each slit as
+    orifices, and the laminar friction between each slit's two walls,
+    12·µ·L·Q / (width·gap³); the pressure drops add. The vents of one row
+    (`low_cm2` or `high_cm2` as a dict) are side by side, each with the slits that
+    name it, and share the flow exactly; a slit that names none is in series with
+    everything."""
     visc = AIR.viscosity(t_k)
     k = _air(t_k)[3] / 2 / end.cd ** 2
 
@@ -219,14 +241,17 @@ def _resistance(t_k, end, cooling):
 
     own = [(vent_names(one), slit(one)) for one in slits(cooling.slot_mm)]
     a, b = (sum(v) for v in zip((0, 0), *(ab for names, ab in own if not names)))
+    rows = []
     for row in (cooling.low_cm2, cooling.high_cm2):
         ways = []
         for name, cm2 in vents_of(row).items():
             mine = [ab for names, ab in own if name in names]
             ways.append((k / (cm2 * 1e-4) ** 2 + sum(x for x, _ in mine), sum(y for _, y in mine)))
-        if ways:
-            a, b = (x + y for x, y in zip((a, b), _parallel(ways)))
-    return a, b
+        if len(ways) == 1:
+            a, b = a + ways[0][0], b + ways[0][1]
+        elif ways:
+            rows.append(tuple(ways))
+    return Way(a, b, tuple(rows))
 
 
 def _flow(pressure, a, b):
@@ -241,27 +266,26 @@ def fan_split(t0_k, end, cooling):
     fan_leak_cm2 the way and the leak, both orifices, take the same pressure
     and share the flow."""
     free = cooling.fan_m3_h / 3600
-    a, b = _resistance(t0_k, end, cooling)
-    if not (free and a and cooling.fan_pa is not None):
+    way = _resistance(t0_k, end, cooling)
+    if not (free and (way.a or way.rows) and cooling.fan_pa is not None):
         return free, free
     if not cooling.fan_leak_cm2:
-        into = _flow(cooling.fan_pa, a, b + cooling.fan_pa / free)
+        into = way.flow(cooling.fan_pa, cooling.fan_pa / free)
         return into, into
     leak = _air(t0_k)[3] / 2 / end.leak_cd ** 2 / (cooling.fan_leak_cm2 * 1e-4) ** 2
 
     def surplus(pa):
-        return _flow(pa, a, b) + math.sqrt(pa / leak) - free * (1 - pa / cooling.fan_pa)
+        return way.flow(pa) + math.sqrt(pa / leak) - free * (1 - pa / cooling.fan_pa)
 
     pa = brentq(surplus, 0.0, cooling.fan_pa)
-    return free * (1 - pa / cooling.fan_pa), _flow(pa, a, b)
+    return free * (1 - pa / cooling.fan_pa), way.flow(pa)
 
 
 def fan_m3_s(t0_k, end, cooling):
     """(the flow into the openings the balance counts, Pa the way takes at that
     flow); end.fan cuts it."""
     flow = end.fan * fan_split(t0_k, end, cooling)[1]
-    a, b = _resistance(t0_k, end, cooling)
-    return flow, a * flow ** 2 + b * flow
+    return flow, _resistance(t0_k, end, cooling).drop(flow)
 
 
 def air_w(box, rise, t0_k, end, cooling):
@@ -272,7 +296,7 @@ def air_w(box, rise, t0_k, end, cooling):
         height = (cooling.height_mm / 1000 if cooling.height_mm is not None
                   else 0.8 * box.height)
         pressure = _air(t0_k)[3] * G * height * rise / (t0_k + rise)
-        flow = max(flow, _flow(pressure, *_resistance(t0_k, end, cooling)))
+        flow = max(flow, _resistance(t0_k, end, cooling).flow(pressure))
     return _air(t0_k)[3] * CP_AIR * flow * end.outlet * rise
 
 

@@ -600,6 +600,8 @@ CASES = [
     Case("narrow_slot", "printing", narrow_slot, 0.38, 0.22, ("part", "narrow_gap")),
     Case("ledge_overhang", "printing", ledge, 2.3, 2.7, ("part", "overhang")),
     Case("printing_of_another_model", "ready", posed_ledge, "ledge_overhang.bad", None, ("printing",)),
+    Case("printing_of_a_body_built_otherwise", "ready", posed_ledge, "ledge_overhang.bad",
+         "ledge_overhang.good", ("printing",)),
     Case("steep_slope", "printing", slope, 42, 55, ("part", "overhang")),
     Case("tooth_in_air", "printing", hanging_tooth, 0, 1, ("part", "in_air")),
     Case("does_not_fit_bed", "printing", big, 49.9, 50.1, ("part", "too_big")),

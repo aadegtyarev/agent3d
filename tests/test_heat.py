@@ -239,6 +239,40 @@ class Paths(unittest.TestCase):
                                * (3e-3 / (0.12 * 2e-3 ** 3) + 15e-3 / (0.04 * 4e-3 ** 3)),
                                delta=1e-6 * wide[1])
 
+    def test_vents_side_by_side_share_the_flow_exactly(self):
+        # two gills behind a slit and a grille with none, against a count done by hand
+        cooling = Cooling(low_cm2={"gill_l": 20, "gill_r": 20, "grille": 2}, high_cm2=40,
+                          slot_mm=(120, 1, 30, ("gill_l", "gill_r")))
+        way = heat._resistance(293.15, heat.HARSH, cooling)
+        rho, mu = heat._air(293.15)[3], heat.AIR.viscosity(293.15)
+        k = rho / 2 / heat.HARSH.cd ** 2
+        slit = (k / (0.12 * 1e-3) ** 2, 12 * mu * 0.03 / (0.12 * 1e-9))
+        gill = (k / 20e-4 ** 2 + slit[0], slit[1])
+        grille = (k / 2e-4 ** 2, 0.0)
+
+        def drop(q):  # the row's pressure by bisection, then the series high row
+            low, high = 0.0, 1e3
+            for _ in range(200):
+                p = (low + high) / 2
+                low, high = (p, high) if 2 * heat._flow(p, *gill) + heat._flow(p, *grille) < q \
+                    else (low, p)
+            return p + k / 40e-4 ** 2 * q * q
+
+        target, low, high = 0.2, 0.0, 1.0
+        for _ in range(200):
+            q = (low + high) / 2
+            low, high = (q, high) if drop(q) < target else (low, q)
+        self.assertAlmostEqual(way.flow(target) * 3600, q * 3600, delta=1e-6)
+        self.assertAlmostEqual(way.drop(q), target, delta=1e-6)
+
+    def test_bad_vents_and_names_are_refused(self):
+        for vents in (Cooling(low_cm2={"g": 0, "h": 1}, high_cm2=1), Cooling(low_cm2={"g": 1}, high_cm2={"g": 1}),
+                      Cooling(low_cm2={"g": 1}, high_cm2=1, slot_mm=(1, 1, 1, 5)),
+                      Cooling(low_cm2={"g": 1}, high_cm2=1, slot_mm=(1, 1, 1, ("x",)))):
+            scene, state = model(vents=vents)
+            with self.subTest(vents), self.assertRaises(ValueError):
+                thermal.answer(scene, state)
+
     def test_a_bad_slot_is_refused(self):
         for slot in ((1, 2), ((1, 2, 3), (4, 5)), ((1, 2, 3), 5), (1, 2, -3)):
             scene, state = model(vents=Cooling(low_cm2=1, high_cm2=1, slot_mm=slot))
