@@ -40,7 +40,7 @@ class Kept:
 
     def __init__(self, file):
         self.file, self.asked = file, {}
-        self.old = _read(file)[0]
+        self.old, self.hours = _read(file)
 
     def __contains__(self, key):
         return key in self.asked or key in self.old
@@ -58,8 +58,12 @@ class Kept:
         if not self.file or forking.ESTIMATING:
             return
         now = hour()
-        self.file.parent.mkdir(parents=True, exist_ok=True)
-        with open(f"{self.file}.lock", "w") as lock:
+        try:
+            self.file.parent.mkdir(parents=True, exist_ok=True)
+            lock = open(f"{self.file}.lock", "w")
+        except OSError:  # a folder that cannot be written keeps nothing
+            return
+        with lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             fresh, fresh_hours = _read(self.file)
             found = {**fresh, **self.asked}
