@@ -190,6 +190,8 @@ def check(model, *args):
         if d.get("state", model.state.name) != model.state.name or "skip" in d:
             rows.append(f"{name:14} " + (f"skipped: {d['skip']}" if "skip" in d else f"skipped: state {d['state']}"))
             continue
+        if not {d["hook"], d["pocket"]} <= set(model.bodies):    # a snap of another model of the project
+            continue
         args = [d["hook"], d["pocket"], "--pull=" + d["pull"], "--inward=" + d["inward"]]
         for key in ("at", "zone", "tip", "arm", "lead", "ret", "load", "mu", "E", "eps", "sigma"):
             if key in d:
