@@ -19,9 +19,11 @@ import pickle
 import re
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from .cachedir import cache_of
+from .checks.memo import UNUSED_HOURS
 from .forking import WORKERS, forked
 from .part_key import Unfollowable, part_key
 
@@ -51,7 +53,7 @@ def build(parts, *, cache=None, workers=None):
                   "the cache of parts)", file=sys.stderr)
     for name, file in files.items():
         try:
-            results[name] = _read(file.read_bytes())
+            results[name] = _load(file)
         except Exception:  # absent or unreadable: built again
             pass
     todo = {name: function for name, function in parts.items() if name not in results}
@@ -80,8 +82,21 @@ def _run(parts, workers):
     return forked(lambda name: parts[name](), list(parts), workers=workers, what="parts built")
 
 
+def _load(file):
+    """A result from its cache file; a file read keeps its mtime within the hour, so that the
+    others of the same part go by how long no run has read them."""
+    data = file.read_bytes()
+    try:
+        if time.time() - file.stat().st_mtime > 3600:
+            os.utime(file)
+    except OSError:  # a cache that cannot be written is read all the same
+        pass
+    return _read(data)
+
+
 def _store(file, result):
-    """Write the cache file whole or not at all; drop the older ones. Return the
+    """Write the cache file whole or not at all; drop the other versions of the part that no run
+    has read for UNUSED_HOURS (worktrees share the folder: a fresh one is another's). Return the
     result as a later run will read it: a solid fresh from the kernel may not
     have the version that the same solid has from the file."""
     file.parent.mkdir(parents=True, exist_ok=True)
@@ -92,8 +107,11 @@ def _store(file, result):
         temporary.write(data)
     os.replace(temporary.name, file)
     for old in file.parent.glob(f"{file.name.split('.')[0]}.*.pkl"):
-        if old != file:
-            old.unlink(missing_ok=True)
+        try:
+            if old != file and time.time() - old.stat().st_mtime > UNUSED_HOURS * 3600:
+                old.unlink()
+        except FileNotFoundError:  # another run dropped it
+            pass
     return result
 
 

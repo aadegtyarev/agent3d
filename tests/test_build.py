@@ -10,10 +10,12 @@ import pickle
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
 from agent3d.build import build
+from agent3d.checks.memo import UNUSED_HOURS
 from agent3d.part_key import Unfollowable, part_key
 from agent3d.project import open_project
 
@@ -372,10 +374,24 @@ class Cache(unittest.TestCase):
         self.assertNotEqual(second, first)
         self.assertEqual(self.built(), second)
 
-    def test_only_the_newest_file_of_a_part_stays(self):
+    def test_another_version_of_a_part_stays_while_it_is_read_and_goes_unused(self):
         self.built()
+        old, = (self.root / "cache").glob("part.*.pkl")
         self.built(PART.replace("WIDTH = 1", "WIDTH = 5"))
-        self.assertEqual(len(list((self.root / "cache").iterdir())), 1)
+        self.assertEqual(len(list((self.root / "cache").iterdir())), 2)  # both are fresh
+        long_ago = time.time() - (UNUSED_HOURS + 1) * 3600
+        os.utime(old, (long_ago, long_ago))
+        self.built(PART.replace("WIDTH = 1", "WIDTH = 7"))
+        self.assertFalse(old.exists())
+        self.assertEqual(len(list((self.root / "cache").iterdir())), 2)
+
+    def test_a_read_touches_the_file_once_an_hour(self):
+        self.built()
+        file, = (self.root / "cache").glob("part.*.pkl")
+        long_ago = time.time() - 2 * 3600
+        os.utime(file, (long_ago, long_ago))
+        self.built()
+        self.assertGreater(file.stat().st_mtime, long_ago + 3600)
 
     def test_parts_are_built_side_by_side(self):
         module = self.module(PART)

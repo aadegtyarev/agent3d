@@ -16,7 +16,7 @@ import build123d as bd
 from nanocct.BRepBuilderAPI import BRepBuilderAPI_Sewing
 
 from agent3d import cad
-from agent3d.build import _read, _store
+from agent3d.build import _load, _store
 from agent3d.checks import triangles
 from agent3d.part_key import installed_hash
 
@@ -33,7 +33,7 @@ _VARIABLE = re.compile(r"\$[{(](KICAD\d*_3DMODEL_DIR|KISYS3DMOD)[})]/(.+)")
 def cached(file, make):
     """make(), kept in the file."""
     try:
-        return _read(file.read_bytes())
+        return _load(file)
     except Exception:  # absent or unreadable: made again
         pass
     return _store(file, make())
