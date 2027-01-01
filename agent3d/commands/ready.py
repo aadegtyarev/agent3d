@@ -358,7 +358,7 @@ def ready(args):
                                  f"{type(error).__name__}: {error}")
             got, left, ran, lists = [dict(source="model", states=[], severity=BLOCKED, kind="models not built",
                                           what=what, keys=[f"model|{why}|"])], [], [], {key: [] for key in LISTS}
-        if several:  # the journal notes a run of one model; of several it is told of each
+        if several and not forking.ESTIMATING:  # the journal notes a run of one model; of several it is told of each
             journal.note(own, kept := {"findings": got, "not_checked": left, "ran": ran, "accepted": lists["accepted"]})
             checks[name] = kept.get("checks")
             if kept.get("fixed"):  # the time of the first model: the run before this one was the same
@@ -370,6 +370,7 @@ def ready(args):
         skipped += map(named, left)
         for key in LISTS:
             rows[key] += map(named, lists[key])
+    forking.stop_if_estimating()  # every model is kept: jobs 0, and nothing is written
     found = _merged(found)
 
     args.brief = _text
@@ -427,7 +428,8 @@ def _one(args, module):
         answer = None
         skipped.append(f"ways ({refusal.record['reason']})")
     found, left, ran, alone = _over(args, runs, answer, elsewhere=elsewhere)
-    forking.stop_if_estimating()  # everything is kept: no more is counted, and nothing below is written
+    if forking.ESTIMATING:  # all of this model is kept: nothing is written, the next model is counted
+        return found, left, ran, {key: () for key in LISTS} | {"accepted": []}
     skipped += left
     if answer:
         skipped += _unsaid(answer)
