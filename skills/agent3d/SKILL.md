@@ -1,6 +1,6 @@
 ---
 name: agent3d
-description: Checks and builds a 3D model of a product with agent3d, by commands that measure the solids. Use for any work that makes, changes, checks, renders or prints a 3D model of a product, such as build123d, STEP, STL, KiCad board, an enclosure, a robot, a bracket, a case, a 3D print, a part for a printer, an assembly of parts. Answers whether parts fit and go together, collide, can be taken apart or reached with a screwdriver, whether wires have room, tolerances add up, a sensor or camera sees past the housing, a part holds its load, electronics overheat, the thing tips over or survives a fall, or a part will print; also gives pictures, dimensioned drawings, a 3MF for the slicer, a parts list or a MuJoCo model.
+description: Checks and builds a 3D model of a product with agent3d, by commands that measure the solids. Use for any work that makes, changes, checks, renders or prints a 3D model of a product, such as build123d, STEP, STL, KiCad board, an enclosure, a robot, a bracket, a case, a part designed for 3D printing, an assembly of parts. Answers whether parts fit and go together, collide, can be taken apart or reached with a screwdriver, whether wires have room, tolerances add up, a sensor or camera sees past the housing, a part holds its load, electronics overheat, the thing tips over or survives a fall, or a part will print; also gives pictures, dimensioned drawings, a 3MF for the slicer, a parts list or a MuJoCo model.
 ---
 
 # agent3d

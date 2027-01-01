@@ -58,19 +58,29 @@ def beam(length):
 MODELS = {"short": lambda: beam(40), "long": lambda: beam(80)}
 """
 
-# A body from a part function given to build(), one made in load() itself.
+# A body from a part function given to build(), from a dict of one, made in load(), and a screw.
 PIECES = """
 from agent3d import *
 from agent3d import cad
 from agent3d.build import build
+from build123d import Pos
 
 def cap():
     return cad.box(0, 1, 0, 1, 0, 1)
 
+def pair():
+    return {"a": cad.box(5, 6, 0, 1, 0, 1), "b": cad.box(7, 8, 0, 1, 0, 1)}
+
 def load():
-    made = build({"cap": cap})["cap"]
-    parts = (cad.solid("cap", made), cad.solid("plate", cad.box(2, 3, 0, 1, 0, 1)))
-    return Scene("pieces", parts), {"s": State("s", ("cap", "plate"))}, {}
+    made, two = build({"cap": cap, "pair": pair}).values()
+    plate = cad.box(20, 40, 0, 20, 0, 3) - Pos(30, 10, 0) * cad.cylinder(3.4, -1, 4)
+    block = cad.box(20, 40, 0, 20, -12, 0) - Pos(30, 10, 0) * cad.cylinder(2.5, -6, 1)
+    parts = (cad.solid("cap", made), cad.solid("plate", plate), cad.solid("block", block),
+             cad.solid("a", two["a"]), cad.solid("b", two["b"]))
+    screws = (Screw("s1", thread_mm=3, length_mm=8, head_mm=(5.5, 2), at=(30, 10, 3), axis="-Z",
+                    through={"plate": 3}, into="block", tool_mm=(6, 60), state="s"),)
+    return (Scene("pieces", parts, screws=screws),
+            {"s": State("s", tuple(part.id for part in parts))}, {})
 """
 
 
@@ -394,15 +404,28 @@ class ApartIn(_Project):
         self.assertIn("lift: in robot", self.refused("robot"))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class WhereBuilt(_Project):
     source = PIECES
 
     def test_list_says_which_function_built_each_body(self):
-        code, out = self.run_command(command="list")
-        self.assertEqual(code, 0)
+        code, out = self.run_command("--json", command="list")
         self.assertRegex(out["built_in"]["cap"], r"^model3d\.py:cap:\d+$")
         self.assertRegex(out["built_in"]["plate"], r"^model3d\.py:load:\d+$")
+        self.assertRegex(out["built_in"]["a"], r"^model3d\.py:pair:\d+$")
+        self.assertNotIn("s1", out["built_in"])  # a screw is the tool's
+
+    def test_the_text_names_only_the_bodies_asked_for(self):
+        done = subprocess.run(
+            [sys.executable, "-B", "-m", "agent3d.cli", "list", "--text", "--project", str(self.folder),
+             "--body", "cap"], capture_output=True, text=True, cwd=ROOT, timeout=300)
+        self.assertRegex(done.stdout, r"cap: model3d\.py:cap:\d+")
+        self.assertNotIn("plate: model3d", done.stdout)
+        plain = subprocess.run([sys.executable, "-B", "-m", "agent3d.cli", "list", "--text", "--project",
+                                str(self.folder)], capture_output=True, text=True, cwd=ROOT, timeout=300)
+        self.assertNotIn("built_in", plain.stdout)
+
+
+
+if __name__ == "__main__":
+    unittest.main()
+

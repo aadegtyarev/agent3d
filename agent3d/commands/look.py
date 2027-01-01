@@ -6,7 +6,7 @@ import re
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
-from agent3d import fastening, journal, project
+from agent3d import cad, fastening, journal, project
 from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.checks import runner
 from agent3d.checks.engine import what_is_wrong
@@ -37,20 +37,22 @@ def listing(args):
     return {**project.head(args, scene), **({"models": models} if models else {}),
             "states": {name: sorted(state.installed) for name, state in states.items()},
             "bodies": [part.id for part in scene.instances],
-            "built_in": _built_in(scene, args.project),
+            "built_in": _built_in(scene, args),
             "requests": sorted(requests), **declared, "cases": _cases(scene)}
 
 
-def _built_in(scene, where):
-    """{body: "file:function:line"} of the function that built it, the file from the project."""
-    root = Path(where).resolve()
+def _built_in(scene, args):
+    """{body: "file:function:line"} of the function that built it, for the bodies built in the
+    project's folder; the text form gives only the bodies of --body."""
+    root = Path(args.project).resolve()
     root = root if root.is_dir() else root.parent
+    ids = [part.id for part in scene.instances]
+    named = ids if args.json else select(ids, args.body, "body", commas=True) if args.body else []
     found = {}
     for part in scene.instances:
-        if part.built_in:
-            file, *rest = part.built_in.split(":")
-            found[part.id] = ":".join([str(Path(file).relative_to(root)) if
-                                       Path(file).is_relative_to(root) else file, *rest])
+        file, *rest = cad.MADE_BY.get(id(part.shape), (None, ""))[1].split(":")
+        if part.id in named and Path(file).is_relative_to(root):
+            found[part.id] = ":".join([str(Path(file).relative_to(root)), *rest])
     return found
 
 

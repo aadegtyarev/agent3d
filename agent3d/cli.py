@@ -64,7 +64,7 @@ COMMANDS = {
             ("task", "--state"), "cassette",
             ("--state with_stop", "--state with_stop narrow --help", "--state with_stop narrow 2")),
     "list": (look.listing, "what the project holds: models, states, bodies, requests, cases",
-             (), "cassette", ("", "--params '{\"tab_mm\": 8}'")),
+             ("--body",), "cassette", ("", "--params '{\"tab_mm\": 8}'", "--body tab")),
     "picture": (look.picture, "draw a PNG of the model, a section or a found problem",
                 ("--state", "--body", "--hide", "--out", "--from", "--cut", "--problem", "--sheet",
                  "--fields", "--case", "--sight", "--assembly", "--draft"),

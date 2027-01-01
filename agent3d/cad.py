@@ -159,21 +159,23 @@ def _enclosing(id, shape):
 
 def solid(id, shape, body=None):
     """The instance of a solid: its bounds and its version come from the shape."""
+    _note(shape, sys._getframe(1))
     return Instance(id, bounds_of(_enclosing(id, shape)), shape, body=body,
-                    geometry=version_of(shape), built_in=_built_in(shape))
+                    geometry=version_of(shape))
 
 
-def _built_in(shape):
-    """"file:function:line" of the part function that gave the shape (see build), else of the
-    function that called solid."""
-    # not imported here: a project that never imported build is told to (project._advise_build)
-    if made := getattr(sys.modules.get("agent3d.build"), "MADE_BY", {}).get(id(shape)):
-        return made[1]
-    frame = sys._getframe(2)
-    while frame.f_globals.get("__name__", "").startswith("agent3d."):  # a helper of the tool
+MADE_BY = {}
+"""id(shape) -> (shape, "file:function:line"): the part function that gave the shape (build
+notes it first), else the function that called solid. For `list` only, never in the scene; the
+shape is held so that its id stays its own."""
+
+
+def _note(shape, frame):
+    while frame and frame.f_globals.get("__name__", "").startswith("agent3d."):  # the tool's own
         frame = frame.f_back
-    code = frame.f_code
-    return f"{code.co_filename}:{code.co_name}:{code.co_firstlineno}"
+    if frame and id(shape) not in MADE_BY:
+        code = frame.f_code
+        MADE_BY[id(shape)] = shape, f"{code.co_filename}:{code.co_name}:{code.co_firstlineno}"
 
 
 def reshaped(instance, shape):

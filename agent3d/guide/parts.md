@@ -4,6 +4,8 @@
 
 ## The cache of parts
 
+`build()` called from a module of a sub-folder keeps its pieces in the `.cache/` beside the nearest `model3d.py` above it (not beyond the folder with `.git` or `pyproject.toml`), so a package by node shares one cache.
+
 `build({name: function})` builds parts in parallel and takes the unchanged ones from `.cache/` next to `model3d.py`. A part is rebuilt when something its function depends on changes: code, constants, other functions and modules of the project, installed packages and the sources of the agent3d modules the part reaches (`cad`, …, and `build`) with what they import: an update of a command, the screen or the guide does not rebuild it, an update of `cad` does.
 
 A part is built every time if it uses:
