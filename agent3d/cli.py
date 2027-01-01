@@ -80,7 +80,7 @@ COMMANDS = {
               ("--sight", "--state"), "rounded", ("", "--sight eye --json")),
     "stack": (moves.stack, "do the deviations of the parts add up to a jam or a rattle",
               ("--chain", "--state"), "warm-box", ("", "--chain 'cell*' --json")),
-    "disassemble": (moves.disassemble, "how the bodies of a state come apart by straight moves (the search that ready does: heavy)",
+    "disassemble": (moves.disassemble, "how the bodies of a state come apart by straight moves (the search that ready does: heavy; --body: only the named, and what comes off before them)",
                     ("--state", "--body"), "cassette",
                     ("--state with_stop", "--state with_stop --body tab", "--state with_stop --json")),
     "rest": (moves.rest, "how the bodies of a state lie on a floor and where they roll to",
