@@ -58,7 +58,20 @@ def build(parts, *, cache=None, workers=None):
         results[name] = result
         if name in files:
             results[name] = _store(files[name], result)
+    for name, function in parts.items():
+        _made_by(results[name], function)
     return {name: results[name] for name in parts}
+
+
+MADE_BY = {}
+"""id(result) -> (result, "file:function:line" of the part function): read by cad.solid,
+so that `list` says where a body was built; the result is held so its id stays its own."""
+
+
+def _made_by(result, function):
+    code = getattr(function, "__code__", None)
+    if code is not None:
+        MADE_BY[id(result)] = (result, f"{code.co_filename}:{code.co_name}:{code.co_firstlineno}")
 
 
 def _stem(name):

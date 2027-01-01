@@ -78,12 +78,4 @@ def screw():
 
 ## A large model: a package by node
 
-A model file of more than about 500 lines costs every edit: the agent reads it whole to change one place. Split it by node:
-
-- `layout.py`: the shared sizes and the places where the nodes meet;
-- one module per node (shell, face, wheel, air, electronics, wires, screws), each importing only `layout.py` and what it builds on;
-- `assembly.py`: joins the nodes into bodies; `model3d.py` only imports and declares.
-
-An edit then reads `layout.py` and one module. On a 140-body robot, 2734 lines became 13 modules of 50 to 540 lines, about 450 lines read per edit. A sub-agent gets one node and its module, so its brief is short and two sub-agents do not edit one file. Move the code first, unchanged, in a commit of its own, so that no edit hides in the move.
-
-**Keep a piece that does not depend on the rest** (screws, wires, treads, a bought part) through `build()` inside the node: `build({"screws": screws})["screws"]`. An edit of another node then does not draw it again. `build()` called from a module of a sub-folder keeps its pieces in the `.cache/` beside the nearest `model3d.py` above it (not beyond the folder with `.git` or `pyproject.toml`). On that robot a whole draw took 35 s: 22 s in the functions of the nodes, 13 s in the boolean operations that join them. A kept piece saves its share of the 22 s on every edit elsewhere; the joining is drawn on every edit.
+See [editing.md](editing.md#layout); `build()` keeps a piece in the node: [the cache of parts](#the-cache-of-parts).

@@ -4,6 +4,7 @@ bounds, volume and version, and edits of a solid.
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import math
+import sys
 from dataclasses import replace
 from hashlib import sha256
 
@@ -13,6 +14,7 @@ from nanocct.GProp import GProp_GProps
 from nanocct.gp import gp_Trsf
 
 from . import wires
+from .build import MADE_BY
 from .boxes import along, grown_box, is_number
 from .operation import is_axis
 from .scene import Body, Instance, Wire
@@ -158,7 +160,20 @@ def _enclosing(id, shape):
 
 def solid(id, shape, body=None):
     """The instance of a solid: its bounds and its version come from the shape."""
-    return Instance(id, bounds_of(_enclosing(id, shape)), shape, body=body, geometry=version_of(shape))
+    return Instance(id, bounds_of(_enclosing(id, shape)), shape, body=body,
+                    geometry=version_of(shape), built_in=_built_in(shape))
+
+
+def _built_in(shape):
+    """"file:function:line" of the part function that gave the shape (see build), else of the
+    function that called solid."""
+    if made := MADE_BY.get(id(shape)):
+        return made[1]
+    frame = sys._getframe(2)
+    while frame.f_globals.get("__name__", "").startswith("agent3d."):  # a helper of the tool
+        frame = frame.f_back
+    code = frame.f_code
+    return f"{code.co_filename}:{code.co_name}:{code.co_firstlineno}"
 
 
 def reshaped(instance, shape):

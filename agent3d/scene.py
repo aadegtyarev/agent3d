@@ -291,6 +291,8 @@ class Instance:
     """the version of the solid (see cad.version); a box needs none"""
     wire: Wire = None
     """set by cad.wire"""
+    built_in: str = field(default=None, repr=False, compare=False)
+    """where the body was built, "file:function:line", for `list`"""
 
 
 @dataclass(frozen=True)

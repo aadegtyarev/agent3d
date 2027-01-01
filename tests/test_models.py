@@ -58,6 +58,21 @@ def beam(length):
 MODELS = {"short": lambda: beam(40), "long": lambda: beam(80)}
 """
 
+# A body from a part function given to build(), one made in load() itself.
+PIECES = """
+from agent3d import *
+from agent3d import cad
+from agent3d.build import build
+
+def cap():
+    return cad.box(0, 1, 0, 1, 0, 1)
+
+def load():
+    made = build({"cap": cap})["cap"]
+    parts = (cad.solid("cap", made), cad.solid("plate", cad.box(2, 3, 0, 1, 0, 1)))
+    return Scene("pieces", parts), {"s": State("s", ("cap", "plate"))}, {}
+"""
+
 
 class _Project(unittest.TestCase):
     source = None
@@ -381,3 +396,13 @@ class ApartIn(_Project):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WhereBuilt(_Project):
+    source = PIECES
+
+    def test_list_says_which_function_built_each_body(self):
+        code, out = self.run_command(command="list")
+        self.assertEqual(code, 0)
+        self.assertRegex(out["built_in"]["cap"], r"^model3d\.py:cap:\d+$")
+        self.assertRegex(out["built_in"]["plate"], r"^model3d\.py:load:\d+$")

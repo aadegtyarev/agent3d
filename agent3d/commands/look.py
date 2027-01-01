@@ -37,7 +37,21 @@ def listing(args):
     return {**project.head(args, scene), **({"models": models} if models else {}),
             "states": {name: sorted(state.installed) for name, state in states.items()},
             "bodies": [part.id for part in scene.instances],
+            "built_in": _built_in(scene, args.project),
             "requests": sorted(requests), **declared, "cases": _cases(scene)}
+
+
+def _built_in(scene, where):
+    """{body: "file:function:line"} of the function that built it, the file from the project."""
+    root = Path(where).resolve()
+    root = root if root.is_dir() else root.parent
+    found = {}
+    for part in scene.instances:
+        if part.built_in:
+            file, *rest = part.built_in.split(":")
+            found[part.id] = ":".join([str(Path(file).relative_to(root)) if
+                                       Path(file).is_relative_to(root) else file, *rest])
+    return found
 
 
 def _cases(scene):
