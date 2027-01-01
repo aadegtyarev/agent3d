@@ -93,7 +93,7 @@ class Pairs(unittest.TestCase):
         self.write(extra={"state": "elsewhere"})
         out = self.command("ready")[1]
         self.assertEqual([row for row in out["findings"] if row["source"] == "tally"], [])
-        self.assertEqual(self.asked(), ["c-d"], "the pair a / b is not asked in the state s")
+        self.assertEqual(self.asked(), [], "c / d is kept and a / b is not asked in the state s")
 
     def test_a_failing_plugin_is_one_line_per_pair_and_is_called_again(self):
         self.write(BROKEN)
