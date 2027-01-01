@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from pathlib import Path
 
-from agent3d import build, cad, project, recording
+from agent3d import cad, project, recording
 from agent3d.checks import variants
 from agent3d.common import select
 
@@ -50,6 +50,7 @@ def origin(args):
     from STEP or a mesh, a BuildPart builder."""
     root = Path(args.project).resolve()
     root = root if root.is_dir() else root.parent
+    from agent3d import build  # not earlier: a project that did not import it is told to (project.py)
     args.brief = _text
     build.REBUILD.clear()
     module = project.open_project(args.project)

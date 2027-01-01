@@ -61,7 +61,7 @@ class Check(unittest.TestCase):
         self.assertEqual(set(seen), set(SAME), sorted(seen))
         for source, row in seen.items():
             with self.subTest(source):
-                command = shlex.split(row["check"])
+                command = shlex.split(row["check"].split("; agent3d origin")[0])  # a finding with a point also has its `origin`
                 self.assertEqual(command[0], "agent3d")
                 if source in ("held", "snaps"):  # the bodies of the line, not the whole state
                     self.assertIn(WORDS[source], command[command.index("--body") + 1:], row["check"])
