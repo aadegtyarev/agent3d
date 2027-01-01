@@ -86,7 +86,7 @@ class _World:
             return False
         tried = self.units(left)
         tried.remove(max(tried, key=self.paths.size))
-        new = self.paths.shifted(tried, left)
+        new = self.paths.shifted([one for one in tried if one in self.asked], left)
         self.follow(new)
         return any(not self.holds(group, name, left, solved, True) for group, name in new)
 
