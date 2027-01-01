@@ -161,6 +161,7 @@ uv run agent3d ready                     # once all the edits are done: everythi
 | 1 | no such model, request, state, body or variant |
 | 2 | an error in the command or in `model3d.py`, or a library did not load (usually an unsupported platform); the reason is in `reason`. `strength` over [all models](guide/model3d.md#several-models): at least one is in `failed` |
 | 3 | `ready`: something found; [challenge](guide/challenge.md): `verdict` is `not_confirmed` or `nothing_challenged` |
+| 2, `status: stuck` | one item (a pair, a path, a part) did not finish in 10 minutes: its worker was killed, `reason` names it; the rest is answered and kept, so a new run computes only it. Most often a face thinner than 0.05 mm left where a cut met an old edge. A process silent for 30 minutes ends with where it stood (exit 1). No run of agent3d waits without an end |
 | 130, 143, 129 | stopped by Ctrl-C, SIGTERM or SIGHUP: `reason` says what it was doing; what was done is kept. A run killed without a word (out of memory, SIGKILL) is named by the next heavy run on its stderr, with its last step |
 
 **The answer is wrong, a rule is in the way or a run is too slow:** do not work around it in `model3d.py`; collect the data and report it, an issue or a pull request, as [feedback](guide/feedback.md) says.

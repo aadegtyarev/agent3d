@@ -31,6 +31,7 @@ dependencies = [
   # The search for the way of a wire on a grid, `route` (GPL-3.0-or-later).
   "dijkstra3d>=1.15",
   "sexpdata>=1.0",
+  "pebble>=5.2.3",
 ]
 
 [dependency-groups]

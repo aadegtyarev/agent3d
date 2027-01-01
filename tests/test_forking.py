@@ -193,6 +193,53 @@ raise SystemExit(answer.run_command(command, None, readable=True))
 """
 
 
+class NeverHangs(unittest.TestCase):
+    def test_an_item_past_its_time_is_killed_and_named_and_the_rest_is_answered(self):
+        run = subprocess.run([sys.executable, "-c", SPINNING], capture_output=True, text=True, timeout=120)
+        said = run.stdout + run.stderr  # a refusal goes where the command's errors go
+        self.assertEqual(run.returncode, 2, said)
+        self.assertIn("status: stuck", said)
+        self.assertIn("spins: b did not finish in 2 s", said)
+        self.assertIn("done ['a', 'c']", said)
+
+    def test_a_process_silent_past_its_watch_prints_where_it_stood_and_ends(self):
+        run = subprocess.run([sys.executable, "-c", SILENT], capture_output=True, text=True, timeout=120)
+        self.assertEqual(run.returncode, 1)
+        self.assertIn("Timeout", run.stderr)
+        self.assertIn("silent", run.stderr)  # the function it stood in
+
+
+SPINNING = """
+import signal, sys
+from agent3d import answer, forking
+forking.LOCK, forking.ITEM_S = False, 2
+
+def spin(name):
+    signal.signal(signal.SIGTERM, lambda *_: None)  # as deaf as the kernel in a loop of its own
+    while name == "b":
+        pass
+    return name
+
+def command(args):
+    try:
+        return forking.forked(spin, ["a", "b", "c"], workers=3, what="spins")
+    except forking.Stuck as stuck:
+        print("done", sorted(stuck.done), file=sys.stderr)
+        raise
+raise SystemExit(answer.run_command(command, None, readable=True))
+"""
+
+SILENT = """
+import time
+from agent3d import answer, forking
+forking.WATCH_S = 2
+
+def silent(args):
+    time.sleep(60)
+raise SystemExit(answer.run_command(silent, None, readable=True))
+"""
+
+
 class Report(unittest.TestCase):
     def test_a_running_command_says_where_it_is_on_sigusr1(self):
         run = subprocess.run([sys.executable, "-c", WHERE], capture_output=True, text=True, timeout=60)

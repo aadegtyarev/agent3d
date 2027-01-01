@@ -18,7 +18,8 @@ from contextlib import suppress
 from functools import partial
 from pathlib import Path
 
-from . import render
+from . import forking, render
+from .forking import Stuck
 
 _PACKAGE = str(Path(__file__).parent) + os.sep
 _NOT_OF_PROJECT = (_PACKAGE, sys.prefix, sys.base_prefix, "<frozen")
@@ -144,9 +145,11 @@ def run_command(command, args, *, readable):
         signal.signal(number, partial(_stop, main=os.getpid()))
     with suppress(ValueError, OSError, AttributeError):  # kill -USR1 PID: where a long run is now
         faulthandler.register(signal.SIGUSR1, file=sys.__stderr__)
+    forking.watch(True)
     try:
         return _answered(command, args, readable)
     finally:
+        forking.watch(False)
         for number, handler in handlers.items():
             signal.signal(number, handler)
 
@@ -159,6 +162,9 @@ def _answered(command, args, readable):
     except Refusal as refusal:
         emit(refusal.record, readable=readable, refused=True)
         return refusal.code
+    except Stuck as error:  # what it could not do, not where in agent3d it waited
+        emit(dict(status="stuck", reason=str(error)), readable=readable, refused=True)
+        return BAD_REQUEST
     except ImportError as error:
         trace(error)
         emit(unloadable(error).record, readable=readable, refused=True)
