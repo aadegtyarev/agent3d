@@ -81,6 +81,8 @@ def findings(command, answer):
         return ({(r["pair"], r["status"]) for r in problems}
                 | {(r["pair"], "floating") for r in problems if "neither fixed" in (r["reason"] or "")}
                 | {(r["case"], "no_joint") for r in answer.get("no_joint", [])})
+    if command == "origin":  # no line of the project is named: the point is not on a face
+        return {("unknown",)} if answer["unknown"] else set()
     if command == "printing":
         return {(r["body"], r["kind"]) for r in problems if r["kind"] != "small_overhangs"}
     if command == "ready_check":  # the line and the command that checks its fix

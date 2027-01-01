@@ -170,10 +170,10 @@ def _twice(build):
         return build()
 
 
-def built(module, model=None):
+def built(module, model=None, params=None):
     """(scene, states) as the project draws them, without the checks of read()."""
     with redirect_stdout(sys.stderr):
-        scene, states, _ = _twice(_builder(module, None, model))
+        scene, states, _ = _twice(_builder(module, params, model))
     return scene, states
 
 

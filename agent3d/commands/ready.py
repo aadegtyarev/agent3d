@@ -171,11 +171,18 @@ def _taken(model, body, kind, value, text, keys):
     return line
 
 
+def _and_origin(here, check, body, at):
+    """The check of a finding that gives a point, and the command that names the line which made
+    the face there."""
+    return f"{check}; {here('origin', body, *(f'{v:g}' for v in at), state=None)}"
+
+
 def _thin(model, here, only=None):
     """Thin walls of the bodies that are made here, a bought one has its own."""
     made = lambda name: getattr(model.bodies[name].body, "made", None) != "bought"
     return [(_taken(model, row["body"], "thin", row["mm"], f"wall {row['mm']} mm{{}} over {row['area_mm2']} mm2 at "
-                    f"{', '.join(f'{v:g}' for v in row['at'])}", [row["body"]]), here("thin", row["body"]))
+                    f"{', '.join(f'{v:g}' for v in row['at'])}", [row["body"]]),
+             _and_origin(here, here("thin", row["body"]), row["body"], row["at"]))
             for row in (ask.thin(model) if only is None else
                         [row for name in sorted(only) if made(name) for row in ask.thin(model, name)])
             if made(row["body"])]
@@ -295,8 +302,13 @@ def _printing(args, here, model, only=None, elsewhere=()):
                     + (f" x{row['count']}" if row["count"] > 1 else "")
                     + (f" at {', '.join(f'{v:g}' for v in row['at'])}" if row.get("at") else "")
                     + _down(*down.get(row["body"], (None, None))), [f"{row['body']} {row['kind']}"]),
-             here("printing", state=args.state, options=(("--body", row["body"]),)))
+             _printing_check(here, args, row))
             for row in answer["problems"] if row["kind"] not in ("small_overhangs", "thin_wall")]
+
+
+def _printing_check(here, args, row):
+    check = here("printing", state=args.state, options=(("--body", row["body"]),))
+    return _and_origin(here, check, row["body"], row["at"]) if row.get("at") else check
 
 
 def _down(side, chosen):

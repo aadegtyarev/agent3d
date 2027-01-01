@@ -115,6 +115,8 @@ OPTIONS = {
                                                    "thickness (thin, default 0.8) to answer for"),
     "the_body": dict(metavar="BODY", help="a body ID"),
     "any_body": dict(nargs="?", metavar="BODY", help="a body ID; left out: all"),
+    "xyz": dict(nargs=3, type=float, metavar=("X", "Y", "Z"),
+                help="the point, in the coordinates of the scene (a finding gives it)"),
     "plane": dict(metavar="PLANE", help="the cut, like Y=75"),
     "task": dict(nargs=argparse.REMAINDER, metavar="NAME [ARG]",
                  help="a plugin and its arguments (all that follows is its); left out: list them"),

@@ -553,6 +553,13 @@ def spun_block(spin):
                                             tilt_deg=20, spin_rad_s=spin))
 
 
+def drilled(x):
+    """A plate with a hole of radius 2 at x; `origin plate 22 10 5` asks for the face of a hole at
+    x = 20, which is a wall at 22, and of one at x = 26 it is air 4 mm from the wall."""
+    plate = cad.box(0, 40, 0, 20, 0, 10) - cad.drill((x, 10, -1), (x, 10, 11), 4)
+    return product([solid("plate", plate)])
+
+
 CASES = [
     Case("wheel_across_its_axle", "drop", wheel_across_its_axle, "radial", "axis", ("short",)),
     Case("cap_behind_the_spring", "drop", cap_behind_a_spring, True, False, ("short",)),
@@ -646,4 +653,6 @@ CASES = [
          ("push/beam", "floating")),
     Case("robot_head_more_walls", "rest", filled_head, 1, 10, ("tips",)),
     Case("slope_near_45", "printing", slope, 46, 49, ("part", "overhang")),
+    Case("point_off_the_face", "origin", drilled, 20, 26, ("unknown",),
+         args=("plate", "22", "10", "5")),
 ]
