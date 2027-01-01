@@ -5,7 +5,7 @@ description: Checks and builds a 3D model of a product with agent3d, by commands
 
 agent3d is a command-line tool that measures the solids of a product described in `model3d.py`: short questions in seconds (do these parts overlap, does the screw reach its hole, is this wall thin) and one gate before printing. Ask it instead of writing a script for every question: it is quicker, and it says what it does not prove.
 
-## Rules (mandatory; copy them into every brief for a sub-agent; `uv run agent3d rules --write` keeps them in the project's AGENTS.md)
+## Rules (mandatory; they stand in the project's agent file: run `uv run agent3d rules --write` when it lacks them or `quick` says they are older; copy them into every brief for a sub-agent)
 1. Load the agent3d skill before the first edit of the model; the model lives in `model3d.py` and its modules, and your own scripts read it with `agent3d.load()`.
 2. After each edit run `uv run agent3d quick`; check a fix with the command its line ends with. Never run `ready` to see whether a fix worked.
 3. Run `uv run agent3d ready` once when the edits of a series are done, by whoever ends the series (a sub-agent only when its brief says so), and once more after its lines are fixed.
