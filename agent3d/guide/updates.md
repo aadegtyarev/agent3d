@@ -7,6 +7,7 @@
 ## Unreleased
 
 - Rule 8 and [feedback](feedback.md): how to investigate a wrong answer, a missing question or a slow run, what a report holds and how to send an issue or a pull request. `kill -USR1 PID` makes a running agent3d write where it is now to its stderr; a failure with no line of the project says it came from inside the tool.
+- When the person writes, the plugin's hook tells the agent how the heavy agent3d run of the machine goes (how long, at what step) or that it was killed, so the agent answers from that, not a guess.
 - No run hangs: an item (a pair, a path, a part) that does not finish in 10 minutes is killed and named in `status: stuck`, the rest is answered and kept; a process silent for 30 minutes ends with where it stood ([exit codes](../project-guide.md#reading-an-answer)).
 - A run stopped by Ctrl-C, SIGTERM or SIGHUP answers what it was doing (exit 128 + the signal), and the next heavy run names one that was killed without a word, with its last step ([exit codes](../project-guide.md#reading-an-answer)).
 
