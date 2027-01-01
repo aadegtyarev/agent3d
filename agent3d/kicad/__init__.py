@@ -20,6 +20,7 @@ import build123d as bd
 
 from agent3d import cad
 from agent3d.build import _stem
+from agent3d.cachedir import cache_of
 from agent3d.part_key import installed_hash
 from agent3d.scene import Body, Pair
 
@@ -378,7 +379,7 @@ def read_board(name, board, *, models=(), library=False, at=None, own=(), large=
     into the board, unplated ones always.
     """
     caller = Path(sys._getframe(1).f_code.co_filename).resolve().parent
-    path, cache = caller / board, caller / ".cache"
+    path, cache = caller / board, cache_of(caller)
     finder = Finder(path.parent, folders(models, caller), caller, library)
     tree, digest = read_tree(path, name, cache)
     heights, bodies = dict(heights or {}), dict(bodies or {})
