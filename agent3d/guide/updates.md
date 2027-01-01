@@ -4,6 +4,10 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
+## Unreleased
+
+- `printing`, and so `ready` and `export 3mf`, keep what they judge of each printed part (`.cache/meets.sqlite`): a repeat with nothing changed judges no part, an edit of one body judges only it ([ready](ready.md#what-is-remembered)).
+
 ## 0.3.1 (01.01.2027)
 
 - `quick` keeps its answers of the ways and wires (`.cache/ready.MODEL.quick.json`) and asks what bodies meet through the kept store: the next `quick` computes only what the new edit touched, not everything changed since `ready` again. After an update of agent3d its summary says so.

@@ -1,4 +1,4 @@
-"""The answers of the pure functions of probe.py, kept between runs in a file.
+"""The answers of the pure functions of probe.py and of printing/analysis.py, kept between runs in a file.
 
 While a store is open (runner.py: a `ready`, never a `challenge`) a function
 under `@kept` asks the file first. Its key is the code the checks run (part_key.checks_hash), the version of the shape and the bounds of every body, and every other
