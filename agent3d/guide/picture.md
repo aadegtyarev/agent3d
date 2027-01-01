@@ -108,7 +108,7 @@ A row over the two panel buttons shows a group of bodies in one tap. A button th
 | **Electronics** | only the electronics |
 
 - **Housing** is every `printed` and `machined` body.
-- **Electronics** is what `Body(electronics=True)` says; without that field: the wires of [`cad.wire`](wires.md) and, of the bodies not printed or machined, those of a [KiCad board](kicad.md), of `material="pcb_fr4"` and those with `power_w` above 0. So a part that takes no power or has none given (a camera, a connector, a button) needs `electronics=True`, and a heater that is not electronics `electronics=False`. The page says how many `bought` bodies it leaves out without being told what they are; `electronics=False` on screws and bearings takes them out of that count. Nothing is guessed from names.
+- **Electronics** is what `Body(electronics=True)` says; without that field: the wires of [`cad.wire`](wires.md) and, of the bodies not printed or machined, those of a [KiCad board](kicad.md), of `material="pcb_fr4"` and those with `power_w` above 0. So a part that takes no power or has none given (a camera, a connector, a button) needs `electronics=True`, and a heater that is not electronics `electronics=False`. The housing stays in the view, see-through. The page says how many `bought` bodies it leaves out without being told what they are, and to mark them with `electronics=True`; `electronics=False` on screws and bearings takes them out of that count. Nothing is guessed from names.
 
 The buttons set the eyes of the list, so taking apart never brings a hidden body back. Marks of findings stay.
 

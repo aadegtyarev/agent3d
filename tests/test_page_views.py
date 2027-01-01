@@ -70,9 +70,11 @@ class Views(unittest.TestCase):
             shim=Body(electronics=False, power_w=1, **BOUGHT),
             tank=Body("petg", "printed", power_w=5), clip=Body("petg", "printed", electronics=True),
             room=None)])["Electronics"]
-        self.assertEqual(found["off"], ["bearing", "nut", "room", "shim", "tank"])
+        self.assertEqual(found["off"], ["bearing", "nut", "room", "shim"])
+        self.assertEqual(found["ghost"], ["tank"])  # the housing stays, see-through
         # the nut and the bearing: nothing says what they are
-        self.assertEqual(found["note"], "Not shown, unmarked bought bodies: 2")
+        self.assertTrue(found["note"].startswith("Not shown, unmarked bought bodies: 2."))
+        self.assertIn("Body(electronics=True)", found["note"])
 
     def test_the_mark_is_no_part_of_a_version(self):
         marked = Body(electronics=True, **BOUGHT)

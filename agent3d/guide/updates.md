@@ -14,6 +14,8 @@
 
 - The findings of the `view` page are one line per body (count, worst result) instead of one per finding; the bodies with a finding are tinted red (`blocked`) or amber on the model, and a tap on a line flies to the body and opens its findings: [picture](picture.md#view-in-3d).
 
+- The Electronics view of the `view` page keeps the housing see-through instead of hiding it, and its note says to mark unmarked bought bodies with `Body(electronics=True)`.
+
 ## 0.4.0 (01.01.2027): rules for agents in `AGENTS.md` and a hook of the plugin, a finding of one body accepted, `disassemble --body`, worktrees share the cache, `printing` and `thin` kept
 
 - **Run `uv run agent3d rules --write` once.** The rules for agents are one text now, kept in the project's `AGENTS.md` between markers with the version; `quick` and `ready` say when it is missing or older. Replace a block copied by hand earlier. The skill opens with the same rules, and a sub-agent started in a project with `model3d.py` is told to load the skill.
