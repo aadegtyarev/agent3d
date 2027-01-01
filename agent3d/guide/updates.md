@@ -4,6 +4,10 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
+## Unreleased
+
+- **Run `uv run agent3d rules --write` once.** The rules for agents are one text now, kept in the project's `AGENTS.md` between markers with the version; `quick` and `ready` say when it is missing or older. Replace a block copied by hand earlier. The skill opens with the same rules, and a sub-agent started in a project with `model3d.py` is told to load the skill.
+
 ## 0.3.1 (01.01.2027)
 
 - `quick` keeps its answers of the ways and wires (`.cache/ready.MODEL.quick.json`) and asks what bodies meet through the kept store: the next `quick` computes only what the new edit touched, not everything changed since `ready` again. After an update of agent3d its summary says so.

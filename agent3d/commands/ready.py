@@ -15,7 +15,7 @@ from agent3d import ask, fastening, journal, project, render, report
 from agent3d.answer import NOT_FOUND, Refusal, trace
 from agent3d.checks.engine import AT_RISK, BLOCKED, SHOWN_MM, accepted_pairs
 from agent3d.common import build, command_line, one_model
-from agent3d.commands import brief as lines_of, printing, requests as asked
+from agent3d.commands import brief as lines_of, printing, requests as asked, rules
 from agent3d.commands.brief import said
 from agent3d.commands.ask import _answer, _load
 
@@ -375,7 +375,8 @@ def ready(args):
     summary = _summary(found, rows)
     return {"summary": summary, "findings": found, "not_checked": list(dict.fromkeys(skipped)), **rows,
             **({"checks": checks} if any(checks.values()) else {}),
-            **({"fixed": fixed} if fixed else {}), **({} if several else {"ran": ran})}, FOUND if found else 0
+            **({"fixed": fixed} if fixed else {}), **({} if several else {"ran": ran}),
+            **({"rules": stale} if (stale := rules.stale(args.project)) else {})}, FOUND if found else 0
 
 
 def _over(args, runs, answer, only=None, printed=None, elsewhere=()):
@@ -483,7 +484,7 @@ def _text(record):
         lines += [f"fixed since the last run ({record['fixed']['since']}):", *record["fixed"]["findings"]]
     run = (record.get("checks") or {}).get("run")
     left = [*record["not_checked"], *([f"not run: {run}"] if run else [])]
-    return "\n".join(lines + ([f"not checked: {', '.join(left)}"] if left else []))
+    return "\n".join(lines + ([f"not checked: {', '.join(left)}"] if left else []) + ([record["rules"]] if record.get("rules") else []))
 
 
 def _line(row):

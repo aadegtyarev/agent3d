@@ -8,7 +8,7 @@ import sys
 
 from agent3d import journal, project
 from agent3d.answer import BAD_REQUEST, PLATFORM, Refusal, emit, run_command
-from agent3d.commands import ask, challenge, export, look, moves, printing, ps, quick, ready, route, slicing
+from agent3d.commands import ask, challenge, export, look, moves, printing, ps, quick, ready, route, rules, slicing
 from agent3d.options import GONE_COMMANDS, add, add_common, former
 from agent3d.strength import cli as strength
 
@@ -18,7 +18,7 @@ GROUPS = {"Quick, seconds (ask after each edit)": ("quick", "overlaps", "thin", 
           "Heavy, minutes to an hour on a large model (once all the edits are done; also `export mujoco`)": (
               "ready", "challenge", "disassemble", "strength", "drop", "heat"),
           "Look": ("picture", "view", "board"),
-          "Other": ("init", "sight", "stack", "rest", "run", "route", "drawings", "parts", "slice", "export", "ps")}
+          "Other": ("init", "sight", "stack", "rest", "run", "route", "drawings", "parts", "slice", "export", "ps", "rules")}
 EXITS = "Exit codes: 0 answered, 1 no such name in the project, 2 invalid command or project"
 
 # name: (function, what for, the options of its own, an example project, examples)
@@ -28,6 +28,8 @@ COMMANDS = {
     "quick": (quick.quick, "the quick questions of what changed since the last ready: overlaps, thin, "
                            "screws, printing, wires, ways; says what it leaves for ready",
               ("--state",), "cassette", ("", "--state with_stop")),
+    "rules": (rules.rules, "the rules for every agent working on the model; --write puts them into the "
+                           "project's AGENTS.md", ("--write",), "cassette", ("",)),
     "ps": (ps.ps, "the heavy runs on this machine: pid, project, model, command, since, progress, memory",
            (), "cassette", ("",)),
     "overlaps": (ask.overlaps, "which bodies overlap where they stand, and what fixes it",

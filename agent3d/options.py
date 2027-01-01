@@ -103,6 +103,7 @@ OPTIONS = {
     "sweepers": dict(nargs="+", metavar="BODY[,BODY]", help="the bodies to move together"),
     "first": dict(nargs="?", metavar="A", help="a body; with B, only that pair is answered"),
     "second": dict(nargs="?", metavar="B", help="the second body of the pair"),
+    "--write": dict(action="store_true", help="rules: write them into the project's AGENTS.md"),
     "--step": dict(metavar="FOLDER", help="init: the folder of the STEP files (default: bodies/)"),
     "--along": dict(required=True, metavar="WAY", help="+X, -Y ... or a vector x,y,z; "
                                                        "--along=-Y also goes"),
