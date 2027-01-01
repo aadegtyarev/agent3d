@@ -10,6 +10,7 @@ import unittest
 from unittest import mock
 
 from agent3d import cli, forking
+from agent3d.checks import runner
 from agent3d.answer import Refusal
 from tests.test_ask import model_file, say
 
@@ -112,6 +113,18 @@ class Unseen(unittest.TestCase):
         out = self.quick(folder)
         self.assertEqual((out["changed"], [row["source"] for row in out["findings"]]), ([], ["ways"]))
 
+    def test_the_next_quick_keeps_the_answers_of_the_last_one_and_says_when_agent3d_was_updated(self):
+        folder = model_file(self, WAY.replace("DIRECTION", "+Z"))
+        say("ready", "--project", str(folder), "--workers", "1")
+        self.edit(folder, '"+Z"', '"+X"')
+        first = self.quick(folder)
+        with mock.patch("agent3d.checks.runner.run_requests", wraps=runner.run_requests) as asked:
+            self.assertEqual(self.quick(folder)["findings"], first["findings"])
+        self.assertEqual(asked.call_args.args[2], {})  # nothing asked again: the same model
+        self.assertFalse(first["updated"])
+        with mock.patch("agent3d.commands.quick.checks_hash", return_value="another"):
+            self.assertIn("agent3d was updated since then", say("quick", "--project", str(folder))[1])
+
 
 WAY = """
 def load():
@@ -134,11 +147,11 @@ class HeavyRuns(unittest.TestCase):
             self.assertEqual(forking.running(), [])
             note = folder / "agent3d" / "heavy.holder"
             note.parent.mkdir()
-            note.write_text(json.dumps(dict(pid=os.getpid(), started=forking._started(os.getpid()), command="agent3d ready --model kroha5 --project p",
+            note.write_text(json.dumps(dict(pid=os.getpid(), started=forking._started(os.getpid()), command="agent3d ready --model robot --project p",
                                             cwd="/x", since=0, progress="paths judged: 3 of 9")))
             rows = json.loads(say("ps", "--json")[1])["rows"]
         self.assertEqual([(row["pid"], row["project"], row["model"], row["command"], row["progress"])
-                          for row in rows], [(os.getpid(), "p", "kroha5", "ready --model kroha5 --project p",
+                          for row in rows], [(os.getpid(), "p", "robot", "ready --model robot --project p",
                                               "paths judged: 3 of 9")])
         self.assertGreater(rows[0]["memory_mb"], 0)
 

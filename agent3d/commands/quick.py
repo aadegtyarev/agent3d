@@ -6,6 +6,7 @@ from argparse import Namespace
 from pathlib import Path
 
 from agent3d import ask, fastening, forking, project
+from agent3d.part_key import checks_hash
 from agent3d.checks import incremental, runner
 from agent3d.common import build, command_line, options
 from agent3d.commands import requests as asked
@@ -57,10 +58,11 @@ def _quick(args):
             for _, model in runs}
     printed = {part.id for part in scene.instances if part.id in touched and getattr(part.body, "made", None) == "printed"}
     found, skipped, ran = _over(args, runs, None, only, printed)
-    found += _requests(args, scene, states, requests, old, ran)
+    found += _requests(args, module, scene, states, requests, old, ran)
     found = [dict(row, check=row["check"].split("; ")[0]) if row.get("check") else row  # one of the states
              for row in _merged(found)]
     return {"since": since, "bodies": len(names), "changed": here, "removed": gone, "states_changed": sorted(moved) if old else [],
+            "updated": bool(old) and old.get("tool") != checks_hash(),
             "findings": found, "not_checked": [one for one in dict.fromkeys(skipped) if not one.endswith("(none declared)")],
             "ran": list(dict.fromkeys(one.split("|")[0] for one in ran)),
             "left": _left(args, module, scene, requests)}, FOUND if found else 0
@@ -79,15 +81,19 @@ def _severity(line):
     return BLOCKED if getattr(line, "kind", None) else AT_RISK
 
 
-def _requests(args, scene, states, requests, old, ran):
+def _requests(args, module, scene, states, requests, old, ran):
     """The findings of the wires and the declared ways that a change touches (`runner.outdated`,
-    as `ready` picks them); they join `ran`."""
+    as `ready` picks them); they join `ran`. The answers are kept beside the report of `ready`
+    (`ready.MODEL.quick.json`) and in the store of what bodies meet, so the next `quick`
+    computes only what its edit touched."""
     stale = set(requests) if old is None else runner.outdated(old, scene, states, requests)
     chosen = {name: requests[name] for name in sorted(stale) if not name.startswith(NOT_QUICK)}
     if not chosen:
         return []
     ran.append(f"ways and wires ({len(chosen)})|")
-    found = runner.run_requests(scene, states, chosen, **options(args))
+    cache, last = asked.kept(module, scene.model)
+    found = runner.run(args.project, scene, states, chosen, store=cache and cache / "meets.sqlite",
+                       last=last and last.with_suffix(".quick.json"), **options(args))["results"]
     here = lambda command, *rest, **more: command_line(args, command, *rest)
     return [dict(source="ways", states=[], what=line, check=check, severity=_severity(line))
             for line, check in _ways({"requests": asked._problems(found)}, here)]
@@ -112,6 +118,7 @@ def _text(record):
     changed = (f"{len(names)} of {record['bodies']} bodies changed since the ready of {record['since']}"
                + (f" ({', '.join(names[:5])}{f' +{more}' * (more > 0)})" if names else "")
                + (f"; states changed: {', '.join(record['states_changed'])}" if record["states_changed"] else "")
+               + ("; agent3d was updated since then" if record["updated"] else "")
                if record["since"] else f"no finished ready of all states: all {record['bodies']} bodies")
     removed = f"; removed: {', '.join(record['removed'])}" if record["removed"] else ""
     count = len(record["findings"])

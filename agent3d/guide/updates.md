@@ -4,6 +4,10 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
+## 0.3.1 (01.01.2027)
+
+- `quick` keeps its answers of the ways and wires (`.cache/ready.MODEL.quick.json`) and asks what bodies meet through the kept store: the next `quick` computes only what the new edit touched, not everything changed since `ready` again. After an update of agent3d its summary says so.
+
 ## 0.3.0 (01.01.2027): what the design must fix comes first in `ready`, findings stay open, what passes is not printed, a package by node, caches kept across updates, `ready` reruns only what changed, `quick` after each edit, `ps`, how to lay out and edit a model
 
 - New page [editing](editing.md): layout, text in code, the edit cycle, fixture models, a brief for a sub-agent. `list` says where each body is built (`built_in`: `concepts/kroha5/wheel.py:cap5:120`).

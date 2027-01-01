@@ -19,7 +19,7 @@ VARIANTS = {"closer": [dict(instance="b", axis="-X", move_mm=5.0)]}
 def assemble(params):
     concept, x = params.get("concept", "polushar"), params.get("gap", 12)
     parts = (Instance("a", (0, 10, 0, 1, 0, 1)), Instance("b", (x, x + 1, 0, 1, 0, 1)))
-    return Scene(f"pet-{concept}", parts), {"assembled": State("assembled", ("a", "b"))}, {}
+    return Scene(f"demo-{concept}", parts), {"assembled": State("assembled", ("a", "b"))}, {}
 
 def load():
     return assemble({})
@@ -30,7 +30,7 @@ from agent3d import *
 
 def pet(name, x):
     parts = (Instance("a", (0, 10, 0, 1, 0, 1)), Instance("b", (x, x + 1, 0, 1, 0, 1)))
-    return lambda: (Scene(f"pet-{name}", parts), {"s": State("s", ("a", "b"))}, {})
+    return lambda: (Scene(f"demo-{name}", parts), {"s": State("s", ("a", "b"))}, {})
 
 def broken():
     raise KeyError("no drawing")
@@ -107,14 +107,14 @@ class _Project(unittest.TestCase):
 class OneBuild(_Project):
     """Issue 6: the answers of --run-all are of the build of --params."""
     source = CONCEPTS
-    params = ("--params", '{"concept": "kroha4"}')
+    params = ("--params", '{"concept": "robot4"}')
 
     def test_the_report_is_of_the_build_of_params(self):
         report = str(self.folder / "r.json")
         self.run_command(*self.params, "--report", report, "--json")
         out = self.read(report)
-        self.assertEqual((out["model"], out["params"]), ("pet-kroha4", {"concept": "kroha4"}))
-        self.assertEqual(self.run_command(*self.params, command="list")[1]["model"], "pet-kroha4")
+        self.assertEqual((out["model"], out["params"]), ("demo-robot4", {"concept": "robot4"}))
+        self.assertEqual(self.run_command(*self.params, command="list")[1]["model"], "demo-robot4")
 
     def test_a_variant_is_applied_to_the_build(self):
         _, out = self.run_command("--params", '{"gap": 16}', "--variant", "closer", "--json")
@@ -130,7 +130,7 @@ class OneBuild(_Project):
         _, out = self.run_command("--variant", "closer", command="disassemble")
         self.assertEqual(len(out["stuck"]), 2)  # moved into each other
         _, out = self.run_command(*self.params, command="list")
-        self.assertEqual(out["model"], "pet-kroha4")
+        self.assertEqual(out["model"], "demo-robot4")
 
 
 class LostShape(_Project):
@@ -288,7 +288,7 @@ class SeveralModels(_Project):
                 code, out = self.run_command("--out", str(self.folder / file), "--model", "bad",
                                              command=command)
                 self.assertEqual((code, out["model"], out["model_name"]),
-                                 (0, "pet-bad", "bad"))
+                                 (0, "demo-bad", "bad"))
 
     def test_one_model_writes_its_report(self):
         report = self.folder / "good.json"
