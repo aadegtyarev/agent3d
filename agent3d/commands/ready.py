@@ -288,7 +288,7 @@ def _sources(args, own, model, answer, only=None, printed=None, elsewhere=()):
     if printed is None or printed:
         sources["printing"] = lambda: _printing(args, here, model, printed, elsewhere)
     sources |= plugins.pair_sources(model, here, getattr(args, "workers", None) or WORKERS,
-                                    getattr(args, "timeout", None) or runner.TIMEOUT, only)
+                                    getattr(args, "timeout", None) or runner.TIMEOUT, only is not None)
     if only is None:
         sources |= {name: lambda name=name, file=file: [(line, here("run", name))
                                                          for line in plugins.whole(model, file)[1]]
@@ -397,6 +397,7 @@ def _over(args, runs, answer, only=None, printed=None, elsewhere=()):
                 ran.append(f"{source}|{''.join(states)}")
             except Refusal as refusal:
                 skipped.append(f"{source}{_label(states)} ({refusal.record['reason']})")
+    skipped += plugins.unkept()
     return found, skipped, ran, list(taken.values())
 
 

@@ -14,7 +14,7 @@ uv run agent3d strength --case steady --body beam       # one pair
 
 ## A snap fit
 
-Whether a cantilever snap (a hook and a pocket that catches it) holds: declare it as a pair, `Pair("hook", "rim", "snaps", "lid clip", params={"inward": "-X", "tip": "0,0,8,9,9,30", "arm": (15, 1.5, 10), "load": 2})` ([params](declare.md#params-for-plugins)); the plugin `snapfit` judges it in `ready`, in `quick` after an edit of its bodies, and by `agent3d run snapfit` (all snaps) or `agent3d run snapfit hook rim --load=5` (one, with a param replaced for this run; `--help` says all the params). It measures the engagement, the free retreat (a hook that steps back whole holds nothing) and the play, and, given the arm, the strain, the insertion and holding force. The way the hook comes off is `pull` in the params, left out: the way the tool knows it leaves (its declared way, else the order of taking apart of the last `ready`).
+Whether a cantilever snap (a hook and a pocket that catches it) holds: declare it as a `snaps` pair with the params of the plugin `snapfit` ([how](declare.md#params-for-plugins)): `Pair("hook", "rim", "snaps", "lid clip", params={"inward": "-X", "tip": "0,0,8,9,9,30", "arm": (15, 1.5, 10), "load": 2})`. `agent3d run snapfit --help` says every param and what it measures (the engagement, the free retreat, the play, and with an arm the strain and the holding force); a hook that steps back whole holds nothing.
 
 ## Declaring loads
 

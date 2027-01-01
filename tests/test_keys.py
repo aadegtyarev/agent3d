@@ -1,7 +1,10 @@
 """The keys of what is kept: they change only with the code that computes the answer."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import os
 import shutil
+import sys
+import types
 import tempfile
 import unittest
 from pathlib import Path
@@ -78,3 +81,28 @@ class PartKey(unittest.TestCase):
         part = functools.partial(kicad.read_board, "main", "board.kicad_pcb")
         with self.assertRaises(part_key.Unfollowable):
             part_key.part_key(part)
+
+
+def _asks_for_load(pair):
+    return pair.params.get("load")
+
+
+def _looks_up(thing):
+    return getattr(thing, "x")
+
+
+class Plugin(unittest.TestCase):
+    def test_a_word_in_a_text_is_no_use_of_it_and_a_use_is(self):
+        self.assertTrue(part_key.part_key(_asks_for_load, modules=False))
+        self.assertTrue(part_key.part_key(_asks_for_load))
+        with self.assertRaises(part_key.Unfollowable):
+            part_key.part_key(_looks_up, modules=False)
+
+    def test_a_name_of_another_module_of_the_project_means_nothing_to_a_plugin(self):
+        ours = types.ModuleType("a_project_module")
+        ours.__file__ = str(Path(tempfile.gettempdir()) / "a_project_module.py")
+        ours.params = lambda: os.environ  # a global that only happens to be called like an attribute of the plugin
+        with mock.patch.dict(sys.modules, {"a_project_module": ours}):
+            self.assertTrue(part_key.part_key(_asks_for_load, modules=False))
+            with self.assertRaises(part_key.Unfollowable):
+                part_key.part_key(_asks_for_load)

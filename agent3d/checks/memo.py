@@ -66,9 +66,10 @@ def address(*parts):
     return sha256(repr((_TOOL, parts)).encode()).hexdigest()
 
 
-def has(key):
-    """Is there an answer under this key?"""
-    return bool(key and _FILE) and _get(key) is not _MISS
+def recall(key):
+    """The answer under this key, None when there is none (no answer is None)."""
+    found = _get(key) if key and _FILE else _MISS
+    return None if found is _MISS else found
 
 
 def keep(key, compute, worth=lambda value: True):

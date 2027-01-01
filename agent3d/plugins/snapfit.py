@@ -21,8 +21,8 @@ A `snaps` pair with none of these params is not judged (it may only let the orde
 
 Geometry, from the meshes: play = how far HOOK goes along the pull before it touches POCKET; e = the engagement, how far the
 tip must go along `inward` for the swept space of the pull to miss the pocket (bisection to 0.005 mm); r = the free retreat, how far the HOOK (cut to the zone) goes along `inward`
-before it touches more of any WHOLE other body (the zone cuts only HOOK and POCKET), not bending; no stop within 5 mm is printed as
-`not judged` (widen the zone), not a problem. Problems: r >= e (the hook steps back whole and comes off, it holds nothing),
+before it touches more of any WHOLE other body (the zone cuts only HOOK and POCKET), not bending; no stop within 5 mm is `unknown: the free retreat has no stop within 5 mm: widen the zone`
+(the hook may step back whole, nothing shows it). Problems: r >= e (the hook steps back whole and comes off, it holds nothing),
 e < 2*tol (less than the printer's accuracy). With `arm`: the strain at the root for the bend e against eps, the stiffness
 k = E*w*t^3/(4*L^3), the force P = k*(e - tol), insertion and holding force P*(tan a + mu)/(1 - mu*tan a) for the lead-in and the
 return face, the holding force against `load` (problem when it is lower). With a square return (ret 90) the hold is infinite and
@@ -68,11 +68,6 @@ def _shift(mesh, axis, d):
 def _box(value):
     v = _numbers(value)
     return Manifold.cube([v[3] - v[0], v[4] - v[1], v[5] - v[2]]).translate(v[:3])
-
-
-def _near(a, b, mm):
-    """Do two boxes (x0, y0, z0, x1, y1, z1) come within mm of each other?"""
-    return all(a[i] <= b[i + 3] + mm and b[i] <= a[i + 3] + mm for i in range(3))
 
 
 def _hit(a, b):
@@ -130,6 +125,8 @@ def check_pair(model, pair, known):
     pocket = model.bodies[pair.to].mesh.translate(shift)
     if zone:
         hook, pocket = hook ^ _box(zone), pocket ^ _box(zone)
+        if hook.is_empty() or pocket.is_empty():
+            return [f"the zone cuts nothing of {pair.part if hook.is_empty() else pair.to}: it must hold the snap"]
     lo, hi = hook.bounding_box(), pocket.bounding_box()
     way = sum(abs(c) * max(hi[i + 3], lo[i + 3]) - abs(c) * min(hi[i], lo[i]) for i, c in enumerate(pull))
     problems = []
@@ -152,13 +149,14 @@ def check_pair(model, pair, known):
     print("engagement e: " + ("none up to 5 mm (the pull stays blocked)" if e is None else f"{e:.2f} mm"))
     # r: the hook (cut to the zone) against WHOLE bodies, the pocket too: only HOOK/POCKET are cut, a stop outside the zone still stops
     others = [b.mesh.translate(shift) if n == pair.to else b.mesh for n, b in model.bodies.items() if n in (pair.to, *known["near"])]
-    others = [o for o in others if _near(hook.bounding_box(), o.bounding_box(), 5.0)]   # the hook moves 5 mm at most
     rest = [(o, (hook ^ o).volume()) for o in others]       # pressed parts overlap at rest: a stop is only MORE overlap than that
     more = lambda mesh: any((mesh ^ o).volume() > v + VOL for o, v in rest)
     r = _first(lambda d: more(_swept(hook, inward, d)), 5.0)
     if r is not None and not more(_shift(hook, inward, r)):   # it slid along a pressed face: look at the poses, as the hook moves
         r = _first(lambda d: more(_shift(hook, inward, d)), 5.0, 0.05)
     print("free retreat r: " + ("no stop up to 5 mm: not judged (widen the zone?)" if r is None else f"{r:.2f} mm"))
+    if r is None:
+        problems.append("unknown: the free retreat has no stop within 5 mm: widen the zone")
     if e is None:
         return problems + ["the pull stays blocked for any bend up to 5 mm: no way off (check `inward`)"]
     if r is not None and r >= e:

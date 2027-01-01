@@ -10,7 +10,8 @@ import importlib.util
 import io
 import json
 import signal
-from dataclasses import replace
+from concurrent.futures.process import BrokenProcessPool
+from dataclasses import asdict, replace
 from hashlib import sha256
 from pathlib import Path
 from shlex import quote
@@ -75,15 +76,23 @@ def checked(model, file, *args, entry="check"):
     return printed.getvalue().splitlines(), lines, failed
 
 
+LITERALS = ("KIND", "REACH_MM")
+"""the constants of a plugin that the tool reads without running it, so they are literals"""
+
+
 @functools.cache
 def _literals(file, stamp):
-    """The constants of a module that are literals, read without running it."""
+    """The constants of a module that the tool reads, read without running it."""
     found = {}
-    with contextlib.suppress(SyntaxError):
+    with contextlib.suppress(SyntaxError):  # the plugin fails when it runs: one line
         for node in ast.parse(file.read_text(encoding="utf-8")).body:
-            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-                with contextlib.suppress(ValueError):
-                    found[node.targets[0].id] = ast.literal_eval(node.value)
+            target = node.targets[0] if isinstance(node, ast.Assign) and len(node.targets) == 1 else getattr(node, "target", None)
+            if isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(target, ast.Name) and target.id in LITERALS:
+                try:
+                    found[target.id] = ast.literal_eval(node.value)
+                except (ValueError, TypeError):
+                    raise Refusal(BAD_REQUEST, f"{file.name}: {target.id} is read without running the plugin: "
+                                               "write a literal (a number, a string, a tuple of strings)") from None
     return found
 
 
@@ -105,12 +114,9 @@ def _stands(pair, file, name, installed):
             and name in ((named,) if isinstance(named, str) else named))
 
 
-def pairs_of(model, file, only=None):
-    """The pairs the plugin judges in the state; only: those whose bodies, or bodies within REACH_MM of
-    them, are among these."""
-    reach = _constant(file, "REACH_MM", 0)
-    return list(dict.fromkeys(pair for pair in model.scene.pairs if _stands(pair, file, model.state.name, model.bodies)
-                              and (only is None or only & _reach(model, pair, reach))))
+def pairs_of(model, file):
+    """The pairs the plugin judges in the state."""
+    return list(dict.fromkeys(pair for pair in model.scene.pairs if _stands(pair, file, model.state.name, model.bodies)))
 
 
 def _reach(model, pair, mm):
@@ -145,32 +151,49 @@ def known(model, pair, near):
     return dict(out=_out(model, pair.part), gap_mm=round(gap, 2), at=[here, there], near=sorted(near))
 
 
-_CODES = {}
-"""(file, entry) -> its key in this run"""
+_CODES, _WHY = {}, {}
+"""(file, entry) -> its key in this run, and why the answers of a plugin are not kept"""
 
 
 def fresh():
     """A new run: the plugins are read again."""
     _CODES.clear()
+    _WHY.clear()
+
+
+def unkept():
+    """What `ready` says of the plugins whose answers it could not keep."""
+    return [f"answers of plugin {name} not kept ({why})" for name, why in _WHY.items()]
 
 
 def _code(file, entry):
-    """What the entry of the plugin reaches, as a key; None (said once) when that cannot be followed. The
-    code of the tool is not followed by part_key, so a plugin of the tool counts by its whole file."""
+    """What the entry of the plugin reaches, as a key, following only what it imports and defines (the
+    names of the project's other modules mean nothing to it); None (and the reason in `unkept`) when that
+    cannot be followed. The code of the tool is not followed by part_key, so a plugin of the tool counts
+    by its whole file."""
     if (file, entry) not in _CODES:
         try:
-            _CODES[file, entry] = part_key(getattr(module_of(file), entry, None)) + (
+            _CODES[file, entry] = part_key(getattr(module_of(file), entry, None), modules=False) + (
                 sha256(file.read_bytes()).hexdigest() if file.parent == SHIPPED else "")
         except (Exception, SystemExit) as why:
             _CODES[file, entry] = None
+            _WHY[file.stem] = str(why)
             forking.say(f"plugin {file.stem}", f": its answers are not kept, {why}")
     return _CODES[file, entry]
 
 
+def _setting(model, names):
+    """What a plugin may read of the state and of these bodies besides their shapes."""
+    bodies = [model.bodies[name].body for name in sorted(names)]
+    return repr((runner.said(model.state), model.state.power_w, model.state.max_c)), [asdict(body) if body else None for body in bodies]
+
+
 def _key(model, code, entry, names, *more):
-    """The key of an answer: the code, the bodies by name and version, more (repr says it all)."""
+    """The key of an answer: the code, the bodies by name and version, their `Body` and the state, more
+    (repr says it all)."""
     bodies = [(name, memo.body_key(model.bodies[name])) for name in sorted(names)]
-    return None if code is None or None in [one for _, one in bodies] else memo.address(entry, code, bodies, *more)
+    return None if code is None or None in [one for _, one in bodies] else memo.address(
+        entry, code, bodies, _setting(model, names), *more)
 
 
 class _Late(BaseException):
@@ -191,48 +214,64 @@ def store(model):
 
 
 def whole(model, file):
-    """(printed, findings, failed) of check(model), kept by all bodies of the state and the code."""
+    """(printed, findings, failed) of check(model), kept by the code, all the bodies with their `Body`, the
+    state and what the scene declares."""
     with store(model):
-        key = _key(model, _code(file, "check"), "check", model.bodies)
+        key = _key(model, _code(file, "check"), "check", model.bodies, repr(replace(model.scene, instances=())))
         return memo.keep(key, lambda: forking.say(f"plugin {file.stem}", ": running") or checked(model, file), _sound)
 
 
-def answers(model, file, pairs, workers, timeout):
+def _dead():
+    return [], ["unknown: its worker died (out of memory?)"], False
+
+
+def answers(model, file, pairs, workers, timeout, missing=False):
     """{pair: (printed, findings, failed)} of check_pair for these pairs, inside `store(model)`: what it has,
-    and the rest judged in workers. The key holds the code, the pair with its params, what is known of it, and the bodies
-    of the pair and those within REACH_MM."""
+    read here once, and the rest judged in workers (missing: only the rest, for `quick`). The key holds the
+    code, the pair with its params, what is known of it, the state, and the bodies of the pair and those
+    within REACH_MM with their `Body`."""
     reach, code, jobs = _constant(file, "REACH_MM", 0), _code(file, "check_pair"), []
     for pair in pairs:
         names = _reach(model, pair, reach)
         more = known(model, pair, names - {pair.part, pair.to})
-        jobs.append((pair, more, _key(model, code, "check_pair", names, repr((pair, sorted(pair.params.items()))), more)))
+        jobs.append((pair, more, _key(model, code, "check_pair", names, repr(pair), more)))
 
     def one(number):
         pair, more, key = jobs[number]
         signal.signal(signal.SIGALRM, _late)
-        signal.alarm(int(timeout))
+        signal.setitimer(signal.ITIMER_REAL, timeout)
         try:
             return memo.keep(key, lambda: checked(model, file, pair, more, entry="check_pair"), _sound)
         except _Late:  # not kept: a later run, with more time, may answer
             return [], [f"unknown: no answer in {timeout:g} s (--timeout)"], False
         finally:
-            signal.alarm(0)
-    cold = [number for number, (_, _, key) in enumerate(jobs) if not memo.has(key)]
-    done = forking.forked(one, cold, workers=workers, what=f"{file.stem} pairs") if cold else {}
-    return {pair: done[number] if number in done else one(number) for number, (pair, _, _) in enumerate(jobs)}
+            signal.setitimer(signal.ITIMER_REAL, 0)
+    got = {number: memo.recall(key) for number, (_, _, key) in enumerate(jobs)}
+    cold = [number for number, one_ in got.items() if one_ is None]
+    what = f"{file.stem} pairs"
+    try:
+        got.update(forking.forked(one, cold, workers=workers, what=what) if cold else {})
+    except BrokenProcessPool as error:  # one worker died and took the pool with it: the rest one by one
+        got.update(error.done)
+        for number in (number for number in cold if number not in error.done):
+            try:
+                got.update(forking.forked(one, [number], workers=1, what=what))
+            except BrokenProcessPool:
+                got[number] = _dead()
+    return {pair: got[number] for number, (pair, _, _) in enumerate(jobs) if not missing or number in cold}
 
 
-def pair_sources(model, here, workers, timeout, only=None):
-    """name -> the work of each plugin that has pairs in this state (`ready`, `quick`): (line, check) of each
-    finding."""
+def pair_sources(model, here, workers, timeout, quick=False):
+    """name -> the work of each plugin that has pairs in this state (`ready`, `quick`: only the pairs whose
+    answer is not in the store): (line, check) of each finding."""
     def work(name, file, pairs):
         with store(model):
-            found = answers(model, file, pairs, workers, timeout)
+            found = answers(model, file, pairs, workers, timeout, quick)
         return [(said(f"{pair.part} / {pair.to}: {line}", [f"{pair.part} / {pair.to}"]),
                  f"{here('run', name, pair.part, pair.to, state=None)} --state {quote(model.state.name)}")
                 for pair, (_, lines, _) in found.items() for line in lines]
     return {name: functools.partial(work, name, file, pairs) for name, (file, _) in found(model.folder).items()
-            if kinds(file) and (pairs := pairs_of(model, file, only))}
+            if kinds(file) and (pairs := pairs_of(model, file))}
 
 
 def _asked(words):
@@ -293,4 +332,7 @@ def run_pairs(args, name, file, words):
     if names and not judged:
         raise Refusal(NOT_FOUND, f"no pair {' / '.join(names)} of the kind {', '.join(kinds(file))} stands in "
                                  f"{'state ' + wanted if wanted else 'any state'}")
+    if not names and not any(pair.params for model in models for pair in pairs_of(model, file)):
+        raise Refusal(NOT_FOUND, f"no pair of the kind {', '.join(kinds(file))} declares params for {name}: "
+                                 "Pair(part, to, kind, why, params={...})")
     return printed, lines, failed

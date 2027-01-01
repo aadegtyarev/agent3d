@@ -252,6 +252,16 @@ class Snapfit(unittest.TestCase):
         self.assertNotIn("steps back", text)
         self.assertIn("less than twice the print accuracy", text)
 
+    def test_a_hook_with_nothing_behind_it_is_unknown_not_clear(self):
+        code, text = self.judged(1.0, 30)
+        self.assertEqual(code, 3)
+        self.assertIn("hook / pocket: unknown: the free retreat has no stop within 5 mm", text)
+
+    def test_a_zone_that_cuts_nothing_of_the_hook_is_said(self):
+        code, text = self.judged(1.0, -1.5, params={**SNAP, "zone": "100,100,100,110,110,110"})
+        self.assertEqual(code, 3)
+        self.assertIn("the zone cuts nothing of hook", text)
+
     def test_a_param_given_after_the_names_replaces_that_of_the_pair(self):
         folder = snap_project(self, 1.0, -1.5)
         code, text = say("run", "--project", str(folder), "snapfit", "hook", "pocket", "--load=50")

@@ -87,6 +87,53 @@ class Pairs(unittest.TestCase):
         self.command("ready")
         self.assertEqual((self.asked()), ["a-b", "c-d"], "the code of the plugin")
 
+    def test_a_plugin_of_the_whole_model_is_asked_again_when_the_declarations_change(self):
+        self.write(least=11)
+        (self.folder / "plugins" / "whole.py").write_text(
+            'def check(model):\n    return [f"least is {model.scene.pairs[0].params[\'least\']}"]\n')
+        lines = lambda: [row["what"] for row in self.command("ready")[1]["findings"] if row["source"] == "whole"]
+        self.assertEqual(lines(), ["least is 11"])
+        self.write(least=12)
+        self.assertEqual(lines(), ["least is 12"])
+
+    def test_the_params_of_a_pair_are_a_change_quick_sees(self):
+        self.write(least=11)
+        self.command("ready")
+        self.write(least=12)
+        self.assertEqual(self.command("quick")[1]["changed"], ["a", "b"])
+
+    def test_a_worker_that_dies_is_an_unknown_line_of_its_pair(self):
+        self.write("os._exit(3)\n    least = 0")
+        code, out = self.command("run", "tally")
+        self.assertEqual(out.get("findings"), ["a / b: unknown: its worker died (out of memory?)",
+                                           "c / d: unknown: its worker died (out of memory?)"])
+
+    def test_a_plugin_that_cannot_be_followed_is_named_under_not_checked(self):
+        self.write('least = getattr(pair, "params").get("least", 0)')
+        out = self.command("ready")[1]
+        self.assertTrue(any(line.startswith("answers of plugin tally not kept (it uses getattr") for line in out["not_checked"]),
+                        out["not_checked"])
+
+    def test_what_the_tool_reads_of_a_plugin_without_running_it_is_a_literal(self):
+        self.write()
+        plugin = self.folder / "plugins" / "tally.py"
+        plugin.write_text(plugin.read_text().replace("REACH_MM = 5", "REACH_MM = 2 * 3"))
+        code, out = self.command("run", "tally")
+        self.assertIn("REACH_MM", out["reason"])
+        plugin.write_text(plugin.read_text().replace("REACH_MM = 2 * 3", "REACH_MM = 5").replace('KIND = "snaps"', 'KIND: str = "snaps"'))
+        self.assertEqual(self.command("run", "tally")[0], 0)
+
+    def test_run_says_when_no_pair_declares_params(self):
+        self.write()
+        model = self.folder / "model3d.py"
+        model.write_text(model.read_text().replace('params={"least": 0, **{}}', "params={}"))
+        code, out = self.command("run", "tally")
+        self.assertIn("declares params for tally", out["reason"])
+
+    def test_a_state_that_is_no_name_is_refused_when_the_model_is_read(self):
+        self.write(extra={"state": 3})
+        self.assertIn("state is a state's name", self.command("ready")[1]["reason"])
+
     def test_a_pair_past_the_timeout_is_one_unknown_line_and_is_not_kept(self):
         self.write("while True:\n        pass\n    least = 0  # {version}")
         code, text = say("run", "--project", str(self.folder), "--timeout", "1", "--json", "tally")
@@ -117,7 +164,8 @@ class Pairs(unittest.TestCase):
         self.command("ready")
         self.asked()
         for what, edit, calls in (("a body further away", dict(far=61), []), ("a body of the pair", dict(aw=10.5), ["a-b"]),
-                                  ("a body in reach", dict(near=26), ["a-b"])):
+                                  ("a body in reach", dict(near=26), ["a-b"]), ("the params", dict(least=12), ["a-b"]),
+                                  ("a body moved out of reach", dict(near=40), ["a-b"])):
             with self.subTest(what):
                 self.write(**edit)
                 self.command("quick")

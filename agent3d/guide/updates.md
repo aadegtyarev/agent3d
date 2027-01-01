@@ -6,7 +6,7 @@
 
 ## Unreleased
 
-- **A plugin can judge declared pairs.** `Pair(..., params={...})` carries the numbers for it; a plugin with `KIND = "snaps"` and `check_pair(model, pair, known)` is asked by `ready` for each such pair (in workers; a repeat of `ready` asks nothing, `quick` asks for the pairs an edit touched), and `agent3d run NAME [PART TO] [--key=value]` judges all its pairs or one ([params](declare.md#params-for-plugins)). `check(model, *args)` works as before, and its answer in `ready` is kept too. The plugin `snapfit` comes with the tool and reads `params`: **a project with `SNAPS` (in `model3d.py`) and its own `plugins/snapfit.py` moves each entry onto its pair** (`hook`, `pocket` are `part`, `to`; the other keys are the `params`, `pull` may be left out) and deletes its copy, or it keeps judging nothing new: the tool no longer reads `SNAPS`, and `run snapfit` alone judges all the pairs ([strength](strength.md#a-snap-fit)).
+- **A plugin can judge declared pairs.** `Pair(..., params={...})` carries the numbers for it; a plugin with `KIND = "snaps"` and `check_pair(model, pair, known)` is asked by `ready` for each such pair (in workers; a repeat of `ready` asks nothing, `quick` asks for the pairs an edit touched), and `agent3d run NAME [PART TO] [--key=value]` judges all its pairs or one ([params](declare.md#params-for-plugins)). `check(model, *args)` works as before, and its answer in `ready` is kept too. The plugin `snapfit` comes with the tool and reads `params` ([strength](strength.md#a-snap-fit)).
 
 ## 0.4.0 (01.01.2027): rules for agents in `AGENTS.md` and a hook of the plugin, a finding of one body accepted, `disassemble --body`, worktrees share the cache, `printing` and `thin` kept
 

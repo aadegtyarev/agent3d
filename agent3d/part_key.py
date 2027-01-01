@@ -61,26 +61,30 @@ class Unfollowable(Exception):
     """Something a part depends on cannot be put into its key."""
 
 
-def part_key(function):
+def part_key(function, modules=True):
     """The hash of everything the function depends on.
 
-    Unfollowable, with the reason, when that cannot be said.
+    Unfollowable, with the reason, when that cannot be said. modules: a name is looked up in every
+    loaded module of the project; False (a plugin): only where the function and what it reaches
+    are defined, a name of the project's own modules it does not import means nothing to it.
     """
     digest = hashlib.sha256(repr((sys.version_info[:2], packages())).encode())
-    reached, names, seen, walked = [], {"__getattr__"}, set(), 0
+    reached, names, texts, seen, walked = [], {"__getattr__"}, set(), set(), 0
     try:
         digest.update(_content(function, reached))
         while walked < len(reached):
             new, walked = reached[walked:], len(reached)
             for one in new:
                 if isinstance(one, types.FunctionType):
-                    names |= _code(one.__code__, one.__globals__, digest, reached, one.__doc__)
+                    more, said = _code(one.__code__, one.__globals__, digest, reached, one.__doc__)
+                    names |= more
+                    texts |= said
                     digest.update(_content(_own(one), reached))
                 elif isinstance(one, type):
                     digest.update(_content(_shape(one), reached))
             if names & _UNSEEN:
                 raise Unfollowable(f"it uses {', '.join(sorted(names & _UNSEEN))}")
-            for name, place, space in _found(names, reached):
+            for name, place, space in _found(names | texts, reached, modules):
                 if (name, place) not in seen:
                     seen.add((name, place))
                     digest.update(name.encode() + _content(space[name], reached))
@@ -94,10 +98,10 @@ def part_key(function):
     return digest.hexdigest()[:20]
 
 
-def _found(names, reached):
+def _found(names, reached, modules=True):
     """Where the names are defined: (name, the place of the namespace, the namespace)."""
     owners = [module for _, module in sorted(sys.modules.items())
-              if isinstance(module, types.ModuleType) and not _library_module(module)]
+              if modules and isinstance(module, types.ModuleType) and not _library_module(module)]
     owners += reached + [builtins]
     spaces = [(one, one.__globals__ if isinstance(one, types.FunctionType) else vars(one))
               for one in owners]
@@ -123,16 +127,15 @@ def _shape(cls):
 
 
 def _code(code, space, digest, reached, doc=None):
-    """Put the bytecode into the key; return the names that it mentions.
-
-    A text constant may name something as well, and so may the fields of a
-    format; the docstring, doc, does not. What the code imports is imported
+    """Put the bytecode into the key; return (the names that it uses, the names that its text
+    constants may mean). A text constant may name something, and so may the fields of a
+    format, but it is no use of what it says (a word of `_UNSEEN` in a text is no getattr); the docstring, doc, does not. What the code imports is imported
     here, so that its names can be found.
     """
     digest.update(repr((code.co_code, code.co_names, code.co_varnames, code.co_argcount,
                         code.co_posonlyargcount, code.co_kwonlyargcount, code.co_flags,
                         code.co_exceptiontable)).encode())
-    names = set(code.co_names)
+    names, texts = set(code.co_names), set()
     instructions = list(dis.get_instructions(code))
     for position, instruction in enumerate(instructions):
         if instruction.opname == "IMPORT_NAME":
@@ -141,12 +144,14 @@ def _code(code, space, digest, reached, doc=None):
             digest.update(_content(module, reached))
     for constant in code.co_consts:
         if isinstance(constant, types.CodeType):
-            names |= _code(constant, space, digest, reached)
+            more, said = _code(constant, space, digest, reached)
+            names |= more
+            texts |= said
             continue
         digest.update(_content(constant, reached))
         if isinstance(constant, str) and constant != doc:
-            names |= {constant, *(re.findall(r"\w+", constant) if "{" in constant else ())}
-    return names
+            texts |= {constant, *(re.findall(r"\w+", constant) if "{" in constant else ())}
+    return names, texts
 
 
 def _content(value, reached):

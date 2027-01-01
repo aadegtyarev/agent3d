@@ -22,7 +22,7 @@ Said once, in the scene: `Scene(…, pairs=(Pair("ski", "body", "glued", "PTFE t
 
 ### Params for plugins
 
-`Pair(part, to, kind, why, params={"inward": "-X", "load": 2})`: what a plugin that judges pairs of this `kind` reads (numbers, strings, tuples of them; anything else is refused when the model is read). The checks of the tool ignore it. A plugin with `KIND` and `check_pair(model, pair, known)` is asked for each such pair in each state where both bodies stand, by `ready` (answers kept, a repeat asks nothing), `quick` (the pairs an edit touched) and `agent3d run NAME [PART TO] [--key=value ...]`, which tries other params without editing the model. Write one in `plugins/NAME.py`; the contract is in `agent3d run --help`.
+`Pair(part, to, kind, why, params={"inward": "-X", "load": 2})`: what a plugin that judges pairs of this `kind` reads (numbers, strings, tuples of them; anything else is refused when the model is read). The checks of the tool ignore it. A plugin with `KIND` and `check_pair(model, pair, known)` is asked for each such pair in each state where both bodies stand, by `ready` (answers kept, a repeat asks nothing), `quick` (the pairs an edit touched) and `agent3d run NAME [PART TO] [--key=value ...]`, which tries other params without editing the model. Write one in `plugins/NAME.py`; the contract is in `agent3d run --help`. `params["state"]` (a name or a tuple) limits a pair to those states. Without it a pair is judged in each state where both bodies stand, and a plugin may leave `known["out"]` (the way the part leaves) to the tool. The time limit of `--timeout` per pair is soft: it cannot interrupt one long call inside the CAD kernel, so on a big mesh a pair may run past it.
 
 ## Overlaps as assembled, and mated
 
