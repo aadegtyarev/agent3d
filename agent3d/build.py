@@ -26,10 +26,15 @@ from .part_key import Unfollowable, part_key
 
 
 def _cache_of(file):
-    """.cache beside the model3d.py of the file's folder or one above it (a module of a package
-    by node), else beside the file."""
+    """.cache beside the nearest model3d.py in the file's folder or above it, not beyond the root
+    of its repository or package (a module of a package by node); else beside the file."""
     here = Path(file).resolve().parent
-    return next((folder for folder in (here, *here.parents) if (folder / "model3d.py").exists()), here) / ".cache"
+    for folder in (here, *here.parents):
+        if (folder / "model3d.py").exists():
+            return folder / ".cache"
+        if (folder / ".git").exists() or (folder / "pyproject.toml").exists():
+            break
+    return here / ".cache"
 
 
 def build(parts, *, cache=None, workers=None):

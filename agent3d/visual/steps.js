@@ -199,5 +199,5 @@ function spread(moves, boxes, gap, order = moves.map((_, k) => k)) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { stepsOf, inside, needs, track, span, stops, place, offAt, beyond, spread, moved };
+  module.exports = { stepsOf, needs, track, span, stops, place, offAt, beyond, spread, moved };
 }

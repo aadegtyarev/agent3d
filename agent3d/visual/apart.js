@@ -178,7 +178,7 @@ function takeApart(orders, box) {
       const others = earlier.filter((k) => !inside(moves, i, k)).map((k) => names(moves[k].bodies));
       const carried = earlier.some((k) => inside(moves, i, k)) ? ", which came off first" : "";
       return `out${group.length ? ` of its group (${list(group)})${carried}` : ""}`
-        + (others.length ? `; before it: ${others.length > 3 ? `${others.length} others` : others.join(", ")}` : "");
+        + (others.length ? `; before it: ${list(others)}` : "");
     }
     const said = before(first, off.has(i));
     const others = moves[i].bodies.filter((id) => id !== chosen);

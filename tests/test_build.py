@@ -187,6 +187,14 @@ class Cache(unittest.TestCase):
         self.assertTrue(list((folder / ".cache").glob("tyre.*.pkl")))
         self.assertFalse((folder / "robot" / ".cache").exists())
 
+    def test_without_model3d_in_the_repository_the_pieces_stay_beside_the_module(self):
+        from agent3d.build import _cache_of
+        (self.root / "model3d.py").write_text("")  # above the repository: not this project's
+        (self.root / "repo" / "parts").mkdir(parents=True)
+        (self.root / "repo" / "pyproject.toml").write_text("")
+        module = self.root / "repo" / "parts" / "wheel.py"
+        self.assertEqual(_cache_of(module), module.parent / ".cache")
+
     def test_an_unchanged_part_is_not_built_again(self):
         self.assertEqual(self.built(), self.built())
 
