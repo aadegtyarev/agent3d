@@ -149,7 +149,7 @@ def _overlaps(model, here, only=None):
 def _screws(model, here, only=None):
     """only: the screws that are, or whose holder or passed body is, one of these bodies."""
     mine = {one.id for one in model.scene.screws if only is None or only & {one.id, one.into, *one.through}}
-    return [(said(f"{row['screw']}: {fault}", [row["screw"]]), here("screws"))
+    return [] if not mine else [(said(f"{row['screw']}: {fault}", [row["screw"]]), here("screws"))
             for row in ask.screws(model) if row["screw"] in mine for fault in row["faults"]]
 
 

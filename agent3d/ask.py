@@ -97,6 +97,11 @@ def load(project=".", model=None, params=None, variant=None, state=None):
     module = project_.open_project(project)
     scene, states, _ = common.build(module, SimpleNamespace(
         params=params, model=model, variant=variant))
+    return in_one_state(module, scene, states, state)
+
+
+def in_one_state(module, scene, states, state):
+    """The model of a state of a project that is built already."""
     state = _state(scene, states, state)
     scene = in_state(scene, state)
     cache = Path(module.__file__).parent / ".cache"

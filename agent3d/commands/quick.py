@@ -2,14 +2,15 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import time
+from argparse import Namespace
 from pathlib import Path
 
-from agent3d import project
+from agent3d import ask, fastening, project
 from agent3d.checks import incremental, runner
 from agent3d.common import build, command_line, options
 from agent3d.answer import Refusal
 from agent3d.commands import requests as asked
-from agent3d.commands.ready import FOUND, _files, _line, _merged, _models, _sources, _ways
+from agent3d.commands.ready import FOUND, ONCE, _files, _line, _merged, _sources, _ways
 from agent3d.checks.engine import AT_RISK, BLOCKED
 
 ASKED = ("overlaps", "screws", "thin", "printing")
@@ -41,14 +42,13 @@ def quick(args):
     since = old and time.strftime("%d.%m %H:%M", time.localtime(file.stat().st_mtime))
     found, ran = [], []
     if here:
-        runs = _models(args)
+        only = None if old is None else set(here)
+        runs = _models(args, module, scene, states, only)
         for own, model in runs:
-            mine = None if old is None else {name for name in here if name in model.bodies}
-            if mine == set():
-                continue
-            states_of = [model.state.name] if len(runs) > 1 else []
+            mine = None if old is None else only & set(model.bodies)
+            states_of = [model.state.name] if len(fastening.declared(states)) > 1 else []
             for source, work in _sources(args, own, model, None, mine).items():
-                if source in ASKED:
+                if source in ASKED and not (source in ONCE and source in ran):  # printing is of no state
                     try:
                         found += [dict(source=source, states=states_of, what=line, check=check,
                                        severity=_severity(line)) for line, check in work()]
@@ -56,10 +56,20 @@ def quick(args):
                     except Refusal:  # nothing of the kind to ask about (no printed body)
                         pass
         found += _requests(args, scene, states, requests, old, touched, ran)
-    found = _merged(found)
+    found = [dict(row, check=row["check"].split("; ")[0]) if row.get("check") else row  # one of the states
+             for row in _merged(found)]
     return {"since": since, "bodies": len(names), "changed": here, "removed": gone, "findings": found,
             "ran": list(dict.fromkeys(ran)), "left": _left(args, module, scene, requests)}, \
         FOUND if found else 0
+
+
+def _models(args, module, scene, states, only):
+    """(args, model) of --state or of each state that holds a changed body, from the one build:
+    a large model has many states, and building it takes seconds."""
+    names = [args.state] if args.state else [
+        name for name, state in fastening.declared(states).items() if only is None or only & set(state.installed)]
+    return [(Namespace(**{**vars(args), "state": name}), ask.in_one_state(module, scene, states, name))
+            for name in names]
 
 
 def _severity(line):
@@ -71,7 +81,12 @@ def _requests(args, scene, states, requests, old, touched, ran):
     its first move. They join `ran`."""
     mine = {name: {**one, **({"paths": one["paths"][:1]} if "paths" in one else {})}
             for name, one in requests.items() if not name.startswith(NOT_QUICK)}
-    chosen = incremental.select((old or {}).get("results", {}), touched, scene, states, mine)
+    results = (old or {}).get("results", {})
+    wires = {name: one for name, one in mine.items() if "wire" in one}
+    chosen = [*incremental.select(results, touched, scene, states, {n: r for n, r in mine.items() if n not in wires}),
+              *(name for name, one in wires.items()  # not every wire of a state that holds a changed body
+                if name not in results or incremental.dependencies(results[name]) & touched
+                or touched & {one["wire"], *next(p.wire.ends for p in scene.instances if p.id == one["wire"])})]
     if not chosen:
         return []
     ran.append(f"ways and wires ({len(chosen)})")
