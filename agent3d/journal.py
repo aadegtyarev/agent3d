@@ -12,6 +12,7 @@ import sys
 import time
 from dataclasses import fields, is_dataclass, replace
 from argparse import Namespace
+from types import SimpleNamespace
 from hashlib import sha256
 from pathlib import Path
 
@@ -30,11 +31,56 @@ _GOOD = ("passed", "read")
 
 _READ = {}
 """model name or None -> what project.read() has just given"""
+HEAVY = ("ready", "challenge", "disassemble", "strength", "drop", "heat", "export")
+"""the commands that take minutes on a large model: how long the last run took is kept and said"""
 
 
 def seen(module, model, scene, states, requests):
     """Called by project.read(): the model that the running command answers about."""
     _READ[model] = module, scene, states, requests
+
+
+def _paced(args):
+    """(the file that keeps the time of the runs of this model, the name to say) of a heavy
+    command; None for any other."""
+    if args.command not in HEAVY or args.command == "export" and args.format != "mujoco":
+        return None
+    file = Path(args.project).resolve()
+    file = file / "model3d.py" if file.is_dir() else file
+    return Path(f"{_kept(SimpleNamespace(__file__=file), args.model)}.open.json"), args.model or file.parent.name
+
+
+def before(args):
+    """At the start of a heavy command, one line on stderr: how long the last run of it took on
+    this model and when; the time to measure this run by, none for a command that is quick."""
+    if not (paced := _paced(args)):
+        return None
+    try:
+        seconds, at = json.loads(paced[0].read_text(encoding="utf-8"))["took"][args.command]
+        print(f"agent3d: last {args.command} of {paced[1]}: "
+              f"{f'{seconds / 60:.0f} min' if seconds >= 60 else f'{seconds:.0f} s'}, "
+              f"{time.strftime('%d.%m %H:%M', time.localtime(at))}", file=sys.stderr)
+    except (OSError, ValueError, KeyError, TypeError):  # no run of it before
+        pass
+    return time.monotonic()
+
+
+def after(args, started):
+    """Keep how long a heavy command took, in the file of the journal of the model (its `took`)."""
+    if started is None or not (paced := _paced(args)):
+        return
+    try:
+        try:
+            old = json.loads(paced[0].read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            old = {}
+        old["took"] = {**old.get("took", {}), args.command: [time.monotonic() - started, time.time()]}
+        pending = Path(f"{paced[0]}.{os.getpid()}")
+        paced[0].parent.mkdir(parents=True, exist_ok=True)
+        pending.write_text(json.dumps(old), encoding="utf-8")
+        pending.replace(paced[0])
+    except (OSError, TypeError, AttributeError):  # a time not kept loses nothing
+        pass
 
 
 def note(args, out):

@@ -34,6 +34,8 @@ QUIET_S = 20
 ESTIMATE_AFTER_S = 10
 """a line says how long is left only after this long"""
 _last = 0.0
+_NOTE = None
+"""the holder note of this run while it holds the heavy lock"""
 
 
 def say(stage, detail=""):
@@ -61,6 +63,7 @@ def progress(done, total, what, workers, started):
     Past ESTIMATE_AFTER_S with something done a line says how long is left."""
     global _last
     left = _left(done, total, started)
+    _note(progress=f"{what}: {done} of {total}{left}")
     if not sys.stderr.isatty():
         if total > 1:
             say(what, f": {total}, at {workers} worker{'s' * (workers > 1)}")
@@ -133,17 +136,32 @@ def _by_memory(workers):
     return min(workers, fits)
 
 
+def _folder():
+    """Where the heavy lock and its holder note are: the user's cache."""
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "agent3d"
+
+
+def _note(**fields):
+    """Add to the holder note of this run (`agent3d ps` reads it); nothing when it holds none."""
+    if _NOTE:
+        try:
+            _NOTE.write_text(json.dumps({**json.loads(_NOTE.read_text()), **fields}))
+        except (OSError, ValueError):
+            pass
+
+
 @contextmanager
 def _alone_if_heavy(workers):
     """One heavy run of this machine at a time (two of them ran it out of memory): a lock in
     the user cache, taken by the top process only (a child never waits), and only when the
     workers together may take over HEAVY of the memory. Small runs do not wait. A waiting
     run says who has the lock; the lock goes with its process (a POSIX one: a forked worker does not keep it), a note of a dead one is ignored."""
+    global _NOTE
     memory = _memory()
     if multiprocessing.parent_process() or not memory or workers * memory[2] <= HEAVY * memory[0]:
         yield
         return
-    folder = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "agent3d"
+    folder = _folder()
     folder.mkdir(parents=True, exist_ok=True)
     note = folder / "heavy.holder"
     with open(folder / "heavy.lock", "w") as lock:
@@ -152,22 +170,63 @@ def _alone_if_heavy(workers):
         except OSError:  # held (EACCES or EAGAIN)
             say("waiting", _holder(note))
             fcntl.lockf(lock, fcntl.LOCK_EX)
-        note.write_text(json.dumps([os.getpid(), " ".join([Path(sys.argv[0]).name, *sys.argv[1:]])[:80],
-                                    time.strftime("%H:%M")]))
+        note.write_text(json.dumps(dict(pid=os.getpid(), command=" ".join([Path(sys.argv[0]).name, *sys.argv[1:]])[:300],
+                                        cwd=os.getcwd(), since=time.time(), progress="")))
+        _NOTE = note
         try:
             yield
         finally:
+            _NOTE = None
             note.unlink(missing_ok=True)
+
+
+def _read(note):
+    """The note of a run that is alive, else an OSError, ValueError or KeyError."""
+    row = json.loads(note.read_text())
+    os.kill(row["pid"], 0)
+    return row
 
 
 def _holder(note):
     """: another agent3d run (pid N, `COMMAND`, since HH:MM); what is known of the one that holds the lock."""
     try:
-        pid, command, since = json.loads(note.read_text())
-        os.kill(pid, 0)
-        return f": another agent3d run (pid {pid}, `{command}`, since {since})"
-    except (OSError, ValueError):  # no note, or the note of a dead process
+        row = _read(note)
+        return f": another agent3d run (pid {row['pid']}, `{row['command'][:80]}`, since {time.strftime('%H:%M', time.localtime(row['since']))})"
+    except (OSError, ValueError, KeyError, TypeError):  # no note, or the note of a dead process
         return ": another agent3d run"
+
+
+def running():
+    """The heavy runs of this machine that hold the lock: the holder note of each (pid, command,
+    cwd, since, progress) with `memory_mb`, the memory of the run and its workers (proportional:
+    a page that forked workers share is counted once). One lock, so at most one."""
+    try:
+        row = _read(_folder() / "heavy.holder")
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    return [dict(row, memory_mb=_memory_mb(row["pid"]))]
+
+
+def _memory_mb(pid):
+    """The proportional memory of a process and of its descendants, MB."""
+    parent = {}
+    for one in Path("/proc").glob("[0-9]*"):
+        try:
+            parent[int(one.name)] = int((one / "stat").read_text().rpartition(")")[2].split()[1])
+        except (OSError, ValueError, IndexError):
+            pass
+    family, new = {pid}, {pid}
+    while new:
+        new = {one for one, up in parent.items() if up in new} - family
+        family |= new
+    kilobytes = 0
+    for one in family:
+        try:
+            kilobytes += sum(int(line.split()[1]) for line in
+                             Path(f"/proc/{one}/smaps_rollup").read_text().splitlines() if line.startswith("Pss:"))
+        except (OSError, ValueError, IndexError):
+            pass
+    return round(kilobytes / 1024)
 
 
 def _as_they_end(runs, timeout, waiting):

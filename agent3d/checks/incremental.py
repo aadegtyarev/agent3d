@@ -9,7 +9,10 @@ A change of what a request asks, or of the tool, is seen by the runner.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+from dataclasses import replace
 from hashlib import sha256
+
+from agent3d.scene import Pair
 
 from .engine import EVIDENCE, within_reach
 
@@ -18,10 +21,16 @@ def versions(scene):
     """The version of every body: its geometry and how it is made.
 
     A box is its own geometry. A solid whose version the project does not
-    give has no version and always counts as changed.
+    give has no version and always counts as changed. What the model declares of a body (its
+    Pairs, the Screws that go into or through it) is part of its version: `quick` finds the
+    bodies that a change of a Pair or a Screw touches.
     """
+    declared = {}
+    for one in (*scene.pairs, *(replace(screw, shape=None) for screw in scene.screws)):
+        for name in {one.part, one.to} if isinstance(one, Pair) else {one.id, one.into, *one.through}:
+            declared.setdefault(name, []).append(one)
     return {part.id: None if part.shape is not None and part.geometry is None
-            else sha256(repr((part.geometry, part.bounds, part.body)).encode()).hexdigest()[:16]
+            else sha256(repr((part.geometry, part.bounds, part.body, declared.get(part.id))).encode()).hexdigest()[:16]
             for part in scene.instances}
 
 

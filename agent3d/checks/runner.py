@@ -105,7 +105,7 @@ def run(project, scene, states, requests, *, store=None, last=None, **options):
     as a full run gives them, and the report is written there again."""
     tool = checks_hash()
     prints = {name: _fingerprint(scene, states, request) for name, request in requests.items()}
-    old = _read(last)
+    old = last_report(last)
     stale = outdated(old, scene, states, requests) if old else set(requests)
     say("requests", f": {len(requests)}, {len(requests) - len(stale)} unchanged")
     with memo.store(store):
@@ -122,7 +122,7 @@ def run(project, scene, states, requests, *, store=None, last=None, **options):
     return report
 
 
-def _read(file):
+def last_report(file):
     """The last report, or None when there is none a run could reuse."""
     try:
         found = json.loads(file.read_text(encoding="utf-8")) if file else None

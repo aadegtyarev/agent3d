@@ -18,15 +18,22 @@ from agent3d.render import scalar
 ORDER = (BLOCKED, UNKNOWN, AT_RISK, CLEAR)
 
 
+def kept(module, scene):
+    """The folder of what `ready` keeps of a model, beside model3d.py, and the file of its last
+    report; (None, None) when the project is no file."""
+    file = getattr(module, "__file__", None)  # none: nothing is kept
+    cache = file and Path(file).parent / ".cache"
+    return cache, cache and cache / re.sub(r"[^\w.-]", "_", f"ready.{scene.model}.json")
+
+
 def run(args, module, scene, states, requests):
     """The report of every request but `assembled:` (`overlaps` answers it), with what `ready`
     says of it: requests (the bad pairs), not_held, snapped, measure_first, no_source, never_installed,
     declared_bases, wires, unjudged (bodies left out of the question of taking apart)."""
     chosen = {name: one for name, one in requests.items() if not name.startswith(project.ASSEMBLED)}
-    file = getattr(module, "__file__", None)  # none: nothing is kept
-    cache = file and Path(file).parent / ".cache"
+    cache, last = kept(module, scene)
     current = runner.run(args.project, scene, states, chosen, store=cache and cache / "meets.sqlite",
-                         last=cache and cache / re.sub(r"[^\w.-]", "_", f"ready.{scene.model}.json"), **options(args))
+                         last=last, **options(args))
     current.update(project.head(args, scene), params=args.params,
                    measure_first=measure_first(current["results"], scene.instances),
                    no_source=no_source(scene.instances),

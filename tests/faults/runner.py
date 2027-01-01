@@ -89,6 +89,8 @@ def findings(command, answer):
     if command == "ready_ways_blocked":  # a knot, a wire shorter than bought, a blocked way
         return {(r["source"], r["severity"]) for r in answer["findings"]
                 if r["source"] == "ways" and r["severity"] == "blocked"}
+    if command == "quick":  # no report kept: every body; what it finds, by source
+        return {(r["source"],) for r in answer["findings"]}
     if command in ("ready", "run"):
         return ASKED[command](answer["findings"])
     if command in ASKED:
@@ -152,7 +154,7 @@ def call(case, side, verb, *more):
         run = subprocess.run(command, capture_output=True, text=True, timeout=300,
                              env={**os.environ, "OMP_NUM_THREADS": "1"})
     if run.returncode and (verb, run.returncode) not in (
-            ("picture", 2), ("ready", 2), ("ready", 3), ("run", 3)):
+            ("picture", 2), ("ready", 2), ("ready", 3), ("run", 3), ("quick", 3)):
         raise AssertionError(f"exit {run.returncode}: {run.stdout[-2000:]}{run.stderr[-2000:]}")
     return json.loads(run.stdout)
 

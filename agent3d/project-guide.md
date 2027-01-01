@@ -107,8 +107,8 @@ def load():
 
 ```sh
 uv run agent3d list                      # what is declared
-uv run agent3d overlaps                  # a question, seconds; after each edit
-uv run agent3d ready                     # once the changes are done: everything, minutes
+uv run agent3d quick                     # after each edit: what changed, seconds
+uv run agent3d ready                     # once all the edits are done: everything, minutes
 ```
 
 ## Commands
@@ -120,6 +120,8 @@ uv run agent3d ready                     # once the changes are done: everything
 | `agent3d picture` | What does the model look like, cut, or where is the problem? | [picture](guide/picture.md) |
 | `agent3d view` | A page where a person turns, cuts and takes the model apart, with stress maps and findings | [picture](guide/picture.md#view-in-3d) |
 | `agent3d init` | A `model3d.py` for a folder of STEP files | `agent3d init --help` |
+| `agent3d quick` | What did the last edits break? The quick questions on the bodies that changed since the last `ready`, and what is left for it | [cli](guide/cli.md#cost-of-a-command) |
+| `agent3d ps` | Which heavy runs hold this machine, from which folder | [cli](guide/cli.md#cost-of-a-command) |
 | `agent3d overlaps`, `sweep`, `near`, `section`, `holes`, `screws`, `thin`, `fit` | A short question about the bodies where they stand or move, seconds | `agent3d COMMAND --help` |
 | `agent3d ready` | Is it fit to print? Only the findings, and what was not checked: ways, whether it comes apart and is held, screws, walls, printing, plugins | [ready](guide/ready.md), [screws, turns, pairs](guide/declare.md) |
 | `agent3d run` | Plugins: the tool's (`stress`, `skin_heat`, tested) and the project's (`plugins/NAME.py`, `check(model, *args)`) | `agent3d run --help` |

@@ -129,9 +129,10 @@ def _accepted(row):
     return row["kind"] == "mated" and (row["why"] == fastening.THREAD or _meant(row["why"], row["depth_mm"]))
 
 
-def _overlaps(model, here):
+def _overlaps(model, here, only=None):
     """The pairs that overlap and are not accepted, and those that could not be told, each with
-    its check. A mated pair deeper than its why says is asked: is it meant?"""
+    its check. A mated pair deeper than its why says is asked: is it meant? only: the pairs of
+    these bodies, as `quick` asks."""
     return [(said(f"{row['a'] and row['a'] + ' / ' + row['b'] or 'state'}: not known, {row['unknown']}"
             if row["mm3"] is None else
             f"{row['a']} / {row['b']}: {row['mm3']} mm3, {row['depth_mm']} mm deep, at "
@@ -142,20 +143,24 @@ def _overlaps(model, here):
                   [f"{row['a']} / {row['b']}" if row["a"] else "not known"],
                   None if row["mm3"] is None or row["kind"] == "mated" else "overlaps not declared"),
              here("overlaps", *filter(None, (row["a"], row["b"]))))
-            for row in ask.overlaps(model) if not _accepted(row)]
+            for row in ask.overlaps(model, *(only or ())) if not _accepted(row)]
 
 
-def _screws(model, here):
+def _screws(model, here, only=None):
+    """only: the screws that are, or whose holder or passed body is, one of these bodies."""
+    mine = {one.id for one in model.scene.screws if only is None or only & {one.id, one.into, *one.through}}
     return [(said(f"{row['screw']}: {fault}", [row["screw"]]), here("screws"))
-            for row in ask.screws(model) for fault in row["faults"]]
+            for row in ask.screws(model) if row["screw"] in mine for fault in row["faults"]]
 
 
-def _thin(model, here):
+def _thin(model, here, only=None):
     """Thin walls of the bodies that are made here, a bought one has its own."""
     made = lambda name: getattr(model.bodies[name].body, "made", None) != "bought"
     return [(said(f"{row['body']}: wall {row['mm']} mm over {row['area_mm2']} mm2 at "
                   f"{', '.join(f'{v:g}' for v in row['at'])}", [row["body"]]), here("thin", row["body"]))
-            for row in ask.thin(model) if made(row["body"])]
+            for row in (ask.thin(model) if only is None else
+                        [row for name in sorted(only) if made(name) for row in ask.thin(model, name)])
+            if made(row["body"])]
 
 
 def _ways(answer, here):
@@ -217,11 +222,15 @@ def _unsaid(answer):
               if names)]
 
 
-def _printing(args, here):
+def _printing(args, here, model, only=None):
     """What `printing` finds; a short overhang is not one, and `thin` has the thin walls. A line
     says the side that was taken down (chosen by the tool unless `print_down` says) and the
     place, so the face can be found."""
-    own = Namespace(**{**vars(args), "state": args.state, "body": [], "printer": None})
+    mine = [] if only is None else [name for name in sorted(only)
+                                    if getattr(model.bodies[name].body, "made", None) == "printed"]
+    if only is not None and not mine:
+        return []
+    own = Namespace(**{**vars(args), "state": args.state, "body": mine, "printer": None})
     answer = printing.printing(own)
     down = {one["bodies"][0]: (one["orientations"][0]["down"], one["chosen_by"])
             for one in answer["bodies"] if len(one["bodies"]) == 1 and one["orientations"]}
@@ -242,22 +251,24 @@ def _down(side, chosen):
     return f", printed with {side} down" + ("" if chosen == "print_down" else " (the tool's choice: set print_down)")
 
 
-def _sources(args, own, model, answer):
+def _sources(args, own, model, answer, only=None):
     """name -> the work that finds (line, check) pairs, for the model of one state: args are those
     of the command, whatever its state, own those of this state (what the requests say and the
     printing are of all states). `answer` is what the requests of the project said, run once;
-    None when they were refused."""
+    None when they were refused. only: the names of the bodies that `quick` asks about; it leaves
+    out the plugins of the project."""
     here = lambda command, *rest, state=own.state, options=(): command_line(
         own, command, ("--state", state), *options, rest=rest)
-    sources = {"overlaps": lambda: _overlaps(model, here)}
+    sources = {"overlaps": lambda: _overlaps(model, here, only)}
     if answer:
         sources |= {"ways": lambda: _ways(answer, here), "held": lambda: _held(answer, here),
                     "snaps": lambda: _snaps(answer, model, here)}
-    sources |= {"screws": lambda: _screws(model, here), "thin": lambda: _thin(model, here),
-                "printing": lambda: _printing(args, here)}
-    sources |= {name: lambda name=name, file=file: [(line, here("run", name))
-                                                     for line in _checked(model, file)[1]]
-                for name, file in _files(model.cache.parent).items()}
+    sources |= {"screws": lambda: _screws(model, here, only), "thin": lambda: _thin(model, here, only),
+                "printing": lambda: _printing(args, here, model, only)}
+    if only is None:
+        sources |= {name: lambda name=name, file=file: [(line, here("run", name))
+                                                         for line in _checked(model, file)[1]]
+                    for name, file in _files(model.cache.parent).items()}
     return sources
 
 

@@ -1,5 +1,6 @@
 """Workers that the free memory holds (issue 41)."""
 import io
+import json
 import os
 import signal
 import subprocess
@@ -140,10 +141,11 @@ class OneHeavyRun(unittest.TestCase):
 
     def test_the_note_of_a_dead_run_is_ignored(self):
         note = Path(self.folder.name, "note")
-        note.write_text('[999999999, "agent3d ready", "09:15"]')
+        note.write_text(json.dumps(dict(pid=999999999, command="agent3d ready", since=0)))
         self.assertEqual(forking._holder(note), ": another agent3d run")
-        note.write_text(f'[{os.getpid()}, "agent3d ready", "09:15"]')
-        self.assertEqual(forking._holder(note), f": another agent3d run (pid {os.getpid()}, `agent3d ready`, since 09:15)")
+        note.write_text(json.dumps(dict(pid=os.getpid(), command="agent3d ready", since=3600 * 9.25)))
+        since = time.strftime("%H:%M", time.localtime(3600 * 9.25))
+        self.assertEqual(forking._holder(note), f": another agent3d run (pid {os.getpid()}, `agent3d ready`, since {since})")
 
 
 if __name__ == "__main__":

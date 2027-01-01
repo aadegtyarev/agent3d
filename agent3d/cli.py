@@ -8,25 +8,28 @@ import sys
 
 from agent3d import journal, project
 from agent3d.answer import BAD_REQUEST, PLATFORM, Refusal, emit, run_command
-from agent3d.commands import ask, challenge, export, look, moves, printing, ready, route, slicing
+from agent3d.commands import ask, challenge, export, look, moves, printing, ps, quick, ready, route, slicing
 from agent3d.options import GONE_COMMANDS, add, add_common, former
 from agent3d.strength import cli as strength
 
 ABOUT = "agent3d answers questions about a product from its 3D model (model3d.py)."
-GROUPS = {"Ask": ("init", "overlaps", "sweep", "near", "section", "holes", "screws", "thin",
-                  "fit"),
-          "Look": ("list", "picture", "view", "board"),
-          "Before printing": ("ready",),
-          "Check": ("sight", "stack", "disassemble", "rest", "drop"),
-          "Calculate": ("run", "strength", "heat", "route"),
-          "Print": ("challenge", "drawings", "printing", "parts", "slice"),
-          "Hand over": ("export",)}
+GROUPS = {"Quick, seconds (ask after each edit)": ("quick", "overlaps", "thin", "fit", "screws", "sweep",
+                                                   "near", "section", "holes", "list", "printing"),
+          "Heavy, minutes to an hour on a large model (once all the edits are done; `ps` shows the runs)": (
+              "ready", "challenge", "disassemble", "strength", "drop", "heat", "export", "ps"),
+          "Look": ("picture", "view", "board"),
+          "Other": ("init", "sight", "stack", "rest", "run", "route", "drawings", "parts", "slice")}
 EXITS = "Exit codes: 0 answered, 1 no such name in the project, 2 invalid command or project"
 
 # name: (function, what for, the options of its own, an example project, examples)
 COMMANDS = {
     "init": (ask.init, "write model3d.py for a folder of STEP files, one body each",
              ("--step",), "cassette", ("", "--step cad/step")),
+    "quick": (quick.quick, "the quick questions of what changed since the last ready: overlaps, thin, "
+                           "screws, printing, wires, ways; says what it leaves for ready",
+              ("--state",), "cassette", ("", "--state with_stop")),
+    "ps": (ps.ps, "the heavy runs on this machine: pid, project, model, command, since, progress, memory",
+           (), "cassette", ("",)),
     "overlaps": (ask.overlaps, "which bodies overlap where they stand, and what fixes it",
                  ("bodies", "--state", "--hide"), "cassette",
                  ("--state with_stop", "body --state with_stop", "--hide tab --state with_stop",
@@ -55,7 +58,7 @@ COMMANDS = {
     "fit": (ask.fit, "does a box (a plug, a card) pass along a way from a point",
             ("size", "--at", "--along", "--mm", "--state"), "cassette",
             ("4x4x4 --at 10,5,3 --along +X --mm 30 --state with_stop",)),
-    "ready": (ready.ready, "the gate before printing, once the changes are done: only what is found, and what was not checked",
+    "ready": (ready.ready, "the gate before printing, once all the changes are done: only what is found, and what was not checked",
               ("--state", "--report"), "cassette", ("", "--json", "--report ready.json")),
     "run": (ready.run, "one body, nothing to declare: stress (a cut), fem (stress, strain), skin_heat (a closed case); the project's plugins/*.py",
             ("task", "--state"), "cassette",
@@ -77,7 +80,7 @@ COMMANDS = {
               ("--sight", "--state"), "rounded", ("", "--sight eye --json")),
     "stack": (moves.stack, "do the deviations of the parts add up to a jam or a rattle",
               ("--chain", "--state"), "warm-box", ("", "--chain 'cell*' --json")),
-    "disassemble": (moves.disassemble, "how the bodies of a state come apart by straight moves",
+    "disassemble": (moves.disassemble, "how the bodies of a state come apart by straight moves (the search that ready does: heavy)",
                     ("--state",), "cassette",
                     ("--state with_stop", "--state with_stop --json")),
     "rest": (moves.rest, "how the bodies of a state lie on a floor and where they roll to",
@@ -100,7 +103,7 @@ COMMANDS = {
                   ("--request",), "rounded", ("", "--request battery")),
     "drawings": (look.drawings, "write a dimensioned SVG drawing of every printed body",
                ("--body", "--out", "--page"), "rounded", ("", "--body lid --out lid")),
-    "printing": (printing.printing, "which side goes on the bed, and what will not print",
+    "printing": (printing.printing, "which side goes on the bed, and what will not print (--body: seconds)",
                  ("--state", "--body", "--printer"), "rounded", ("", "--body lid --json")),
     "parts": (printing.parts_list, "what to print and what to buy, also as a CSV table",
               ("--state", "--out"), "cassette", ("", "--out parts.csv")),
@@ -121,8 +124,8 @@ def start():
         lines.append(f"{group}:")
         lines += [f"  {name:12} {COMMANDS[name][1]}" for name in names]
     lines += ["", "Work order:", "  agent3d init (a new project) or agent3d list, then agent3d picture",
-              "  after each edit: the question of what changed, a command of Ask (seconds)",
-              "  once the changes are done: agent3d ready (minutes)",
+              "  after each edit: agent3d quick (seconds); a fix is checked by the question of its line",
+              "  once all the edits are done: agent3d ready (heavy: minutes to an hour)",
               "  its lines: fix, check each with its question (not ready); ready once more, then the owner", "",
               "Help of a command: agent3d COMMAND --help; the version: agent3d --version", project.GUIDE]
     return "\n".join(lines) + "\n"
@@ -210,8 +213,10 @@ def _params(text):
 
 def _command(args):
     args.params = _params(args.params)
+    started = journal.before(args)
     out = args.run(args)
     journal.note(args, out[0] if isinstance(out, tuple) else out)
+    journal.after(args, started)
     return out
 
 
