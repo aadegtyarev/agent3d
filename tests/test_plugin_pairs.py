@@ -86,6 +86,12 @@ class Pairs(unittest.TestCase):
         self.command("ready")
         self.assertEqual((self.asked()), ["a-b", "c-d"], "the code of the plugin")
 
+    def test_a_pair_past_the_timeout_is_one_unknown_line_and_is_not_kept(self):
+        self.write("while True:\n        pass\n    least = 0  # {version}")
+        code, text = say("run", "--project", str(self.folder), "--timeout", "1", "--json", "tally")
+        self.assertEqual(json.loads(text)["findings"], ["a / b: unknown: no answer in 1 s (--timeout)",
+                                                        "c / d: unknown: no answer in 1 s (--timeout)"])
+
     def test_params_state_limits_a_pair_to_its_states(self):
         self.write(least=11, extra={"state": ("elsewhere", "s")})
         self.command("ready")

@@ -9,6 +9,7 @@ import functools
 import importlib.util
 import io
 import json
+import signal
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
@@ -137,11 +138,11 @@ def _out(model, part):
     return next((list(map(lambda value: round(value, 4), unit(axis))) for axis in ways + order), None)
 
 
-def known(model, pair):
+def known(model, pair, near):
     """What the tool knows of a pair, for a plugin: `out` (the way pair.part leaves pair.to), `gap_mm`
-    and `at`, the nearest points of the two bodies."""
+    and `at`, the nearest points of the two bodies, `near`, the other bodies within REACH_MM."""
     gap, here, there = probe.nearest(model.bodies[pair.part], model.bodies[pair.to])
-    return dict(out=_out(model, pair.part), gap_mm=round(gap, 2), at=[here, there])
+    return dict(out=_out(model, pair.part), gap_mm=round(gap, 2), at=[here, there], near=sorted(near))
 
 
 _CODES = {}
@@ -172,6 +173,14 @@ def _key(model, code, entry, names, *more):
     return None if code is None or None in [one for _, one in bodies] else memo.address(entry, code, bodies, *more)
 
 
+class _Late(BaseException):
+    """The time of one pair is up."""
+
+
+def _late(*_):
+    raise _Late
+
+
 def _sound(answer):
     return not answer[2]
 
@@ -185,33 +194,40 @@ def whole(model, file):
     """(printed, findings, failed) of check(model), kept by all bodies of the state and the code."""
     with store(model):
         key = _key(model, _code(file, "check"), "check", model.bodies)
-        return memo.keep(key, lambda: checked(model, file), _sound)
+        return memo.keep(key, lambda: forking.say(f"plugin {file.stem}", ": running") or checked(model, file), _sound)
 
 
-def answers(model, file, pairs, workers):
+def answers(model, file, pairs, workers, timeout):
     """{pair: (printed, findings, failed)} of check_pair for these pairs, inside `store(model)`: what it has,
     and the rest judged in workers. The key holds the code, the pair with its params, what is known of it, and the bodies
     of the pair and those within REACH_MM."""
     reach, code, jobs = _constant(file, "REACH_MM", 0), _code(file, "check_pair"), []
     for pair in pairs:
-        more = known(model, pair)
-        key = _key(model, code, "check_pair", _reach(model, pair, reach), repr((pair, sorted(pair.params.items()))), more)
-        jobs.append((pair, more, key))
+        names = _reach(model, pair, reach)
+        more = known(model, pair, names - {pair.part, pair.to})
+        jobs.append((pair, more, _key(model, code, "check_pair", names, repr((pair, sorted(pair.params.items()))), more)))
 
     def one(number):
         pair, more, key = jobs[number]
-        return memo.keep(key, lambda: checked(model, file, pair, more, entry="check_pair"), _sound)
+        signal.signal(signal.SIGALRM, _late)
+        signal.alarm(int(timeout))
+        try:
+            return memo.keep(key, lambda: checked(model, file, pair, more, entry="check_pair"), _sound)
+        except _Late:  # not kept: a later run, with more time, may answer
+            return [], [f"unknown: no answer in {timeout:g} s (--timeout)"], False
+        finally:
+            signal.alarm(0)
     cold = [number for number, (_, _, key) in enumerate(jobs) if not memo.has(key)]
-    done = forking.forked(one, cold, workers=workers, what=file.stem) if cold else {}
+    done = forking.forked(one, cold, workers=workers, what=f"{file.stem} pairs") if cold else {}
     return {pair: done[number] if number in done else one(number) for number, (pair, _, _) in enumerate(jobs)}
 
 
-def pair_sources(model, here, workers, only=None):
+def pair_sources(model, here, workers, timeout, only=None):
     """name -> the work of each plugin that has pairs in this state (`ready`, `quick`): (line, check) of each
     finding."""
     def work(name, file, pairs):
         with store(model):
-            found = answers(model, file, pairs, workers)
+            found = answers(model, file, pairs, workers, timeout)
         return [(said(f"{pair.part} / {pair.to}: {line}", [f"{pair.part} / {pair.to}"]),
                  f"{here('run', name, pair.part, pair.to, state=None)} --state {quote(model.state.name)}")
                 for pair, (_, lines, _) in found.items() for line in lines]
@@ -269,7 +285,7 @@ def run_pairs(args, name, file, words):
             pairs = [_with(pair, given) for pair in pairs_of(model, file) if not names or {pair.part, pair.to} == set(names)]
             judged += len(pairs)
             label = f" [{model.state.name}]" if len(models) > 1 else ""
-            for pair, (said_, found_, bad) in answers(model, file, pairs, args.workers or forking.WORKERS).items():
+            for pair, (said_, found_, bad) in answers(model, file, pairs, args.workers or forking.WORKERS, args.timeout or runner.TIMEOUT).items():
                 prefix = f"{pair.part} / {pair.to}{label}: "
                 printed += [prefix + line for line in said_]
                 lines += [prefix + line for line in found_]

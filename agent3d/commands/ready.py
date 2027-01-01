@@ -11,6 +11,7 @@ from pathlib import Path
 from agent3d import ask, fastening, journal, project, render, report
 from agent3d.answer import NOT_FOUND, Refusal, trace
 from agent3d.scene import ACCEPTED
+from agent3d.checks import runner
 from agent3d.checks.engine import AT_RISK, BLOCKED, SHOWN_MM, accepted_pairs
 from agent3d.checks.pairs import whole
 from agent3d.common import build, command_line, one_model
@@ -39,11 +40,11 @@ def run(args):
     those states), `pair.params` (`Pair(..., params={...})`) is what the project
     says of it, known is what the tool knows: `out`, the direction pair.part leaves pair.to in (the
     first step of its declared way, else its step in the order of taking apart of the last `ready`,
-    else None), `gap_mm` and `at`, the nearest points. REACH_MM = 5 (default 0) says how far from the
+    else None), `gap_mm` and `at`, the nearest points, `near`, the names of the other bodies within REACH_MM. REACH_MM = 5 (default 0) says how far from the
     two bodies another body may lie and still change the answer. `ready` asks it for every pair, in
     workers, and `quick` for those an edit touched; an answer is kept until the code it reaches
     (`agent3d/part_key.py`: no getattr, open, time, the words load and so on), a body in reach, the
-    params or `known` change; a failed plugin is not kept. The project's own are in plugins/ next to
+    params or `known` change; a failed plugin is not kept, and one pair that takes longer than --timeout is the line `unknown`. The project's own are in plugins/ next to
     model3d.py; the tool brings its own, tested ones. A plugin of the project with the name of one
     of the tool shadows it. A plugin that pays off for any project belongs in agent3d/plugins/ (a PR
     with a test on a model with a known answer).
@@ -286,7 +287,8 @@ def _sources(args, own, model, answer, only=None, printed=None, elsewhere=()):
     sources |= {"screws": lambda: _screws(model, here, only), "thin": lambda: _thin(model, here, only)}
     if printed is None or printed:
         sources["printing"] = lambda: _printing(args, here, model, printed, elsewhere)
-    sources |= plugins.pair_sources(model, here, getattr(args, "workers", None) or WORKERS, only)
+    sources |= plugins.pair_sources(model, here, getattr(args, "workers", None) or WORKERS,
+                                    getattr(args, "timeout", None) or runner.TIMEOUT, only)
     if only is None:
         sources |= {name: lambda name=name, file=file: [(line, here("run", name))
                                                          for line in plugins.whole(model, file)[1]]

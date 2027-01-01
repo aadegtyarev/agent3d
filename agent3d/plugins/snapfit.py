@@ -20,8 +20,7 @@ the two bodies, a body within 5 mm, the params or this file change. The params, 
 A `snaps` pair with none of these params is not judged (it may only let the order of taking apart drive one body into the other). A vector or a box is a string "1,2,3" or a tuple.
 
 Geometry, from the meshes: play = how far HOOK goes along the pull before it touches POCKET; e = the engagement, how far the
-tip must go along `inward` for the pull to be free (a sweep of the whole way; the pull path is stepped 0.05 mm near the first
-touch, 0.2 elsewhere, the bisection goes to 0.005); r = the free retreat, how far the HOOK (cut to the zone) goes along `inward`
+tip must go along `inward` for the swept space of the pull to miss the pocket (bisection to 0.005 mm); r = the free retreat, how far the HOOK (cut to the zone) goes along `inward`
 before it touches more of any WHOLE other body (the zone cuts only HOOK and POCKET), not bending; no stop within 5 mm is printed as
 `not judged` (widen the zone), not a problem. Problems: r >= e (the hook steps back whole and comes off, it holds nothing),
 e < 2*tol (less than the printer's accuracy). With `arm`: the strain at the root for the bend e against eps, the stiffness
@@ -36,6 +35,8 @@ sweep step), the play of the whole assembly: only the pair asked."""
 import math
 
 from manifold3d import Manifold
+
+from agent3d.checks import triangles
 
 KIND = "snaps"
 REACH_MM = 5
@@ -69,18 +70,34 @@ def _box(value):
     return Manifold.cube([v[3] - v[0], v[4] - v[1], v[5] - v[2]]).translate(v[:3])
 
 
+def _near(a, b, mm):
+    """Do two boxes (x0, y0, z0, x1, y1, z1) come within mm of each other?"""
+    return all(a[i] <= b[i + 3] + mm and b[i] <= a[i + 3] + mm for i in range(3))
+
+
 def _hit(a, b):
     return (a ^ b).volume() > VOL
 
 
-def _first(test, hi, step):
-    """Smallest s in [0, hi] with test(s) true (test is false then true): a scan, then a bisection to 0.005; None if never."""
-    lo, s = 0.0, 0.0
-    while not test(s):
-        lo, s = s, s + step
-        if s > hi:
-            return None
-    for _ in range(6):
+def _swept(mesh, axis, d):
+    """The space a mesh passes through moving d along the axis."""
+    return mesh if d == 0 else triangles.joined(triangles.swept_pieces(mesh, tuple(c * d for c in axis)))
+
+
+def _first(test, hi, step=None):
+    """Smallest s in [0, hi] with test(s) true, to 0.005. Without step test is false, then true (it looks at the space
+    swept up to s): a bisection; None if it is false at hi. With step it may be true in a window only, and is asked at each
+    step first."""
+    lo = 0.0
+    for s in [hi] if step is None else [i * step for i in range(int(hi / step) + 1)]:
+        if test(s):
+            break
+        lo = s
+    else:
+        return None
+    if step is None and test(0.0):
+        return 0.0
+    while s - lo > 0.005:
         mid = (lo + s) / 2
         lo, s = (lo, mid) if test(mid) else (mid, s)
     return s
@@ -117,36 +134,30 @@ def check_pair(model, pair, known):
     way = sum(abs(c) * max(hi[i + 3], lo[i + 3]) - abs(c) * min(hi[i], lo[i]) for i, c in enumerate(pull))
     problems = []
 
-    play = _first(lambda s: _hit(_shift(hook, pull, s), pocket), way, 0.1)
+    play = _first(lambda s: _hit(_swept(hook, pull, s), pocket), way)
     print("play along pull: " + ("the hook never touches the pocket" if play is None else f"{play:.2f} mm"))
     if play is None:
         return ["the hook does not touch the pocket along the pull: no catch (or `at` / `pull` wrong)"]
 
-    if tip is None:
-        def flexed(d):
-            return _shift(hook, inward, d)
-    else:
-        box = _box(tip)
-        flex, rigid = hook ^ box, hook - box
+    flex, rigid = (hook, None) if tip is None else (hook ^ _box(tip), hook - _box(tip))
 
-        def flexed(d):
-            return _shift(flex, inward, d) + rigid
+    def flexed(d):
+        return _shift(flex, inward, d)
 
     if play > tol + 0.01:
         problems.append(f"the catch is loose: play {play:.2f} mm is over the print accuracy {tol} mm (the tooth does not sit on the seat)")
 
-    lo_s, hi_s = max(play - 0.2, 0.0), min(way, play + 3.0)     # the pull path: the catch is near the first touch, fine steps there
-    path = [lo_s + i * 0.05 for i in range(int((hi_s - lo_s) / 0.05) + 1)] + [i * 0.2 for i in range(int(way / 0.2) + 1)]
-
-    def free(d):
-        moved = flexed(d)
-        return not any(_hit(_shift(moved, pull, s), pocket) for s in path)
-    e = _first(free, 5.0, 0.2)
+    blocked = rigid is not None and _hit(_swept(rigid, pull, way), pocket)   # the root and the post do not give
+    e = None if blocked else _first(lambda d: not _hit(_swept(flexed(d), pull, way), pocket), 5.0, 0.2)   # free in a window: too much bend meets the pocket
     print("engagement e: " + ("none up to 5 mm (the pull stays blocked)" if e is None else f"{e:.2f} mm"))
     # r: the hook (cut to the zone) against WHOLE bodies, the pocket too: only HOOK/POCKET are cut, a stop outside the zone still stops
-    others = [b.mesh.translate(shift) if n == pair.to else b.mesh for n, b in model.bodies.items() if n != pair.part]
+    others = [b.mesh.translate(shift) if n == pair.to else b.mesh for n, b in model.bodies.items() if n in (pair.to, *known["near"])]
+    others = [o for o in others if _near(hook.bounding_box(), o.bounding_box(), 5.0)]   # the hook moves 5 mm at most
     rest = [(o, (hook ^ o).volume()) for o in others]       # pressed parts overlap at rest: a stop is only MORE overlap than that
-    r = _first(lambda d: any((_shift(hook, inward, d) ^ o).volume() > v + VOL for o, v in rest), 5.0, 0.05)
+    more = lambda mesh: any((mesh ^ o).volume() > v + VOL for o, v in rest)
+    r = _first(lambda d: more(_swept(hook, inward, d)), 5.0)
+    if r is not None and not more(_shift(hook, inward, r)):   # it slid along a pressed face: look at the poses, as the hook moves
+        r = _first(lambda d: more(_shift(hook, inward, d)), 5.0, 0.05)
     print("free retreat r: " + ("no stop up to 5 mm: not judged (widen the zone?)" if r is None else f"{r:.2f} mm"))
     if e is None:
         return problems + ["the pull stays blocked for any bend up to 5 mm: no way off (check `inward`)"]
