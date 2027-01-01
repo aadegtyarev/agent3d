@@ -347,6 +347,8 @@ def ready(args):
     found, skipped, rows, checks, fixed, ran = [], [], {key: [] for key in LISTS}, {}, {}, []
     for name in sorted(module.MODELS) if several else [args.model]:
         own = Namespace(**{**vars(args), "model": name})
+        if forking.ESTIMATING:  # the model before was all kept: this one is built, not counted, first
+            forking.ESTIMATING = "build"
         try:
             got, left, ran, lists = _one(own, module)
         except Exception as error:  # a model that does not build is a finding; the rest are run

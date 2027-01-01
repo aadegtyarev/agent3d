@@ -27,6 +27,8 @@ def recorded(old, args, seconds):
         one["jobs"] += stage["jobs"]
         one["seconds"] = round(one["seconds"] + stage["seconds"], 1)
     computed = sum(one["jobs"] for one in stages.values())
+    last = {one["what"]: one for one in old.get(key(args), {}).get("stages", [])}
+    stages = last | stages  # a stage this run did not compute keeps its last time
     if not computed and args.command not in NOT_COUNTED:
         return old
     outside = max(0, seconds - sum(one["seconds"] for one in stages.values()))

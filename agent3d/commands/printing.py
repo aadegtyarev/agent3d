@@ -13,8 +13,8 @@ from agent3d.checks import memo
 from agent3d.commands.look import safe
 from agent3d.commands.moves import state_of
 from agent3d.commands.requests import kept
-from agent3d.forking import WORKERS, forked
-from agent3d.printing.analysis import analysed
+from agent3d.forking import WORKERS, forked, took_kept
+from agent3d.printing.analysis import analysed, known
 from agent3d.scene import Printer
 
 PARTS_AT_ONCE = 6
@@ -108,10 +108,14 @@ def analyses(jobs, printer, store=nullcontext()):
     them. Then they run again one by one, which leaves each the whole memory.
     store: store_of(), open while they run; none keeps nothing."""
     with store:
+        done = {number: got for number, job in enumerate(jobs) if (got := known(job, printer)) is not None}
+        took_kept("parts judged", len(done))  # read here: only the rest goes to children (and to an estimate)
+        cold = [number for number in range(len(jobs)) if number not in done]
         try:
-            return _in_children(jobs, printer, range(len(jobs)), workers=min(PARTS_AT_ONCE, WORKERS))
+            done |= dict(zip(cold, _in_children(jobs, printer, cold, workers=min(PARTS_AT_ONCE, WORKERS))))
         except (BrokenProcessPool, MemoryError):
-            return [_alone(jobs, printer, number) for number in range(len(jobs))]
+            done |= {number: _alone(jobs, printer, number) for number in cold}
+        return [done[number] for number in range(len(jobs))]
 
 
 def _in_children(jobs, printer, numbers, workers):

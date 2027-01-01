@@ -21,6 +21,12 @@ def analysed(job, printer):
     return _judged(first, (first.id, first.body and asdict(first.body)), job["down"], printer)
 
 
+def known(job, printer):
+    """What analysed said of this job before, None when nothing: nothing is computed."""
+    first = job["copies"][0]
+    return memo.recalled(_judged, first, (first.id, first.body and asdict(first.body)), job.get("down"), printer)
+
+
 @memo.kept
 def _judged(first, named, down, printer):
     """named: what the answer says beside the shape: the name and all the fields of the body

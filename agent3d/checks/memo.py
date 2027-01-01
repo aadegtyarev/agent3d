@@ -63,6 +63,12 @@ def kept(function):
     return call
 
 
+def recalled(function, *args, **options):
+    """What a kept function answered before for these arguments, None when nothing: it is not run."""
+    plain = function.__wrapped__
+    return recall(_FILE and _key(plain.__name__, inspect.signature(plain).bind(*args, **options)))
+
+
 def address(*parts):
     """The key of an answer that a plugin keeps: the checks hash and these parts, whose `repr` says all
     that the answer depends on (`body_key` of a body)."""
