@@ -143,7 +143,8 @@ def _overlaps(model, here, only=None):
                   [f"{row['a']} / {row['b']}" if row["a"] else "not known"],
                   None if row["mm3"] is None or row["kind"] == "mated" else "overlaps not declared"),
              here("overlaps", *filter(None, (row["a"], row["b"]))))
-            for row in ask.overlaps(model, *(only or ())) if not _accepted(row)]
+            for row in (ask.overlaps(model, *only) if only else [] if only is not None else ask.overlaps(model))
+            if not _accepted(row)]
 
 
 def _screws(model, here, only=None):
@@ -226,8 +227,8 @@ def _printing(args, here, model, only=None):
     """What `printing` finds; a short overhang is not one, and `thin` has the thin walls. A line
     says the side that was taken down (chosen by the tool unless `print_down` says) and the
     place, so the face can be found."""
-    mine = [] if only is None else [name for name in sorted(only)
-                                    if getattr(model.bodies[name].body, "made", None) == "printed"]
+    made = {part.id: getattr(part.body, "made", None) for part in model.scene.instances}
+    mine = [] if only is None else [name for name in sorted(only) if made.get(name) == "printed"]
     if only is not None and not mine:
         return []
     own = Namespace(**{**vars(args), "state": args.state, "body": mine, "printer": None})
@@ -251,20 +252,22 @@ def _down(side, chosen):
     return f", printed with {side} down" + ("" if chosen == "print_down" else " (the tool's choice: set print_down)")
 
 
-def _sources(args, own, model, answer, only=None):
+def _sources(args, own, model, answer, only=None, printed=None):
     """name -> the work that finds (line, check) pairs, for the model of one state: args are those
     of the command, whatever its state, own those of this state (what the requests say and the
     printing are of all states). `answer` is what the requests of the project said, run once;
-    None when they were refused. only: the names of the bodies that `quick` asks about; it leaves
-    out the plugins of the project."""
+    None when they were refused. only: the names of the bodies of this state that `quick` asks
+    about, printed: those of any state for `printing`; with them the plugins of the project are
+    left out."""
     here = lambda command, *rest, state=own.state, options=(): command_line(
         own, command, ("--state", state), *options, rest=rest)
     sources = {"overlaps": lambda: _overlaps(model, here, only)}
     if answer:
         sources |= {"ways": lambda: _ways(answer, here), "held": lambda: _held(answer, here),
                     "snaps": lambda: _snaps(answer, model, here)}
-    sources |= {"screws": lambda: _screws(model, here, only), "thin": lambda: _thin(model, here, only),
-                "printing": lambda: _printing(args, here, model, only)}
+    sources |= {"screws": lambda: _screws(model, here, only), "thin": lambda: _thin(model, here, only)}
+    if printed is None or printed:
+        sources["printing"] = lambda: _printing(args, here, model, printed)
     if only is None:
         sources |= {name: lambda name=name, file=file: [(line, here("run", name))
                                                          for line in _checked(model, file)[1]]
@@ -342,18 +345,13 @@ def ready(args):
             **({"fixed": fixed} if fixed else {}), **({} if several else {"ran": ran})}, FOUND if found else 0
 
 
-def _one(args, module):
-    """(findings, what was not checked, the sources that ran, the rows of the requests) of one model."""
-    runs = _models(args)
+def _over(args, runs, answer, only=None, printed=None):
+    """(findings, what was not checked, the sources that ran) of the sources over the states of
+    `runs`; `quick` gives `only` (state name -> its bodies to ask about) and `printed`."""
     found, skipped, ran = [], [], []
-    try:
-        answer = asked.run(args, module, *build(module, args))
-    except Refusal as refusal:
-        answer = None
-        skipped.append(f"ways ({refusal.record['reason']})")
     for number, (own, model) in enumerate(runs):
         state = [model.state.name] if len(runs) > 1 else []
-        sources = _sources(args, own, model, answer)
+        sources = _sources(args, own, model, answer, only and only[model.state.name], printed)
         for once in ONCE if number else ():  # these do not depend on the state: once, no label
             sources.pop(once, None)
         if not model.scene.screws:
@@ -369,11 +367,27 @@ def _one(args, module):
                 ran.append(f"{source}|{''.join(states)}")
             except Refusal as refusal:
                 skipped.append(f"{source}{_label(states)} ({refusal.record['reason']})")
+    return found, skipped, ran
+
+
+def _one(args, module):
+    """(findings, what was not checked, the sources that ran, the rows of the requests) of one model."""
+    runs = _models(args)
+    skipped = []
+    try:
+        answer = asked.run(args, module, *build(module, args))
+    except Refusal as refusal:
+        answer = None
+        skipped.append(f"ways ({refusal.record['reason']})")
+    found, left, ran = _over(args, runs, answer)
+    skipped += left
     if answer:
         skipped += _unsaid(answer)
         if args.report:
             args.report.write_text(json.dumps(answer["report"], ensure_ascii=False, indent=2),
                                    encoding="utf-8")
+        if not args.state and (done := asked.baseline(asked.kept(module, answer["report"]["model"])[1])):
+            done.write_text(json.dumps(answer["report"], ensure_ascii=False), encoding="utf-8")
     elif args.report:
         skipped.append("report (not written: no requests were run)")
     return found, list(dict.fromkeys(skipped)), ran, {key: (answer or {}).get(key, ()) for key in LISTS} | {

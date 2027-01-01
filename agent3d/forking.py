@@ -34,6 +34,10 @@ QUIET_S = 20
 ESTIMATE_AFTER_S = 10
 """a line says how long is left only after this long"""
 _last = 0.0
+LOCK = True
+"""False: the run takes no heavy lock and waits for none (`quick`)"""
+WAITED = 0.0
+"""seconds this run has waited for the lock"""
 _NOTE = None
 """the holder note of this run while it holds the heavy lock"""
 
@@ -145,9 +149,25 @@ def _note(**fields):
     """Add to the holder note of this run (`agent3d ps` reads it); nothing when it holds none."""
     if _NOTE:
         try:
-            _NOTE.write_text(json.dumps({**json.loads(_NOTE.read_text()), **fields}))
+            _write(_NOTE, {**json.loads(_NOTE.read_text()), **fields})
         except (OSError, ValueError):
             pass
+
+
+def _write(note, row):
+    """The note as a whole or not at all: `agent3d ps` may read it at any time."""
+    new = note.with_suffix(f".{os.getpid()}")
+    new.write_text(json.dumps(row))
+    new.replace(note)
+
+
+def _started(pid):
+    """When the process began (clock ticks after boot, /proc/PID/stat); None when not known. With
+    the PID it tells a run from another one that got the number later."""
+    try:
+        return int((Path("/proc") / str(pid) / "stat").read_text().rpartition(")")[2].split()[19])
+    except (OSError, ValueError, IndexError):
+        return None
 
 
 @contextmanager
@@ -156,9 +176,9 @@ def _alone_if_heavy(workers):
     the user cache, taken by the top process only (a child never waits), and only when the
     workers together may take over HEAVY of the memory. Small runs do not wait. A waiting
     run says who has the lock; the lock goes with its process (a POSIX one: a forked worker does not keep it), a note of a dead one is ignored."""
-    global _NOTE
+    global _NOTE, WAITED
     memory = _memory()
-    if multiprocessing.parent_process() or not memory or workers * memory[2] <= HEAVY * memory[0]:
+    if not LOCK or multiprocessing.parent_process() or not memory or workers * memory[2] <= HEAVY * memory[0]:
         yield
         return
     folder = _folder()
@@ -169,9 +189,12 @@ def _alone_if_heavy(workers):
             fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:  # held (EACCES or EAGAIN)
             say("waiting", _holder(note))
+            waiting = time.monotonic()
             fcntl.lockf(lock, fcntl.LOCK_EX)
-        note.write_text(json.dumps(dict(pid=os.getpid(), command=" ".join([Path(sys.argv[0]).name, *sys.argv[1:]])[:300],
-                                        cwd=os.getcwd(), since=time.time(), progress="")))
+            WAITED += time.monotonic() - waiting
+        _write(note, dict(pid=os.getpid(), started=_started(os.getpid()),
+                          command=" ".join([Path(sys.argv[0]).name, *sys.argv[1:]])[:300],
+                          cwd=os.getcwd(), since=time.time(), progress=""))
         _NOTE = note
         try:
             yield
@@ -184,6 +207,8 @@ def _read(note):
     """The note of a run that is alive, else an OSError, ValueError or KeyError."""
     row = json.loads(note.read_text())
     os.kill(row["pid"], 0)
+    if row.get("started") != _started(row["pid"]):
+        raise ValueError("the PID is another process now")
     return row
 
 

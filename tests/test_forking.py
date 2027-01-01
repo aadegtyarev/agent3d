@@ -143,9 +143,12 @@ class OneHeavyRun(unittest.TestCase):
         note = Path(self.folder.name, "note")
         note.write_text(json.dumps(dict(pid=999999999, command="agent3d ready", since=0)))
         self.assertEqual(forking._holder(note), ": another agent3d run")
-        note.write_text(json.dumps(dict(pid=os.getpid(), command="agent3d ready", since=3600 * 9.25)))
+        note.write_text(json.dumps(dict(pid=os.getpid(), started=forking._started(os.getpid()),
+                                        command="agent3d ready", since=3600 * 9.25)))
         since = time.strftime("%H:%M", time.localtime(3600 * 9.25))
         self.assertEqual(forking._holder(note), f": another agent3d run (pid {os.getpid()}, `agent3d ready`, since {since})")
+        note.write_text(json.dumps(dict(pid=os.getpid(), started=1, command="agent3d ready", since=0)))  # the PID, reused
+        self.assertEqual(forking._holder(note), ": another agent3d run")
 
 
 if __name__ == "__main__":

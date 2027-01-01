@@ -7,6 +7,7 @@ it, on tests/faults/model3d.py.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -89,7 +90,7 @@ def findings(command, answer):
     if command == "ready_ways_blocked":  # a knot, a wire shorter than bought, a blocked way
         return {(r["source"], r["severity"]) for r in answer["findings"]
                 if r["source"] == "ways" and r["severity"] == "blocked"}
-    if command == "quick":  # no report kept: every body; what it finds, by source
+    if command == "quick":  # what it finds after a change since a finished `ready`, by source
         return {(r["source"],) for r in answer["findings"]}
     if command in ("ready", "run"):
         return ASKED[command](answer["findings"])
@@ -145,6 +146,8 @@ def call(case, side, verb, *more):
                "--project", str(FOLDER), "--model", f"{case.name}.{side}", "--json", *args, *more]
     if verb in ("ready", "disassemble", "picture", "strength"):
         command += ["--workers", "1"]
+    if verb == "quick":  # the sound twin is what `ready` last saw, in a folder of its own
+        return quicker(case, side, command)
     with tempfile.TemporaryDirectory() as drawn:  # where picture writes
         if verb == "picture":  # it asks what the last full ready said
             subprocess.run([*command[:3], "ready", "--project", str(FOLDER), "--model",
@@ -154,7 +157,22 @@ def call(case, side, verb, *more):
         run = subprocess.run(command, capture_output=True, text=True, timeout=300,
                              env={**os.environ, "OMP_NUM_THREADS": "1"})
     if run.returncode and (verb, run.returncode) not in (
-            ("picture", 2), ("ready", 2), ("ready", 3), ("run", 3), ("quick", 3)):
+            ("picture", 2), ("ready", 2), ("ready", 3), ("run", 3)):
+        raise AssertionError(f"exit {run.returncode}: {run.stdout[-2000:]}{run.stderr[-2000:]}")
+    return json.loads(run.stdout)
+
+
+def quicker(case, side, command):
+    """The answer of `quick` on a side of a case after a `ready` of the sound side, in a copy of the
+    folder: no report is shared with another case."""
+    env = {**os.environ, "OMP_NUM_THREADS": "1"}
+    with tempfile.TemporaryDirectory() as copy:
+        shutil.copytree(FOLDER, copy, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".cache", "__pycache__"))
+        command = [copy if one == str(FOLDER) else one for one in command]
+        subprocess.run([*command[:3], "ready", "--project", copy, "--model", f"{case.name}.good",
+                        "--workers", "1"], capture_output=True, timeout=300, env=env)
+        run = subprocess.run(command, capture_output=True, text=True, timeout=300, env=env)
+    if run.returncode not in (0, 3):
         raise AssertionError(f"exit {run.returncode}: {run.stdout[-2000:]}{run.stderr[-2000:]}")
     return json.loads(run.stdout)
 

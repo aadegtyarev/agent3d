@@ -157,12 +157,12 @@ def _asked(scene, states, request):
     if "wire" in request:
         bodies = versions(scene)
         ends = next(p.wire.ends for p in scene.instances if p.id == request["wire"])
-        asked = (_said(states[request["state"]]), request["moves"], request["held"],
+        asked = (said(states[request["state"]]), request["moves"], request["held"],
                  [bodies.get(key) for key in (request["wire"], *ends)])
-        return asked + tuple(_said(states[name]) for name in request["also"])
+        return asked + tuple(said(states[name]) for name in request["also"])
     if "paths" not in request:
         state = states[request["state"]]  # a body it forgets makes it unknown
-        asked = _said(state), state_problem(scene, state)
+        asked = said(state), state_problem(scene, state)
         if "apart" in request:
             asked += (request["apart"], request["paths_of"], request["stands_for"],
                       request.get("whole"), request.get("closed"), request.get("elsewhere"),
@@ -172,7 +172,7 @@ def _asked(scene, states, request):
     bodies = {} if own is None else versions(own)
     if None in bodies.values():
         return None
-    asked = (_said(states[request["state"]]), tuple(request["group"]), request["limit_mm3"],
+    asked = (said(states[request["state"]]), tuple(request["group"]), request["limit_mm3"],
              bool(request.get("every_path")), tuple(request["paths"]), sorted(bodies.items()))
     if "screw" in request:
         screw, part = request["screw"]
@@ -180,7 +180,7 @@ def _asked(scene, states, request):
     return asked
 
 
-def _said(state):
+def said(state):
     """A state as a fingerprint holds it: its shapes by their versions."""
     if not state.shapes:
         return state

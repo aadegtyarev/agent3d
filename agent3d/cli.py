@@ -15,10 +15,10 @@ from agent3d.strength import cli as strength
 ABOUT = "agent3d answers questions about a product from its 3D model (model3d.py)."
 GROUPS = {"Quick, seconds (ask after each edit)": ("quick", "overlaps", "thin", "fit", "screws", "sweep",
                                                    "near", "section", "holes", "list", "printing"),
-          "Heavy, minutes to an hour on a large model (once all the edits are done; `ps` shows the runs)": (
-              "ready", "challenge", "disassemble", "strength", "drop", "heat", "export", "ps"),
+          "Heavy, minutes to an hour on a large model (once all the edits are done; also `export mujoco`)": (
+              "ready", "challenge", "disassemble", "strength", "drop", "heat"),
           "Look": ("picture", "view", "board"),
-          "Other": ("init", "sight", "stack", "rest", "run", "route", "drawings", "parts", "slice")}
+          "Other": ("init", "sight", "stack", "rest", "run", "route", "drawings", "parts", "slice", "export", "ps")}
 EXITS = "Exit codes: 0 answered, 1 no such name in the project, 2 invalid command or project"
 
 # name: (function, what for, the options of its own, an example project, examples)

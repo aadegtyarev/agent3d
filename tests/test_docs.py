@@ -208,6 +208,20 @@ class Documents(unittest.TestCase):
                   and len(line.split()) > 2}
         self.assertEqual(set(cli.COMMANDS) - listed, set())
 
+    def test_the_help_groups_the_commands_by_cost_and_the_skill_has_the_work_order(self):
+        groups, group = {}, None
+        for line in cli.start().splitlines():
+            if line.endswith(":") and not line.startswith(" "):
+                group = line.split(",")[0].rstrip(":")
+            elif line.startswith("  ") and group:
+                groups.setdefault(group, set()).add(line.split()[0])
+        self.assertEqual(groups["Quick"] >= {"quick", "overlaps", "thin", "fit", "screws", "sweep", "near", "section",
+                                             "holes", "list", "printing"}, True)
+        self.assertEqual(groups["Heavy"], {"ready", "challenge", "disassemble", "strength", "drop", "heat"})
+        skill = (ROOT / "skills/agent3d/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("After each edit run `uv run agent3d quick`", skill)
+        self.assertIn("Once all the edits are done, `uv run agent3d ready`", skill)
+
     def test_the_package_carries_every_file_of_its_own(self):
         listed = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         patterns = listed["tool"]["setuptools"]["package-data"]["agent3d"]

@@ -1,9 +1,9 @@
 """The line of `ready` ends with the command that checks its fix: the sound twin has no line, the
 broken one the line and the name of the command (R-ASK-018), as the cases of fault_ask and
 fault_other have them."""
-from agent3d import Pair
+from agent3d import Pair, Step
 
-from fault_base import Case, box, product
+from fault_base import Case, box, move, product
 from fault_ask import clipped_core, cup_held_by, cup_in_case, plate_of, screw_of, wall
 from fault_other import ledge, leaning_part, shelf_over_board
 from fault_screws_wires import lamp
@@ -15,6 +15,18 @@ def held_boxes(second_x):
                    pairs=(Pair("b", "a", "held", "a latch"),))
 
 
+def pressed(said):
+    """Two boxes that overlap by 1 mm; the State says the press fit (or not): the bodies are the same."""
+    return product([box("a", 0, 10, 0, 10, 0, 10), box("b", 9, 19, 0, 10, 0, 10)],
+                   mated={("a", "b"): "1 mm press fit"} if said else None)
+
+
+def way_out(direction):
+    """Box a leaves along a way beside box b, 2 mm off: the request is all that the other case changes."""
+    return product([box("a", 0, 10, 0, 10, 0, 10), box("b", 12, 22, 0, 10, 0, 10)],
+                   move("out", ("a",), Step(direction, 30)))
+
+
 CASES = [
     Case("check_of_overlap", "ready_check", held_boxes, 20, 9, ("overlaps", "overlaps")),
     Case("check_of_thin", "ready_check", wall, 1.0, 0.5, ("thin", "thin")),
@@ -24,6 +36,8 @@ CASES = [
     Case("check_of_way", "ready_check", cup_in_case, 0, 2, ("ways", "disassemble")),
     Case("check_of_snaps", "ready_check", clipped_core, "a clip, 0.6 mm", "a clip", ("snaps", "disassemble")),
     Case("quick_overlap_of_changed", "quick", held_boxes, 20, 9, ("overlaps",)),
+    Case("quick_state_changed", "quick", pressed, True, False, ("overlaps",)),
+    Case("quick_way_changed", "quick", way_out, "+Z", "+X", ("ways",)),
     Case("blocked_part_nothing_holds", "ready_blocked", cup_held_by, 1, 0, ("held", "blocked")),
     Case("blocked_overlap_not_declared", "ready_blocked", held_boxes, 20, 9, ("overlaps", "blocked")),
     Case("blocked_knot", "ready_ways_blocked", shelf_over_board, -1.05, 0.5, ("ways", "blocked")),

@@ -16,6 +16,7 @@ from types import SimpleNamespace
 from hashlib import sha256
 from pathlib import Path
 
+from . import forking
 from .part_key import installed
 from .render import PASSED
 from .fastening import declared
@@ -67,14 +68,14 @@ def before(args):
 
 def after(args, started):
     """Keep how long a heavy command took, in the file of the journal of the model (its `took`)."""
-    if started is None or not (paced := _paced(args)):
-        return
+    if started is None or not (paced := _paced(args)) or any(getattr(args, name, None) for name in _PARTS):
+        return  # a run of a part does not stand for the whole
     try:
         try:
             old = json.loads(paced[0].read_text(encoding="utf-8"))
         except (OSError, ValueError):
             old = {}
-        old["took"] = {**old.get("took", {}), args.command: [time.monotonic() - started, time.time()]}
+        old["took"] = {**old.get("took", {}), args.command: [time.monotonic() - started - forking.WAITED, time.time()]}
         pending = Path(f"{paced[0]}.{os.getpid()}")
         paced[0].parent.mkdir(parents=True, exist_ok=True)
         pending.write_text(json.dumps(old), encoding="utf-8")

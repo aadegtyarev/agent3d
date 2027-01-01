@@ -2,9 +2,10 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import re
+from hashlib import sha256
 from pathlib import Path
 
-from agent3d import project
+from agent3d import fastening, project
 from agent3d.checks import apart, runner
 from agent3d.checks.challenge import never_installed
 from agent3d.checks.clearance import declared_bases
@@ -18,12 +19,28 @@ from agent3d.render import scalar
 ORDER = (BLOCKED, UNKNOWN, AT_RISK, CLEAR)
 
 
-def kept(module, scene):
+def kept(module, model):
     """The folder of what `ready` keeps of a model, beside model3d.py, and the file of its last
     report; (None, None) when the project is no file."""
     file = getattr(module, "__file__", None)  # none: nothing is kept
     cache = file and Path(file).parent / ".cache"
-    return cache, cache and cache / re.sub(r"[^\w.-]", "_", f"ready.{scene.model}.json")
+    return cache, cache and cache / re.sub(r"[^\w.-]", "_", f"ready.{model}.json")
+
+
+def baseline(last):
+    """The file of the last `ready` that asked every state and finished: what `quick` compares with.
+    A partial or a failed run leaves it as it was, which the report of `last` does not."""
+    return last and last.with_suffix(".done.json")
+
+
+def seen(module, scene, states):
+    """What `quick` compares beside the versions of the bodies: how each body is printed
+    (the printers are the project's) and what each state says."""
+    digest = lambda what: sha256(repr(what).encode()).hexdigest()[:16]
+    printers = (getattr(module, "PRINTERS", None), getattr(module, "PRINTER", None))
+    return dict(printing={part.id: digest((part.body and (part.body.print_down, part.body.print_settings), printers))
+                          for part in scene.instances},
+                states={name: digest(runner.said(state)) for name, state in fastening.declared(states).items()})
 
 
 def run(args, module, scene, states, requests):
@@ -31,10 +48,10 @@ def run(args, module, scene, states, requests):
     says of it: requests (the bad pairs), not_held, snapped, measure_first, no_source, never_installed,
     declared_bases, wires, unjudged (bodies left out of the question of taking apart)."""
     chosen = {name: one for name, one in requests.items() if not name.startswith(project.ASSEMBLED)}
-    cache, last = kept(module, scene)
+    cache, last = kept(module, scene.model)
     current = runner.run(args.project, scene, states, chosen, store=cache and cache / "meets.sqlite",
                          last=last, **options(args))
-    current.update(project.head(args, scene), params=args.params,
+    current.update(project.head(args, scene), params=args.params, seen=seen(module, scene, states),
                    measure_first=measure_first(current["results"], scene.instances),
                    no_source=no_source(scene.instances),
                    declared_bases=declared_bases(scene, *(one["scene"] for one in chosen.values()
