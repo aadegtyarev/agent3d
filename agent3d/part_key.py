@@ -67,7 +67,7 @@ def part_key(function):
     Unfollowable, with the reason, when that cannot be said.
     """
     digest = hashlib.sha256(repr((sys.version_info[:2], packages())).encode())
-    reached, names, seen, walked, unseen = [], {"__getattr__"}, set(), 0, set()
+    reached, names, seen, walked, unseen, tool = [], {"__getattr__"}, set(), 0, set(), set()
     digest.update((_TOOL / "materials.json").read_bytes())
     try:
         digest.update(_content(function, reached))
@@ -77,15 +77,16 @@ def part_key(function):
                 if isinstance(one, types.FunctionType):
                     found = _code(one.__code__, one.__globals__, digest, reached, one.__doc__)
                     if _of_tool(one.__code__.co_filename):
-                        found -= _UNSEEN  # what the tool itself reads is not asked about
-                    unseen |= found & _UNSEEN
-                    names |= found
+                        tool |= found - _UNSEEN  # what the tool itself reads is not asked about
+                    else:
+                        unseen |= found & _UNSEEN
+                        names |= found
                     digest.update(_content(_own(one), reached))
                 elif isinstance(one, type):
                     digest.update(_content(_shape(one), reached))
             if unseen:
                 raise Unfollowable(f"it uses {', '.join(sorted(unseen))}")
-            for name, place, space in _found(names, reached):
+            for name, place, space in _found(names, reached, tool):
                 if (name, place) not in seen:
                     seen.add((name, place))
                     digest.update(name.encode() + _content(space[name], reached))
@@ -96,18 +97,20 @@ def part_key(function):
     return digest.hexdigest()[:20]
 
 
-def _found(names, reached):
-    """Where the names are defined: (name, the place of the namespace, the namespace)."""
+def _found(names, reached, tool):
+    """Where the names are defined: (name, the place of the namespace, the namespace).
+    The names of the tool's own code are not looked for in libraries: what it means by
+    `.stderr` is not the one of `sys`."""
     owners = [module for _, module in sorted(sys.modules.items())
               if isinstance(module, types.ModuleType) and not _library_module(module)
               and not _of_tool(getattr(module, "__file__", None))]  # the tool is searched where reached
-    owners += [one for one in reached if not (isinstance(one, types.ModuleType) and _library_module(one))]
-    owners.append(builtins)
+    owners += reached + [builtins]
     spaces = [(one, one.__globals__ if isinstance(one, types.FunctionType) else vars(one))
               for one in owners]
     # vars() of a class is a new object at each call: its owner is its place
     return [(name, id(space) if type(space) is dict else id(owner), space)
-            for name in sorted(names) for owner, space in spaces if name in space]
+            for name in sorted(names | tool) for owner, space in spaces if name in space
+            and (name in names or not (isinstance(owner, types.ModuleType) and _library_module(owner)))]
 
 
 def _own(function):
