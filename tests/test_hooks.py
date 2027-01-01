@@ -13,11 +13,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def hook(event, cwd, cache=None):
+def hook(event, cwd, cache=None, transcript=None):
     env = dict(os.environ, XDG_CACHE_HOME=str(cache)) if cache else None
     found = subprocess.run(["sh", str(ROOT / "hooks" / "rules.sh"), event], input=json.dumps(
-        {"hook_event_name": event, "cwd": str(cwd), "session_id": "s"}), capture_output=True, text=True, check=True,
-        env=env)
+        {"hook_event_name": event, "cwd": str(cwd), "session_id": "s", "transcript_path": str(transcript)}),
+        capture_output=True, text=True, check=True, env=env)
     return found.stdout
 
 
@@ -39,6 +39,14 @@ class Hooks(unittest.TestCase):
             project.mkdir(parents=True)
             (project / "model3d.py").write_text("")
             self.assertIn("agent3d skill", hook("SubagentStart", project))
+
+    def test_a_model_three_folders_down_does_not_count(self):
+        """A folder of many projects (the person's dev folder) is not a model project."""
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "a" / "b" / "c").mkdir(parents=True)
+            (Path(folder) / "a" / "b" / "c" / "model3d.py").write_text("")
+            self.assertEqual(hook("SessionStart", folder), "")
+            self.assertIn("agent3d", hook("SessionStart", Path(folder) / "a"))
 
     def test_a_model_in_a_hidden_folder_does_not_count(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -69,17 +77,22 @@ class Hooks(unittest.TestCase):
         self.assertEqual(set(events), {"SessionStart", "SubagentStart", "UserPromptSubmit"})
 
     def test_when_the_person_writes_the_agent_is_told_how_the_heavy_run_goes(self):
-        """R-CLI-023: a run that goes, one killed without a word, none."""
+        """R-CLI-023: a run that goes, one killed without a word, none; a session that has not used agent3d
+        hears nothing (other work in the same folder)."""
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "model3d.py").write_text("")
             cache = Path(folder) / "cache"
-            self.assertEqual(hook("UserPromptSubmit", folder, cache), "")
+            other, modelling = Path(folder) / "other.jsonl", Path(folder) / "model.jsonl"
+            other.write_text('{"message":{"content":[{"type":"tool_use","input":{"command":"make sharik"}}]}}\n')
+            modelling.write_text('{"message":{"content":[{"type":"tool_use","input":{"command":"uv run agent3d quick"}}]}}\n')
+            self.assertEqual(hook("UserPromptSubmit", folder, cache, modelling), "")
             (cache / "agent3d").mkdir(parents=True)
             note = cache / "agent3d" / "heavy.holder"
             for pid, said in ((os.getpid(), "agent3d runs now"), (2 ** 22 + 7, "killed without a word")):
                 note.write_text(json.dumps(dict(pid=pid, command="agent3d ready --model m", cwd=folder,
                                                 since=time.time() - 35 * 60, progress="pairs judged: 664 of 665")))
-                out = json.loads(hook("UserPromptSubmit", folder, cache))["hookSpecificOutput"]
+                self.assertEqual(hook("UserPromptSubmit", folder, cache, other), "")
+                out = json.loads(hook("UserPromptSubmit", folder, cache, modelling))["hookSpecificOutput"]
                 self.assertIn(said, out["additionalContext"])
                 self.assertIn("pairs judged: 664 of 665", out["additionalContext"])
                 self.assertNotIn("permissionDecision", out)

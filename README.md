@@ -31,7 +31,7 @@ pi install git:github.com/aadegtyarev/agent3d
 npx skills add aadegtyarev/agent3d
 ```
 
-In Claude Code the plugin also has hooks: when a session or a sub-agent starts in a project with a `model3d.py`, they add one line to its context, "load the agent3d skill; its rules are mandatory"; when the person writes, one line on the heavy agent3d run of the machine: how long it has run and at what step, or that it was killed. At the start of a session, if the project's `uv.lock` holds an agent3d older than the plugin, the line says so and how to update. They decide nothing and stay silent elsewhere. In a project, `uv run agent3d rules --write` puts the same rules into `AGENTS.md`, for every agent.
+In Claude Code the plugin also has hooks: when a session or a sub-agent starts in a project with a `model3d.py` (in its folder or up to two folders down), they add one line to its context, "load the agent3d skill; its rules are mandatory"; when the person writes, in a session that has run agent3d, one line on the heavy agent3d run of the machine: how long it has run and at what step, or that it was killed. At the start of a session, if the project's `uv.lock` holds an agent3d older than the plugin, the line says so and how to update. They decide nothing and stay silent elsewhere. In a project, `uv run agent3d rules --write` puts the same rules into `AGENTS.md`, for every agent.
 
 By hand: copy [`skills/agent3d`](skills/agent3d/SKILL.md) to where your agent looks for skills.
 

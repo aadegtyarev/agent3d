@@ -1,15 +1,16 @@
 #!/bin/sh
-# In a project with a model3d.py (here or up to three folders down, hidden ones skipped), add one
-# line of context for the event named in $1: load the agent3d skill, its rules are mandatory;
-# when the person writes, how the heavy agent3d run of this machine goes (runs.py); at the start of a
-# session, that the project's agent3d (its uv.lock) is older than this plugin.
+# In a project with a model3d.py (here or up to two folders down, hidden ones skipped), add one
+# line of context for the event named in $1: load the agent3d skill, its rules are mandatory; at the
+# start of a session, that the project's agent3d (its uv.lock) is older than this plugin; when the
+# person writes, in a session that has used agent3d, how the heavy run of this machine goes (runs.py).
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
-cwd=$(sed -n 's/.*"cwd" *: *"\([^"]*\)".*/\1/p' | head -n 1)
+input=$(cat)
+cwd=$(printf '%s' "$input" | sed -n 's/.*"cwd" *: *"\([^"]*\)".*/\1/p' | head -n 1)
 [ -d "$cwd" ] || cwd=$PWD
-(cd "$cwd" && find . -maxdepth 4 -name '.?*' -prune -o -name model3d.py -print) 2>/dev/null | grep -q . || exit 0
-if [ "$1" = UserPromptSubmit ]; then  # the heavy run of this machine, if any: how long, at what
-  command -v python3 >/dev/null 2>&1 && exec python3 "$(dirname "$0")/runs.py"
+(cd "$cwd" && find . -maxdepth 3 -name '.?*' -prune -o -name model3d.py -print) 2>/dev/null | grep -q . || exit 0
+if [ "$1" = UserPromptSubmit ]; then  # the heavy run of this machine, to a session that used agent3d
+  command -v python3 >/dev/null 2>&1 && printf '%s' "$input" | python3 "$(dirname "$0")/runs.py"
   exit 0
 fi
 old=""
