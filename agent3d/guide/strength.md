@@ -12,6 +12,15 @@ uv run agent3d strength --since strength.json           # after an edit: only wh
 uv run agent3d strength --case steady --body beam       # one pair
 ```
 
+## A snap fit
+
+Whether a cantilever snap (a hook and a pocket that catches it) holds: `agent3d run snapfit HOOK POCKET --pull Z --inward=-X [--tip BOX] [--arm L,t,w] [--load N]` (`--help` says all). It measures the engagement, the free retreat (a hook that steps back whole holds nothing) and the play, and, given the arm, the strain, the insertion and holding force. To judge all the snaps of the project (and in `ready`), list them in `model3d.py` beside `MODELS`, the keys being the options without the dashes:
+
+```python
+SNAPS = {"lid": {"hook": "hook", "pocket": "rim", "pull": "Z", "inward": "-X", "tip": "0,0,8,9,9,30", "arm": "15,1.5,10", "load": 2},
+         "cap": {"skip": "glued"}}       # also "state": the snap is judged only in that state
+```
+
 ## Declaring loads
 
 `joints`, `loads` and `limits` of `Scene`. A whole `model3d.py` that runs as it is:

@@ -124,7 +124,7 @@ uv run agent3d ready                     # once all the edits are done: everythi
 | `agent3d ps` | Which heavy runs hold this machine, from which folder | [cli](guide/cli.md#cost-of-a-command) |
 | `agent3d overlaps`, `sweep`, `near`, `section`, `holes`, `screws`, `thin`, `fit` | A short question about the bodies where they stand or move, seconds | `agent3d COMMAND --help` |
 | `agent3d ready` | Is it fit to print? Only the findings, and what was not checked: ways, whether it comes apart and is held, screws, walls, printing, plugins | [ready](guide/ready.md), [screws, turns, pairs](guide/declare.md) |
-| `agent3d run` | Plugins: the tool's (`stress`, `fem`, `skin_heat`, tested) and the project's (`plugins/NAME.py`, `check(model, *args)`) | `agent3d run --help` |
+| `agent3d run` | Plugins: the tool's (`stress`, `fem`, `skin_heat`, `snapfit`, tested) and the project's (`plugins/NAME.py`, `check(model, *args)`) | `agent3d run --help` |
 | `agent3d sight` | Is a field of view free, and where does its spot lie on the floor? | [sight](guide/sight.md) |
 | `agent3d drop` | Is there enough soft travel before anything hard, whichever way it falls? | [drop](guide/drop.md) |
 | `agent3d stack` | Do the deviations of a named loop of parts add up to a jam or a rattle? | [stack](guide/stack.md) |
