@@ -8,7 +8,8 @@ from agent3d import fastening, project, wires
 from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.boxes import is_number, unit
 from agent3d.checks.clearance import declared_bases
-from agent3d.checks.apart import disassemble as take_apart
+from agent3d.checks.apart import disassemble as take_apart, held
+from agent3d.checks.pairs import Kept
 from agent3d.common import build, command_line, options, select
 from agent3d.operation import is_axis
 from agent3d.scene import in_state
@@ -248,9 +249,11 @@ def drop(args):
             "limitation": FELL + (LANDED if scene.drop.tilt_deg is not None else "")}
 
 
-def _verdict(state, stuck):
+def _verdict(state, stuck, named=()):
     if stuck:
         return f"stuck: {', '.join(stuck)}"
+    if named:
+        return f"{', '.join(named)}: come out"
     if len(set(state.installed) - set(state.excluded)) < 2:
         return "one body: nothing to take apart"
     return "everything comes apart"
@@ -265,16 +268,19 @@ def disassemble(args):
     loose = sorted(part.id for part in wires.installed(scene, state))
     state = replace(state, excluded={**state.excluded, **dict.fromkeys(loose, "a wire")})
     asked = requests.get(project.APART + state.name, {})  # what ready asks of this state
+    named = select(held(scene, state), args.body, "body", commas=True) if args.body else []
     first = asked or next((one for key, one in requests.items() if key.startswith(project.APART)), {})
     steps, stuck, knots, *loose_parts = take_apart(
         scene, state, groups, whole=asked.get("whole", False), closed=first.get("closed", ()),
+        kept=Kept(asked["kept"]) if asked else None, only=named,
         requested=first.get("paths_of", project.declared(requests)), **options(args))
     loose_parts = loose_parts and loose_parts[0]
     # One move is said by axis and stroke_mm; a list of moves would break the table.
     steps = [{key: value for key, value in step.items()
               if key != "moves" or len(value) > 1} for step in steps]
     return {**project.head(args, scene), "state": state.name,
-            "verdict": _verdict(state, stuck), "stuck": stuck, "steps": steps,
+            "verdict": _verdict(state, stuck, named), **({"bodies": named} if named else {}),
+            "stuck": stuck, "steps": steps,
             **({"knots": knots} if knots else {}),
             **({"not_held": loose_parts} if loose_parts else {}),
             **({"wires_ignored": loose} if loose else {}),

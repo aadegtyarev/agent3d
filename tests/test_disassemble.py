@@ -193,6 +193,56 @@ def in_brief(record):
             [(row["moving"], row["obstacle"]) for row in record["risks"]])
 
 
+class Named(unittest.TestCase):
+    """`disassemble --body`: only what takes to get the named bodies out (R-APART-013)."""
+
+    @staticmethod
+    def pockets(held=False):
+        """A block with two pockets, an item under a lid in each, and a knob on top; with `held`
+        the second item (and its lid) is walled in by a lip."""
+        box = cad.box
+        block = box(0, 100, 0, 100, 0, 30) - box(10, 30, 10, 30, 10, 31) - box(50, 70, 10, 30, 10, 31)
+        if held:
+            block += box(50, 62, 10, 30, 20.5, 24) + box(58, 70, 10, 30, 13, 16.5)
+        return scene_of({
+            "block": block, "item_a": (11, 29, 11, 29, 10, 20), "lid_a": (11, 29, 11, 29, 21, 25),
+            "item_b": (51, 69, 11, 29, 10, 20), "lid_b": (51, 69, 11, 29, 21, 25),
+            "knob": (40, 45, 40, 45, 30, 35)})
+
+    def test_the_bodies_it_waits_for_come_first_and_the_rest_stands(self):
+        scene, state = self.pockets()
+        whole, _, _ = disassemble(scene, state, [], workers=1)
+        steps, stuck, knots = disassemble(scene, state, [], workers=1, only=("item_a",))
+        self.assertEqual([step["bodies"] for step in steps], [["lid_a"], ["item_a"]])
+        self.assertEqual((stuck, knots), ({}, []))
+        # The same steps as of the whole order, for the bodies that both say.
+        self.assertEqual(steps, [step for step in whole if step["bodies"][0] in ("lid_a", "item_a")])
+
+    def test_a_body_that_is_held_is_stuck_as_in_the_whole_order(self):
+        scene, state = self.pockets(held=True)
+        _, whole, _ = disassemble(scene, state, [], workers=1)
+        steps, stuck, _ = disassemble(scene, state, [], workers=1, only=("item_b", "knob"))
+        self.assertIn("item_b", whole)
+        # The verdict is the same; what is in the way in a direction that the block shuts anyway
+        # may still stand here, as it stands in a run that asked for these bodies only.
+        self.assertEqual(list(stuck), ["item_b"])
+        self.assertEqual({way: set(why) >= set(whole["item_b"][way]) - {"item_a"}
+                          for way, why in stuck["item_b"].items()}, dict.fromkeys(AXES, True))
+        self.assertEqual([step["bodies"] for step in steps], [["knob"]])
+
+    def test_a_shared_kept_file_and_the_second_pass_change_no_answer(self):
+        scene, state = self.pockets(held=True)
+        cold = disassemble(scene, state, [], workers=1, whole=True)
+        with TemporaryDirectory() as folder:
+            file = Path(folder, "apart.json")
+            for _ in range(2):  # cold, then from the file
+                self.assertEqual(disassemble(scene, state, [], workers=1, whole=True,
+                                             kept=Kept(file)), cold)
+            self.assertEqual(disassemble(scene, state, [], workers=1, whole=True, only=("knob",),
+                                         kept=Kept(file))[3],
+                             [row for row in cold[3] if row["bodies"] == ["knob"]])
+
+
 class Tilted(unittest.TestCase):
     def same_however_it_stands(self, parts, turns=TURNS):
         straight = taken_apart(parts, ())

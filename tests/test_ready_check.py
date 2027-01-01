@@ -63,6 +63,8 @@ class Check(unittest.TestCase):
             with self.subTest(source):
                 command = shlex.split(row["check"])
                 self.assertEqual(command[0], "agent3d")
+                if source in ("held", "snaps"):  # the bodies of the line, not the whole state
+                    self.assertIn(WORDS[source], command[command.index("--body") + 1:], row["check"])
                 code, text = say(command[1], "--json", *command[2:])  # the --json of `run` goes before the name
                 self.assertTrue(SAME[source](json.loads(text), WORDS[source]), (row["check"], text[:500]))
 
@@ -71,6 +73,11 @@ class Check(unittest.TestCase):
         lines = say("ready", "--project", str(folder))[1].splitlines()
         row = next(row for row in found if row["source"] == "thin")
         self.assertTrue(any(line.startswith(f"thin: {row['what']} \u2192 {row['check']}") for line in lines), lines)
+
+    def test_the_check_of_a_knot_asks_for_its_bodies_only(self):
+        _, found = ready(self)
+        row = next(row for row in found if row["source"] == "ways" and row["what"].startswith("unknown a:"))
+        self.assertEqual(shlex.split(row["check"])[-4:], ["--state", "s", "--body", "a"])
 
     def test_a_held_part_that_is_declared_is_no_finding_of_the_check_either(self):
         folder, found = ready(self, held=1)

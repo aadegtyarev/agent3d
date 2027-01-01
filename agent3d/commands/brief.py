@@ -8,14 +8,16 @@ from agent3d.render import scalar
 
 class Line(str):
     """A line of the text that knows what it says: `keys`, one fingerprint per fault (what a
-    later run finds again), and `kind`, what the design must fix, none for a risk."""
+    later run finds again), `kind`, what the design must fix, none for a risk, and `bodies`,
+    those that a check of the line asks about (`disassemble --body`)."""
     keys = ()
     kind = None
+    bodies = ()
 
 
-def said(text, keys, kind=None):
+def said(text, keys, kind=None, bodies=()):
     line = Line(text)
-    line.keys, line.kind = tuple(dict.fromkeys(keys)), kind
+    line.keys, line.kind, line.bodies = tuple(dict.fromkeys(keys)), kind, tuple(dict.fromkeys(bodies))
     return line
 
 
@@ -80,7 +82,8 @@ def _rank(row):
 
 def _said(text, faults, kind=None):
     """The line of faults, a list of rows each."""
-    return said(text, map(_key, faults), kind or _kind([one for fault in faults for one in fault]))
+    return said(text, map(_key, faults), kind or _kind([one for fault in faults for one in fault]),
+                [row["bodies"][0] for fault in faults for row in fault if row["bodies"]])
 
 
 def _pair(row):
@@ -139,13 +142,14 @@ def _held(rows):
     lines = []
     for knot, found in told.items():
         worst = max(found, key=lambda row: row["what"].get("overlap_mm3", 0))
-        held = ", ".join(dict.fromkeys(row["bodies"][0] for row in found))
+        names = list(dict.fromkeys(row["bodies"][0] for row in found))
+        held = ", ".join(names)
         blockers = ", ".join(dict.fromkeys(row["bodies"][1] for row in found))
         paths = "".join(f"; its declared path {path.split(f'; {NOT_SEARCHED}')[0]}"
                         for path in knot.split("; its declared path ")[1:])
         lines.append(said(f"{worst['result']} {held}: no straight way out, in the way: "
                           f"{blockers} {_cause(worst)}{paths}{_source(found, worst['request'])}",
-                          [f"{worst['request']} {held}"], "knots"))
+                          [f"{worst['request']} {held}"], "knots", names))
     states = dict.fromkeys(row["request"].removeprefix("apart:") for row in rows
                            if NOT_SEARCHED in row["what"]["knot"])
     lines += [said(f"unknown: of what does not leave straight, {NOT_SEARCHED} --state {state}",
