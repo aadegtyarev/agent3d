@@ -218,17 +218,17 @@ def _unsaid(answer):
 
 
 def _signature(part):
-    """What makes a printed body the same wherever it stands: its body, volume and sizes."""
+    """What makes a printed body the same wherever it stands, turned or not: its body, volume and
+    the areas of its faces (a cut elsewhere or of another size changes them)."""
     from agent3d import cad
     solid = part.shape if part.shape is not None else cad.box(*part.bounds)
-    return part.body, round(cad.volume(solid), 3), sorted(round(b - a, 2) for a, b in zip(
-        part.bounds[::2], part.bounds[1::2]))
+    return part.body, round(cad.volume(solid), 3), sorted(round(face.area, 2) for face in solid.faces())
 
 
 def _printed_elsewhere(module, scene, requests):
     """({body ID: model}, [why an owner is not used]): the bodies of the groups that requests
     give to another model (`apart_in`) that that model builds as the same printed body (the
-    same body, volume and sizes wherever it stands). Each owner is built once."""
+    same body, volume and face areas wherever it stands). Each owner is built once."""
     owners, notes, built = {}, [], {}
     here = {part.id: part for part in scene.instances}
     for request in requests.values():
