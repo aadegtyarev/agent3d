@@ -81,6 +81,13 @@ def shelf_over_board(over):
     return product([solid("tray", tray), box("board", 8, 30, 5, 25, 2, 4)])
 
 
+def covered_board(over):
+    """The tray of shelf_over_board with a lid over the board and a knob beside it: asked for the
+    board alone, the lid comes off first, and the board is stuck only under a shelf."""
+    scene, states, requests = shelf_over_board(over)
+    return product([*scene.instances, box("lid", 6, 38, 6, 24, 15, 17), box("knob", 60, 66, 5, 25, 0, 6)])
+
+
 def leaning_part(over):
     """A part in a pocket under a lip, the whole leaning by 10 degrees; the lip
     takes `over` mm of it from above: with none it comes out along the pocket."""
@@ -575,6 +582,8 @@ CASES = [
     Case("board_under_shelf", "disassemble", shelf_over_board, -1.05, 0.5, ("stuck", "board")),
     Case("board_close_to_shelf", "disassemble", shelf_over_board, -1.05, -0.3,
          ("at_risk", "board")),
+    Case("covered_board_under_shelf", "disassemble", covered_board, -1.05, 0.5, ("stuck", "board"),
+         args=("--body", "board")),
     Case("battery_not_held", "disassemble", open_side, 0, 1, ("loose", "battery")),
     Case("lip_over_a_leaning_part", "disassemble", leaning_part, 0, 3, ("stuck", "part")),
     Case("chip_overheats", "heat", warm, 0.5, 12, ("chip", "exceeded")),

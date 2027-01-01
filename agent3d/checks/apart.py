@@ -72,20 +72,47 @@ def answer(scene, state, groups, *, requested=(), kept=None, whole=True, workers
 
 
 def disassemble(scene, state, groups, *, requested=(), closed=(), workers=WORKERS, timeout=None,
-                whole=False):
+                whole=False, kept=None, only=()):
     """(the steps in order, what blocks the bodies that are left, the knots); whole: a fourth,
     what nothing holds, judged as `ready` does (straight moves, no search). requested is
-    (name, group, operation) of the paths of the project; a group of `closed` is one body."""
+    (name, group, operation) of the paths of the project; a group of `closed` is one body.
+    kept is the file of what bodies meet, that of `ready` for this state: both passes share it
+    and the pairs they judge. only: the bodies that alone are asked for: the steps they wait for
+    and theirs, the rest stands where it stands (see knots.reach); steps of the same bodies as
+    in a run of all, nothing of what the others hold."""
     scene = in_state(scene, state)
-    running = dict(workers=workers, timeout=timeout)
-    _, steps, stuck, found, _, _ = _taken(scene, state, groups, requested, None, True, closed, **running)
+    kept = kept or Kept(None)
+    running = dict(workers=workers, timeout=timeout, only=only)
+    order, steps, stuck, found, pairs, _ = _taken(scene, state, groups, requested, kept, True,
+                                                  closed, **running)
+    if only:
+        steps, stuck, found = _named(steps, stuck, found, set(only))
     if not whole:
         return steps, stuck, found
-    order, _, _, _, pairs, paths = _taken(scene, state, groups, requested, None, False, closed, **running)
-    return steps, stuck, found, _not_held(scene, state, order, groups, pairs, paths, closed)
+    order, _, _, _, pairs, paths = _taken(scene, state, groups, requested, kept, False, closed,
+                                          pairs=pairs, **running)
+    return steps, stuck, found, _not_held(scene, state, order, groups, pairs, paths, closed, only)
 
 
-def _taken(scene, state, groups, requested, kept, search, closed=(), **running):
+def _named(steps, stuck, found, wanted):
+    """What of a run that asked for some bodies is theirs: their steps and those that each waits for (what is in its
+    way or the group it leaves), their stuck verdicts, the knots that hold them."""
+    needed = set()
+    for i in reversed(range(len(steps))):
+        step = steps[i]
+        if i in needed or wanted & set(step["bodies"]):
+            needed.add(i)
+            within = set(step.get("within", ()))
+            needed.update(k for k in range(i) if set(steps[k]["bodies"]) & set(step["after"])
+                          or within and within <= set(steps[k]["bodies"]))
+    mine = {key: why for key, why in stuck.items() if key in wanted}
+    held = wanted | {other for why in mine.values() for way in why.values() for other in way}
+    return ([steps[i] for i in sorted(needed)], mine,
+            [knot for knot in found if held & set(knot["bodies"])])
+
+
+def _taken(scene, state, groups, requested, kept, search, closed=(), *, pairs=None, only=(),
+           **running):
     """(the bodies asked about, steps, stuck, knots, their pairs, their paths). A group of
     `closed` is one body here: it is judged in another model how it comes apart."""
     order = held(scene, state)
@@ -94,9 +121,11 @@ def _taken(scene, state, groups, requested, kept, search, closed=(), **running):
     unit = knots.units(order, scene.pairs, closed)
     candidates = _candidates(order, groups, unit)
     kept = kept or Kept(None)
-    pairs = Pairs(scene, state, order, kept=kept, closed=closed, **running)
+    pairs = pairs or Pairs(scene, state, order, kept=kept, closed=closed, eager=not only, **running)
     paths = Paths(scene, state, order, requested, unit, prints=pairs.prints, kept=kept,
                   search=search, **running)
+    if only:
+        candidates = knots.reach(order, candidates, pairs.computed, unit, paths, only)
     taken = lambda: knots.solve(order, candidates, pairs.computed, giving(scene), unit, paths)
     steps, stuck, found = taken()
     pairs.judge_gaps(_free_ways(order, steps, stuck, pairs))
@@ -106,7 +135,7 @@ def _taken(scene, state, groups, requested, kept, search, closed=(), **running):
     return order, steps, stuck, found, pairs, paths
 
 
-def _not_held(scene, state, order, groups, pairs, paths, closed=()):
+def _not_held(scene, state, order, groups, pairs, paths, closed=(), only=()):
     """[{bodies, leaves}] of the units and groups that leave the complete state,
     with nothing taken off, and that nothing declared holds: a Pair of HOLDS or a
     mated one (a thread, an interference fit) with a body outside. The biggest
@@ -118,7 +147,7 @@ def _not_held(scene, state, order, groups, pairs, paths, closed=()):
     ties = [{p.part, p.to} for p in scene.pairs if p.kind in HOLDS] + list(map(set, state.mated))
     ties = [tie for tie in ties if tie <= set(order)]
     found, named = [], set()
-    asked = _candidates(order, groups, unit)
+    asked = [group for group in _candidates(order, groups, unit) if not only or set(only) & set(group)]
     ways_of = pairs.computed(asked)
     more = {**paths.requested(), **paths.slanted(asked)}  # at once, side by side
     for group in asked:

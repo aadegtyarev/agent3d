@@ -26,7 +26,7 @@ class _World:
         self.order, self.candidates, self.computed = order, candidates, computed
         self.by_hand = {frozenset(pair): why for pair, why in by_hand.items()}
         self.paths, self.ways, self.more = paths, {}, {}
-        self.unit = unit
+        self.unit, self.asked = unit, set(candidates)
         self.slants = paths.slants() if paths else ()
         self.tilted = {}
         """{group: the directions of the frames it stands tilted in}"""
@@ -49,8 +49,9 @@ class _World:
         return list(dict.fromkeys(self.unit[key] for key in sorted(bodies, key=self.order.index)))
 
     def done(self, left):
-        """Nothing to take apart is left: one unit, or none."""
-        return len({self.unit[key] for key in left}) < 2
+        """Nothing to take apart is left: one unit, or none. What is no candidate (of a run
+        that asks for some bodies only, see `reach`) stands as one."""
+        return len({self.unit[key] if self.unit[key] in self.asked else None for key in left}) < 2
 
     def directions(self, group):
         """The paths first: of equal moves the declared one is taken; then the
@@ -127,6 +128,8 @@ class _World:
         direction, or that the project says give way."""
         only = {}
         for one in self.units(left):
+            if one not in self.asked:
+                continue
             for axis in self.straight(one):
                 holding = self.units(other for _, other in self.against(one, axis, left, solved))
                 if len(holding) == 1:
@@ -152,6 +155,28 @@ def units(order, pairs, closed=()):
             together.update(dict.fromkeys(joined, joined))
     return {key: tuple(other for other in order if other in group)
             for key, group in together.items()}
+
+
+def reach(order, candidates, computed, unit, paths, wanted):
+    """The candidates that the named bodies may wait for: their own, and those of what is in the
+    way along any direction of theirs, and so on. A direction that the biggest unit blocks is not
+    followed: the biggest stays while another is free, and it is not asked (unless named)."""
+    world = _World(order, [], computed, {}, unit, paths)
+    big = world.biggest(set(order))
+    big = set() if big & set(wanted) else big
+    bodies, frontier = set(), set(wanted)
+    while frontier:
+        bodies |= frontier
+        asked = [group for group in candidates if frontier & set(group)]
+        world.add(asked)
+        frontier = {key for group in asked for key in group}
+        for group in asked:
+            for way in world.directions(group):
+                blockers = {other for _, other in world.ways[group, way]["blocked"]}
+                if not blockers & big:
+                    frontier.update(key for other in blockers for key in unit[other])
+        frontier -= bodies
+    return [group for group in candidates if set(group) <= bodies]
 
 
 def solve(order, candidates, computed, by_hand, unit, paths=None):
@@ -334,4 +359,4 @@ def _stuck(world, left):
     return {key: {said(axis): {other: why for (_, other), why in
                                world.against(world.unit[key], axis, left).items()}
                   for axis in world.straight(world.unit[key])}
-            for key in world.order if key in left}
+            for key in world.order if key in left and world.unit[key] in world.asked}

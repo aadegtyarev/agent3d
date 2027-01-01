@@ -174,14 +174,16 @@ def _ways(answer, here):
         row["request"].startswith("screw:") and (
             row["what"].get("reason") == fastening.NO_HOLE  # `screws` says that
             or row["what"].get("overlap_mm3", ask.LEAST_MM3) < ask.LEAST_MM3))])
-    return [(line, _apart(here, line)) for line in rows]
+    return [(line, _apart(here, line, line.bodies)) for line in rows]
 
 
-def _apart(here, text):
+def _apart(here, text, bodies=()):
     """The check of a text that names a state taken apart (apart:STATE, or --state STATE at its
-    end): `disassemble` of it; none when it names none (a declared way, a screw)."""
+    end): `disassemble` of it, of the bodies of the line (`--body`); none when it names none
+    (a declared way, a screw)."""
     named = re.search(r"apart:([^\] +]+)|--state (\S+)$", text)
-    return named and here("disassemble", state=named[1] or named[2])
+    return named and here("disassemble", state=named[1] or named[2],
+                          options=tuple(("--body", one) for one in bodies))
 
 
 def _held(answer, here):
@@ -189,7 +191,8 @@ def _held(answer, here):
     return [(said(f"{' + '.join(row['bodies'])}: leaves by {', '.join(row['leaves'])} and nothing declared "
                   'holds it: draw the fastening or say it, Pair(part, to, "held", why)',
                   [" + ".join(sorted(row["bodies"]))], "parts nothing holds"),
-             _apart(here, row["request"])) for row in answer.get("not_held", ())]
+             _apart(here, row["request"], row["bodies"]))
+            for row in answer.get("not_held", ())]
 
 
 def _snaps(answer, model, here):
@@ -199,7 +202,8 @@ def _snaps(answer, model, here):
               for row in ask.overlaps(model) if row["mm3"] is not None}
     return [(said(f"{' / '.join(row['bodies'])}: parted by hand on the way out, {row['depth_mm']} mm deep, "
                   f"declared snaps ({row['why']}): is it meant? measure or confirm",
-                  [" / ".join(sorted(row["bodies"]))]), _apart(here, row["request"]))
+                  [" / ".join(sorted(row["bodies"]))]),
+             _apart(here, row["request"], row["bodies"]))
             for row in answer["snapped"] if (row["depth_mm"] or 0) > stands.get(frozenset(row["bodies"]), -1)
             and not _meant(row["why"], row["depth_mm"])]
 
