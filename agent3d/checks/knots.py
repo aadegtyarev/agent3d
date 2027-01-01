@@ -22,11 +22,11 @@ CLEAR, AT_RISK = "clear", "at_risk"
 class _World:
     """The ways of the candidates, those of pairs computed when first asked."""
 
-    def __init__(self, order, candidates, computed, by_hand, unit, paths=None):
+    def __init__(self, order, candidates, computed, by_hand, unit, paths=None, wanted=()):
         self.order, self.candidates, self.computed = order, candidates, computed
         self.by_hand = {frozenset(pair): why for pair, why in by_hand.items()}
         self.paths, self.ways, self.more = paths, {}, {}
-        self.unit, self.asked = unit, set(candidates)
+        self.unit, self.asked, self.wanted = unit, set(candidates), set(wanted)
         self.slants = paths.slants() if paths else ()
         self.tilted = {}
         """{group: the directions of the frames it stands tilted in}"""
@@ -50,7 +50,9 @@ class _World:
 
     def done(self, left):
         """Nothing to take apart is left: one unit, or none. What is no candidate (of a run
-        that asks for some bodies only, see `reach`) stands as one."""
+        that asks for some bodies only, see `reach`) stands as one; so is it when they are all out."""
+        if self.wanted and not self.wanted & left:
+            return True
         return len({self.unit[key] if self.unit[key] in self.asked else None for key in left}) < 2
 
     def directions(self, group):
@@ -179,12 +181,12 @@ def reach(order, candidates, computed, unit, paths, wanted):
     return [group for group in candidates if set(group) <= bodies]
 
 
-def solve(order, candidates, computed, by_hand, unit, paths=None):
+def solve(order, candidates, computed, by_hand, unit, paths=None, wanted=()):
     """(steps, stuck, knots). computed gives {(group, axis): way} of the groups.
 
     What leaves as one step though it is more than one unit is asked the same
     once it is out, of its own bodies: those steps say `within` which."""
-    world = _World(order, list(candidates), computed, by_hand, unit, paths)
+    world = _World(order, list(candidates), computed, by_hand, unit, paths, wanted)
     steps, stuck, knots, wholes = [], {}, [], [set(order)]
     for whole in wholes:  # grows while read
         within = [key for key in order if key in whole]
