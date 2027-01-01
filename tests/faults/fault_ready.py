@@ -29,6 +29,12 @@ def pressed(said):
                    mated={("a", "b"): "1 mm press fit"} if said else None)
 
 
+def tongue(thickness):
+    """A clip's tongue of this thickness; the plugin plugins/tongue.py, asked for the pair, wants 2 mm."""
+    return product([box("tongue", 0, thickness, 0, 10, 0, 10), box("socket", thickness + 5, thickness + 15, 0, 10, 0, 10)],
+                   pairs=(Pair("tongue", "socket", "glued", "a clip", params={"least_mm": 2}),))
+
+
 def way_out(direction):
     """Box a leaves along a way beside box b, 2 mm off: the request is all that the other case changes."""
     return product([box("a", 0, 10, 0, 10, 0, 10), box("b", 12, 22, 0, 10, 0, 10)],
@@ -42,6 +48,7 @@ CASES = [
     Case("check_of_screw", "ready_check", screw_of, 8, 11, ("screws", "screws")),
     Case("check_of_printing", "ready_check", ledge, 2.3, 2.7, ("printing", "printing")),
     Case("check_of_plugin", "ready_check", plate_of, 12, 8, ("plate_width", "run")),
+    Case("check_of_pair_plugin", "ready_check", tongue, 2.5, 1.2, ("tongue", "run")),
     Case("check_of_way", "ready_check", cup_in_case, 0, 2, ("ways", "disassemble")),
     Case("check_of_snaps", "ready_check", clipped_core, "a clip, 0.6 mm", "a clip", ("snaps", "disassemble")),
     Case("quick_overlap_of_changed", "quick", held_boxes, 20, 9, ("overlaps",)),

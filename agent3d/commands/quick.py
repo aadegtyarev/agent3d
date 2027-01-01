@@ -9,8 +9,8 @@ from agent3d import ask, fastening, forking, project
 from agent3d.part_key import checks_hash
 from agent3d.checks import incremental, runner
 from agent3d.common import build, command_line, options
-from agent3d.commands import requests as asked, rules
-from agent3d.commands.ready import FOUND, _files, _line, _merged, _over, _ways
+from agent3d.commands import plugins, requests as asked, rules
+from agent3d.commands.ready import FOUND, _line, _merged, _over, _ways
 from agent3d.checks.engine import AT_RISK, BLOCKED
 
 ASKED = ("overlaps", "screws", "thin", "printing")
@@ -31,9 +31,10 @@ def quick(args):
     `printing` of the printed ones, `screws` that touch them, the wires and the declared ways
     that a change touches (their own straight moves, no search). No such `ready`: all bodies.
     Nothing changed: nothing is run; a check that was refused is said under `not checked`. Left for `ready` are the order of taking apart (`apart:`),
-    the screwdriver's access, the plugins, strength, heat and drop, each with its command.
+    the screwdriver's access, the plugins of whole models, strength, heat and drop, each with its command.
     Exit 3 when something is found. `fit` asks about a box you name: it stays yours."""
     args.brief = _text
+    plugins.fresh()
     forking.LOCK = False  # a quick question never waits behind the hour of a `ready`
     try:
         return _quick(args)
@@ -46,6 +47,7 @@ def _quick(args):
     scene, states, requests = build(module, args)
     file = asked.baseline(asked.kept(module, scene.model)[1])
     old = runner.last_report(file)
+    plugins.RECORDED.update((old or {}).get("pair_keys", {}))
     names = {part.id for part in scene.instances}
     now, before = asked.seen(module, scene, states), (old or {}).get("seen", {})
     touched = names if old is None else incremental.changed(old["geometry"], incremental.versions(scene)) | {
@@ -102,10 +104,10 @@ def _requests(args, module, scene, states, requests, old, ran):
 def _left(args, module, scene, requests):
     """(what, its command) of the questions that `quick` leaves, those of one command together."""
     apart = sum(name.startswith(project.APART) for name in requests)
-    plugins = _files(Path(module.__file__).parent)
+    whole = [name for name, file in plugins.files(Path(module.__file__).parent).items() if not plugins.kinds(file)]
     every = [("apart: of %d states" % apart, "ready") if apart else None,
              ("the access of screwdrivers", "ready") if any(name.startswith("screw:") for name in requests) else None,
-             ("plugins " + ", ".join(plugins), "ready") if plugins else None,
+             ("plugins " + ", ".join(whole), "ready") if whole else None,
              ("strength", "strength") if scene.loads or scene.limits else None,
              ("heat", "heat") if scene.heat else None, ("drop", "drop") if scene.drop else None]
     return [(", ".join(what for what, one in filter(None, every) if one == command), command_line(args, command))

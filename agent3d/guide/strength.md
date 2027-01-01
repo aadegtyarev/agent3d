@@ -12,6 +12,10 @@ uv run agent3d strength --since strength.json           # after an edit: only wh
 uv run agent3d strength --case steady --body beam       # one pair
 ```
 
+## A snap fit
+
+Whether a cantilever snap (a hook and a pocket that catches it) holds: declare it as a `snaps` pair with the params of the plugin `snapfit` ([how](declare.md#params-for-plugins)): `Pair("hook", "rim", "snaps", "lid clip", params={"inward": "-X", "tip": "0,0,8,9,9,30", "arm": (15, 1.5, 10), "load": 2})`. `agent3d run snapfit --help` says every param and what it measures (the engagement, the free retreat, the play, and with an arm the strain and the holding force); a hook that steps back whole holds nothing.
+
 ## Declaring loads
 
 `joints`, `loads` and `limits` of `Scene`. A whole `model3d.py` that runs as it is:

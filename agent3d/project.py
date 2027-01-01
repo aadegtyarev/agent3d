@@ -196,7 +196,7 @@ def read(module, params=None, model=None):
     own = [r["scene"] for r in requests.values() if "scene" in r]
     for one in (scene, *own):
         _check_scene(one, states)
-    _check_pairs(scene, own)
+    _check_pairs(scene, own, states)
     _check_shapes(scene, own, states)
     _check_power(scene, own, states)
     _check_drawn_twice(scene, requests, states)
@@ -221,7 +221,7 @@ def _advise_build(seconds):
             f"agent3d.build keep its parts, see {PAGES / 'parts.md'}")
 
 
-def _check_pairs(scene, own):
+def _check_pairs(scene, own, states):
     """Refuse a Pair that would be silently taken for nothing. A scene of a
     request's own may leave bodies out, so it may name those of the model."""
     ids = {part.id for one in (scene, *own) for part in one.instances}
@@ -231,6 +231,10 @@ def _check_pairs(scene, own):
             raise ValueError(f"a Pair names two bodies of the scene and says why: {pair}")
         if (pair.kind == "accepted") != (is_number(pair.gap_mm) and pair.gap_mm >= 0):
             raise ValueError(f"gap_mm, 0 or more, is what an accepted Pair and no other has: {pair}")
+        named = pair.params.get("state", ())
+        if unknown := set((named,) if isinstance(named, str) else named) - set(states):
+            raise ValueError(f"params state of the Pair {pair.part!r}, {pair.to!r} names no state of the "
+                             f"project: {sorted(unknown)}; the states: {sorted(fastening.declared(states))}")
 
 
 def _check_paths(name, paths):

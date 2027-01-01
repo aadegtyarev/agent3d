@@ -218,6 +218,73 @@ class Fem(unittest.TestCase):
                 self.assertIn(said, solved(self, BEAM, "beam", *words))
 
 
+# A snap: the arm of the hook stands at x 0..1.5 and its tooth (x to 2.5, z 15..18) is under the ledge of the pocket;
+# the hook comes off along +Z, the tooth gives along -X by 1.0 to clear the ledge. "back" is what the arm meets if it steps back whole.
+SNAP = {"pull": "Z", "inward": "-X", "tip": "-9,-9,8,9,9,30", "arm": (15, 1.5, 10), "load": 2}
+
+
+def snap_project(test, tooth, back, params=SNAP):
+    parts = f"""parts = (cad.solid("hook", cad.box(-5, 1.5, -5, 5, -5, 0) + cad.box(0, 1.5, -5, 5, 0, 18) + cad.box(1.5, {1.5 + tooth}, -5, 5, 15, 18)),
+             cad.solid("pocket", cad.box(1.5, 6, -5, 5, 18, 22)),
+             cad.solid("back", cad.box({back}, {back + 1}, -5, 5, 5, 30)))"""
+    return project(test, parts, f'Pair("hook", "pocket", "snaps", "a clip", params={params!r}),')
+
+
+class Snapfit(unittest.TestCase):
+    def judged(self, *args, **more):
+        folder = snap_project(self, *args, **more)
+        return say("run", "--project", str(folder), "snapfit")
+
+    def test_a_snap_that_holds_prints_its_numbers_and_finds_nothing(self):
+        code, text = self.judged(1.0, -1.5)
+        self.assertEqual(code, 0, text)
+        self.assertIn("engagement e: 1.00 mm", text)
+        self.assertIn("free retreat r: 0.50 mm", text)
+
+    def test_a_hook_that_steps_back_whole_holds_nothing(self):
+        code, text = self.judged(1.0, -4)
+        self.assertEqual(code, 3)
+        self.assertIn("hook / pocket: the hook steps back whole", text)
+
+    def test_an_engagement_under_the_print_accuracy_is_a_problem(self):
+        code, text = self.judged(0.15, -1.1)
+        self.assertEqual(code, 3)
+        self.assertNotIn("steps back", text)
+        self.assertIn("less than twice the print accuracy", text)
+
+    def test_a_hook_with_nothing_behind_it_is_unknown_not_clear(self):
+        code, text = self.judged(1.0, 30)
+        self.assertEqual(code, 3)
+        self.assertIn("hook / pocket: unknown: the free retreat has no stop within 5 mm", text)
+
+    def test_a_zone_that_cuts_nothing_of_the_hook_is_said(self):
+        code, text = self.judged(1.0, -1.5, params={**SNAP, "zone": "100,100,100,110,110,110"})
+        self.assertEqual(code, 3)
+        self.assertIn("the zone cuts nothing of hook", text)
+
+    def test_a_param_given_after_the_names_replaces_that_of_the_pair(self):
+        folder = snap_project(self, 1.0, -1.5)
+        code, text = say("run", "--project", str(folder), "snapfit", "hook", "pocket", "--load=50")
+        self.assertEqual(code, 3)
+        self.assertIn("is under the load 50 N", text)
+
+    def test_a_param_that_is_no_option_of_a_snap_is_named(self):
+        code, text = self.judged(1.0, -1.5, params={**SNAP, "lenght": 3})
+        self.assertEqual(code, 3)
+        self.assertIn("no such params of a snap: lenght", text)
+
+    def test_params_none_of_which_a_snap_has_are_one_unknown_line_and_no_params_are_silent(self):
+        code, text = self.judged(1.0, -1.5, params={"least_mm": 2})
+        self.assertIn("unknown: no such params of a snap: least_mm", text)
+        self.assertEqual(self.judged(1.0, -1.5, params={})[0], 0)
+
+    def test_without_pull_the_way_the_tool_knows_is_used(self):
+        params = {key: value for key, value in SNAP.items() if key != "pull"}
+        code, text = self.judged(1.0, -1.5, params=params)
+        self.assertEqual(code, 3)
+        self.assertIn("no way off known", text)
+
+
 class Origin(unittest.TestCase):
     def test_run_lists_the_plugins_and_shows_their_help_in_a_folder_without_a_model(self):
         folder = tempfile.mkdtemp()
