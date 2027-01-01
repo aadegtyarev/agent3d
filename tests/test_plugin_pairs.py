@@ -25,14 +25,13 @@ def load():
 # the calls are counted by files it makes (it runs in workers; `open` would make its code unfollowable)
 PLUGIN = '''"""Says a body is narrow."""
 import os
-from pathlib import Path
 
 KIND = "snaps"
 REACH_MM = 5
 
 
 def check_pair(model, pair, known):
-    Path("{calls}", f"{{pair.part}}-{{pair.to}}-{{os.getpid()}}").touch()
+    os.mknod(os.path.join("{calls}", f"{{pair.part}}-{{pair.to}}-{{os.getpid()}}"))
     {body}
     width = model.bodies[pair.part].bounds[1]
     return [f"{{pair.part}} is {{width:g}} wide, under {{least}}"] if width < least else []
