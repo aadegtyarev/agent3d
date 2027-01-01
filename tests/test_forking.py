@@ -9,11 +9,12 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from types import SimpleNamespace
 from unittest.mock import mock_open, patch
 
-from agent3d import forking
+from agent3d import answer, forking
 
 GB = 2**20  # kB
 
@@ -74,7 +75,7 @@ class Estimate(unittest.TestCase):
 
 RUN = """
 import sys, time
-from agent3d import forking
+from agent3d import answer, forking
 forking.MEMINFO = sys.argv[1]
 def work(name):
     time.sleep(float(sys.argv[2]))
@@ -169,6 +170,28 @@ class Stopped(unittest.TestCase):
         out, err = run.communicate(timeout=60)
         self.assertEqual(run.returncode, 128 + signal.SIGTERM)
         self.assertIn("stopped by SIGTERM during: judging pairs", err)
+
+
+class Report(unittest.TestCase):
+    def test_a_running_command_says_where_it_is_on_sigusr1(self):
+        run = subprocess.run([sys.executable, "-c", WHERE], capture_output=True, text=True, timeout=60)
+        self.assertEqual(run.returncode, 0)
+        self.assertIn("most recent call first", run.stderr)
+
+    def test_a_failure_with_no_line_of_the_project_is_named_a_bug_of_the_tool(self):
+        def project(args):
+            raise ValueError("a mistake of the project")
+        for command, said in ((json.loads, True), (project, False)):
+            with self.subTest(command.__name__), redirect_stdout(StringIO()), redirect_stderr(StringIO()) as err:
+                self.assertEqual(answer.run_command(command, None, readable=True), 2)
+                self.assertEqual("likely a bug of agent3d" in err.getvalue(), said)
+
+
+WHERE = """
+import os, signal
+from agent3d import answer
+raise SystemExit(answer.run_command(lambda args: os.kill(os.getpid(), signal.SIGUSR1) or {}, None, readable=True))
+"""
 
 
 STOPPED = """

@@ -5,6 +5,7 @@ A command returns the record of its answer, or (record, exit code).
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import faulthandler
 import json
 import os
 import platform
@@ -104,6 +105,8 @@ def trace(error):
     elif _refused(links[-1].stack):
         return
     print("".join(shown.format()), end="", file=sys.stderr)
+    if not any(own) and not issubclass(links[-1].exc_type, SyntaxError):
+        print("no line of the project led here: likely a bug of agent3d, see guide/feedback.md", file=sys.stderr)
 
 
 def _refused(stack):
@@ -125,6 +128,8 @@ def run_command(command, args, *, readable):
     a failure says so, and stderr says where; a run stopped by a signal says what it was doing."""
     for number in STOPPING:
         signal.signal(number, partial(_stop, main=os.getpid()))
+    if hasattr(signal, "SIGUSR1") and sys.__stderr__:  # kill -USR1 PID: where a long run is now
+        faulthandler.register(signal.SIGUSR1, file=sys.__stderr__)
     try:
         out = command(args)
     except (KeyboardInterrupt, Stopped) as stop:

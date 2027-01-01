@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- Rule 8 and [feedback](feedback.md): how to investigate a wrong answer, a missing question or a slow run, what a report holds and how to send an issue or a pull request. `kill -USR1 PID` makes a running agent3d write where it is now to its stderr; a failure with no line of the project says it came from inside the tool.
 - A run stopped by Ctrl-C, SIGTERM or SIGHUP answers what it was doing (exit 128 + the signal), and the next heavy run names one that was killed without a word, with its last step ([exit codes](../project-guide.md#reading-an-answer)).
 
 ## 0.4.0 (01.01.2027): rules for agents in `AGENTS.md` and a hook of the plugin, a finding of one body accepted, `disassemble --body`, worktrees share the cache, `printing` and `thin` kept

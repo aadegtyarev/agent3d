@@ -163,7 +163,7 @@ uv run agent3d ready                     # once all the edits are done: everythi
 | 3 | `ready`: something found; [challenge](guide/challenge.md): `verdict` is `not_confirmed` or `nothing_challenged` |
 | 130, 143, 129 | stopped by Ctrl-C, SIGTERM or SIGHUP: `reason` says what it was doing; what was done is kept. A run killed without a word (out of memory, SIGKILL) is named by the next heavy run on its stderr, with its last step |
 
-**The answer is wrong or a rule is in the way:** do not work around it in `model3d.py`. Open an issue in [the tool's repository](https://github.com/aadegtyarev/agent3d/issues) with the model or `model3d.py`, the tool's version (its line in `uv.lock`), the command, the answer and what you expected.
+**The answer is wrong, a rule is in the way or a run is too slow:** do not work around it in `model3d.py`; collect the data and report it, an issue or a pull request, as [feedback](guide/feedback.md) says.
 
 ## The block for a project's AGENTS.md
 
