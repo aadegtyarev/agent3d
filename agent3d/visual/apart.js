@@ -133,6 +133,7 @@ function takeApart(orders, box) {
   const forward = element("button", { textContent: "Forward ▶" });
   const all = element("button", { textContent: "Assemble all" });
   const names = (ids) => (ids.length > 1 ? `${ids[0]} +${ids.length - 1}` : ids[0]);
+  const list = (ids) => (ids.length > 4 ? `${ids.slice(0, 3).join(", ")} and ${ids.length - 3} more` : ids.join(", "));
   // The last move that takes the body: of one in a group, out of the group.
   const moveOf = (id) => moves.findLastIndex((move) => move.bodies.includes(id));
 
@@ -169,9 +170,16 @@ function takeApart(orders, box) {
       return held[chosen] ? stuck(held[chosen])
         : out[chosen] ? `left out of the order (${out[chosen]})` : "stays, the rest comes off it";
     }
-    if (gone.has(i) !== off.has(i)) return gone.has(i) ? "out" : "back in place";
-    const first = [...way.left, ...way.right].filter(([k, taken]) => taken && k !== i)
-      .map(([k]) => names(moves[k].bodies));
+    const earlier = [...way.left, ...way.right].filter(([k, taken]) => taken && k !== i).map(([k]) => k);
+    const group = moves[i].within.filter((id) => id !== chosen);
+    const first = earlier.map((k) => (inside(moves, i, k) ? `its group (${list(group)})` : names(moves[k].bodies)));
+    if (gone.has(i) !== off.has(i)) {
+      if (!gone.has(i)) return "back in place";
+      const others = earlier.filter((k) => !inside(moves, i, k)).map((k) => names(moves[k].bodies));
+      const carried = earlier.some((k) => inside(moves, i, k)) ? ", which came off first" : "";
+      return `out${group.length ? ` of its group (${list(group)})${carried}` : ""}`
+        + (others.length ? `; before it: ${others.length > 3 ? `${others.length} others` : others.join(", ")}` : "");
+    }
     const said = before(first, off.has(i));
     const others = moves[i].bodies.filter((id) => id !== chosen);
     return held[chosen] ? `comes off only together with ${names(others)}; ${said}` : said;
@@ -212,9 +220,10 @@ function takeApart(orders, box) {
       : id === undefined ? track(moves, off) : { left: [], right: [] };
     park();
     slider.max = span(moves, way.left) + span(moves, way.right);
-    slider.value = span(moves, way.left);
+    // a body chosen where it stands is shown out, the way it went; the rest from here
+    slider.value = i >= 0 && !off.has(i) ? slider.max : span(moves, way.left);
     slider.disabled = back.disabled = forward.disabled = +slider.max === 0;
-    draw();
+    if (i >= 0) settle(); else draw();
   }
 
   function use(order) {
@@ -229,7 +238,7 @@ function takeApart(orders, box) {
     select();
   }
 
-  const settle = () => { draw(); fit(box); };
+  function settle() { draw(); fit(box); }
   const step = (to) => { if (to !== undefined) { slider.value = to; settle(); } };
   back.onclick = () => step(stops(moves, way).filter((v) => v < +slider.value).pop());
   forward.onclick = () => step(stops(moves, way).find((v) => v > +slider.value));
