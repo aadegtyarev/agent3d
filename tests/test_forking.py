@@ -32,10 +32,10 @@ def capped(workers, available_gb, total_gb, grown_gb):
 
 class ByMemory(unittest.TestCase):
     def test_workers_of_a_large_model_are_as_many_as_free_memory_holds(self):
-        """45 GB free of 61, 6.1 kept: 38.9 GB hold 8 workers of 4.5 GB, not 12."""
-        workers, said = capped(12, 45, 61, 4.5)
-        self.assertEqual(workers, 8)
-        self.assertIn("workers: 8 of 12", said)
+        """25 GB free of 61, 6.1 kept, half of 18.9 is 9.45 GB: 5 workers of 0.4 * 4.5 = 1.8 GB, not 12."""
+        workers, said = capped(12, 25, 61, 4.5)
+        self.assertEqual(workers, 5)
+        self.assertIn("workers: 5 of 12", said)
 
     def test_a_small_model_keeps_the_workers_asked_and_says_nothing(self):
         self.assertEqual(capped(8, 45, 61, 0.5), (8, ""))

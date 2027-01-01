@@ -12,6 +12,7 @@
 - When the person writes, the plugin's hook tells the agent how the heavy agent3d run of the machine goes (how long, at what step) or that it was killed, so the agent answers from that, not a guess.
 - No run hangs: an item (a pair, a path, a part) that does not finish in 10 minutes is killed and named in `status: stuck`, the rest is answered and kept; a process silent for 30 minutes ends with where it stood ([exit codes](../project-guide.md#reading-an-answer)).
 - A run stopped by Ctrl-C, SIGTERM or SIGHUP answers what it was doing (exit 128 + the signal), and the next heavy run names one that was killed without a word, with its last step ([exit codes](../project-guide.md#reading-an-answer)).
+- `--workers`: the workers together take at most half of the free memory (a tenth of the machine's memory left out first), each counted as 0.4 of what the main process has grown to, not as much as the whole of it. On a machine with free memory the count does not change; a busy one gets a few workers more or less, and `workers: N of M` says it ([cli](cli.md)).
 
 ## 0.4.0 (01.01.2027): rules for agents in `AGENTS.md` and a hook of the plugin, a finding of one body accepted, `disassemble --body`, worktrees share the cache, `printing` and `thin` kept
 
