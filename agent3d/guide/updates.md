@@ -10,6 +10,8 @@
 
 - `view` and `picture --assembly` no longer search the order of taking apart. A kept order (from `ready` or `disassemble` of this version of the model) is drawn as before; else `view` writes the page at once and its Take apart panel and the answer (`order_not_checked`) name the command that checks it and its time, and `picture --assembly` refuses with it: [picture](picture.md#view-in-3d).
 
+- The page of `view` on a phone: targets of at least 44 px (the library's toolbar, Tools, Info, the tree), a dark theme when the browser asks for one, and the library's all-bodies button is labelled "Explode": [picture](picture.md#view-in-3d).
+
 ## 0.4.0 (01.01.2027): rules for agents in `AGENTS.md` and a hook of the plugin, a finding of one body accepted, `disassemble --body`, worktrees share the cache, `printing` and `thin` kept
 
 - **Run `uv run agent3d rules --write` once.** The rules for agents are one text now, kept in the project's `AGENTS.md` between markers with the version; `quick` and `ready` say when it is missing or older. Replace a block copied by hand earlier. The skill opens with the same rules, and a sub-agent started in a project with `model3d.py` is told to load the skill.

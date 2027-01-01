@@ -92,7 +92,7 @@ uv run agent3d ready --report ready.json
 uv run agent3d view --fields stress.npz --show strength.json --show ready.json --out model.html
 ```
 
-One page with no network or server: turn, zoom (mouse or fingers), cut by three planes (the Clip tab), hide bodies in the list (Tree). The library's button that pulls all bodies apart at once closes the panels. On a narrow screen the Tools button opens the list. `--state` and `--params` work as for the picture. The page only shows finished answers; it judges nothing.
+One page with no network or server: turn, zoom (mouse or fingers), cut by three planes (the Clip tab), hide bodies in the list (Tree). The library's button that pulls all bodies apart at once is labelled **Explode** (it is not "Take apart") and closes the panels. On a narrow screen (or with a finger) every target is at least 44 px and the Tools button opens the list; the page is dark when the browser asks for a dark scheme. `--state` and `--params` work as for the picture. The page only shows finished answers; it judges nothing.
 
 The page opens with the model alone and two buttons at the bottom; each opens its panel, one at a time.
 

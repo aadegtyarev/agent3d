@@ -121,3 +121,16 @@ class Tap(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Phone(unittest.TestCase):
+    """What the page promises a finger and a dark screen (checked in a browser at 390 px and at
+    desktop width: the size of every target, the theme, the word beside the explode button)."""
+
+    def test_the_page_has_big_targets_a_dark_theme_and_a_word_for_the_explode_button(self):
+        text = (VIEWS.parent / "page.html").read_text(encoding="utf-8")
+        self.assertIn("@media (pointer: coarse), (max-width: 700px)", text)
+        self.assertIn(".tcv_toggle_tools_wrapper, .tcv_toggle_info_wrapper { height: 44px", text)
+        self.assertIn('theme: "browser"', text)
+        self.assertIn("@media (prefers-color-scheme: dark)", text)
+        self.assertIn('textContent: "Explode"', text)
