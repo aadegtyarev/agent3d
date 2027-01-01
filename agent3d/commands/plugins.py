@@ -74,13 +74,20 @@ def checked(model, file, *args, entry="check"):
     return printed.getvalue().splitlines(), lines, failed
 
 
-def _constant(file, name, default=None):
-    """A constant of a module, read without running it (a literal)."""
-    with contextlib.suppress(SyntaxError, ValueError):
+@functools.cache
+def _literals(file, stamp):
+    """The constants of a module that are literals, read without running it."""
+    found = {}
+    with contextlib.suppress(SyntaxError):
         for node in ast.parse(file.read_text(encoding="utf-8")).body:
-            if isinstance(node, ast.Assign) and [one.id for one in node.targets if isinstance(one, ast.Name)] == [name]:
-                return ast.literal_eval(node.value)
-    return default
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                with contextlib.suppress(ValueError):
+                    found[node.targets[0].id] = ast.literal_eval(node.value)
+    return found
+
+
+def _constant(file, name, default=None):
+    return _literals(file, file.stat().st_mtime_ns).get(name, default)
 
 
 def kinds(file):
@@ -89,13 +96,20 @@ def kinds(file):
     return (kind,) if isinstance(kind, str) else tuple(kind)
 
 
+def _stands(pair, file, name, installed):
+    """Is the pair one the plugin judges in this state: its kind, both bodies installed, and
+    params["state"], a name or a tuple of them, if there is one, naming the state."""
+    named = pair.params.get("state", name)
+    return (pair.kind in kinds(file) and {pair.part, pair.to} <= set(installed)
+            and name in ((named,) if isinstance(named, str) else named))
+
+
 def pairs_of(model, file, only=None):
-    """The declared pairs of the plugin's kinds that stand in the state; only: those whose bodies, or
-    bodies within REACH_MM of them, are among these."""
+    """The pairs the plugin judges in the state; only: those whose bodies, or bodies within REACH_MM of
+    them, are among these."""
     reach = _constant(file, "REACH_MM", 0)
-    return list(dict.fromkeys(
-        pair for pair in model.scene.pairs if pair.kind in kinds(file) and {pair.part, pair.to} <= set(model.bodies)
-        and (only is None or only & _reach(model, pair, reach))))
+    return list(dict.fromkeys(pair for pair in model.scene.pairs if _stands(pair, file, model.state.name, model.bodies)
+                              and (only is None or only & _reach(model, pair, reach))))
 
 
 def _reach(model, pair, mm):
@@ -130,14 +144,26 @@ def known(model, pair):
     return dict(out=_out(model, pair.part), gap_mm=round(gap, 2), at=[here, there])
 
 
+_CODES = {}
+"""(file, entry) -> its key in this run"""
+
+
+def fresh():
+    """A new run: the plugins are read again."""
+    _CODES.clear()
+
+
 def _code(file, entry):
     """What the entry of the plugin reaches, as a key; None (said once) when that cannot be followed. The
     code of the tool is not followed by part_key, so a plugin of the tool counts by its whole file."""
-    try:
-        return part_key(getattr(module_of(file), entry, None)) + (
-            sha256(file.read_bytes()).hexdigest() if file.parent == SHIPPED else "")
-    except (Exception, SystemExit) as why:
-        forking.say(f"plugin {file.stem}", f": its answers are not kept, {why}")
+    if (file, entry) not in _CODES:
+        try:
+            _CODES[file, entry] = part_key(getattr(module_of(file), entry, None)) + (
+                sha256(file.read_bytes()).hexdigest() if file.parent == SHIPPED else "")
+        except (Exception, SystemExit) as why:
+            _CODES[file, entry] = None
+            forking.say(f"plugin {file.stem}", f": its answers are not kept, {why}")
+    return _CODES[file, entry]
 
 
 def _key(model, code, entry, names, *more):
@@ -150,45 +176,45 @@ def _sound(answer):
     return not answer[2]
 
 
-def _store(model):
+def store(model):
+    """Open while a plugin is asked: its answers and what it asks of the bodies are kept in it."""
     return memo.store(model.cache / "meets.sqlite")
 
 
 def whole(model, file):
     """(printed, findings, failed) of check(model), kept by all bodies of the state and the code."""
-    with _store(model):
+    with store(model):
         key = _key(model, _code(file, "check"), "check", model.bodies)
         return memo.keep(key, lambda: checked(model, file), _sound)
 
 
 def answers(model, file, pairs, workers):
-    """{pair: (printed, findings, failed)} of check_pair for these pairs: what the store has, and the rest
-    judged in workers. The key holds the code, the pair with its params, what is known of it, and the bodies
+    """{pair: (printed, findings, failed)} of check_pair for these pairs, inside `store(model)`: what it has,
+    and the rest judged in workers. The key holds the code, the pair with its params, what is known of it, and the bodies
     of the pair and those within REACH_MM."""
-    reach = _constant(file, "REACH_MM", 0)
-    with _store(model):
-        code = _code(file, "check_pair")
-        jobs = []
-        for pair in pairs:
-            more = known(model, pair)
-            key = _key(model, code, "check_pair", _reach(model, pair, reach), repr((pair, sorted(pair.params.items()))), more)
-            jobs.append((pair, more, key))
+    reach, code, jobs = _constant(file, "REACH_MM", 0), _code(file, "check_pair"), []
+    for pair in pairs:
+        more = known(model, pair)
+        key = _key(model, code, "check_pair", _reach(model, pair, reach), repr((pair, sorted(pair.params.items()))), more)
+        jobs.append((pair, more, key))
 
-        def one(number):
-            pair, more, key = jobs[number]
-            return memo.keep(key, lambda: checked(model, file, pair, more, entry="check_pair"), _sound)
-        cold = [number for number, (_, _, key) in enumerate(jobs) if not memo.has(key)]
-        done = forking.forked(one, cold, workers=workers, what=file.stem) if cold else {}
-        return {pair: done[number] if number in done else one(number) for number, (pair, _, _) in enumerate(jobs)}
+    def one(number):
+        pair, more, key = jobs[number]
+        return memo.keep(key, lambda: checked(model, file, pair, more, entry="check_pair"), _sound)
+    cold = [number for number, (_, _, key) in enumerate(jobs) if not memo.has(key)]
+    done = forking.forked(one, cold, workers=workers, what=file.stem) if cold else {}
+    return {pair: done[number] if number in done else one(number) for number, (pair, _, _) in enumerate(jobs)}
 
 
 def pair_sources(model, here, workers, only=None):
     """name -> the work of each plugin that has pairs in this state (`ready`, `quick`): (line, check) of each
     finding."""
     def work(name, file, pairs):
+        with store(model):
+            found = answers(model, file, pairs, workers)
         return [(said(f"{pair.part} / {pair.to}: {line}", [f"{pair.part} / {pair.to}"]),
                  f"{here('run', name, pair.part, pair.to, state=None)} --state {quote(model.state.name)}")
-                for pair, (_, lines, _) in answers(model, file, pairs, workers).items() for line in lines]
+                for pair, (_, lines, _) in found.items() for line in lines]
     return {name: functools.partial(work, name, file, pairs) for name, (file, _) in found(model.folder).items()
             if kinds(file) and (pairs := pairs_of(model, file, only))}
 
@@ -227,6 +253,7 @@ def _with(pair, given):
 def run_pairs(args, name, file, words):
     """The answer of `run NAME [PART TO [--key=value ...]] [--state S]` of a plugin that judges pairs: the
     pairs of all its kinds, or one, in the states where both bodies stand, in one load of the model."""
+    fresh()
     names, given, state = _asked(words)
     if len(names) not in (0, 2) or (given and not names):
         raise Refusal(BAD_REQUEST, f"{name}: PART TO name one pair, --key=value change its params; no names: all pairs")
@@ -234,17 +261,19 @@ def run_pairs(args, name, file, words):
     scene, states, _ = build(module, SimpleNamespace(params=args.params, model=args.model, variant=args.variant))
     wanted = state or args.state
     models = [ask.in_one_state(module, scene, states, one) for one in [wanted] if wanted] or [
-        ask.in_one_state(module, scene, states, one) for one in fastening.declared(states)]
+        ask.in_one_state(module, scene, states, name) for name, one in fastening.declared(states).items()
+        if any(_stands(pair, file, name, one.installed) for pair in scene.pairs)]
     printed, lines, failed, judged = [], [], False, 0
-    for model in models:
-        pairs = [_with(pair, given) for pair in pairs_of(model, file) if not names or {pair.part, pair.to} == set(names)]
-        judged += len(pairs)
-        label = f" [{model.state.name}]" if len(models) > 1 else ""
-        for pair, (said_, found_, bad) in answers(model, file, pairs, args.workers or forking.WORKERS).items():
-            prefix = f"{pair.part} / {pair.to}{label}: "
-            printed += [prefix + line for line in said_]
-            lines += [prefix + line for line in found_]
-            failed = failed or bad
+    with store(models[0]) if models else contextlib.nullcontext():
+        for model in models:
+            pairs = [_with(pair, given) for pair in pairs_of(model, file) if not names or {pair.part, pair.to} == set(names)]
+            judged += len(pairs)
+            label = f" [{model.state.name}]" if len(models) > 1 else ""
+            for pair, (said_, found_, bad) in answers(model, file, pairs, args.workers or forking.WORKERS).items():
+                prefix = f"{pair.part} / {pair.to}{label}: "
+                printed += [prefix + line for line in said_]
+                lines += [prefix + line for line in found_]
+                failed = failed or bad
     if names and not judged:
         raise Refusal(NOT_FOUND, f"no pair {' / '.join(names)} of the kind {', '.join(kinds(file))} stands in "
                                  f"{'state ' + wanted if wanted else 'any state'}")

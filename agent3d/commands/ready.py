@@ -35,7 +35,8 @@ def run(args):
     judges the whole model: it prints numbers and returns the problems, each a string or a dict
     with `what` and `at` (a point); model is what agent3d.load() returns. `check_pair(model, pair,
     known)` judges one declared pair: `KIND = "snaps"` (a kind, or a tuple of kinds, as a literal)
-    names the pairs it is asked about, `pair.params` (`Pair(..., params={...})`) is what the project
+    names the pairs it is asked about (`params["state"]`, a name or a tuple of them, limits a pair to
+    those states), `pair.params` (`Pair(..., params={...})`) is what the project
     says of it, known is what the tool knows: `out`, the direction pair.part leaves pair.to in (the
     first step of its declared way, else its step in the order of taking apart of the last `ready`,
     else None), `gap_mm` and `at`, the nearest points. REACH_MM = 5 (default 0) says how far from the
@@ -323,6 +324,7 @@ def ready(args):
     once when all the changes are done and once more after its lines are fixed, then give
     the owner what it still finds. Check a fix with the command its line ends with (seconds), not
     with ready. While editing, ask the question of the change."""
+    plugins.fresh()
     module = project.open_project(args.project)
     report.make_folder(args.report)
     several = args.model is None and hasattr(module, "MODELS")

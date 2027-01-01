@@ -6,6 +6,7 @@
 A snap is `Pair(hook, pocket, "snaps", why, params={"inward": "-X", "tip": "0,0,8,9,9,30", "arm": (15, 1.5, 10), "load": 2})`
 (HOOK is pair.part, POCKET pair.to). `ready` judges every such pair, `quick` those an edit touched; an answer is kept until
 the two bodies, a body within 5 mm, the params or this file change. The params, the options of one snap:
+  state     a state (or a tuple of them) where the snap is judged, as for any plugin of pairs; left out: each state where both bodies stand
   inward    the way the hook's tip gives (flexes) to clear the catch: X|Y|Z|-X.. or a vector (required)
   pull      the way HOOK moves to come off POCKET, the same forms (a vector is normalized: 0.966,0,0.259 for a seat tilted
             15 deg); left out: the way the tool knows it leaves (its declared way, else the order of taking apart of the last `ready`)
@@ -97,7 +98,7 @@ DEFAULTS = dict(at=(0, 0, 0), lead=25.0, ret=40.0, mu=0.5, E=1900.0, eps=0.02, t
 def check_pair(model, pair, known):
     if not set(pair.params) & set(KEYS):  # a `snaps` pair for the order of taking apart, or for another plugin
         return []
-    if unknown := sorted(set(pair.params) - set(KEYS)):
+    if unknown := sorted(set(pair.params) - set(KEYS) - {"state"}):
         return [f"unknown params {', '.join(unknown)}; a snap has {', '.join(KEYS)}"]
     pull, inward, tip, zone, arm, at, lead, ret, mu, E, eps, sigma, load, tol = (
         pair.params.get(key, DEFAULTS.get(key)) for key in KEYS)

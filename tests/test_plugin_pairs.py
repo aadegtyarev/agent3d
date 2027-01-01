@@ -19,7 +19,7 @@ def load():
     parts = (cad.solid("a", cad.box(0, {aw}, 0, 10, 0, 10)), cad.solid("b", cad.box(12, 22, 0, 10, 0, 10)),
              cad.solid("c", cad.box(0, 10, 100, 110, 0, 10)), cad.solid("d", cad.box(12, 22, 100, 110, 0, 10)),
              cad.solid("near", cad.box({near}, {near} + 5, 0, 10, 0, 10)), cad.solid("far", cad.box({far}, {far} + 10, 0, 10, 0, 10)))
-    pairs = (Pair("a", "b", "snaps", "a clip", params={{"least": {least}}}), Pair("c", "d", "snaps", "a clip"))
+    pairs = (Pair("a", "b", "snaps", "a clip", params={{"least": {least}, **{extra}}}), Pair("c", "d", "snaps", "a clip"))
     return Scene("t", parts, pairs=pairs), {{"s": State("s", tuple(part.id for part in parts))}}, {{}}
 """
 # the calls are counted by files it makes (it runs in workers; `open` would make its code unfollowable)
@@ -45,7 +45,7 @@ class Pairs(unittest.TestCase):
     def setUp(self):
         self.folder, self.calls = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
         self.addCleanup(lambda: [shutil.rmtree(folder, ignore_errors=True) for folder in (self.folder, self.calls)])
-        self.knobs = dict(aw=10, near=25, far=60, least=0)
+        self.knobs = dict(aw=10, near=25, far=60, least=0, extra={})
 
     def write(self, body=SOUND, version=1, **knobs):
         self.knobs.update(knobs)
@@ -85,6 +85,15 @@ class Pairs(unittest.TestCase):
         self.write(version=2)
         self.command("ready")
         self.assertEqual((self.asked()), ["a-b", "c-d"], "the code of the plugin")
+
+    def test_params_state_limits_a_pair_to_its_states(self):
+        self.write(least=11, extra={"state": ("elsewhere", "s")})
+        self.command("ready")
+        self.assertEqual(self.asked(), ["a-b", "c-d"])
+        self.write(extra={"state": "elsewhere"})
+        out = self.command("ready")[1]
+        self.assertEqual([row for row in out["findings"] if row["source"] == "tally"], [])
+        self.assertEqual(self.asked(), ["c-d"], "the pair a / b is not asked in the state s")
 
     def test_a_failing_plugin_is_one_line_per_pair_and_is_called_again(self):
         self.write(BROKEN)

@@ -34,6 +34,7 @@ def quick(args):
     the screwdriver's access, the plugins of whole models, strength, heat and drop, each with its command.
     Exit 3 when something is found. `fit` asks about a box you name: it stays yours."""
     args.brief = _text
+    plugins.fresh()
     forking.LOCK = False  # a quick question never waits behind the hour of a `ready`
     try:
         return _quick(args)
