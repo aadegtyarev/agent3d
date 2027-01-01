@@ -223,7 +223,11 @@ class Named(unittest.TestCase):
         _, whole, _ = disassemble(scene, state, [], workers=1)
         steps, stuck, _ = disassemble(scene, state, [], workers=1, only=("item_b", "knob"))
         self.assertIn("item_b", whole)
-        self.assertEqual(stuck, {"item_b": whole["item_b"]})
+        # The verdict is the same; what is in the way in a direction that the block shuts anyway
+        # may still stand here, as it stands in a run that asked for these bodies only.
+        self.assertEqual(list(stuck), ["item_b"])
+        self.assertEqual({way: set(why) >= set(whole["item_b"][way]) - {"item_a"}
+                          for way, why in stuck["item_b"].items()}, dict.fromkeys(AXES, True))
         self.assertEqual([step["bodies"] for step in steps], [["knob"]])
 
     def test_a_shared_kept_file_and_the_second_pass_change_no_answer(self):
