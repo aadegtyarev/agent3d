@@ -6,7 +6,7 @@
 
 ## Unreleased
 
-- `printing` (so `ready` and `export 3mf`) and `thin` keep what they judge of each printed part or body (`.cache/meets.sqlite`): a repeat with nothing changed judges no part, an edit of one body judges only it ([ready](ready.md#what-is-remembered)).
+- `printing` (so `ready`, `export 3mf` and `slice`) and `thin` keep what they judge of each printed part or body (`.cache/meets.sqlite`): a repeat with nothing changed judges no part, an edit of one body judges only it ([ready](ready.md#what-is-remembered)).
 
 ## 0.3.1 (01.01.2027)
 
