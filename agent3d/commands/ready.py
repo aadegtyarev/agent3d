@@ -513,7 +513,7 @@ def _text(record):
         lines += [f"fixed since the last run ({record['fixed']['since']}):", *record["fixed"]["findings"]]
     run = (record.get("checks") or {}).get("run")
     left = [*record["not_checked"], *([f"not run: {run}"] if run else [])]
-    return "\n".join(lines + ([f"not checked: {', '.join(left)}"] if left else []) + ([record["rules"]] if record.get("rules") else []))
+    return "\n".join(lines + ([record["rules"]] if record.get("rules") else []) + ([f"not checked: {', '.join(left)}"] if left else []))
 
 
 def _line(row):

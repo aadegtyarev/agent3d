@@ -19,11 +19,7 @@ from types import SimpleNamespace
 import build123d
 import manifold3d
 import numpy as np
-import pyvista as pv
 import vtk
-from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import connected_components
-from scipy.spatial import cKDTree
 
 from .cachedir import cache_of
 from . import boxes, cad, common, fastening, project as project_
@@ -613,7 +609,7 @@ def thin(model, body=None, under=0.8):
     surface that thin, on both faces), size_mm (extents of the region) and at (the middle
     of the wall at its thinnest), the thinnest first. A ray goes into the material from
     points spread over the surface; where the opposite face is near, parallel to this one
-    (not a knife edge) and the spot is at least MIN_PATCH_MM2 big, there is a wall."""
+    (not a knife edge) and the spot is at least walls.MIN_PATCH_MM2 big, there is a wall."""
     rows = []
     with _kept(model):
         for name in select(model.bodies, [body] if body else [], "body"):

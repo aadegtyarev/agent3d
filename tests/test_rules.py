@@ -54,11 +54,11 @@ class Rules(unittest.TestCase):
         (folder / "robot" / "AGENTS.md").write_text("x")
         self.assertEqual(rules.agent_file(folder / "robot"), folder / "robot" / "AGENTS.md")
 
-    def test_quick_and_ready_end_with_the_line_until_it_is_written(self):
+    def test_quick_and_ready_say_the_line_until_it_is_written(self):
         folder = model_file(self, ONE)
-        for command in ("quick", "ready"):
+        for command, at in (("quick", -1), ("ready", -2)):  # ready ends with what it did not check
             with self.subTest(command):
-                self.assertIn("rules --write", say(command, "--project", str(folder), "--workers", "1")[1].splitlines()[-1])
+                self.assertIn("rules --write", say(command, "--project", str(folder), "--workers", "1")[1].splitlines()[at])
         say("rules", "--write", "--project", str(folder))
         self.assertNotIn("rules --write", say("quick", "--project", str(folder))[1])
 

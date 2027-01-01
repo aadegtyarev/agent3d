@@ -81,6 +81,14 @@ def _named(vector):
     return tuple(round(float(v), 5) + 0.0 for v in vector)
 
 
+def moved(down, source, target):
+    """The side down of the copy source, named for the copy target of the same part."""
+    if down is None or source is target:
+        return down
+    vector = np.array(along(down, 1.0)) if isinstance(down, str) else np.array(down, float)
+    return _named(_own_turn(target) @ (_own_turn(source).T @ vector))
+
+
 def sides(group):
     """[(copies, the side of the first of them or None)]: a side that any copy
     declares holds for all of them, in the frame of the part; copies that

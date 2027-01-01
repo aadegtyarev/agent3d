@@ -1,6 +1,6 @@
 """The answers of the pure functions of probe.py and of printing/analysis.py, kept between runs in a file.
 
-While a store is open (runner.py: a `ready`, never a `challenge`) a function
+While a store is open (runner.py for a `ready`, never a `challenge`; printing, export 3mf and slice for the judgement of parts) a function
 under `@kept` asks the file first. Its key is the code the checks run (part_key.checks_hash), the version of the shape and the bounds of every body, and every other
 argument. An error is not kept. A store that cannot be read or written means:
 compute.
@@ -144,14 +144,14 @@ def _pack(thing):
     if isinstance(thing, np.generic):
         return thing.item()
     if isinstance(thing, np.ndarray):
-        return {"array": [str(thing.dtype), thing.shape, base64.b64encode(thing.tobytes()).decode()]}
+        return {"__ndarray__": [str(thing.dtype), thing.shape, base64.b64encode(thing.tobytes()).decode()]}
     raise TypeError(type(thing))
 
 
 def _unpack(found):
-    if found.keys() != {"array"}:
+    if found.keys() != {"__ndarray__"}:
         return found
-    dtype, shape, data = found["array"]
+    dtype, shape, data = found["__ndarray__"]
     return np.frombuffer(base64.b64decode(data), dtype).reshape(shape).copy()
 
 

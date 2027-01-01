@@ -92,7 +92,7 @@ def _jobs(args, bodies, states):
     for group in parts.same(bodies):
         for copies, down in orient.sides(group):
             made, state = (copies, None) if args.state else parts.counted(copies, states)
-            jobs.append(dict(copies=made, down=down, counted_in=state))
+            jobs.append(dict(copies=made, down=orient.moved(down, copies[0], made[0]), counted_in=state))
     return jobs
 
 

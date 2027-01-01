@@ -209,6 +209,18 @@ class Parts(unittest.TestCase):
         groups = orient.sides([plain, lying, other])
         self.assertEqual([[p.id for p in one] for one, _ in groups], [["a", "b"], ["c"]])
 
+    def test_the_side_follows_the_copy_that_is_judged(self):
+        angle = box(0, 30, 0, 10, 0, 3) + box(0, 3, 0, 10, 0, 20)
+        plain = solids.solid("a", angle, Body(made="printed", print_down="-Z"))
+        turned = [solids.solid(n, angle.moved(cad.Location((x, 0, 0), (90, 0, 0))), Body(made="printed"))
+                  for n, x in (("b", 50), ("c", 100))]
+        from types import SimpleNamespace
+        from agent3d.commands.printing import _jobs
+        states = {"open": State("open", installed=("a",)), "closed": State("closed", installed=("b", "c"))}
+        ((job),) = _jobs(SimpleNamespace(state=None), [plain, *turned], states)
+        # -Z of a as drawn is +Y of the turned copies.
+        self.assertEqual(([p.id for p in job["copies"]], job["down"]), (["b", "c"], "+Y"))
+
     def test_copies_of_states_that_never_meet_are_one_part(self):
         clip = box(0, 10, 0, 6, 0, 2)
         copies = [solids.solid(n, clip.moved(cad.Location((x, 0, 0))), Body(made="printed"))
