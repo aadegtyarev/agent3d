@@ -4,6 +4,10 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
+## 0.5.2 (02.01.2027)
+
+- The hooks of the plugin keep out of other work: a project with a `model3d.py` in its folder or up to two folders down (was three); the line on the heavy run, at each message, only in a session that has run agent3d or loaded its skill.
+
 ## 0.5.1 (02.01.2027)
 
 - In Claude Code, a session that starts in a project whose `uv.lock` holds an agent3d older than the plugin is told so and how to update (`uv lock --upgrade-package agent3d && uv sync`).
