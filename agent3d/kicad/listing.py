@@ -5,6 +5,7 @@ nets, its place and size. It computes no power and interprets no value."""
 import re
 
 from agent3d import cad
+from agent3d.cachedir import cache_of
 
 from . import LARGE, component, extent, file as pcb, folders, read_tree
 from .models import Finder
@@ -60,7 +61,7 @@ def _order(row):
 def describe(path, models, library, project):
     """The record of one .kicad_pcb; project: the folder of the cache and of the
     models of KiCad's library."""
-    cache = project / ".cache"
+    cache = cache_of(project)
     finder = Finder(path.parent, folders(models, project), project, library)
     tree, _ = read_tree(path, path.stem, cache)
     thickness = pcb.thickness(tree)

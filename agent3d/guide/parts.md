@@ -23,6 +23,8 @@ Parts that one function makes together may stay together: `build({"robot": robot
 
 **The version of a body.** With fillets and boolean operations the version of a shape changes from run to run (the order inside the CAD kernel), and `--since` recalculates such parts for nothing. Build them through `build()`: the result is read from the cache on the first run too, so the version is the same as later. The one thing the cache does not notice is a change of a file that an installed library reads.
 
+**Worktrees.** Every linked `git worktree` of a repository uses the `.cache/` of the main checkout (the same folder of the model under it; made there if it is missing), so a fresh worktree starts warm: what is kept is keyed by content (pieces, what bodies meet, answers of taking apart, the reports `ready` and `quick` reuse). The journal (`.cache/journal/`: open since, fixed since, how long a run took) stays in each worktree, so that branches do not mark each other's findings fixed. A bare or missing main checkout, a folder that cannot be written or a project outside git keep `.cache/` in place. While worktrees share it, taking apart does not drop answers that the last run did not ask for.
+
 **When to delete `.cache/`:** a part looks stale, or a file that an installed library reads has changed. It is safe at any time: the next run builds the parts again.
 
 ## Your own parts

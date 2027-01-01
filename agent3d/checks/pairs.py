@@ -13,6 +13,7 @@ import os
 from dataclasses import replace
 from itertools import combinations
 
+from agent3d.cachedir import shared
 from agent3d.boxes import AXES, along, box_gap, opposite, swept_box
 from agent3d.forking import forked
 from agent3d.operation import Step
@@ -47,6 +48,8 @@ class Kept:
 
     def save(self, *, prune=False):
         """prune drops what was not asked for: only after all was."""
+        # Another worktree may still need what this one did not ask for.
+        prune = prune and not (self.file and shared(self.file.parent.parent))
         found = self.asked if prune else {**self.old, **self.asked}
         if self.file and found != self.written:
             _write(self.file, found)

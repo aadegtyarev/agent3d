@@ -6,6 +6,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from agent3d import fastening, project
+from agent3d.cachedir import cache_of
 from agent3d.checks import apart, runner
 from agent3d.checks.challenge import never_installed
 from agent3d.checks.clearance import declared_bases
@@ -23,7 +24,7 @@ def kept(module, model):
     """The folder of what `ready` keeps of a model, beside model3d.py, and the file of its last
     report; (None, None) when the project is no file."""
     file = getattr(module, "__file__", None)  # none: nothing is kept
-    cache = file and Path(file).parent / ".cache"
+    cache = file and cache_of(Path(file).parent)
     return cache, cache and cache / re.sub(r"[^\w.-]", "_", f"ready.{model}.json")
 
 
