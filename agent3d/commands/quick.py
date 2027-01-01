@@ -57,7 +57,7 @@ def _quick(args):
     only = {model.state.name: set(model.bodies) if model.state.name in moved else touched & set(model.bodies)
             for _, model in runs}
     printed = {part.id for part in scene.instances if part.id in touched and getattr(part.body, "made", None) == "printed"}
-    found, skipped, ran = _over(args, runs, None, only, printed)
+    found, skipped, ran, _ = _over(args, runs, None, only, printed)
     found += _requests(args, module, scene, states, requests, old, ran)
     found = [dict(row, check=row["check"].split("; ")[0]) if row.get("check") else row  # one of the states
              for row in _merged(found)]

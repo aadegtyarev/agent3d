@@ -13,6 +13,7 @@ from pathlib import Path
 
 from agent3d import ask, fastening, journal, project, render, report
 from agent3d.answer import NOT_FOUND, Refusal, trace
+from agent3d.scene import ACCEPTED
 from agent3d.checks.engine import AT_RISK, BLOCKED, SHOWN_MM, accepted_pairs
 from agent3d.common import build, command_line, one_model
 from agent3d.commands import brief as lines_of, printing, requests as asked
@@ -27,7 +28,8 @@ SHIPPED = Path(__file__).parent.parent / "plugins"
 """the plugins of agent3d, the same contract, each with a test"""
 LISTS = ("requests", "not_held", "snapped", "no_source", "never_installed", "wires",
          "measure_first", "waiting", "declared_bases", "accepted")
-"""the rows of the requests that --json keeps, and `accepted`: the pairs the model holds or accepts in writing"""
+"""the rows of the requests that --json keeps, and `accepted`: the pairs and the findings of one body
+that the model holds or accepts in writing"""
 ONCE = ("ways", "held", "snaps", "printing")
 """the sources that do not depend on the state"""
 TOOL, PROJECT = "agent3d, tested", "project, not tested"
@@ -154,11 +156,24 @@ def _screws(model, here, only=None):
             for row in ask.screws(model) if row["screw"] in mine for fault in row["faults"]]
 
 
+def _taken(model, body, kind, value, text, keys):
+    """The line of a finding of one body: {} in `text` is where ` (accepted X)` goes when the Body
+    accepted a better measure of it than this. One no worse than the Body accepted is the line
+    with its `accepted` row, which `_over` counts and does not show."""
+    mark, why = ((model.bodies[body].body and model.bodies[body].body.accepted) or {}).get(kind, (None, None))
+    if mark is None:
+        return said(f"{body}: " + text.format(""), keys)
+    line = said(f"{body}: " + text.format(f" (accepted {mark:g})"), keys)
+    if ACCEPTED[kind] * (value - mark) <= SHOWN_MM:
+        line.accepted = dict(body=body, kind=kind, measure=value, accepted=mark, why=why)
+    return line
+
+
 def _thin(model, here, only=None):
     """Thin walls of the bodies that are made here, a bought one has its own."""
     made = lambda name: getattr(model.bodies[name].body, "made", None) != "bought"
-    return [(said(f"{row['body']}: wall {row['mm']} mm over {row['area_mm2']} mm2 at "
-                  f"{', '.join(f'{v:g}' for v in row['at'])}", [row["body"]]), here("thin", row["body"]))
+    return [(_taken(model, row["body"], "thin", row["mm"], f"wall {row['mm']} mm{{}} over {row['area_mm2']} mm2 at "
+                    f"{', '.join(f'{v:g}' for v in row['at'])}", [row["body"]]), here("thin", row["body"]))
             for row in (ask.thin(model) if only is None else
                         [row for name in sorted(only) if made(name) for row in ask.thin(model, name)])
             if made(row["body"])]
@@ -268,11 +283,12 @@ def _printing(args, here, model, only=None, elsewhere=()):
     answer = printing.printing(own)
     down = {one["bodies"][0]: (one["orientations"][0]["down"], one["chosen_by"])
             for one in answer["bodies"] if len(one["bodies"]) == 1 and one["orientations"]}
-    return [(said(f"{row['body']}: {row['kind']} {row.get('value_mm', row.get('value_mm2'))}"
-                  + (" mm" if "value_mm" in row else " mm2")
-                  + (f" x{row['count']}" if row["count"] > 1 else "")
-                  + (f" at {', '.join(f'{v:g}' for v in row['at'])}" if row.get("at") else "")
-                  + _down(*down.get(row["body"], (None, None))), [f"{row['body']} {row['kind']}"]),
+    return [(_taken(model, row["body"], row["kind"], row.get("value_mm", row.get("value_mm2")),
+                    f"{row['kind']} {row.get('value_mm', row.get('value_mm2'))}"
+                    + (" mm" if "value_mm" in row else " mm2") + "{}"
+                    + (f" x{row['count']}" if row["count"] > 1 else "")
+                    + (f" at {', '.join(f'{v:g}' for v in row['at'])}" if row.get("at") else "")
+                    + _down(*down.get(row["body"], (None, None))), [f"{row['body']} {row['kind']}"]),
              here("printing", state=args.state, options=(("--body", row["body"]),)))
             for row in answer["problems"] if row["kind"] not in ("small_overhangs", "thin_wall")]
 
@@ -358,7 +374,7 @@ def ready(args):
             got, left, ran, lists = [dict(source="model", states=[], severity=BLOCKED, kind="models not built",
                                           what=what, keys=[f"model|{why}|"])], [], [], {key: [] for key in LISTS}
         if several:  # the journal notes a run of one model; of several it is told of each
-            journal.note(own, kept := {"findings": got, "not_checked": left, "ran": ran})
+            journal.note(own, kept := {"findings": got, "not_checked": left, "ran": ran, "accepted": lists["accepted"]})
             checks[name] = kept.get("checks")
             if kept.get("fixed"):  # the time of the first model: the run before this one was the same
                 fixed = fixed or {"since": kept["fixed"]["since"], "findings": []}
@@ -379,9 +395,10 @@ def ready(args):
 
 
 def _over(args, runs, answer, only=None, printed=None, elsewhere=()):
-    """(findings, what was not checked, the sources that ran) of the sources over the states of
-    `runs`; `quick` gives `only` (state name -> its bodies to ask about) and `printed`."""
-    found, skipped, ran = [], [], []
+    """(findings, what was not checked, the sources that ran, the findings of one body that its
+    Body accepts) of the sources over the states of `runs`; `quick` gives `only` (state name -> its
+    bodies to ask about) and `printed`."""
+    found, skipped, ran, taken = [], [], [], {}
     for number, (own, model) in enumerate(runs):
         state = [model.state.name] if len(runs) > 1 else []
         sources = _sources(args, own, model, answer, only and only[model.state.name], printed, elsewhere)
@@ -392,15 +409,21 @@ def _over(args, runs, answer, only=None, printed=None, elsewhere=()):
         for source, work in sources.items():
             states = [] if source in ONCE else state
             try:
-                found += [dict(source=source, states=states, what=line, check=check,
-                               severity=BLOCKED if getattr(line, "kind", None) else AT_RISK,
-                               kind=getattr(line, "kind", None),
-                               keys=[f"{source}|{key}|{''.join(states)}" for key in getattr(line, "keys", (line,))])
-                          for line, check in work()]
+                for line, check in work():
+                    keys = [f"{source}|{key}|{''.join(states)}" for key in getattr(line, "keys", (line,))]
+                    if row := getattr(line, "accepted", None):  # counted, never shown
+                        old = taken.setdefault((row["body"], row["kind"]), dict(row, keys=[]))
+                        if ACCEPTED[row["kind"]] * (row["measure"] - old["measure"]) > 0:
+                            old.update(measure=row["measure"])
+                        old["keys"] += keys
+                        continue
+                    found.append(dict(source=source, states=states, what=line, check=check,
+                                      severity=BLOCKED if getattr(line, "kind", None) else AT_RISK,
+                                      kind=getattr(line, "kind", None), keys=keys))
                 ran.append(f"{source}|{''.join(states)}")
             except Refusal as refusal:
                 skipped.append(f"{source}{_label(states)} ({refusal.record['reason']})")
-    return found, skipped, ran
+    return found, skipped, ran, list(taken.values())
 
 
 def _one(args, module):
@@ -416,7 +439,7 @@ def _one(args, module):
     except Refusal as refusal:
         answer = None
         skipped.append(f"ways ({refusal.record['reason']})")
-    found, left, ran = _over(args, runs, answer, elsewhere=elsewhere)
+    found, left, ran, alone = _over(args, runs, answer, elsewhere=elsewhere)
     skipped += left
     if answer:
         skipped += _unsaid(answer)
@@ -428,7 +451,7 @@ def _one(args, module):
     elif args.report:
         skipped.append("report (not written: no requests were run)")
     return found, list(dict.fromkeys(skipped)), ran, {key: (answer or {}).get(key, ()) for key in LISTS} | {
-        "accepted": accepted_pairs(answer["report"]["results"]).get("accepted", []) if answer else []}
+        "accepted": (accepted_pairs(answer["report"]["results"]).get("accepted", []) if answer else []) + alone}
 
 
 def _merged(found):
