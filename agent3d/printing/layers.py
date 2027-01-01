@@ -51,9 +51,16 @@ def signed(ring):
     return float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))) / 2
 
 
-def _place(piece, z):
-    """A point of the piece itself: the middle of a ring would be in the air."""
-    x, y = max(piece.to_polygons(), key=signed)[0]
+def _place(piece, section, z):
+    """A point of the surface at the piece: the middle of its longest edge whose ends are both corners
+    of the section (its other edges are contours grown from the layer below, inside the material);
+    the middle of a ring would be in the air."""
+    corners = {tuple(np.round(corner, 6)) for ring in section.to_polygons() for corner in ring}
+    ring = max(piece.to_polygons(), key=signed)
+    edges = [(a, b) for a, b in zip(ring, np.roll(ring, -1, axis=0))
+             if tuple(np.round(a, 6)) in corners and tuple(np.round(b, 6)) in corners]
+    a, b = max(edges, key=lambda edge: np.hypot(*(edge[1] - edge[0])), default=(ring[0], ring[0]))
+    x, y = (a + b) / 2
     return (float(x), float(y), float(z))
 
 
@@ -167,7 +174,7 @@ def _finding(group, layers, limit, kind):
     width, place, number = min(
         ((*_narrowest(piece, sections[n], limit, kind), n) for n, piece, _ in every),
         key=lambda one: one[0])
-    return dict(kind=kind, value_mm=round(width, 2), at=_place(place, heights[number]))
+    return dict(kind=kind, value_mm=round(width, 2), at=_place(place, sections[number], heights[number]))
 
 
 def narrow(layers, limit, kind):
@@ -219,7 +226,7 @@ def _support(group, layers, back, gap):
     if islands:
         number, piece, _ = max(islands, key=lambda one: _diagonal(one[1]))
         return dict(kind="in_air", value_mm=round(_diagonal(piece), 1),
-                    at=_place(piece, heights[number]))
+                    at=_place(piece, sections[number], heights[number]))
     first = group[0][0]
     union = manifold3d.CrossSection.batch_boolean([p for _, p, _ in group], manifold3d.OpType.Add)
     kind, value = _kind(union, sections[max(0, first - back)], gap)
@@ -229,7 +236,7 @@ def _support(group, layers, back, gap):
     if kind == "bridge" and group[-1][0] - first > back + 2:
         kind, value = "overhang", value / 2
     number, piece, _ = group[len(group) // 2]
-    return dict(kind=kind, value_mm=round(value, 1), at=_place(piece, heights[number]))
+    return dict(kind=kind, value_mm=round(value, 1), at=_place(piece, sections[number], heights[number]))
 
 
 def unsupported(layers, overhang_deg):

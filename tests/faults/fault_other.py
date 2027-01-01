@@ -2,7 +2,7 @@
 import math
 from dataclasses import replace
 
-from build123d import Polyline, Pos, extrude, make_face
+from build123d import Cylinder, Polyline, Pos, Solid, extrude, make_face
 
 from agent3d import (FOR_GOOD, Body, Chain, Cooling, Drop, Enclosure, Instance, Joint, Load, PrintSettings, Scene, Sight, Soft,
                      State, series)
@@ -553,6 +553,15 @@ def spun_block(spin):
                                             tilt_deg=20, spin_rad_s=spin))
 
 
+def drilled(x):
+    """A block of 40 x 20 x 10 with a hole of radius 2 at x, cut by a tool moved with `Pos`;
+    `origin plate 22 10 5` asks for the face at x = 22: with the hole at x = 20 it is the wall
+    (the cut, then the cylinder), with the hole at x = 30 the point lies 5 mm inside the material
+    (a solid measures 0 from inside: it must not be answered as a face of the box)."""
+    plate = Solid.make_box(40, 20, 10) - Pos(x, 10, 5) * Cylinder(2, 20)
+    return product([solid("plate", plate)])
+
+
 CASES = [
     Case("wheel_across_its_axle", "drop", wheel_across_its_axle, "radial", "axis", ("short",)),
     Case("cap_behind_the_spring", "drop", cap_behind_a_spring, True, False, ("short",)),
@@ -646,4 +655,6 @@ CASES = [
          ("push/beam", "floating")),
     Case("robot_head_more_walls", "rest", filled_head, 1, 10, ("tips",)),
     Case("slope_near_45", "printing", slope, 46, 49, ("part", "overhang")),
+    Case("point_off_the_face", "origin", drilled, 20, 30, ("unknown",),
+         args=("plate", "22", "10", "5")),
 ]

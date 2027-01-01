@@ -81,5 +81,5 @@ def _patches(points, ends, widths):
                          across="".join(axis for axis, part in zip("XYZ", way) if abs(part) > ACROSS),
                          area_mm2=round(float(here.sum() * SPACING_MM**2), 1),
                          size_mm="x".join(f"{value:.1f}" for value in size),
-                         at=[round(float(v), 2) for v in (points[thinnest] + ends[thinnest]) / 2]))
+                         at=[round(float(v), 2) for v in points[thinnest]]))
     return rows

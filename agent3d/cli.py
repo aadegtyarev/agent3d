@@ -8,13 +8,13 @@ import sys
 
 from agent3d import journal, project
 from agent3d.answer import BAD_REQUEST, PLATFORM, Refusal, emit, run_command
-from agent3d.commands import ask, challenge, export, look, moves, printing, ps, quick, ready, route, rules, slicing
+from agent3d.commands import ask, challenge, export, look, moves, origin, printing, ps, quick, ready, route, rules, slicing
 from agent3d.options import GONE_COMMANDS, add, add_common, former
 from agent3d.strength import cli as strength
 
 ABOUT = "agent3d answers questions about a product from its 3D model (model3d.py)."
 GROUPS = {"Quick, seconds (ask after each edit)": ("quick", "overlaps", "thin", "fit", "screws", "sweep",
-                                                   "near", "section", "holes", "list", "printing"),
+                                                   "near", "section", "holes", "origin", "list", "printing"),
           "Heavy, minutes to an hour on a large model (once all the edits are done; also `export mujoco`)": (
               "ready", "challenge", "disassemble", "strength", "drop", "heat"),
           "Look": ("picture", "view", "board"),
@@ -52,6 +52,8 @@ COMMANDS = {
               ("the_body", "--near", "--under-mm", "--state"), "cassette",
               ("body --state with_stop", "body --near 10,5,3 --state with_stop",
                "body --under-mm 4 --state with_stop")),
+    "origin": (origin.origin, "which line of the project made the face at a point of a body (a finding gives the point)",
+               ("the_body", "xyz", "--state"), "rounded", ("battery 20 10 10", "battery 20 0 5 --json", "battery 20 0.5 0.5")),
     "screws": (ask.screws, "each declared screw: thread in the hole, the tip, what is wrong",
                ("--state",), "cassette", ("--state with_stop", "--state with_stop --json")),
     "thin": (ask.thin, "the walls thinner than a limit, round holes too",

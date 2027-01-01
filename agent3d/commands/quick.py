@@ -59,7 +59,7 @@ def _quick(args):
     printed = {part.id for part in scene.instances if part.id in touched and getattr(part.body, "made", None) == "printed"}
     found, skipped, ran, _ = _over(args, runs, None, only, printed)
     found += _requests(args, module, scene, states, requests, old, ran)
-    found = [dict(row, check=row["check"].split("; ")[0]) if row.get("check") else row  # one of the states
+    found = [dict(row, **{key: row[key].split("; ")[0] for key in ("check", "origin") if row.get(key)})  # one of the states
              for row in _merged(found)]
     return {"since": since, "bodies": len(names), "changed": here, "removed": gone, "states_changed": sorted(moved) if old else [],
             "updated": bool(old) and old.get("tool") != checks_hash(),

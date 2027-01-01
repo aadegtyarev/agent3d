@@ -28,6 +28,18 @@ from .forking import WORKERS, forked
 from .part_key import Unfollowable, part_key
 
 
+PART_FUNCTIONS = set()
+""""file:function:line" of every function given to `build()` as a part; `origin` reads it"""
+REBUILD = set()
+"""`origin`: "file:function:line" of the part functions to build again, in this process and with
+their shapes noted: neither read from the cache nor kept in it"""
+
+
+def _where(function):
+    code = getattr(function, "__code__", None)
+    return code and f"{code.co_filename}:{code.co_name}:{code.co_firstlineno}"
+
+
 def _cache_of(file):
     """.cache beside the nearest model3d.py in the file's folder or above it, not beyond the root
     of its repository or package (a module of a package by node); else beside the file."""
@@ -45,6 +57,8 @@ def build(parts, *, cache=None, workers=None):
     cache = Path(cache or _cache_of(sys._getframe(1).f_code.co_filename))
     files, results = {}, {}
     for name, function in parts.items():
+        if _where(function) in REBUILD:
+            continue
         try:
             files[name] = cache / f"{_stem(name)}.{part_key(function)}.pkl"
         except Unfollowable as reason:
@@ -58,17 +72,16 @@ def build(parts, *, cache=None, workers=None):
             pass
     todo = {name: function for name, function in parts.items() if name not in results}
     started = time.monotonic()
-    built = _run(todo, workers or WORKERS)
+    built = _run(todo, 1 if REBUILD else workers or WORKERS)
     _say_slow(built, time.monotonic() - started)
     for name, result in built.items():
         results[name] = result
         if name in files:
             results[name] = _store(files[name], result)
     for name, function in parts.items():
-        code = getattr(function, "__code__", None)
-        for shape in _shapes(results[name]) if code else ():
-            _cad().MADE_BY.setdefault(
-                id(shape), (shape, f"{code.co_filename}:{code.co_name}:{code.co_firstlineno}"))
+        for shape in _shapes(results[name]) if _where(function) else ():
+            _cad().MADE_BY.setdefault(id(shape), (shape, _where(function)))
+        PART_FUNCTIONS.add(_where(function))
     return {name: results[name] for name in parts}
 
 
