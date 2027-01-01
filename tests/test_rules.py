@@ -28,6 +28,22 @@ class Rules(unittest.TestCase):
         self.assertEqual((text.count("<!-- agent3d rules "), text.startswith("# Ours\n\nkeep this\n"), "after" in text),
                          (1, True, True))
 
+    def test_a_lone_start_marker_costs_no_text_and_line_ends_stay(self):
+        folder = model_file(self, ONE)
+        (folder / "AGENTS.md").write_bytes(b"# Ours\r\n<!-- agent3d rules 1 -->\r\nuser text\r\n")
+        for _ in range(2):
+            rules.write(folder)
+        text = (folder / "AGENTS.md").read_bytes()
+        self.assertEqual((b"user text" in text, text.count(b"<!-- /agent3d rules -->"), b"\n" in text.replace(b"\r\n", b"")),
+                         (True, 1, False))
+        self.assertIsNone(rules.stale(folder))
+
+    def test_an_agents_file_that_cannot_be_read_is_no_error(self):
+        folder = model_file(self, ONE)
+        (folder / "AGENTS.md").write_bytes(b"\xff\xfe bad")
+        self.assertIsNone(rules.stale(folder))
+        self.assertEqual(say("rules", "--write", "--project", str(folder))[0], 2)
+
     def test_the_nearest_agents_file_up_to_the_repository_root(self):
         folder = model_file(self, ONE)
         (folder / "robot").mkdir()

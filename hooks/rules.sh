@@ -5,6 +5,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 cwd=$(sed -n 's/.*"cwd" *: *"\([^"]*\)".*/\1/p' | head -n 1)
 [ -d "$cwd" ] || cwd=$PWD
-(cd "$cwd" && find . -maxdepth 4 -name model3d.py -not -path '*/.*') 2>/dev/null | grep -q . || exit 0
+(cd "$cwd" && find . -maxdepth 4 -name '.?*' -prune -o -name model3d.py -print) 2>/dev/null | grep -q . || exit 0
 printf '{"hookSpecificOutput":{"hookEventName":"%s","additionalContext":"%s"}}\n' "$1" \
   "This project has a model3d.py and uses agent3d: load the agent3d skill before working on the 3D model; its rules are mandatory, and a brief for a sub-agent carries them (uv run agent3d rules)."

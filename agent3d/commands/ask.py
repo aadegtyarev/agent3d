@@ -64,7 +64,11 @@ def init(args):
     file.write_text(TEMPLATE.format(folder=json.dumps(relative), bodies=bodies,
                                     model=json.dumps(folder.resolve().name)), encoding="utf-8")
     from agent3d.commands import rules
-    return {"wrote": [str(file), str(rules.write(folder))], "bodies": names,
+    try:
+        wrote = [str(file), str(rules.write(folder))]
+    except Refusal as refused:  # the model is written all the same
+        wrote = [str(file), f"not the rules: {refused.record['reason']}"]
+    return {"wrote": wrote, "bodies": names,
             "next": ["agent3d overlaps", "agent3d near", "agent3d --help"]}
 
 

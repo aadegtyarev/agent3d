@@ -5,8 +5,11 @@ import re
 from importlib import metadata
 from pathlib import Path
 
+from agent3d.answer import BAD_REQUEST, Refusal
+
 TEXT = Path(__file__).parent.parent / "rules.md"
-BLOCK = re.compile(r"<!-- agent3d rules (\S+) -->\n.*?<!-- /agent3d rules -->\n?", re.S)
+BLOCK = re.compile(r"<!-- agent3d rules (\S+) -->\r?\n(?:(?!<!-- agent3d rules ).)*?<!-- /agent3d rules -->(?:\r?\n)?", re.S)
+"""a block: never across another start marker, so a lone one left in the file costs no text"""
 
 
 def _version():
@@ -35,10 +38,20 @@ def agent_file(project):
     return folder / "AGENTS.md"
 
 
+def _read(file):
+    """The text as it is, line ends kept."""
+    with open(file, encoding="utf-8", newline="") as text:
+        return text.read()
+
+
 def stale(project):
-    """None when the agents' file holds the rules of this version; else the line that says what to do."""
+    """None when the agents' file holds the rules of this version (or cannot be read); else the
+    line that says what to do."""
     file = agent_file(project)
-    found = BLOCK.search(file.read_text(encoding="utf-8")) if file.is_file() else None
+    try:
+        found = BLOCK.search(_read(file)) if file.is_file() else None
+    except (OSError, UnicodeDecodeError):
+        return None
     if found and found.group(1) == _version():
         return None
     return (f"{file.name}: the rules of agent3d for agents are {f'of {found.group(1)}' if found else 'missing'}"
@@ -48,10 +61,16 @@ def stale(project):
 def write(project):
     """Put the rules into the agents' file, in place of an older block; the rest stays. The file."""
     file = agent_file(project)
-    old = file.read_text(encoding="utf-8") if file.is_file() else ""
-    new = (BLOCK.sub(lambda _: block(), old, count=1) if BLOCK.search(old)
-           else old.rstrip("\n") + "\n\n" * bool(old) + block())
-    file.write_text(new, encoding="utf-8")
+    try:
+        old = _read(file) if file.is_file() else ""
+        end = "\r\n" if "\r\n" in old else "\n"  # the file's own line ends
+        text = block().replace("\n", end)
+        new = (BLOCK.sub(lambda _: text, old, count=1) if BLOCK.search(old)
+               else old.rstrip("\r\n") + end * 2 * bool(old) + text)
+        with open(file, "w", encoding="utf-8", newline="") as out:
+            out.write(new)
+    except (OSError, UnicodeDecodeError) as error:
+        raise Refusal(BAD_REQUEST, f"{file}: the rules cannot be written ({error})") from None
     return file
 
 
