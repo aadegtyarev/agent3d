@@ -13,6 +13,7 @@ import os
 import resource
 import sys
 import time
+from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from concurrent.futures.process import BrokenProcessPool
 from contextlib import contextmanager
@@ -40,6 +41,32 @@ WAITED = 0.0
 """seconds this run has waited for the lock"""
 _NOTE = None
 """the holder note of this run while it holds the heavy lock"""
+ESTIMATING = None
+"""`--estimate`: "build" until the model is built (common.build), then "count": the first stage that
+has jobs to compute stops the run with Estimate"""
+STAGES, KEPT = [], Counter()
+"""what this run did, for the time of the next one (journal.after): a line per stage with the
+jobs it computed and its seconds; the jobs that a stage took from what is kept"""
+
+
+class Estimate(BaseException):
+    """A run that only counts: the stage `what` has `jobs` to compute (None, 0: all is kept).
+    Not an Exception, so that no `except Exception` of a command swallows it."""
+
+    def __init__(self, what, jobs):
+        super().__init__(what, jobs)
+        self.what, self.jobs = what, jobs
+
+
+def stop_if_estimating():
+    """Nothing is left to compute here: an estimate needs no more."""
+    if ESTIMATING == "count":
+        raise Estimate(None, 0)
+
+
+def took_kept(what, count=1):
+    """`count` jobs of the stage `what` were taken from what is kept."""
+    KEPT[what] += count
 
 
 def say(stage, detail=""):
@@ -83,6 +110,8 @@ def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
     """{name: function(name)}, computed in forked children. A run past the
     timeout kills them; a child that dies is reported as BrokenProcessPool."""
     global _FUNCTION
+    if ESTIMATING == "count" and names:
+        raise Estimate(what, len(names))
     _FUNCTION = function
     try:
         workers = max(1, min(workers, len(names)))
@@ -99,6 +128,8 @@ def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
                 for run in _as_they_end(runs, timeout, show):
                     done[runs[run]] = run.result()
                     show()
+                STAGES.append(dict(what=what, jobs=len(names),
+                                   seconds=round(time.monotonic() - started, 1)))
                 return {name: done[name] for name in names}
             except BrokenProcessPool as error:
                 error.done = done  # what ended before a child died

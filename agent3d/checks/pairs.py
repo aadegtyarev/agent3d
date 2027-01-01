@@ -15,7 +15,7 @@ from itertools import combinations
 
 from agent3d.cachedir import shared
 from agent3d.boxes import AXES, along, box_gap, opposite, swept_box
-from agent3d.forking import forked
+from agent3d.forking import forked, took_kept
 from agent3d.operation import Step
 from agent3d.part_key import checks_hash
 from agent3d.scene import TOUCH
@@ -27,6 +27,7 @@ from .engine import (FREE, RISK, UNRESOLVED, WITNESS, _far, _judge, _leaving, _m
                      _needs, _pair, unscrews)
 
 STILL = (0.0, 0.0, 0.0)
+PAIRS = "pairs judged"
 
 
 class Kept:
@@ -147,6 +148,7 @@ class Pairs:
                 need = _needs(self.parts[one], self.parts[other])
                 key += f" {need['need'] and round(need['need'], 6)} {need['missing']} {need['threaded']}"
             if key and key in self.kept:
+                took_kept(PAIRS)
                 self._put(key, places, self.kept.take(key))
             elif self._apart(kind, one, other, axis):
                 self._put(key, places, None)
@@ -155,7 +157,7 @@ class Pairs:
         if not jobs:
             return
         done = forked(lambda pair: [self._meet(kind, *pair, axis) for kind, axis in jobs[pair]],
-                      list(jobs), what="pairs judged", **self.running)
+                      list(jobs), what=PAIRS, **self.running)
         for pair, found in done.items():
             for (key, places), met in zip(jobs[pair].values(), found):
                 self._put(key, places, met)

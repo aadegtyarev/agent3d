@@ -58,6 +58,9 @@ OPTIONS = {
     "--timeout": dict(type=float, metavar="SECONDS",
                       help="how long a run may take (default 900); used by ready, challenge, "
                            "disassemble; export: each convex decomposition (default 120)"),
+    "--estimate": dict(action="store_true",
+                       help="answer at once, without running: about how long this takes now, from the "
+                            "last run and what is kept (seconds null when there is no last run)"),
     "--from": dict(REPEATED, dest="view", metavar="VIEW",
                    help='front, back, left, right, top, bottom, iso (default) or '
                         '"elevation,azimuth"; repeated: one picture of all these views'),

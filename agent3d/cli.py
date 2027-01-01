@@ -6,7 +6,7 @@ import inspect
 import json
 import sys
 
-from agent3d import journal, project
+from agent3d import journal, pace, project
 from agent3d.answer import BAD_REQUEST, PLATFORM, Refusal, emit, run_command
 from agent3d.commands import ask, challenge, export, look, moves, printing, ps, quick, ready, route, rules, slicing
 from agent3d.options import GONE_COMMANDS, add, add_common, former
@@ -19,6 +19,8 @@ GROUPS = {"Quick, seconds (ask after each edit)": ("quick", "overlaps", "thin", 
               "ready", "challenge", "disassemble", "strength", "drop", "heat"),
           "Look": ("picture", "view", "board"),
           "Other": ("init", "sight", "stack", "rest", "run", "route", "drawings", "parts", "slice", "export", "ps", "rules")}
+ESTIMATED = (*GROUPS[next(group for group in GROUPS if group.startswith("Heavy"))], "picture")
+"""the commands that take --estimate: the heavy ones, and picture --assembly"""
 EXITS = "Exit codes: 0 answered, 1 no such name in the project, 2 invalid command or project"
 
 # name: (function, what for, the options of its own, an example project, examples)
@@ -197,6 +199,8 @@ def parser():
         one.set_defaults(run=run, full=name in ("list", "board"))
         add(one, *own)
         add_common(one)
+        if name in ESTIMATED:
+            add(one, "--estimate")
     return top
 
 
@@ -215,6 +219,11 @@ def _params(text):
 
 def _command(args):
     args.params = _params(args.params)
+    if getattr(args, "estimate", False):
+        if not (paced := journal.paced_file(args)):
+            raise Refusal(BAD_REQUEST, f"--estimate of {args.command} is of --assembly" if args.command == "picture"
+                          else f"--estimate: {args.command} is quick, it needs none")
+        return pace.estimate(args, paced)
     started = journal.before(args)
     out = args.run(args)
     journal.note(args, out[0] if isinstance(out, tuple) else out)
