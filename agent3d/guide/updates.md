@@ -4,13 +4,13 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
-## Unreleased
+## 0.4.0 (01.01.2027): rules for agents in `AGENTS.md` and a hook of the plugin, a finding of one body accepted, `disassemble --body`, worktrees share the cache, `printing` and `thin` kept
 
+- **Run `uv run agent3d rules --write` once.** The rules for agents are one text now, kept in the project's `AGENTS.md` between markers with the version; `quick` and `ready` say when it is missing or older. Replace a block copied by hand earlier. The skill opens with the same rules, and a sub-agent started in a project with `model3d.py` is told to load the skill.
 - A large piece of `build()` that takes long is named on stderr: keep each node a piece of its own, not the whole model one ([editing](editing.md#layout)).
 - `disassemble` keeps its answers where `ready` does (a repeat after an edit: seconds), and `disassemble --state S --body PATTERN` takes out only the named bodies and what must come off before them; a line of `ready` about a state taken apart ends with that command: [disassemble](disassemble.md).
 - A finding of one body (`thin`, and the `printing` kinds with a number) is accepted on its `Body`: `Body(..., accepted={"thin": (0.55, "a hook, computed")})` ([how](declare.md#how-two-bodies-part-anyway)): no worse than that stays counted under `accepted`, a worse one is shown again with `(accepted 0.55)`.
 - Every `git worktree` uses the `.cache/` of the main checkout (the journal stays in the worktree), so a new worktree is not cold: [Parts](parts.md#the-cache-of-parts).
-- **Run `uv run agent3d rules --write` once.** The rules for agents are one text now, kept in the project's `AGENTS.md` between markers with the version; `quick` and `ready` say when it is missing or older. Replace a block copied by hand earlier. The skill opens with the same rules, and a sub-agent started in a project with `model3d.py` is told to load the skill.
 - `printing` (so `ready`, `export 3mf` and `slice`) and `thin` keep what they judge of each printed part or body (`.cache/meets.sqlite`): a repeat with nothing changed judges no part, an edit of one body judges only it ([ready](ready.md#what-is-remembered)).
 
 ## 0.3.1 (01.01.2027)
