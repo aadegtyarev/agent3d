@@ -171,6 +171,22 @@ class Cache(unittest.TestCase):
     def built(self, source=PART):
         return build({"part": self.module(source).part}, cache=self.root / "cache")["part"]
 
+    def test_a_module_in_a_sub_folder_keeps_its_pieces_beside_model3d(self):
+        folder = self.root
+        (folder / "model3d.py").write_text("")
+        (folder / "robot").mkdir()
+        (folder / "robot" / "wheel.py").write_text(
+            "from agent3d.build import build\n\n"
+            "def tyre():\n    return 60\n\n"
+            "def wheel():\n    return build({'tyre': tyre})['tyre']\n")
+        sys.path.insert(0, str(folder))
+        self.addCleanup(sys.path.remove, str(folder))
+        from robot.wheel import wheel
+        self.addCleanup(lambda: [sys.modules.pop(name) for name in ("robot", "robot.wheel")])
+        self.assertEqual(wheel(), 60)
+        self.assertTrue(list((folder / ".cache").glob("tyre.*.pkl")))
+        self.assertFalse((folder / "robot" / ".cache").exists())
+
     def test_an_unchanged_part_is_not_built_again(self):
         self.assertEqual(self.built(), self.built())
 
