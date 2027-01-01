@@ -57,7 +57,8 @@ def _mated(one, other, axis, stroke, start=(0.0, 0.0, 0.0), screw=None):
     try:
         if screw and mated.turns_out(one, other, axis, stroke, start, screw) is not None:
             return None
-        more, _, at = mated.excess(one, other, axis, stroke, start)
+        more, rest, at = mated.excess(one, other, axis, stroke, start)
+        more = more and not mated.leaves(one, other, axis, stroke, start, rest)
     except Exception as error:
         return dict(why=f"CAD error: {error}")
     return dict(why="more overlap than at rest", at=at) if more else None

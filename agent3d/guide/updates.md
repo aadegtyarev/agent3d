@@ -4,6 +4,10 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
+## Unreleased
+
+- A pair in `State.mated` (a soft pad pressed into a body) no longer closes the way out in `disassemble`, `ready` and `view` when the bodies come out of each other at once and the overlap never grows, even if one of them is hollow (an arch over the material of the other) and drags its crown through it. A step that holds the bodies in the material, sideways or deeper, is closed as before.
+
 ## 0.6.0 (02.01.2027): a tight pass on the way of assembly blocks `ready`
 
 - `ready`: a part that passes another closer than the clearance on the way of assembly, or touches it without `slides`, is `blocked` (kinds `gaps short`, `touches on the way`), no longer `at_risk`: as printed it may not go in, and a trim by hand is not the design. Change the design, measure, or have the owner accept the gap, `Pair(a, b, "accepted", why, gap_mm=...)` ([ready](ready.md#does-it-come-apart)); a gap that cannot be told stays `at_risk`.
