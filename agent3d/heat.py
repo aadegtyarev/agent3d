@@ -173,25 +173,60 @@ def walls_w(box, rise, t0_k, end, cooling):
 
 
 def slits(slot_mm):
-    """The slits of Cooling.slot_mm as ((width, gap, length), …): one triple or several."""
+    """The slits of Cooling.slot_mm as ((width, gap, length[, vent names]), …): one or several."""
     if not slot_mm:
         return ()
     return (slot_mm,) if is_number(slot_mm[0]) else tuple(slot_mm)
+
+
+def vent_names(slit):
+    """The vents a slit names: a tuple, empty when it names none."""
+    names = slit[3] if len(slit) > 3 else ()
+    return (names,) if isinstance(names, str) else tuple(names)
+
+
+def vents_of(area):
+    """{name: cm²} of low_cm2 or high_cm2: a number is one vent with no name."""
+    return area if isinstance(area, dict) else {"": area} if area else {}
+
+
+def unnamed(slot_mm):
+    """The slits of Cooling.slot_mm with no vent names: in series with all the air."""
+    return tuple(one[:3] for one in slits(slot_mm)) or None
+
+
+def _parallel(ways):
+    """(a, b) of ways side by side, a quadratic and a linear part each: exact for ways
+    alike and for one kind of drop, an estimate in between."""
+    linear = [b for _, b in ways]
+    return (sum(a ** -0.5 for a, _ in ways) ** -2,
+            0.0 if 0 in linear else 1 / sum(1 / b for b in linear))
 
 
 def _resistance(t_k, end, cooling):
     """(a, b) of the pressure drop a·Q² + b·Q, Pa at Q m³/s, of all the air
     passes in series: the openings and each slit as orifices, and the laminar
     friction between each slit's two walls, 12·µ·L·Q / (width·gap³); the
-    pressure drops add."""
-    rho = _air(t_k)[3]
-    areas = [a * 1e-4 for a in (cooling.low_cm2, cooling.high_cm2) if a]
-    friction = 0.0
-    for slit in slits(cooling.slot_mm):
-        width, gap, length = (v / 1000 for v in slit)
-        areas.append(width * gap)
-        friction += 12 * AIR.viscosity(t_k) * length / (width * gap ** 3)
-    return rho / 2 / end.cd ** 2 * sum(a ** -2 for a in areas), friction
+    pressure drops add. The vents of one row (`low_cm2` or `high_cm2` as a dict)
+    are side by side, each with the slits that name it; a slit that names none is
+    in series with everything."""
+    visc = AIR.viscosity(t_k)
+    k = _air(t_k)[3] / 2 / end.cd ** 2
+
+    def slit(one):
+        width, gap, length = (v / 1000 for v in one[:3])
+        return k / (width * gap) ** 2, 12 * visc * length / (width * gap ** 3)
+
+    own = [(vent_names(one), slit(one)) for one in slits(cooling.slot_mm)]
+    a, b = (sum(v) for v in zip((0, 0), *(ab for names, ab in own if not names)))
+    for row in (cooling.low_cm2, cooling.high_cm2):
+        ways = []
+        for name, cm2 in vents_of(row).items():
+            mine = [ab for names, ab in own if name in names]
+            ways.append((k / (cm2 * 1e-4) ** 2 + sum(x for x, _ in mine), sum(y for _, y in mine)))
+        if ways:
+            a, b = (x + y for x, y in zip((a, b), _parallel(ways)))
+    return a, b
 
 
 def _flow(pressure, a, b):

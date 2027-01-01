@@ -193,9 +193,9 @@ class Printer:
 class Cooling:
     """How the air of an enclosure is cooled besides its walls; all zero: closed."""
     low_cm2: float = 0.0
-    """the open area of the openings low in the walls"""
+    """the open area of the openings low in the walls; side by side vents: {name: cm²}"""
     high_cm2: float = 0.0
-    """the open area of the openings high in the walls"""
+    """the open area of the openings high in the walls; side by side vents: {name: cm²}"""
     height_mm: float = None
     """from the low openings up to the high ones; None: 0.8 of the height"""
     fan_m3_h: float = 0.0
@@ -204,7 +204,9 @@ class Cooling:
     """a fan that only moves the air inside"""
     slot_mm: tuple = None
     """(width, gap, length along the flow) of a slit of the air's way, in series
-    with the openings; several slits in series: a tuple of such triples"""
+    with the openings; several slits in series: a tuple of such triples. A fourth
+    item names the vents (keys of a dict low_cm2 or high_cm2) that have the slit
+    only, each its own"""
     fan_pa: float = None
     """the fan's maximum static pressure: its flow then falls with resistance"""
     fan_w: float = 0.0
@@ -609,6 +611,9 @@ class State:
     peak_min: float = None
     """minutes a peak lasts in this state, over Enclosure.peak_min; FOR_GOOD: no
     limit; None: the enclosure's; read by `heat` only"""
+    max_c: dict = field(default_factory=dict, repr=False)
+    """instance ID -> the highest temperature in this state, °C, over Body.max_c;
+    read by `heat` only"""
 
 
 def in_state(scene, state):

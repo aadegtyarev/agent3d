@@ -65,9 +65,34 @@ def _placed(args, parts, ends, through):
                                        f"{size:g} mm")
 
 
+LONG = "the shortest path found"
+SHORTEST = 1.1
+"""--wall-cost that makes a wall nearly as free as air, for the shortest way; not 1: a cost
+of free air would mark every cube as a wall"""
+
+
+def _within(args, parts, ends, through):
+    """(the proposal, why not): one no longer than --bought-mm. A printed wall costs
+    the --wall-cost, and a way through it may be shorter: that is tried too."""
+    from agent3d import routing
+    shortest = None
+    costs = [args.wall_cost, *([SHORTEST] if args.bought_mm and args.wall_cost > SHORTEST else [])]
+    for cost in dict.fromkeys(costs):
+        proposal, why = routing.find(parts, ends, args.diameter_mm, args.name, through, cost)
+        if proposal is None:
+            break
+        length = proposal["wire"].wire.length_mm
+        shortest = length if shortest is None else min(shortest, length)
+        if not args.bought_mm or length <= args.bought_mm:
+            return proposal, []
+    if shortest is None:
+        return None, why
+    return None, [f"{LONG} is {shortest:.0f} mm, more than the bought {args.bought_mm:g} mm"]
+
+
 def route(args):
     module = project.open_project(args.project)
-    scene, states, _ = build(module, args)
+    scene, states, requests = build(module, args)
     state = state_of(args, "route", scene, states)
     parts = {part.id: part for part in in_state(scene, state).instances
              if part.id in state.installed and part.id not in state.excluded}
@@ -81,10 +106,17 @@ def route(args):
     through = [_point(text) for text in args.through]
     _placed(args, parts.values(), ends, through)
     from agent3d import routing
-    proposal, why = routing.find(list(parts.values()), ends, args.diameter_mm, args.name,
-                                 through, args.wall_cost)
+    sweeps = routing.swept(list(parts.values()), requests, state.name, {b for b, _, _ in ends if b})
+    proposal, why = _within(args, [*parts.values(), *sweeps], ends, through)
+    if proposal is None and sweeps and not any(text.startswith(LONG) for text in why):
+        if routing.find(list(parts.values()), ends, args.diameter_mm, args.name, through,
+                        args.wall_cost)[0]:
+            why = [f"a way exists only through the volumes swept by the moves of "
+                   f"{', '.join(sorted({part.id[:-6] for part in sweeps}))}: none is proposed"]
     excluded = sorted(set(state.excluded) & set(state.installed))
     head = dict(**project.head(args, scene), state=state.name,
+                **({"keeps_out_of_the_swept": sorted({part.id[:-6] for part in sweeps})}
+                   if sweeps else {}),
                 **({"excluded_not_in_the_way": excluded} if excluded else {}))
     if proposal is None:
         return {**head, "result": "none", "why": why,

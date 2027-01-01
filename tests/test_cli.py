@@ -261,5 +261,15 @@ class Exits(unittest.TestCase):
         self.assertEqual(json.loads(out.stdout)["status"], "invalid_request")
 
 
+class Selection(unittest.TestCase):
+    def test_a_comma_list_is_matched_item_by_item(self):
+        from agent3d.common import select
+        names = ["a", "b1", "b2", "c", "d"]
+        self.assertEqual(select(names, ["a,b*,c"], "body"), ["a", "b1", "b2", "c"])
+        self.assertEqual(select(names, ["d", "b*"], "body"), ["b1", "b2", "d"])
+        with self.assertRaises(Exception):
+            select(names, ["a,zz*"], "body")
+
+
 if __name__ == "__main__":
     unittest.main()

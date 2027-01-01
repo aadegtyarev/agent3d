@@ -31,11 +31,12 @@ def build(module, args):
 
 def select(names, wanted, what):
     """The names that are asked for, all when none is. A name that matches
-    exactly wins over a pattern; what matches nothing is a mistake."""
+    exactly wins over a pattern; a comma list is each item apart; what matches
+    nothing is a mistake."""
     if not wanted:
         return list(names)
     chosen, missing = set(), []
-    for one in wanted:
+    for one in (item for text in wanted for item in ([text] if text in names else text.split(","))):
         found = [one] if one in names else [name for name in names if fnmatch(name, one)]
         chosen.update(found)
         if not found:

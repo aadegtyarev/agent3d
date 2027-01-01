@@ -217,7 +217,19 @@ def _unsaid(answer):
               if names)]
 
 
-def _printing(args, here):
+def _printed_elsewhere(module, args, requests):
+    """{body ID: model} of the printed bodies of the groups that requests give to
+    another model (`apart_in`), where that model builds a printed body of the same ID."""
+    owners = {}
+    for request in requests.values():
+        if "apart_in" in request and "scene" not in request:
+            owner = project._builder(module, args.params, request["apart_in"])()[0]  # as it is drawn: its own requests are not judged here
+            owners.update({part.id: request["apart_in"] for part in owner.instances
+                           if part.id in request["group"] and part.body and part.body.made == "printed"})
+    return owners
+
+
+def _printing(args, here, elsewhere):
     """What `printing` finds; a short overhang is not one, and `thin` has the thin walls. A line
     says the side that was taken down (chosen by the tool unless `print_down` says) and the
     place, so the face can be found."""
@@ -231,7 +243,8 @@ def _printing(args, here):
                   + (f" at {', '.join(f'{v:g}' for v in row['at'])}" if row.get("at") else "")
                   + _down(*down.get(row["body"], (None, None))), [f"{row['body']} {row['kind']}"]),
              here("printing", state=args.state, options=(("--body", row["body"]),)))
-            for row in answer["problems"] if row["kind"] not in ("small_overhangs", "thin_wall")]
+            for row in answer["problems"]
+            if row["kind"] not in ("small_overhangs", "thin_wall") and row["body"] not in elsewhere]
 
 
 def _down(side, chosen):
@@ -242,7 +255,7 @@ def _down(side, chosen):
     return f", printed with {side} down" + ("" if chosen == "print_down" else " (the tool's choice: set print_down)")
 
 
-def _sources(args, own, model, answer):
+def _sources(args, own, model, answer, elsewhere):
     """name -> the work that finds (line, check) pairs, for the model of one state: args are those
     of the command, whatever its state, own those of this state (what the requests say and the
     printing are of all states). `answer` is what the requests of the project said, run once;
@@ -254,7 +267,7 @@ def _sources(args, own, model, answer):
         sources |= {"ways": lambda: _ways(answer, here), "held": lambda: _held(answer, here),
                     "snaps": lambda: _snaps(answer, model, here)}
     sources |= {"screws": lambda: _screws(model, here), "thin": lambda: _thin(model, here),
-                "printing": lambda: _printing(args, here)}
+                "printing": lambda: _printing(args, here, elsewhere)}
     sources |= {name: lambda name=name, file=file: [(line, here("run", name))
                                                      for line in _checked(model, file)[1]]
                 for name, file in _files(model.cache.parent).items()}
@@ -335,14 +348,19 @@ def _one(args, module):
     """(findings, what was not checked, the sources that ran, the rows of the requests) of one model."""
     runs = _models(args)
     found, skipped, ran = [], [], []
+    built = build(module, args)
+    elsewhere = _printed_elsewhere(module, args, built[2])
+    if elsewhere:
+        skipped.append(f"printing of {', '.join(sorted(elsewhere))} (printed in "
+                       f"{', '.join(sorted(set(elsewhere.values())))})")
     try:
-        answer = asked.run(args, module, *build(module, args))
+        answer = asked.run(args, module, *built)
     except Refusal as refusal:
         answer = None
         skipped.append(f"ways ({refusal.record['reason']})")
     for number, (own, model) in enumerate(runs):
         state = [model.state.name] if len(runs) > 1 else []
-        sources = _sources(args, own, model, answer)
+        sources = _sources(args, own, model, answer, elsewhere)
         for once in ONCE if number else ():  # these do not depend on the state: once, no label
             sources.pop(once, None)
         if not model.scene.screws:

@@ -82,6 +82,9 @@ def _checked(scene, state):
     spec = scene.heat
     ids = {part.id for part in scene.instances}
     installed = set(state.installed)
+    if set(state.max_c) - installed:
+        raise ValueError(f"State.max_c of bodies that are not installed in {state.name!r}: "
+                         f"{', '.join(sorted(set(state.max_c) - installed))}")
     if set(state.power_w) - installed:
         raise ValueError(f"State.power_w of bodies that are not installed in {state.name!r}: "
                          f"{', '.join(sorted(set(state.power_w) - installed))}")
@@ -119,17 +122,22 @@ def covers(covered):
 def _check_cooling(cooling):
     for name in ("low_cm2", "high_cm2", "fan_m3_h", "height_mm", "fan_w", "fan_pa", "fan_leak_cm2"):
         value = getattr(cooling, name)
-        if value is not None:
-            materials.nonnegative(value, name)
+        for one in value.values() if isinstance(value, dict) else (value,):
+            if one is not None:
+                materials.nonnegative(one, name)
     if cooling.fan_m3_h and not (cooling.low_cm2 or cooling.high_cm2):
         raise ValueError("Cooling(fan_m3_h=…) blows through openings: give low_cm2 and "
                          "high_cm2; a fan that only moves the air inside is stir=True")
     slot = cooling.slot_mm
-    if slot is not None and not all(isinstance(slit, (tuple, list)) and len(slit) == 3
-                                    and all(is_number(v) and v > 0 for v in slit)
-                                    for slit in heat.slits(slot) or (None,)):
-        raise ValueError(f"Cooling.slot_mm is (width, gap, length) in mm, or several of them "
-                         f"in a tuple: {slot!r}")
+    known = {name for row in (cooling.low_cm2, cooling.high_cm2) for name in heat.vents_of(row)}
+    if slot is not None and not all(
+            isinstance(slit, (tuple, list)) and len(slit) in (3, 4)
+            and all(is_number(v) and v > 0 for v in slit[:3])
+            and set(heat.vent_names(slit)) <= known - {""}
+            for slit in heat.slits(slot) or (None,)):
+        raise ValueError(f"Cooling.slot_mm is (width, gap, length[, vent names]) in mm, or several "
+                         f"of them in a tuple; a name is a key of low_cm2 or high_cm2 given "
+                         f"as a dict: {slot!r}")
     if cooling.fan_pa is not None and not (cooling.fan_pa and cooling.fan_m3_h):
         raise ValueError("Cooling(fan_pa=…) is above zero and goes with fan_m3_h")
     if cooling.fan_leak_cm2 and cooling.fan_w:
@@ -284,18 +292,18 @@ def _size_of(part):
                 faces=(float(faces.max()), float(faces.min())))
 
 
-def _record(part, spec, hull, others, state_w, ids):
+def _record(part, spec, hull, others, state, ids):
     """A body: power, limit, place, declared heat paths; for a heated one its
     size and neighbours."""
     body = part.body
-    watts = powers(body, part.id, state_w)
-    limit = None if body is None else body.max_c
+    watts = powers(body, part.id, state.power_w)
+    limit = state.max_c.get(part.id, None if body is None else body.max_c)
     if limit is not None and not is_number(limit):
         raise ValueError(f"max_c of {part.id!r} is a temperature in °C: {limit!r}")
     wall = part.id in spec.bodies
     one = dict(id=part.id, power=watts, max_c=limit, wall=wall, part=part,
                inside=wall or part.id not in spec.outside and _inside(part, hull),
-               paths=_paths(part, ids))
+               paths=_paths(part, ids), max_c_from=state.name if part.id in state.max_c else None)
     if wall and one["paths"]:
         raise ValueError(f"sink of {part.id!r}: a wall of the enclosure has no temperature "
                          "of its own; declare the path on the body that touches it")
@@ -322,7 +330,7 @@ def _bodies(scene, state, spec, hull):
                          f"{', '.join(heated)}; put power_w and sink on a real body")
     there = [p for p in installed if not _virtual(p)]
     ids = {part.id for part in scene.instances if not _virtual(part)}
-    return [_record(part, spec, hull, there, state.power_w, ids) for part in there]
+    return [_record(part, spec, hull, there, state, ids) for part in there]
 
 
 def _edges(bodies):
@@ -599,7 +607,7 @@ def _options(spec, box):
     if other is None:
         area = _opening_cm2(box)
         built = spec.vents or Cooling()
-        opened = dict(low_cm2=area, high_cm2=area, slot_mm=built.slot_mm)
+        opened = dict(low_cm2=area, high_cm2=area, slot_mm=heat.unnamed(built.slot_mm))
         # a declared pressure or motor is of the declared fan, with its flow
         flow = built.fan_m3_h if built.fan_m3_h and (built.fan_pa or built.fan_w) else FAN_M3_H
         other = {"fan_inside": Cooling(stir=True),
@@ -648,10 +656,10 @@ def _ways(box, spec):
     """way -> (Cooling of a size, the largest size tried). The slot of the
     product stays, and for a fan its declared pressure and motor."""
     area, built = _opening_cm2(box), spec.vents or Cooling()
-    return {"vents_cm2_each": (lambda s: Cooling(low_cm2=s, high_cm2=s, slot_mm=built.slot_mm),
+    return {"vents_cm2_each": (lambda s: Cooling(low_cm2=s, high_cm2=s, slot_mm=heat.unnamed(built.slot_mm)),
                                sum(box.area.values()) * 1e3),  # a tenth of the area
             "fan_m3_h": (lambda s: Cooling(low_cm2=area, high_cm2=area, fan_m3_h=s,
-                                           slot_mm=built.slot_mm, fan_pa=built.fan_pa,
+                                           slot_mm=heat.unnamed(built.slot_mm), fan_pa=built.fan_pa,
                                            fan_w=built.fan_w,
                                            fan_leak_cm2=built.fan_leak_cm2), 200.0)}
 
@@ -862,10 +870,13 @@ def _limits(spec, bodies, rows):
 def _table(bodies, limits, solved, peaked):
     """A row per body: a column per option, at typical load."""
     watts = {one["id"]: list(one["power"]) for one in bodies if one["power"]}
+    limit_from = {one["id"]: one["max_c_from"] for one in bodies}
     table = []
     for key, (limit, _) in limits.items():
         row = dict(body=key, power_w=watts.get(key), max_c=limit,
                    **{name: _shown(rows[key][0]) for name, (rows, _) in solved.items()})
+        if limit_from.get(key):
+            row["max_c_from"] = f"state {limit_from[key]}"
         if peaked:
             row["as_built_peak"] = _shown(solved["as_built"][0][key][1])
         table.append(row)
