@@ -243,9 +243,10 @@ def installed_hash():
 
 def checks_hash():
     """What the answers of the checks depend on: the installed packages and the sources of
-    what agent3d.checks imports, however deep. A change of a command, the screen, the guide
+    what agent3d.checks and the judgement of a printed part (printing/analysis.py) import,
+    however deep. A change of a command, the screen, the guide
     or the skill is not in it."""
-    code = _code_hash(("agent3d.checks", *(f"agent3d.checks.{file.stem}"
+    code = _code_hash(("agent3d.checks", "agent3d.printing.analysis", *(f"agent3d.checks.{file.stem}"
                                            for file in sorted((_TOOL / "checks").glob("*.py")))))
     return hashlib.sha256(repr((packages(), code)).encode()).hexdigest()
 

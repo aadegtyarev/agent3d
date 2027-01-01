@@ -8,7 +8,7 @@ from pathlib import Path
 from agent3d.answer import BAD_REQUEST, Refusal
 from agent3d import project
 from agent3d.commands.look import safe
-from agent3d.commands.printing import analyses, chosen, printer_of
+from agent3d.commands.printing import analyses, chosen, printer_of, store_of
 from agent3d.commands.moves import state_of
 from agent3d.forking import say
 from agent3d.common import build, command_line, select
@@ -50,7 +50,7 @@ def threemf(args):
     single = Path(out).suffix.lower() == ".3mf"
     old = [] if single else _old(out)  # refused before the long part
     say("printed bodies judged for the printer", f": {len(jobs)}")
-    items, rows, risky, tolerance, _ = _items(scene, jobs, printer)
+    items, rows, risky, tolerance, _ = _items(scene, jobs, printer, store_of(module, scene))
     say("writing the 3MF files")
     laid = _one_file(out, items, printer) if single else _plates(out, old, items, printer, declared)
     return {**project.head(args, scene), "out": out, "bodies": rows, **laid,
@@ -115,13 +115,13 @@ UNSUPPORTED = ("in_air", "bridge", "overhang", "small_overhangs")
 """the kinds of `printing` that have no layer under them: what a slicer warns of"""
 
 
-def _items(scene, jobs, printer):
+def _items(scene, jobs, printer, store):
     """(what to write, rows of the answer, {part printing does not pass: what it
     finds}, the largest tolerance, {part: its unsupported places})."""
     from agent3d.visual import model
     colours = model.colours(scene.instances)
     items, rows, risky, tolerance, places = [], [], {}, 0.0, {}
-    for job, done in zip(jobs, analyses(jobs, printer)):
+    for job, done in zip(jobs, analyses(jobs, printer, store)):
         first = job["copies"][0]
         tolerance = max(tolerance, done["error"])
         material = first.body.material if first.body else None

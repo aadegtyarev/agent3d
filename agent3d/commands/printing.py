@@ -2,21 +2,21 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from concurrent.futures.process import BrokenProcessPool
+from contextlib import nullcontext
 from dataclasses import asdict
 
 from agent3d import fastening, project
 from agent3d.answer import BAD_REQUEST, Refusal
 from agent3d.boxes import is_number
 from agent3d.common import build, command_line, select
+from agent3d.checks import memo
 from agent3d.commands.look import safe
 from agent3d.commands.moves import state_of
+from agent3d.commands.requests import kept
 from agent3d.forking import WORKERS, forked
+from agent3d.printing.analysis import analysed
 from agent3d.scene import Printer
 
-SHOWN = 3
-"""how many orientations of a body are compared in the answer"""
-SMALL_OVERHANG_MM = 2.5
-"""a shorter overhang is usually printed as it is: listed, no body is at_risk"""
 PARTS_AT_ONCE = 6
 """parts judged at the same time, each in a process with its own meshes"""
 LIMITS = ("An empty problems is not a promise that it prints; what is not looked at: "
@@ -96,14 +96,22 @@ def _jobs(args, bodies, states):
     return jobs
 
 
-def analyses(jobs, printer):
+def store_of(module, scene):
+    """The store of what bodies meet, beside the model: `analysed` keeps its answers in it."""
+    cache = kept(module, scene.model)[0]
+    return memo.store(cache and cache / "meets.sqlite")
+
+
+def analyses(jobs, printer, store=nullcontext()):
     """`analysed` of every job, in processes of their own: the CAD mesher takes
     gigabytes for a part with very many faces, and dies when it does not get
-    them. Then they run again one by one, which leaves each the whole memory."""
-    try:
-        return _in_children(jobs, printer, range(len(jobs)), workers=min(PARTS_AT_ONCE, WORKERS))
-    except (BrokenProcessPool, MemoryError):
-        return [_alone(jobs, printer, number) for number in range(len(jobs))]
+    them. Then they run again one by one, which leaves each the whole memory.
+    store: store_of(), open while they run; none keeps nothing."""
+    with store:
+        try:
+            return _in_children(jobs, printer, range(len(jobs)), workers=min(PARTS_AT_ONCE, WORKERS))
+        except (BrokenProcessPool, MemoryError):
+            return [_alone(jobs, printer, number) for number in range(len(jobs))]
 
 
 def _in_children(jobs, printer, numbers, workers):
@@ -120,59 +128,6 @@ def _alone(jobs, printer, number):
         raise Refusal(BAD_REQUEST, f"the analysis of {name!r} died, most likely out of "
                                    "memory: simplify its mesh (fewer holes or faces) or leave "
                                    "it out with --body", bodies=[name]) from None
-
-
-def analysed(job, printer):
-    """What one part asks of the printer, as plain data: rows of findings, the
-    orientations and the mesh in the side to print."""
-    from agent3d.printing import layers, orient
-    first = job["copies"][0]
-    solid, error = orient.mesh(first)
-    ways = orient.choose(first, solid, printer, job["down"])
-    used = ways[0]
-    line = first.body.print_settings.line_mm if first.body and first.body.print_settings else 0
-    wall = max(printer.wall_mm or 2 * printer.nozzle_mm, line)
-    found = [*_walls(layers.narrow(used.layers, wall, "thin_wall"), line),
-             *layers.narrow(used.layers, printer.gap_mm, "narrow_gap"), *used.supports]
-    rows = _rows(first.id, found, used)
-    data = used.solid.to_mesh64()
-    return dict(rows=rows, result=_result(used.row, rows), error=error, up=used.turn[2].tolist(),
-                orientations=[one.row for one in ways[:SHOWN]],
-                volume=float(used.solid.volume()), vertices=data.vert_properties[:, :3].copy(),
-                faces=data.tri_verts.copy())
-
-
-def _walls(found, line):
-    """A wall narrower than the line of the body is not thin: it is left out."""
-    return [dict(one, kind="lost_wall") if one["value_mm"] < line - 0.01 else one for one in found]
-
-
-def _result(row, rows):
-    if not row["fits"]:
-        return "blocked"
-    return "at_risk" if any(one["kind"] != "small_overhangs" for one in rows) else "clear"
-
-
-def _rows(body, found, placed):
-    """The findings of a part as rows: equal ones (the teeth of a gear) are one
-    with a count and the place of the first; short overhangs are one row."""
-    from agent3d.printing import orient
-    rows = {}
-    for one in found:
-        small = one["kind"] == "overhang" and one["value_mm"] <= SMALL_OVERHANG_MM
-        key = ("small_overhangs",) if small else (one["kind"], one["value_mm"])
-        row = rows.setdefault(key, dict(body=body, kind=key[0], value_mm=one["value_mm"],
-                                        count=0, at=placed.scene_point(one["at"])))
-        row["count"] += 1
-        if one["value_mm"] > row["value_mm"]:
-            row.update(value_mm=one["value_mm"], at=placed.scene_point(one["at"]))
-    out = list(rows.values())
-    if orient.small_base(placed.row):
-        out.append(dict(body=body, kind="small_base", value_mm2=placed.row["bed_mm2"], count=1))
-    if not placed.row["fits"]:
-        out.insert(0, dict(body=body, kind="too_big", value_mm=max(placed.row["size_mm"]),
-                           count=1))
-    return out
 
 
 def _brief(record):
@@ -192,7 +147,7 @@ def printing(args):
     module, scene, states, jobs, note = chosen(args, "printing")
     printer, declared = printer_of(module, args.printer)
     bodies, problems, look = [], [], None
-    for job, done in zip(jobs, analyses(jobs, printer)):
+    for job, done in zip(jobs, analyses(jobs, printer, store_of(module, scene))):
         first = job["copies"][0]
         problems += done["rows"]
         look = look or _first_place(first, done)
