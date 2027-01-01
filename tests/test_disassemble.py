@@ -230,6 +230,20 @@ class Named(unittest.TestCase):
                           for way, why in stuck["item_b"].items()}, dict.fromkeys(AXES, True))
         self.assertEqual([step["bodies"] for step in steps], [["knob"]])
 
+    def test_a_body_that_only_the_full_order_frees_is_not_stuck(self):
+        """A plate stands on the ledge of the biggest body and leans on a bar: the bar goes
+        down, and then the plate clears the ledge by a short shift and goes down too. A run of
+        the plate alone did not ask the biggest and said stuck (R-APART-013)."""
+        box = cad.box
+        cap = box(0, 100, 0, 100, 0, 60) - box(5, 95, 5, 95, -1, 57) + box(5, 40, 5, 95, 4, 8)
+        scene, state = scene_of({"cap": cap, "bar": (40, 90, 40, 60, 30, 40),
+                                 "plate": (35, 40, 45, 80, 36, 46)})
+        whole, none, _ = disassemble(scene, state, [], workers=1)
+        self.assertEqual(none, {})
+        steps, stuck, knots = disassemble(scene, state, [], workers=1, only=("plate",))
+        self.assertEqual((stuck, knots), ({}, []))
+        self.assertEqual(steps, [step for step in whole if step["bodies"][0] in ("bar", "plate")])
+
     def test_a_shared_kept_file_and_the_second_pass_change_no_answer(self):
         scene, state = self.pockets(held=True)
         cold = disassemble(scene, state, [], workers=1, whole=True)

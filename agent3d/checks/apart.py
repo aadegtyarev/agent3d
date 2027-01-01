@@ -82,16 +82,24 @@ def disassemble(scene, state, groups, *, requested=(), closed=(), workers=WORKER
     in a run of all, nothing of what the others hold."""
     scene = in_state(scene, state)
     kept = kept or Kept(None)
-    running = dict(workers=workers, timeout=timeout, only=only)
+    named = only
+    running = dict(workers=workers, timeout=timeout)
     order, steps, stuck, found, pairs, _ = _taken(scene, state, groups, requested, kept, True,
-                                                  closed, **running)
+                                                  closed, only=only, **running)
     if only:
-        steps, stuck, found = _named(steps, stuck, found, set(only))
+        steps, stuck, found = _named(steps, stuck, found, set(named))
+        if stuck:
+            # `reach` never moves the biggest body, which the full order does when nothing else
+            # is free: a body stuck without it may come out with it. Ask the whole, on the kept
+            # answers, and say of the named bodies what it says.
+            order, steps, stuck, found, pairs, _ = _taken(scene, state, groups, requested, kept,
+                                                          True, closed, **running)
+            steps, stuck, found = _named(steps, stuck, found, set(named))
     if not whole:
         return steps, stuck, found
     order, _, _, _, pairs, paths = _taken(scene, state, groups, requested, kept, False, closed,
-                                          pairs=pairs, **running)
-    return steps, stuck, found, _not_held(scene, state, order, groups, pairs, paths, closed, only)
+                                          pairs=pairs, only=named, **running)
+    return steps, stuck, found, _not_held(scene, state, order, groups, pairs, paths, closed, named)
 
 
 def _named(steps, stuck, found, wanted):
