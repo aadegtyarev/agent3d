@@ -45,6 +45,14 @@ class WorktreeCache(unittest.TestCase):
         self.assertEqual(cache_of(self.tree / "new"), self.main / "new" / ".cache")
         self.assertTrue((self.main / "new" / ".cache").is_dir())
 
+    def test_the_plugins_are_those_of_the_worktree(self):
+        (self.tree / "robot" / "model3d.py").write_text(
+            "from agent3d import *\nfrom agent3d import cad\ndef load():\n"
+            "    return Scene('t', (cad.solid('a', cad.box(0, 1, 0, 1, 0, 1)),)), {'s': State('s', ('a',))}, {}\n")
+        from agent3d import ask
+        model = ask.load(str(self.tree / "robot"))
+        self.assertEqual((model.folder, model.cache), (self.tree / "robot", self.main / "robot" / ".cache"))
+
     def test_the_journal_stays_in_the_worktree(self):
         module = type("M", (), {"__file__": str(self.tree / "robot" / "model3d.py")})
         self.assertTrue(str(_kept(module, None)).startswith(str(self.tree / "robot" / ".cache" / "journal")))

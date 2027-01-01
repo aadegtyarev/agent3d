@@ -15,6 +15,7 @@ from agent3d import ask, fastening, journal, project, render, report
 from agent3d.answer import NOT_FOUND, Refusal, trace
 from agent3d.scene import ACCEPTED
 from agent3d.checks.engine import AT_RISK, BLOCKED, SHOWN_MM, accepted_pairs
+from agent3d.checks.pairs import whole
 from agent3d.common import build, command_line, one_model
 from agent3d.commands import brief as lines_of, printing, requests as asked
 from agent3d.commands.brief import said
@@ -160,7 +161,8 @@ def _taken(model, body, kind, value, text, keys):
     """The line of a finding of one body: {} in `text` is where ` (accepted X)` goes when the Body
     accepted a better measure of it than this. One no worse than the Body accepted is the line
     with its `accepted` row, which `_over` counts and does not show."""
-    mark, why = ((model.bodies[body].body and model.bodies[body].body.accepted) or {}).get(kind, (None, None))
+    part = next(one for one in model.scene.instances if one.id == body)  # printing is of every state
+    mark, why = ((part.body and part.body.accepted) or {}).get(kind, (None, None))
     if mark is None:
         return said(f"{body}: " + text.format(""), keys)
     line = said(f"{body}: " + text.format(f" (accepted {mark:g})"), keys)
@@ -324,7 +326,7 @@ def _sources(args, own, model, answer, only=None, printed=None, elsewhere=()):
     if only is None:
         sources |= {name: lambda name=name, file=file: [(line, here("run", name))
                                                          for line in _checked(model, file)[1]]
-                    for name, file in _files(model.cache.parent).items()}
+                    for name, file in _files(model.folder).items()}
     return sources
 
 
@@ -451,7 +453,7 @@ def _one(args, module):
             args.report.write_text(json.dumps(answer["report"], ensure_ascii=False, indent=2),
                                    encoding="utf-8")
         if not args.state and (done := asked.baseline(asked.kept(module, answer["report"]["model"])[1])):
-            done.write_text(json.dumps(answer["report"], ensure_ascii=False), encoding="utf-8")
+            whole(done, answer["report"])  # another worktree's quick may read it meanwhile
     elif args.report:
         skipped.append("report (not written: no requests were run)")
     return found, list(dict.fromkeys(skipped)), ran, {key: (answer or {}).get(key, ()) for key in LISTS} | {

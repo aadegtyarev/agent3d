@@ -18,6 +18,13 @@ def load():
     return Scene("t", parts), {"s": State("s", ("hook",))}, {}
 """
 
+TWO_STATES = """
+def load():
+    made = Body(material="petg", made="printed")
+    parts = (cad.solid("base", cad.box(0, 20, 0, 20, 0, 5), made), cad.solid("lid", cad.box(0, 400, 0, 20, 5, 7), made))
+    return Scene("t", parts), {"a": State("a", ("base",)), "b": State("b", ("base", "lid"))}, {}
+"""
+
 
 class Refused(unittest.TestCase):
     def test_a_kind_that_is_no_finding_of_one_body_names_the_nearest(self):
@@ -59,11 +66,18 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(opened["ready"]["rows"], {})
 
     def test_a_kind_of_printing_is_judged_by_its_direction(self):
-        model = SimpleNamespace(bodies={"a": SimpleNamespace(body=Body(accepted={"overhang": (12, "bridged")}))})
+        part = SimpleNamespace(id="a", body=Body(accepted={"overhang": (12, "bridged")}))
+        model = SimpleNamespace(scene=SimpleNamespace(instances=(part,)))
         for value, taken in ((12, True), (11.99, True), (12.5, False)):
             line = ready._taken(model, "a", "overhang", value, f"overhang {value} mm{{}}", ["a overhang"])
             self.assertEqual(hasattr(line, "accepted"), taken, (value, str(line)))
         self.assertEqual(str(line), "a: overhang 12.5 mm (accepted 12)")
+
+    def test_a_printed_body_missing_from_the_first_state_is_judged(self):
+        folder = model_file(self, TWO_STATES)
+        code, text = say("ready", "--project", str(folder), "--workers", "1")
+        self.assertNotEqual(code, 2, text)
+        self.assertIn("lid: too_big", text)
 
     def test_a_change_of_the_acceptance_is_a_change_of_the_body(self):
         from agent3d.checks import incremental

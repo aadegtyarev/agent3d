@@ -89,6 +89,9 @@ class Model:
     bodies: dict
     """name -> Part, those installed in the state"""
     cache: Path
+    """shared by the worktrees of a repository (cachedir)"""
+    folder: Path = None
+    """the project's own, where its plugins are"""
 
 
 def load(project=".", model=None, params=None, variant=None, state=None):
@@ -105,10 +108,11 @@ def in_one_state(module, scene, states, state):
     """The model of a state of a project that is built already."""
     state = _state(scene, states, state)
     scene = in_state(scene, state)
-    cache = cache_of(Path(module.__file__).parent)
+    folder = Path(module.__file__).parent
+    cache = cache_of(folder)
     bodies = {one.id: _meshed(one, cache / "meshes") for one in scene.instances
               if one.id in state.installed}
-    return Model(scene, state, bodies, cache)
+    return Model(scene, state, bodies, cache, folder)
 
 
 def _state(scene, states, name):
