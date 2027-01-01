@@ -11,7 +11,6 @@ a body it was stopped on is its hull.
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import os
-import pickle
 import resource
 import sys
 from hashlib import sha256
@@ -27,7 +26,7 @@ from scipy.spatial.transform import Rotation
 
 from . import cad
 from .boxes import box_gap
-from .build import _stem, _store
+from .build import _read, _stem, _store
 from .checks import triangles
 from .forking import forked
 from .visual.model import solid
@@ -112,7 +111,7 @@ def cutter(cache, timeout, problems):
         file = cache and part.geometry and Path(cache) / (
             f"coacd-{_stem(part.id)}.{_key(part.geometry)}.pkl")
         if file and file.is_file():
-            return pickle.loads(file.read_bytes())
+            return _read(file.read_bytes())
         print(f"[export] {part.id}: cutting into convex pieces", file=sys.stderr, flush=True)
         points, why = _limited(part.id, seen.simplify(SIMPLIFY_MM), timeout)
         if why:
