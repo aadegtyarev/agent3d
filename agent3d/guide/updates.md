@@ -4,7 +4,7 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
-## Unreleased
+## 0.5.0 (02.01.2027): no run hangs or ends silently, `--estimate`, rule 9 (a plan first), `agent3d origin`, plugins that judge pairs, `view` without a hidden search
 
 - `--estimate` of a heavy command is per stage (pairs, paths, ...): the jobs of the stage that is to be computed at its last seconds per job, the later stages as they took, and the time outside stages; the run of a `--body` or of another part does not replace the record. It writes nothing under `.cache` ([cli](cli.md#cost-of-a-command)). A state that holds less than the others (`open` = closed minus a body) keeps its order too, so the `disassemble --state open` that `view` or `picture --assembly` names clears the refusal. On a phone the rows of the `view` panel are numbered again.
 
