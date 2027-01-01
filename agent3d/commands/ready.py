@@ -42,9 +42,12 @@ def run(args):
     first step of its declared way, else its step in the order of taking apart of the last `ready`,
     else None), `gap_mm` and `at`, the nearest points, `near`, the names of the other bodies within REACH_MM. REACH_MM = 5 (default 0) says how far from the
     two bodies another body may lie and still change the answer. `ready` asks it for every pair, in
-    workers, and `quick` for those an edit touched; an answer is kept until the code it reaches
-    (`agent3d/part_key.py`: no getattr, open, time, the words load and so on), a body in reach, the
-    params or `known` change; a failed plugin is not kept, and one pair that takes longer than --timeout is the line `unknown`. The project's own are in plugins/ next to
+    workers, and `quick` for those whose key differs from the last `ready`'s. It judges from the pair, its two
+    bodies, the bodies in reach (`known["near"]`), the state and `known`, nothing else of the model: the answer is
+    kept until the code it reaches (`agent3d/part_key.py`: no getattr, open, time and so on), those bodies
+    (shape, `Body`, wire), the state, the params or `known` change, and what else it reads goes stale unseen.
+    `check(model)` is never kept (it runs at each `ready`): for speed, judge pairs with `check_pair`.
+    A failed plugin is not kept, and one pair that takes longer than --timeout is the line `unknown`. The project's own are in plugins/ next to
     model3d.py; the tool brings its own, tested ones. A plugin of the project with the name of one
     of the tool shadows it. A plugin that pays off for any project belongs in agent3d/plugins/ (a PR
     with a test on a model with a known answer).
@@ -397,7 +400,7 @@ def _over(args, runs, answer, only=None, printed=None, elsewhere=()):
                 ran.append(f"{source}|{''.join(states)}")
             except Refusal as refusal:
                 skipped.append(f"{source}{_label(states)} ({refusal.record['reason']})")
-    skipped += plugins.unkept()
+    skipped += plugins.notes()
     return found, skipped, ran, list(taken.values())
 
 
@@ -418,6 +421,7 @@ def _one(args, module):
     skipped += left
     if answer:
         skipped += _unsaid(answer)
+        answer["report"]["pair_keys"] = plugins.keys_seen()
         if args.report:
             args.report.write_text(json.dumps(answer["report"], ensure_ascii=False, indent=2),
                                    encoding="utf-8")

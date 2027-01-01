@@ -8,7 +8,10 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
+from agent3d.commands import plugins
 from tests.test_ask import say
 
 # a/b and c/d are snaps; "near" is 3 mm from b (in reach of a/b, not of c/d), "far" 38 mm from it
@@ -20,7 +23,8 @@ def load():
              cad.solid("c", cad.box(0, 10, 100, 110, 0, 10)), cad.solid("d", cad.box(12, 22, 100, 110, 0, 10)),
              cad.solid("near", cad.box({near}, {near} + 5, 0, 10, 0, 10)), cad.solid("far", cad.box({far}, {far} + 10, 0, 10, 0, 10)))
     pairs = (Pair("a", "b", "snaps", "a clip", params={{"least": {least}, **{extra}}}), Pair("c", "d", "snaps", "a clip"))
-    return Scene("t", parts, pairs=pairs), {{"s": State("s", tuple(part.id for part in parts))}}, {{}}
+    return Scene("t", parts, pairs=pairs), {{"s": State("s", tuple(part.id for part in parts)),
+                                           "elsewhere": State("elsewhere", ("near", "far"))}}, {{}}
 """
 # the calls are counted by files it makes (it runs in workers; `open` would make its code unfollowable)
 PLUGIN = '''"""Says a body is narrow."""
@@ -87,14 +91,27 @@ class Pairs(unittest.TestCase):
         self.command("ready")
         self.assertEqual((self.asked()), ["a-b", "c-d"], "the code of the plugin")
 
-    def test_a_plugin_of_the_whole_model_is_asked_again_when_the_declarations_change(self):
+    def test_a_plugin_of_the_whole_model_is_asked_every_time_and_reads_what_it_likes(self):
         self.write(least=11)
         (self.folder / "plugins" / "whole.py").write_text(
-            'def check(model):\n    return [f"least is {model.scene.pairs[0].params[\'least\']}"]\n')
+            'import os\n\ndef check(model):\n    os.mknod(os.path.join("%s", f"whole-{os.urandom(4).hex()}"))\n'
+            '    far = next(one for one in model.scene.instances if one.id == "far")\n'
+            '    return [f"far ends at {far.bounds[1]:g}"]\n' % self.calls)
         lines = lambda: [row["what"] for row in self.command("ready")[1]["findings"] if row["source"] == "whole"]
-        self.assertEqual(lines(), ["least is 11"])
-        self.write(least=12)
-        self.assertEqual(lines(), ["least is 12"])
+        self.assertEqual(lines(), ["far ends at 70"])
+        self.asked()
+        lines()
+        self.assertTrue(any(file.name.startswith("whole-") for file in self.calls.iterdir()), "a repeat of ready")
+        self.write(far=65, near=5)  # "far" is in no state of a pair: what the plugin reads of it is no key
+        self.assertEqual(lines(), ["far ends at 75"])
+        self.assertIn("whole", {name.split("-")[0] for name in [f.name for f in self.calls.iterdir()]})
+
+    def test_the_wire_and_the_body_of_a_body_in_reach_are_in_the_key(self):
+        part = lambda **more: SimpleNamespace(body=None, wire=more.get("wire"), bounds=(0, 1, 0, 1, 0, 1), shape=None, geometry=None)
+        model = lambda wire: SimpleNamespace(bodies={"a": part(wire=wire)}, state=SimpleNamespace(
+            power_w={}, max_c={}, name="s"), scene=None)
+        with patch("agent3d.commands.plugins.runner.said", return_value="s"):
+            self.assertNotEqual(plugins._setting(model("one"), ["a"]), plugins._setting(model("two"), ["a"]))
 
     def test_the_params_of_a_pair_are_a_change_quick_sees(self):
         self.write(least=11)
@@ -123,12 +140,42 @@ class Pairs(unittest.TestCase):
         plugin.write_text(plugin.read_text().replace("REACH_MM = 2 * 3", "REACH_MM = 5").replace('KIND = "snaps"', 'KIND: str = "snaps"'))
         self.assertEqual(self.command("run", "tally")[0], 0)
 
-    def test_run_says_when_no_pair_declares_params(self):
+    def test_run_refuses_only_when_no_pair_of_the_kind_stands_in_any_state(self):
         self.write()
         model = self.folder / "model3d.py"
         model.write_text(model.read_text().replace('params={"least": 0, **{}}', "params={}"))
+        self.assertEqual(self.command("run", "tally")[0], 0, "no params: the plugin's to say")
+        plugin = self.folder / "plugins" / "tally.py"
+        plugin.write_text(plugin.read_text().replace('KIND = "snaps"', 'KIND = "held"'))
         code, out = self.command("run", "tally")
-        self.assertIn("declares params for tally", out["reason"])
+        self.assertIn("no pair of the kind held stands in any state", out["reason"])
+
+    def test_a_kind_that_is_no_pair_kind_is_refused_and_one_no_pair_has_is_said(self):
+        self.write()
+        plugin = self.folder / "plugins" / "tally.py"
+        plugin.write_text(plugin.read_text().replace('KIND = "snaps"', 'KIND = "snapz"'))
+        out = self.command("ready")[1]
+        self.assertIn("KIND 'snapz'", out["reason"])
+        self.assertIn("snaps", out["reason"])
+        plugin.write_text(plugin.read_text().replace('KIND = "snapz"', 'KIND = "held"'))
+        self.assertIn("plugin tally: no Pair of the kind held in the project", self.command("ready")[1]["not_checked"])
+
+    def test_a_state_of_params_that_names_no_state_is_refused_naming_the_states(self):
+        self.write(extra={"state": "ss"})
+        out = self.command("ready")[1]
+        self.assertIn("'ss'", out["reason"])
+        self.assertIn("'s'", out["reason"])
+
+    def test_quick_shows_a_kept_finding_it_is_not_asked_to_compute_again(self):
+        self.write(least=9)
+        self.command("ready")
+        self.asked()
+        for least, found, calls in ((11, True, ["a-b"]), (9.5, False, ["a-b"]), (11, True, [])):
+            with self.subTest(least=least):
+                self.write(least=least)
+                out = self.command("quick")[1]
+                self.assertEqual(any(row["source"] == "tally" for row in out["findings"]), found, out)
+                self.assertEqual(self.asked(), calls)
 
     def test_a_state_that_is_no_name_is_refused_when_the_model_is_read(self):
         self.write(extra={"state": 3})

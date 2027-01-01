@@ -32,7 +32,7 @@ def pressed(said):
 def tongue(thickness):
     """A clip's tongue of this thickness; the plugin plugins/tongue.py, asked for the pair, wants 2 mm."""
     return product([box("tongue", 0, thickness, 0, 10, 0, 10), box("socket", thickness + 5, thickness + 15, 0, 10, 0, 10)],
-                   pairs=(Pair("tongue", "socket", "snaps", "a clip", params={"least_mm": 2}),))
+                   pairs=(Pair("tongue", "socket", "glued", "a clip", params={"least_mm": 2}),))
 
 
 def way_out(direction):

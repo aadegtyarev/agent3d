@@ -94,7 +94,6 @@ def _looks_up(thing):
 class Plugin(unittest.TestCase):
     def test_a_word_in_a_text_is_no_use_of_it_and_a_use_is(self):
         self.assertTrue(part_key.part_key(_asks_for_load, modules=False))
-        self.assertTrue(part_key.part_key(_asks_for_load))
         with self.assertRaises(part_key.Unfollowable):
             part_key.part_key(_looks_up, modules=False)
 

@@ -1,6 +1,6 @@
 """The plugins of `run` and `ready`: files NAME.py, the tool's and the project's. One that judges pairs
 (`KIND`, `check_pair`) is asked for each declared pair of its kind, a whole-model one (`check`) once
-per state; both answers are kept between runs (R-PLUG-001..005)."""
+per state; the answers of the first kind are kept between runs (R-PLUG-001..005)."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import ast
@@ -25,6 +25,7 @@ from agent3d.commands import requests as asked
 from agent3d.commands.brief import said
 from agent3d.common import build
 from agent3d.part_key import part_key
+from agent3d.scene import PAIRS
 
 FOLDER = "plugins"
 """next to model3d.py: a file NAME.py with check(model, *args) -> findings"""
@@ -103,7 +104,11 @@ def _constant(file, name, default=None):
 def kinds(file):
     """The kinds of pairs that the plugin judges (`KIND`); none: a plugin of a whole model."""
     kind = _constant(file, "KIND", ())
-    return (kind,) if isinstance(kind, str) else tuple(kind)
+    got = (kind,) if isinstance(kind, str) else tuple(kind)
+    if unknown := [one for one in got if one not in PAIRS]:
+        raise Refusal(BAD_REQUEST, f"{file.name}: KIND {', '.join(map(repr, unknown))} is no kind of a Pair; "
+                                   f"the kinds: {', '.join(PAIRS)}")
+    return got
 
 
 def _stands(pair, file, name, installed):
@@ -151,19 +156,23 @@ def known(model, pair, near):
     return dict(out=_out(model, pair.part), gap_mm=round(gap, 2), at=[here, there], near=sorted(near))
 
 
-_CODES, _WHY = {}, {}
-"""(file, entry) -> its key in this run, and why the answers of a plugin are not kept"""
+_CODES, _WHY, _IDLE, _SEEN = {}, {}, {}, {}
+"""(file, entry) -> its key in this run; why the answers of a plugin are not kept; the plugins whose kind no
+Pair of the project has; the key of each pair asked in this run, for the report of `ready`"""
+RECORDED = {}
+"""the keys of the pairs in the last `ready` that finished: `quick` shows the pairs whose key differs"""
 
 
 def fresh():
     """A new run: the plugins are read again."""
-    _CODES.clear()
-    _WHY.clear()
+    for one in (_CODES, _WHY, _IDLE, _SEEN, RECORDED):
+        one.clear()
 
 
-def unkept():
-    """What `ready` says of the plugins whose answers it could not keep."""
-    return [f"answers of plugin {name} not kept ({why})" for name, why in _WHY.items()]
+def notes():
+    """What `ready` says of the plugins that did not judge: answers it could not keep, a kind that no Pair has."""
+    return [f"answers of plugin {name} not kept ({why})" for name, why in _WHY.items()] + [
+        f"plugin {name}: no Pair of the kind {kind} in the project" for name, kind in _IDLE.items()]
 
 
 def _code(file, entry):
@@ -183,9 +192,11 @@ def _code(file, entry):
 
 
 def _setting(model, names):
-    """What a plugin may read of the state and of these bodies besides their shapes."""
-    bodies = [model.bodies[name].body for name in sorted(names)]
-    return repr((runner.said(model.state), model.state.power_w, model.state.max_c)), [asdict(body) if body else None for body in bodies]
+    """What a plugin may read of the state and of these bodies besides their shapes: the state, the `Body`
+    and the wire of each."""
+    parts = [model.bodies[name] for name in sorted(names)]
+    return repr((runner.said(model.state), model.state.power_w, model.state.max_c)), [
+        (asdict(part.body) if part.body else None, repr(part.wire)) for part in parts]
 
 
 def _key(model, code, entry, names, *more):
@@ -214,27 +225,29 @@ def store(model):
 
 
 def whole(model, file):
-    """(printed, findings, failed) of check(model), kept by the code, all the bodies with their `Body`, the
-    state and what the scene declares."""
-    with store(model):
-        key = _key(model, _code(file, "check"), "check", model.bodies, repr(replace(model.scene, instances=())))
-        return memo.keep(key, lambda: forking.say(f"plugin {file.stem}", ": running") or checked(model, file), _sound)
+    """(printed, findings, failed) of check(model): whatever it reads of the model, so never kept; a plugin that
+    judges pairs (`check_pair`) is the fast one."""
+    forking.say(f"plugin {file.stem}", ": running")
+    return checked(model, file)
 
 
 def _dead():
     return [], ["unknown: its worker died (out of memory?)"], False
 
 
-def answers(model, file, pairs, workers, timeout, missing=False):
+def answers(model, file, pairs, workers, timeout, quick=False):
     """{pair: (printed, findings, failed)} of check_pair for these pairs, inside `store(model)`: what it has,
-    read here once, and the rest judged in workers (missing: only the rest, for `quick`). The key holds the
-    code, the pair with its params, what is known of it, the state, and the bodies of the pair and those
-    within REACH_MM with their `Body`."""
+    read here once, and the rest judged in workers. The key holds the code, the pair with its params, what is
+    known of it, the state, and the bodies of the pair and those within REACH_MM with their `Body` and wire.
+    Each key is noted for the report of `ready`; quick: only the pairs whose key is not the one `ready` noted."""
     reach, code, jobs = _constant(file, "REACH_MM", 0), _code(file, "check_pair"), []
     for pair in pairs:
         names = _reach(model, pair, reach)
         more = known(model, pair, names - {pair.part, pair.to})
-        jobs.append((pair, more, _key(model, code, "check_pair", names, repr(pair), more)))
+        key = _key(model, code, "check_pair", names, repr(pair), more)
+        _SEEN[f"{file.stem}|{model.state.name}|{pair!r}"] = key
+        if not quick or key is None or RECORDED.get(f"{file.stem}|{model.state.name}|{pair!r}") != key:
+            jobs.append((pair, more, key))
 
     def one(number):
         pair, more, key = jobs[number]
@@ -258,18 +271,21 @@ def answers(model, file, pairs, workers, timeout, missing=False):
                 got.update(forking.forked(one, [number], workers=1, what=what))
             except BrokenProcessPool:
                 got[number] = _dead()
-    return {pair: got[number] for number, (pair, _, _) in enumerate(jobs) if not missing or number in cold}
+    return {pair: got[number] for number, (pair, _, _) in enumerate(jobs)}
 
 
 def pair_sources(model, here, workers, timeout, quick=False):
-    """name -> the work of each plugin that has pairs in this state (`ready`, `quick`: only the pairs whose
-    answer is not in the store): (line, check) of each finding."""
+    """name -> the work of each plugin that has pairs in this state (`quick`: only the pairs that changed since the
+    last `ready`): (line, check) of each finding."""
     def work(name, file, pairs):
         with store(model):
             found = answers(model, file, pairs, workers, timeout, quick)
         return [(said(f"{pair.part} / {pair.to}: {line}", [f"{pair.part} / {pair.to}"]),
                  f"{here('run', name, pair.part, pair.to, state=None)} --state {quote(model.state.name)}")
                 for pair, (_, lines, _) in found.items() for line in lines]
+    for name, (file, _) in found(model.folder).items():
+        if kinds(file) and not any(pair.kind in kinds(file) for pair in model.scene.pairs):
+            _IDLE[name] = ", ".join(kinds(file))
     return {name: functools.partial(work, name, file, pairs) for name, (file, _) in found(model.folder).items()
             if kinds(file) and (pairs := pairs_of(model, file))}
 
@@ -296,6 +312,11 @@ def _value(text):
     except ValueError:
         return text
     return number if is_number(number) else text
+
+
+def keys_seen():
+    """The keys of the pairs asked in this run: `ready` notes them in its report."""
+    return dict(_SEEN)
 
 
 def _with(pair, given):
@@ -332,7 +353,6 @@ def run_pairs(args, name, file, words):
     if names and not judged:
         raise Refusal(NOT_FOUND, f"no pair {' / '.join(names)} of the kind {', '.join(kinds(file))} stands in "
                                  f"{'state ' + wanted if wanted else 'any state'}")
-    if not names and not any(pair.params for model in models for pair in pairs_of(model, file)):
-        raise Refusal(NOT_FOUND, f"no pair of the kind {', '.join(kinds(file))} declares params for {name}: "
-                                 "Pair(part, to, kind, why, params={...})")
+    if not models:
+        raise Refusal(NOT_FOUND, f"no pair of the kind {', '.join(kinds(file))} stands in any state")
     return printed, lines, failed

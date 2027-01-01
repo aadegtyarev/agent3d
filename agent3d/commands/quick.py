@@ -47,6 +47,7 @@ def _quick(args):
     scene, states, requests = build(module, args)
     file = asked.baseline(asked.kept(module, scene.model)[1])
     old = runner.last_report(file)
+    plugins.RECORDED.update((old or {}).get("pair_keys", {}))
     names = {part.id for part in scene.instances}
     now, before = asked.seen(module, scene, states), (old or {}).get("seen", {})
     touched = names if old is None else incremental.changed(old["geometry"], incremental.versions(scene)) | {

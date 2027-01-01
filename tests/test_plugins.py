@@ -271,7 +271,12 @@ class Snapfit(unittest.TestCase):
     def test_a_param_that_is_no_option_of_a_snap_is_named(self):
         code, text = self.judged(1.0, -1.5, params={**SNAP, "lenght": 3})
         self.assertEqual(code, 3)
-        self.assertIn("unknown params lenght", text)
+        self.assertIn("no such params of a snap: lenght", text)
+
+    def test_params_none_of_which_a_snap_has_are_one_unknown_line_and_no_params_are_silent(self):
+        code, text = self.judged(1.0, -1.5, params={"least_mm": 2})
+        self.assertIn("unknown: no such params of a snap: least_mm", text)
+        self.assertEqual(self.judged(1.0, -1.5, params={})[0], 0)
 
     def test_without_pull_the_way_the_tool_knows_is_used(self):
         params = {key: value for key, value in SNAP.items() if key != "pull"}

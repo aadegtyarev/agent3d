@@ -108,10 +108,11 @@ DEFAULTS = dict(at=(0, 0, 0), lead=25.0, ret=40.0, mu=0.5, E=1900.0, eps=0.02, t
 
 
 def check_pair(model, pair, known):
-    if not set(pair.params) & set(KEYS):  # a `snaps` pair for the order of taking apart, or for another plugin
+    own = set(pair.params) - {"state"}
+    if not own:  # a `snaps` pair for the order of taking apart
         return []
-    if unknown := sorted(set(pair.params) - set(KEYS) - {"state"}):
-        return [f"unknown params {', '.join(unknown)}; a snap has {', '.join(KEYS)}"]
+    if unknown := sorted(own - set(KEYS)):
+        return [f"unknown: no such params of a snap: {', '.join(unknown)}; a snap has {', '.join(KEYS)}"]
     pull, inward, tip, zone, arm, at, lead, ret, mu, E, eps, sigma, load, tol = (
         pair.params.get(key, DEFAULTS.get(key)) for key in KEYS)
     if inward is None:

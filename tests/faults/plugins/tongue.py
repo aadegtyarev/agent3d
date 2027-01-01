@@ -1,5 +1,5 @@
 """The tongue of a clip, the part of a `snaps` pair, is thick enough: params["least_mm"] in x."""
-KIND = "snaps"
+KIND = "glued"
 
 
 def check_pair(model, pair, known):
