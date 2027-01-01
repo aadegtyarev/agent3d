@@ -13,6 +13,8 @@ import shutil
 import signal
 import sys
 import traceback
+from concurrent.futures.process import BrokenProcessPool
+from contextlib import suppress
 from functools import partial
 from pathlib import Path
 
@@ -105,8 +107,17 @@ def trace(error):
     elif _refused(links[-1].stack):
         return
     print("".join(shown.format()), end="", file=sys.stderr)
-    if not any(own) and not issubclass(links[-1].exc_type, SyntaxError):
+    if not any(own) and _slip(links[-1]):
         print("no line of the project led here: likely a bug of agent3d, see guide/feedback.md", file=sys.stderr)
+
+
+_OF_THE_MACHINE = (SyntaxError, OSError, MemoryError, TimeoutError, SystemExit, BrokenProcessPool)
+
+
+def _slip(link):
+    """Whether an error arose in agent3d's own code, not from the machine (memory, files, a dead worker)."""
+    return not issubclass(link.exc_type, _OF_THE_MACHINE) and bool(link.stack) \
+        and link.stack[-1].filename.startswith(_PACKAGE)
 
 
 def _refused(stack):
@@ -118,6 +129,8 @@ def _refused(stack):
 def _stopped(name, readable):
     """The answer of a run stopped by a signal, and its exit code 128 + the signal."""
     from . import forking
+    for number in (*STOPPING, signal.SIGINT):  # a second signal does not break the answer
+        signal.signal(number, signal.SIG_IGN)
     emit(dict(status="stopped", reason=f"stopped by {name} during: {forking.STAGE or 'the start'}; "
               "what was done is kept for the next run"), readable=readable, refused=True)
     return 128 + signal.Signals[name].value
@@ -126,10 +139,19 @@ def _stopped(name, readable):
 def run_command(command, args, *, readable):
     """The exit code of a command. Whatever goes wrong, there is an answer:
     a failure says so, and stderr says where; a run stopped by a signal says what it was doing."""
+    handlers = {number: signal.getsignal(number) for number in (*STOPPING, signal.SIGINT)}
     for number in STOPPING:
         signal.signal(number, partial(_stop, main=os.getpid()))
-    if hasattr(signal, "SIGUSR1") and sys.__stderr__:  # kill -USR1 PID: where a long run is now
+    with suppress(ValueError, OSError, AttributeError):  # kill -USR1 PID: where a long run is now
         faulthandler.register(signal.SIGUSR1, file=sys.__stderr__)
+    try:
+        return _answered(command, args, readable)
+    finally:
+        for number, handler in handlers.items():
+            signal.signal(number, handler)
+
+
+def _answered(command, args, readable):
     try:
         out = command(args)
     except (KeyboardInterrupt, Stopped) as stop:

@@ -44,6 +44,6 @@ A feature request says the question you could not ask, what you did instead (the
   1. `gh repo fork aadegtyarev/agent3d --clone`, then a branch.
   2. The change with its test. A new command or a changed rule comes with its pair "correct, broken" in `tests/faults/`. The tool knows no project: nothing of yours goes into its code.
   3. Run the fork on your project: `uv run --project FORK agent3d COMMAND --project .`, or `uv run --with PACKAGE --project FORK ...` when your model imports more than agent3d.
-  4. The tests: `uv run python -m unittest discover -s tests -t .` (about 20 minutes), or the affected test files, naming them.
+  4. The tests: the affected test files first, then the whole suite, `uv run python -m unittest discover -s tests -t .` (slow); name what you ran.
   5. `gh pr create -R aadegtyarev/agent3d` with `Closes #N`. Leave the version alone: it goes up on release.
 - Until it is fixed, a workaround stays visible: a comment with the issue link where it is, and the issue number in your report to the owner.

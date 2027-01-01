@@ -109,9 +109,12 @@ def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
                 error.done = done  # what ended before a child died
                 raise
             except TimeoutError:
-                for child in multiprocessing.active_children():
-                    child.kill()
+                _kill_children()
                 raise TimeoutError(f"the run did not finish in {timeout} s") from None
+            except BaseException as error:
+                if not isinstance(error, Exception):  # Ctrl-C or a stopping signal: no waiting for the running tasks
+                    _kill_children()
+                raise
             finally:
                 pool.shutdown(cancel_futures=True)
     finally:
@@ -159,11 +162,19 @@ def _note(**fields):
             pass
 
 
+def _kill_children():
+    for child in multiprocessing.active_children():
+        child.kill()
+
+
 def _write(note, row):
     """The note as a whole or not at all: `agent3d ps` may read it at any time."""
     new = note.with_suffix(f".{os.getpid()}")
-    new.write_text(json.dumps(row))
-    new.replace(note)
+    try:
+        new.write_text(json.dumps(row))
+        new.replace(note)
+    finally:
+        new.unlink(missing_ok=True)
 
 
 def _started(pid):
@@ -204,9 +215,9 @@ def _alone_if_heavy(workers):
         _NOTE = note
         try:
             yield
-        finally:
-            _NOTE = None
+        finally:  # the note first: a run that answered leaves none
             note.unlink(missing_ok=True)
+            _NOTE = None
 
 
 def _say_dead(note):
@@ -214,11 +225,12 @@ def _say_dead(note):
     SIGKILL, the machine went down). Say so, once."""
     try:
         row = json.loads(note.read_text())
-    except (OSError, ValueError):
+        told = (f": `{row['command'][:120]}` (pid {row['pid']}, since "
+                f"{time.strftime('%d.%m %H:%M', time.localtime(row['since']))}) was killed during: "
+                f"{row.get('progress') or 'the start'}; out of memory, SIGKILL or the machine went down")
+    except (OSError, ValueError, TypeError, KeyError):  # none, or not a note of ours
         return
-    when = time.strftime("%d.%m %H:%M", time.localtime(row.get("since", 0)))
-    say("the last heavy run did not end", f": `{row.get('command', '')[:120]}` (pid {row.get('pid')}, since {when}) "
-        f"was killed during: {row.get('progress') or 'the start'}; out of memory, SIGKILL or the machine went down")
+    say("the last heavy run did not end", told)
 
 
 def _read(note):

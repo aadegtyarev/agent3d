@@ -10,6 +10,7 @@ import time
 import unittest
 from pathlib import Path
 from contextlib import redirect_stderr, redirect_stdout
+from functools import partial
 from io import StringIO
 from types import SimpleNamespace
 from unittest.mock import mock_open, patch
@@ -172,6 +173,26 @@ class Stopped(unittest.TestCase):
         self.assertIn("stopped by SIGTERM during: judging pairs", err)
 
 
+class StoppedWithWorkers(unittest.TestCase):
+    def test_a_stop_does_not_wait_for_the_running_tasks_of_the_workers(self):
+        run = subprocess.Popen([sys.executable, "-c", WORKING], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        run.stderr.readline()  # the progress line: the workers run
+        started = time.monotonic()
+        run.send_signal(signal.SIGTERM)
+        out, err = run.communicate(timeout=60)
+        self.assertEqual(run.returncode, 128 + signal.SIGTERM)
+        self.assertLess(time.monotonic() - started, 20)  # the tasks take 60 s
+
+
+WORKING = """
+import time
+from agent3d import answer, forking
+forking.LOCK = False
+command = lambda args: forking.forked(lambda name: time.sleep(60), ["a", "b"], workers=2)
+raise SystemExit(answer.run_command(command, None, readable=True))
+"""
+
+
 class Report(unittest.TestCase):
     def test_a_running_command_says_where_it_is_on_sigusr1(self):
         run = subprocess.run([sys.executable, "-c", WHERE], capture_output=True, text=True, timeout=60)
@@ -181,8 +202,9 @@ class Report(unittest.TestCase):
     def test_a_failure_with_no_line_of_the_project_is_named_a_bug_of_the_tool(self):
         def project(args):
             raise ValueError("a mistake of the project")
-        for command, said in ((json.loads, True), (project, False)):
-            with self.subTest(command.__name__), redirect_stdout(StringIO()), redirect_stderr(StringIO()) as err:
+        slip = partial(forking.progress, None, None, None, None)  # fails inside agent3d itself
+        for command, said in ((slip, True), (json.loads, False), (project, False), (partial(Path("/nonexistent/x").read_text), False)):
+            with self.subTest(getattr(command, '__name__', repr(command))), redirect_stdout(StringIO()), redirect_stderr(StringIO()) as err:
                 self.assertEqual(answer.run_command(command, None, readable=True), 2)
                 self.assertEqual("likely a bug of agent3d" in err.getvalue(), said)
 
