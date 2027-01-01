@@ -171,18 +171,20 @@ def _taken(model, body, kind, value, text, keys):
     return line
 
 
-def _and_origin(here, check, body, at):
-    """The check of a finding that gives a point, and the command that names the line which made
-    the face there."""
-    return f"{check}; {here('origin', body, *(f'{v:g}' for v in at), state=None)}"
+def _at(line, here, row):
+    """The line of a finding that gives a point, with the command that names the line of code which
+    made the face there (its own field `origin`: the check stays one command)."""
+    if row.get("at"):
+        line.origin = here("origin", row["body"], *(f"{v:g}" for v in row["at"]))
+    return line
 
 
 def _thin(model, here, only=None):
     """Thin walls of the bodies that are made here, a bought one has its own."""
     made = lambda name: getattr(model.bodies[name].body, "made", None) != "bought"
-    return [(_taken(model, row["body"], "thin", row["mm"], f"wall {row['mm']} mm{{}} over {row['area_mm2']} mm2 at "
-                    f"{', '.join(f'{v:g}' for v in row['at'])}", [row["body"]]),
-             _and_origin(here, here("thin", row["body"]), row["body"], row["at"]))
+    return [(_at(_taken(model, row["body"], "thin", row["mm"], f"wall {row['mm']} mm{{}} over {row['area_mm2']} mm2 at "
+                    f"{', '.join(f'{v:g}' for v in row['at'])}", [row["body"]]), here, row),
+             here("thin", row["body"]))
             for row in (ask.thin(model) if only is None else
                         [row for name in sorted(only) if made(name) for row in ask.thin(model, name)])
             if made(row["body"])]
@@ -296,19 +298,14 @@ def _printing(args, here, model, only=None, elsewhere=()):
     answer = printing.printing(own)
     down = {one["bodies"][0]: (one["orientations"][0]["down"], one["chosen_by"])
             for one in answer["bodies"] if len(one["bodies"]) == 1 and one["orientations"]}
-    return [(_taken(model, row["body"], row["kind"], row.get("value_mm", row.get("value_mm2")),
+    return [(_at(_taken(model, row["body"], row["kind"], row.get("value_mm", row.get("value_mm2")),
                     f"{row['kind']} {row.get('value_mm', row.get('value_mm2'))}"
                     + (" mm" if "value_mm" in row else " mm2") + "{}"
                     + (f" x{row['count']}" if row["count"] > 1 else "")
                     + (f" at {', '.join(f'{v:g}' for v in row['at'])}" if row.get("at") else "")
-                    + _down(*down.get(row["body"], (None, None))), [f"{row['body']} {row['kind']}"]),
-             _printing_check(here, args, row))
+                    + _down(*down.get(row["body"], (None, None))), [f"{row['body']} {row['kind']}"]), here, row),
+             here("printing", state=args.state, options=(("--body", row["body"]),)))
             for row in answer["problems"] if row["kind"] not in ("small_overhangs", "thin_wall")]
-
-
-def _printing_check(here, args, row):
-    check = here("printing", state=args.state, options=(("--body", row["body"]),))
-    return _and_origin(here, check, row["body"], row["at"]) if row.get("at") else check
 
 
 def _down(side, chosen):
@@ -436,7 +433,7 @@ def _over(args, runs, answer, only=None, printed=None, elsewhere=()):
                             old.update(measure=row["measure"])
                         old["keys"] += keys
                         continue
-                    found.append(dict(source=source, states=states, what=line, check=check,
+                    found.append(dict(source=source, states=states, what=line, check=check, origin=getattr(line, "origin", None),
                                       severity=BLOCKED if getattr(line, "kind", None) else AT_RISK,
                                       kind=getattr(line, "kind", None), keys=keys))
                 ran.append(f"{source}|{''.join(states)}")
@@ -474,15 +471,18 @@ def _one(args, module):
 
 
 def _merged(found):
-    """One row per source and finding, with every state it was found in and the check of each."""
+    """One row per source and finding, with every state it was found in and the check (and the
+    origin) of each."""
     rows = {}
     for row in found:
-        one = rows.setdefault((row["source"], row["what"]), dict(row, states=[], check=[], keys=[]))
+        one = rows.setdefault((row["source"], row["what"]), dict(row, states=[], check=[], origin=[], keys=[]))
         one["states"] += row["states"]
         one["keys"] += row.get("keys", ())
-        one["check"] += filter(None, [row.get("check")])
-    return [dict(row, check="; ".join(dict.fromkeys(row["check"]))) if row["check"] else
-            {key: value for key, value in row.items() if key != "check"} for row in rows.values()]
+        for key in ("check", "origin"):
+            one[key] += filter(None, [row.get(key)])
+    return [{key: "; ".join(dict.fromkeys(value)) if key in ("check", "origin") else value
+             for key, value in row.items() if value or key not in ("check", "origin")}
+            for row in rows.values()]
 
 
 def named_by(name):
@@ -533,5 +533,6 @@ def _line(row):
     runs = row.get("runs", 0)
     return (f"{row['source']}{_label(row['states'])}: {row['what']}"
             + (f" \u2192 {row['check']}" if row.get("check") else "")
+            + (f" (made by: {row['origin']})" if row.get("origin") else "")
             + (f" | open since {row['since'][8:]}.{row['since'][5:7]}, {runs} run{'s' * (runs != 1)}"
                if runs > 1 else ""))

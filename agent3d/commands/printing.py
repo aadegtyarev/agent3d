@@ -187,7 +187,7 @@ def _see(args, states, look):
     body, up, at = look
     axis = max(range(3), key=lambda i: abs(up[i]))
     return [command_line(args, "picture", ("--body", body), ("--cut", f"{'XYZ'[axis]}={at[axis]}")),
-            command_line(args, "origin", rest=(body, *(f"{v:g}" for v in at)))]
+            command_line(args, "origin", ("--state", args.state), rest=(body, *(f"{v:g}" for v in at)))]
 
 
 def parts_list(args):

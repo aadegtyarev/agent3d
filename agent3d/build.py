@@ -28,6 +28,8 @@ from .forking import WORKERS, forked
 from .part_key import Unfollowable, part_key
 
 
+PART_FUNCTIONS = set()
+""""file:function:line" of every function given to `build()` as a part; `origin` reads it"""
 REBUILD = set()
 """`origin`: "file:function:line" of the part functions to build again, in this process and with
 their shapes noted: neither read from the cache nor kept in it"""
@@ -79,6 +81,7 @@ def build(parts, *, cache=None, workers=None):
     for name, function in parts.items():
         for shape in _shapes(results[name]) if _where(function) else ():
             _cad().MADE_BY.setdefault(id(shape), (shape, _where(function)))
+        PART_FUNCTIONS.add(_where(function))
     return {name: results[name] for name in parts}
 
 

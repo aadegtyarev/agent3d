@@ -14,7 +14,7 @@ from tests.test_interface import run
 MODEL = '''
 from pathlib import Path
 
-from build123d import Axis, Pos, fillet
+from build123d import Axis, Cylinder, Plane, Pos, Solid, fillet
 
 from agent3d import Body, Scene, State, cad
 from agent3d.build import build
@@ -27,13 +27,21 @@ def _slab():
     return fillet(slab.edges().filter_by(Axis.Z).sort_by(Axis.X)[0], radius=3)  # FILLET
 
 
+def _tooled():
+    base = Solid.make_box(40, 20, 10)  # SOLID
+    return base - Pos(10, 10, 5) * Cylinder(3, 20)  # POS
+
+
 def load():
-    slab = build({"slab": _slab})["slab"]
+    slab, tooled = build({"slab": _slab, "tooled": _tooled}).values()
     bodies = (cad.solid("slab", slab, Body(material="petg", made="printed")),
               cad.solid("copy", slab.moved(Pos(100, 0, 0)), Body(material="petg", made="printed")),
+              cad.solid("tooled", tooled, Body(material="petg", made="printed")),
+              cad.solid("turned", tooled.rotate(Axis.Z, 90), Body(material="petg", made="printed")),
+              cad.solid("mirrored", tooled.mirror(Plane.YZ), Body(material="petg", made="printed")),
               cad.solid("stepped", cad.cad.import_step(Path(__file__).with_name("a.step")),
                         Body(material="petg", made="printed")))
-    return Scene("origin", bodies), {"all": State("all", ("slab", "copy", "stepped"))}, {}
+    return Scene("origin", bodies), {"all": State("all", ("slab", "copy", "tooled", "turned", "mirrored", "stepped"))}, {}
 '''
 
 
@@ -46,7 +54,7 @@ class Origin(unittest.TestCase):
         from build123d import Box, export_step
         export_step(Box(5, 5, 5), str(cls.path / "a.step"))
         cls.line = {word: number for number, text in enumerate(MODEL.splitlines(), 1)
-                    for word in ("BASE", "CUT", "FUSE", "FILLET") if f"# {word}" in text}
+                    for word in ("BASE", "CUT", "FUSE", "FILLET", "SOLID", "POS") if f"# {word}" in text}
 
     @classmethod
     def tearDownClass(cls):
@@ -67,6 +75,16 @@ class Origin(unittest.TestCase):
         self.assertEqual(answer["chain"][0]["file"], "model3d.py")
         self.assertEqual(answer["chain"][0]["function"], "_slab")
         self.assertIsNone(answer["unknown"])
+
+    def test_a_tool_moved_by_pos_is_followed_to_its_cylinder(self):
+        for body, point in (("tooled", (13, 10, 5)), ("turned", (-10, 13, 5)), ("mirrored", (-13, 10, 5))):
+            with self.subTest(body):
+                self.assertEqual(self.ops(self.ask(body, *point)),
+                                 [("cut", self.line["POS"]), ("Cylinder", self.line["POS"])])
+
+    def test_a_point_inside_a_solid_is_measured_from_its_faces(self):
+        answer = self.ask("tooled", 25, 10, 5)
+        self.assertEqual((answer["off_mm"], answer["chain"]), (5.0, []))
 
     def test_the_end_of_an_added_body_is_the_fuse_and_its_box(self):
         self.assertEqual(self.ops(self.ask("slab", 50, 10, 2)),
@@ -89,8 +107,8 @@ class Origin(unittest.TestCase):
         self.assertIn("5.00 mm from the surface of slab", answer["unknown"])
 
     def test_a_point_a_little_off_is_taken_to_the_surface(self):
-        answer = self.ask("slab", 20, 1, 5)  # 1 mm in from the face y = 0
-        self.assertEqual((answer["off_mm"], answer["taken"]), (1.0, [20.0, 0.0, 5.0]))
+        answer = self.ask("slab", 20, 0.1, 5)  # 0.1 mm in from the face y = 0
+        self.assertEqual((answer["off_mm"], answer["taken"]), (0.1, [20.0, 0.0, 5.0]))
         self.assertEqual(self.ops(answer), [("Box", self.line["BASE"])])
 
     def test_a_shape_read_from_step_is_unknown(self):
@@ -110,7 +128,7 @@ class Origin(unittest.TestCase):
 
     def test_the_cache_of_parts_is_read_before_and_after(self):
         shutil.rmtree(self.path / ".cache", ignore_errors=True)
-        self.assertEqual(self.built("list"), 1)
+        self.assertEqual(self.built("list"), 2)
         self.assertEqual(self.built("list"), 0)
         self.assertEqual(self.built("origin", "slab", "12", "10", "5"), 1)  # the part, built again, once
         self.assertEqual(self.built("list"), 0)  # and not kept: the cache is as it was
@@ -124,5 +142,6 @@ class Hints(unittest.TestCase):
         shutil.copytree(faults, folder.name, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".cache", "__pycache__"))
         done = run(folder.name, ["ready", "--model", "wall_too_thin.bad", "--workers", "1"])
         row, = json.loads(done.stdout)["findings"]
-        self.assertTrue(row["check"].endswith("; agent3d origin --model wall_too_thin.bad wall 9.67 21.58 0.25"), row)
+        self.assertEqual(row["check"], "agent3d thin --model wall_too_thin.bad wall")  # one command
+        self.assertEqual(row["origin"], "agent3d origin --model wall_too_thin.bad wall 9.67 21.58 0.5")
         self.assertEqual(row["keys"], ["thin|wall|"])  # a fingerprint of the words of the line only

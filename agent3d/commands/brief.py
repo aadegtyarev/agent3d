@@ -9,7 +9,9 @@ from agent3d.render import scalar
 class Line(str):
     """A line of the text that knows what it says: `keys`, one fingerprint per fault (what a
     later run finds again), `kind`, what the design must fix, none for a risk, and `bodies`,
-    those that a check of the line asks about (`disassemble --body`)."""
+    those that a check of the line asks about (`disassemble --body`), and `origin`, the command
+    that names the line of code which made the face at the point the line gives."""
+    origin = None
     keys = ()
     kind = None
     bodies = ()

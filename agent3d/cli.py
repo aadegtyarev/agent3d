@@ -53,7 +53,7 @@ COMMANDS = {
               ("body --state with_stop", "body --near 10,5,3 --state with_stop",
                "body --under-mm 4 --state with_stop")),
     "origin": (origin.origin, "which line of the project made the face at a point of a body (a finding gives the point)",
-               ("the_body", "xyz"), "rounded", ("battery 20 10 10", "battery 20 0 5 --json", "battery 20 0.5 0.5")),
+               ("the_body", "xyz", "--state"), "rounded", ("battery 20 10 10", "battery 20 0 5 --json", "battery 20 0.5 0.5")),
     "screws": (ask.screws, "each declared screw: thread in the hole, the tip, what is wrong",
                ("--state",), "cassette", ("--state with_stop", "--state with_stop --json")),
     "thin": (ask.thin, "the walls thinner than a limit, round holes too",

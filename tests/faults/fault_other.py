@@ -2,7 +2,7 @@
 import math
 from dataclasses import replace
 
-from build123d import Polyline, Pos, extrude, make_face
+from build123d import Cylinder, Polyline, Pos, Solid, extrude, make_face
 
 from agent3d import (FOR_GOOD, Body, Chain, Cooling, Drop, Enclosure, Instance, Joint, Load, PrintSettings, Scene, Sight, Soft,
                      State, series)
@@ -554,9 +554,11 @@ def spun_block(spin):
 
 
 def drilled(x):
-    """A plate with a hole of radius 2 at x; `origin plate 22 10 5` asks for the face of a hole at
-    x = 20, which is a wall at 22, and of one at x = 30 it is air 5 mm from any face."""
-    plate = cad.box(0, 40, 0, 20, 0, 10) - cad.drill((x, 10, -1), (x, 10, 11), 4)
+    """A block of 40 x 20 x 10 with a hole of radius 2 at x, cut by a tool moved with `Pos`;
+    `origin plate 22 10 5` asks for the face at x = 22: with the hole at x = 20 it is the wall
+    (the cut, then the cylinder), with the hole at x = 30 the point lies 5 mm inside the material
+    (a solid measures 0 from inside: it must not be answered as a face of the box)."""
+    plate = Solid.make_box(40, 20, 10) - Pos(x, 10, 5) * Cylinder(2, 20)
     return product([solid("plate", plate)])
 
 

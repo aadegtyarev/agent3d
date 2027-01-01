@@ -320,7 +320,7 @@ def thin(args):
                  another a sloped wall
       area_mm2   how much surface is that thin (both faces of the wall count)
       size_mm    the extents of the region along x, y, z
-      at         x, y, z of the middle of the wall at its thinnest
+      at         x, y, z on the surface where it is thinnest
     The same as agent3d.thin(model, body, under)."""
     return _answer(args, ask.thin(_load(args), args.any_body,
                                   0.8 if args.under is None else args.under))
