@@ -4,6 +4,10 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
+## Unreleased
+
+- **A plugin can judge declared pairs.** `Pair(..., params={...})` carries the numbers for it; a plugin with `KIND = "snaps"` and `check_pair(model, pair, known)` is asked by `ready` for each such pair (in workers; a repeat of `ready` asks nothing, `quick` asks for the pairs an edit touched), and `agent3d run NAME [PART TO] [--key=value]` judges all its pairs or one ([params](declare.md#params-for-plugins)). `check(model, *args)` works as before, and its answer in `ready` is kept too. The plugin `snapfit` comes with the tool and reads `params`: **a project with `SNAPS` (in `model3d.py`) and its own `plugins/snapfit.py` moves each entry onto its pair** (`hook`, `pocket` are `part`, `to`; the other keys are the `params`, `pull` may be left out) and deletes its copy, or it keeps judging nothing new: the tool no longer reads `SNAPS`, and `run snapfit` alone judges all the pairs ([strength](strength.md#a-snap-fit)).
+
 ## 0.4.0 (01.01.2027): rules for agents in `AGENTS.md` and a hook of the plugin, a finding of one body accepted, `disassemble --body`, worktrees share the cache, `printing` and `thin` kept
 
 - **Run `uv run agent3d rules --write` once.** The rules for agents are one text now, kept in the project's `AGENTS.md` between markers with the version; `quick` and `ready` say when it is missing or older. Replace a block copied by hand earlier. The skill opens with the same rules, and a sub-agent started in a project with `model3d.py` is told to load the skill.

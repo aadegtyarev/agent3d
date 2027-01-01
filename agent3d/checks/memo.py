@@ -56,14 +56,30 @@ def kept(function):
     @functools.wraps(function)
     def call(*args, **options):
         key = _FILE and _key(function.__name__, signature.bind(*args, **options))
-        found = _get(key) if key else _MISS
-        if found is not _MISS:
-            return found
-        value = function(*args, **options)
-        if key and _FILE:  # it may have failed since
-            _put(key, value)
-        return value
+        return keep(key, lambda: function(*args, **options))
     return call
+
+
+def address(*parts):
+    """The key of an answer that a plugin keeps: the checks hash and these parts, whose `repr` says all
+    that the answer depends on (`body_key` of a body)."""
+    return sha256(repr((_TOOL, parts)).encode()).hexdigest()
+
+
+def has(key):
+    """Is there an answer under this key?"""
+    return bool(key and _FILE) and _get(key) is not _MISS
+
+
+def keep(key, compute, worth=lambda value: True):
+    """compute(), kept under the key (none: kept nowhere) when worth(value) says so; an error is not kept."""
+    found = _get(key) if key and _FILE else _MISS
+    if found is not _MISS:
+        return found
+    value = compute()
+    if key and _FILE and worth(value):  # it may have failed since
+        _put(key, value)
+    return value
 
 
 def _key(name, bound):
@@ -72,14 +88,14 @@ def _key(name, bound):
     said = []
     for value in bound.arguments.values():
         if isinstance(value, Instance):
-            value = _body(value)
+            value = body_key(value)
             if value is None:
                 return None
         said.append(value)
     return sha256(repr((_TOOL, name, said)).encode()).hexdigest()
 
 
-def _body(part):
+def body_key(part):
     """The version of the shape that is there now, not of the one the body was
     built with: a turned or trimmed copy may still carry that."""
     bounds = [round(float(value), 9) for value in part.bounds]

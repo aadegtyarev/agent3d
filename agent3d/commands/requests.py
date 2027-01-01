@@ -24,7 +24,12 @@ def kept(module, model):
     """The folder of what `ready` keeps of a model, beside model3d.py, and the file of its last
     report; (None, None) when the project is no file."""
     file = getattr(module, "__file__", None)  # none: nothing is kept
-    cache = file and cache_of(Path(file).parent)
+    return kept_in(file and Path(file).parent, model)
+
+
+def kept_in(folder, model):
+    """The same for the folder of model3d.py."""
+    cache = folder and cache_of(folder)
     return cache, cache and cache / re.sub(r"[^\w.-]", "_", f"ready.{model}.json")
 
 

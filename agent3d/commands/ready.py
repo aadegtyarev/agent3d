@@ -1,9 +1,6 @@
 """`agent3d run` (the plugins of the tool and of a project) and `agent3d ready` (the run before printing)."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
-import contextlib
-import importlib.util
-import io
 import re
 import json
 import inspect
@@ -17,105 +14,70 @@ from agent3d.scene import ACCEPTED
 from agent3d.checks.engine import AT_RISK, BLOCKED, SHOWN_MM, accepted_pairs
 from agent3d.checks.pairs import whole
 from agent3d.common import build, command_line, one_model
-from agent3d.commands import brief as lines_of, printing, requests as asked, rules
+from agent3d.forking import WORKERS
+from agent3d.commands import brief as lines_of, plugins, printing, requests as asked, rules
 from agent3d.commands.brief import said
 from agent3d.commands.ask import _answer, _load
 
 FOUND, FAILED = 3, 4
 """the exit codes of a run that found something, and of a plugin that failed"""
-FOLDER = "plugins"
-"""next to model3d.py: a file NAME.py with check(model, *args) -> findings"""
-SHIPPED = Path(__file__).parent.parent / "plugins"
-"""the plugins of agent3d, the same contract, each with a test"""
 LISTS = ("requests", "not_held", "snapped", "no_source", "never_installed", "wires",
          "measure_first", "waiting", "declared_bases", "accepted")
 """the rows of the requests that --json keeps, and `accepted`: the pairs and the findings of one body
 that the model holds or accepts in writing"""
 ONCE = ("ways", "held", "snaps", "printing")
 """the sources that do not depend on the state"""
-TOOL, PROJECT = "agent3d, tested", "project, not tested"
-
-
-def _files(folder):
-    """The plugins of the project in this folder: name -> file."""
-    return {file.stem: file for file in sorted((Path(folder) / FOLDER).glob("[!_]*.py"))}
-
-
-def _plugins(folder):
-    """name -> (file, origin); a plugin of the project shadows the one of the tool."""
-    found = {file.stem: (file, TOOL) for file in sorted(SHIPPED.glob("[!_]*.py"))}
-    return found | {name: (file, PROJECT + (", shadows agent3d's" if name in found else ""))
-                    for name, file in _files(folder).items()}
-
-
-def _finding(one):
-    """A finding, a string or {what, at}, as one line."""
-    if not isinstance(one, dict):
-        return str(one)
-    at = one.get("at")
-    where = ", ".join(f"{v:g}" if isinstance(v, (int, float)) else str(v) for v in at) \
-        if isinstance(at, (list, tuple)) else at
-    return f"{one['what']}" + (f" at {where}" if where else "")
-
-
-def _module(file):
-    spec = importlib.util.spec_from_file_location(f"agent3d_plugin_{file.stem}", file)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def _checked(model, file, *args):
-    """(what the plugin printed, its findings as lines, whether it failed); an error of it is
-    one line."""
-    printed, failed = io.StringIO(), False
-    try:
-        with contextlib.redirect_stdout(printed):
-            found = [_finding(one) for one in _module(file).check(model, *args)]
-    except (Exception, SystemExit) as error:  # the plugin's code: whatever it does, one line
-        line = getattr(error.__traceback__.tb_next, "tb_lineno", None) if error.__traceback__ else None
-        found, failed = [f"{file.name}{f' line {line}' if line else ''}: {type(error).__name__}: "
-                         f"{error}"], True
-    return printed.getvalue().splitlines(), found, failed
 
 
 def run(args):
     """Answers: what a plugin finds. A plugin is a file NAME.py with a docstring (what it
-    answers, the arguments, what it does not prove) and check(model, *args): it prints numbers
-    and returns the problems, each a string or a dict with `what` and `at` (a point). model is
-    what agent3d.load() returns. The project's own are in plugins/ next to model3d.py; the
-    tool brings its own, tested ones. A plugin of the project with the name of one of the tool
-    shadows it. A plugin that pays off for any project belongs in agent3d/plugins/ (a PR with
-    a test on a model with a known answer).
+    answers, the arguments, what it does not prove) and one of two entry points. `check(model, *args)`
+    judges the whole model: it prints numbers and returns the problems, each a string or a dict
+    with `what` and `at` (a point); model is what agent3d.load() returns. `check_pair(model, pair,
+    known)` judges one declared pair: `KIND = "snaps"` (a kind, or a tuple of kinds, as a literal)
+    names the pairs it is asked about, `pair.params` (`Pair(..., params={...})`) is what the project
+    says of it, known is what the tool knows: `out`, the direction pair.part leaves pair.to in (the
+    first step of its declared way, else its step in the order of taking apart of the last `ready`,
+    else None), `gap_mm` and `at`, the nearest points. REACH_MM = 5 (default 0) says how far from the
+    two bodies another body may lie and still change the answer. `ready` asks it for every pair, in
+    workers, and `quick` for those an edit touched; an answer is kept until the code it reaches
+    (`agent3d/part_key.py`: no getattr, open, time, the words load and so on), a body in reach, the
+    params or `known` change; a failed plugin is not kept. The project's own are in plugins/ next to
+    model3d.py; the tool brings its own, tested ones. A plugin of the project with the name of one
+    of the tool shadows it. A plugin that pays off for any project belongs in agent3d/plugins/ (a PR
+    with a test on a model with a known answer).
 
     Without NAME: the plugins and their origin. NAME --help: what it answers. NAME [ARG ...]:
     runs it, ARG as strings (the options of agent3d go before NAME); what it prints, then one
     line per problem; exit 3 when there are problems, 0 when none, 4 when the plugin itself
-    failed (its error is the one line)."""
+    failed (its error is the one line). A plugin of pairs: NAME judges all its pairs in one load
+    of the model, NAME PART TO one, and --key=value after the two names replace params of that
+    pair for this run (a number where it reads as one), --state S the state (after the names too)."""
     folder = Path(args.project or ".")
-    plugins = _plugins(folder.parent if folder.suffix == ".py" else folder)  # no model needed
+    found = plugins.found(folder.parent if folder.suffix == ".py" else folder)  # no model needed
     if not args.task:
         rows = [dict(plugin=name, origin=origin, about=_about(file))
-                for name, (file, origin) in plugins.items()]
+                for name, (file, origin) in found.items()]
         return _answer(args, rows)
     name, *more = args.task
-    if name not in plugins:
-        raise Refusal(NOT_FOUND, f"no plugin {name!r}", plugins=sorted(plugins))
-    file, origin = plugins[name]
+    if name not in found:
+        raise Refusal(NOT_FOUND, f"no plugin {name!r}", plugins=sorted(found))
+    file, origin = found[name]
     if "--help" in more or "-h" in more:
         args.brief = lambda record: record["help"]
-        return {"help": f"{name} ({origin})\n\n{inspect.getdoc(_module(file))}"}
-    printed, found, failed = _checked(_load(args), file, *more)
+        return {"help": f"{name} ({origin})\n\n{inspect.getdoc(plugins.module_of(file))}"}
+    printed, lines, failed = (plugins.run_pairs(args, name, file, more) if plugins.kinds(file)
+                              else plugins.checked(_load(args), file, *more))
     args.brief = lambda record: "\n".join(
         record["printed"] + (record["findings"] or [f"{name}: nothing found"]))
-    return {"printed": printed, "findings": found, "failed": failed}, \
-        FAILED if failed else FOUND if found else 0
+    return {"printed": printed, "findings": lines, "failed": failed}, \
+        FAILED if failed else FOUND if lines else 0
 
 
 def _about(file):
     """The first line of the docstring of the plugin."""
     try:
-        return (inspect.getdoc(_module(file)) or "").split("\n")[0]
+        return (inspect.getdoc(plugins.module_of(file)) or "").split("\n")[0]
     except Exception as error:
         return f"does not load: {type(error).__name__}: {error}"
 
@@ -323,10 +285,11 @@ def _sources(args, own, model, answer, only=None, printed=None, elsewhere=()):
     sources |= {"screws": lambda: _screws(model, here, only), "thin": lambda: _thin(model, here, only)}
     if printed is None or printed:
         sources["printing"] = lambda: _printing(args, here, model, printed, elsewhere)
+    sources |= plugins.pair_sources(model, here, getattr(args, "workers", None) or WORKERS, only)
     if only is None:
         sources |= {name: lambda name=name, file=file: [(line, here("run", name))
-                                                         for line in _checked(model, file)[1]]
-                    for name, file in _files(model.folder).items()}
+                                                         for line in plugins.whole(model, file)[1]]
+                    for name, file in plugins.files(model.folder).items() if not plugins.kinds(file)}
     return sources
 
 

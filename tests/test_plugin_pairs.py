@@ -1,0 +1,127 @@
+"""A plugin that judges declared pairs (`KIND`, `check_pair`): `ready` asks it for each pair in workers and
+keeps the answers, `quick` asks for the touched pairs, `run` judges one pair or all (R-PLUG-001..005, AC-PLUG-002)."""
+# Copyright (C) 2026 the agent3d authors.
+# SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import json
+import shlex
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from tests.test_ask import say
+
+# a/b and c/d are snaps; "near" is 3 mm from b (in reach of a/b, not of c/d), "far" 38 mm from it
+MODEL = """from agent3d import *
+from agent3d import cad
+
+def load():
+    parts = (cad.solid("a", cad.box(0, {aw}, 0, 10, 0, 10)), cad.solid("b", cad.box(12, 22, 0, 10, 0, 10)),
+             cad.solid("c", cad.box(0, 10, 100, 110, 0, 10)), cad.solid("d", cad.box(12, 22, 100, 110, 0, 10)),
+             cad.solid("near", cad.box({near}, {near} + 5, 0, 10, 0, 10)), cad.solid("far", cad.box({far}, {far} + 10, 0, 10, 0, 10)))
+    pairs = (Pair("a", "b", "snaps", "a clip", params={{"least": {least}}}), Pair("c", "d", "snaps", "a clip"))
+    return Scene("t", parts, pairs=pairs), {{"s": State("s", tuple(part.id for part in parts))}}, {{}}
+"""
+# the calls are counted by files it makes (it runs in workers; `open` would make its code unfollowable)
+PLUGIN = '''"""Says a body is narrow."""
+import os
+from pathlib import Path
+
+KIND = "snaps"
+REACH_MM = 5
+
+
+def check_pair(model, pair, known):
+    Path("{calls}", f"{{pair.part}}-{{pair.to}}-{{os.getpid()}}").touch()
+    {body}
+    width = model.bodies[pair.part].bounds[1]
+    return [f"{{pair.part}} is {{width:g}} wide, under {{least}}"] if width < least else []
+'''
+SOUND = 'least = pair.params.get("least", 0)\n    _ = {version}'
+BROKEN = 'raise ValueError("it does not work")'
+
+
+class Pairs(unittest.TestCase):
+    def setUp(self):
+        self.folder, self.calls = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: [shutil.rmtree(folder, ignore_errors=True) for folder in (self.folder, self.calls)])
+        self.knobs = dict(aw=10, near=25, far=60, least=0)
+
+    def write(self, body=SOUND, version=1, **knobs):
+        self.knobs.update(knobs)
+        (self.folder / "model3d.py").write_text(MODEL.format(**self.knobs))
+        (self.folder / "plugins").mkdir(exist_ok=True)
+        (self.folder / "plugins" / "tally.py").write_text(
+            PLUGIN.format(calls=self.calls, body=body.format(version=version)))
+
+    def asked(self):
+        """The pairs the plugin was called for since the last time."""
+        names = sorted(file.name.rsplit("-", 1)[0] for file in self.calls.iterdir())
+        for file in self.calls.iterdir():
+            file.unlink()
+        return names
+
+    def command(self, *words):
+        code, text = say(words[0], "--project", str(self.folder), "--json", *words[1:])
+        return code, json.loads(text)
+
+    def test_a_repeat_calls_nothing_and_an_edit_calls_the_pairs_it_touches(self):
+        self.write(least=11)
+        code, out = self.command("ready")
+        self.assertEqual((self.asked(), code), (["a-b", "c-d"], 3))
+        line = next(row for row in out["findings"] if row["source"] == "tally")
+        self.assertEqual(line["what"], "a / b: a is 10 wide, under 11")
+        self.assertEqual(shlex.split(line["check"])[-5:], ["tally", "a", "b", "--state", "s"])
+        self.assertEqual(self.command("ready")[0], 3)
+        self.assertEqual(self.asked(), [], "a repeat of ready")
+        for what, edit, calls in (("a body of the pair", dict(aw=10.5), ["a-b"]),
+                                  ("a body in reach", dict(near=26), ["a-b"]),
+                                  ("the params", dict(least=12), ["a-b"]),
+                                  ("a body further away", dict(far=61), [])):
+            with self.subTest(what):
+                self.write(**edit)
+                self.command("ready")
+                self.assertEqual(self.asked(), calls)
+        self.write(version=2)
+        self.command("ready")
+        self.assertEqual((self.asked()), ["a-b", "c-d"], "the code of the plugin")
+
+    def test_a_failing_plugin_is_one_line_per_pair_and_is_called_again(self):
+        self.write(BROKEN)
+        code, out = self.command("ready")
+        lines = [row["what"] for row in out["findings"] if row["source"] == "tally"]
+        self.assertEqual(sorted(line[:6] for line in lines), ["a / b:", "c / d:"], lines)
+        self.assertTrue(all("ValueError: it does not work" in line for line in lines), lines)
+        self.assertEqual(self.asked(), ["a-b", "c-d"])
+        self.command("ready")
+        self.assertEqual(self.asked(), ["a-b", "c-d"])
+
+    def test_quick_calls_the_pairs_of_the_bodies_that_changed(self):
+        self.write(least=11)
+        self.command("ready")
+        self.asked()
+        for what, edit, calls in (("a body further away", dict(far=61), []), ("a body of the pair", dict(aw=10.5), ["a-b"]),
+                                  ("a body in reach", dict(near=26), ["a-b"])):
+            with self.subTest(what):
+                self.write(**edit)
+                self.command("quick")
+                self.assertEqual(self.asked(), calls)
+
+    def test_run_judges_every_pair_or_one_and_a_param_given_replaces_that_of_the_pair(self):
+        self.write(least=11)
+        code, out = self.command("run", "tally")
+        self.assertEqual((code, out["findings"]), (3, ["a / b: a is 10 wide, under 11"]))
+        self.assertEqual(self.asked(), ["a-b", "c-d"])
+        code, out = self.command("run", "tally", "a", "b", "--least=9")
+        self.assertEqual((code, out["findings"]), (0, []))
+        self.assertEqual(self.asked(), ["a-b"])
+        code, out = self.command("run", "tally", "a", "b", "--state", "s", "--least=10.5")
+        self.assertEqual((code, len(out["findings"])), (3, 1))
+        code, out = self.command("run", "tally", "a", "c")  # no such pair: refused
+        self.assertIn("no pair a / c", out["reason"])
+
+    def test_params_of_a_wrong_kind_are_refused_when_the_model_is_read(self):
+        self.write(least="[1]")
+        code, out = self.command("ready")
+        self.assertNotEqual(code, 0)
+        self.assertIn("Pair params", out["reason"])

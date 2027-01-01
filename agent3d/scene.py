@@ -554,6 +554,17 @@ class Pair:
     why: str
     gap_mm: float = None
     """of an accepted pair: the gap that was accepted"""
+    params: dict = field(default_factory=dict, hash=False, repr=False)
+    """what a plugin that judges pairs of this kind reads (`KIND`, `check_pair`): keys are strings, values
+    numbers, strings or tuples of them; it says nothing to the checks of the tool"""
+
+    def __post_init__(self):
+        scalar = lambda value: isinstance(value, str) or is_number(value)
+        if not isinstance(self.params, dict) or not all(
+                isinstance(key, str) and (scalar(value) or isinstance(value, tuple) and all(map(scalar, value)))
+                for key, value in self.params.items()):
+            raise ValueError(f"Pair params: a dict with string keys and numbers, strings or tuples of them "
+                             f"as values: {self.part} / {self.to}: {self.params!r}")
 
 
 @dataclass(frozen=True)
