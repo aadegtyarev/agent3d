@@ -11,12 +11,12 @@ from collections import Counter
 from argparse import Namespace
 from pathlib import Path
 
-from agent3d import ask, fastening, journal, project, report
+from agent3d import ask, fastening, journal, project, render, report
 from agent3d.answer import NOT_FOUND, Refusal, trace
-from agent3d.checks.apart import NO_WAY
-from agent3d.checks.engine import SHOWN_MM
+from agent3d.checks.engine import AT_RISK, BLOCKED, SHOWN_MM, accepted_pairs
 from agent3d.common import build, command_line, one_model
 from agent3d.commands import brief as lines_of, printing, requests as asked
+from agent3d.commands.brief import said
 from agent3d.commands.ask import _answer, _load
 
 FOUND, FAILED = 3, 4
@@ -28,8 +28,6 @@ SHIPPED = Path(__file__).parent.parent / "plugins"
 LISTS = ("requests", "not_held", "snapped", "no_source", "never_installed", "wires",
          "measure_first", "waiting", "declared_bases", "accepted")
 """the rows of the requests that --json keeps, and `accepted`: the pairs the model holds or accepts in writing"""
-BLOCKED, AT_RISK = "blocked", "at_risk"
-"""the severity of a finding: a defect of the design, fixed or declared before anything is printed, and a risk"""
 ONCE = ("ways", "held", "snaps", "printing")
 """the sources that do not depend on the state"""
 TOOL, PROJECT = "agent3d, tested", "project, not tested"
@@ -134,44 +132,30 @@ def _accepted(row):
 def _overlaps(model, here):
     """The pairs that overlap and are not accepted, and those that could not be told, each with
     its check. A mated pair deeper than its why says is asked: is it meant?"""
-    return [(f"{row['a'] and row['a'] + ' / ' + row['b'] or 'state'}: not known, {row['unknown']}"
+    return [(said(f"{row['a'] and row['a'] + ' / ' + row['b'] or 'state'}: not known, {row['unknown']}"
             if row["mm3"] is None else
             f"{row['a']} / {row['b']}: {row['mm3']} mm3, {row['depth_mm']} mm deep, at "
             f"{', '.join(f'{v:g}' for v in row['at'])}" + (f", {row['clears']}" if row["clears"] else "")
             + (f", declared {row['declared']}: is it meant? measure or confirm" if row["kind"] == "mated"
                else f", declared {row['declared']}: it may not overlap where it stands; a meant "
                     "press fit goes into State.mated with its depth in mm" if row["kind"] else ""),
+                  [f"{row['a']} / {row['b']}" if row["a"] else "not known"],
+                  None if row["mm3"] is None or row["kind"] == "mated" else "overlaps not declared"),
              here("overlaps", *filter(None, (row["a"], row["b"]))))
             for row in ask.overlaps(model) if not _accepted(row)]
 
 
 def _screws(model, here):
-    return [(f"{row['screw']}: {fault}", here("screws")) for row in ask.screws(model) for fault in row["faults"]]
+    return [(said(f"{row['screw']}: {fault}", [row["screw"]]), here("screws"))
+            for row in ask.screws(model) for fault in row["faults"]]
 
 
 def _thin(model, here):
     """Thin walls of the bodies that are made here, a bought one has its own."""
     made = lambda name: getattr(model.bodies[name].body, "made", None) != "bought"
-    return [(f"{row['body']}: wall {row['mm']} mm over {row['area_mm2']} mm2 at "
-             f"{', '.join(f'{v:g}' for v in row['at'])}", here("thin", row["body"]))
+    return [(said(f"{row['body']}: wall {row['mm']} mm over {row['area_mm2']} mm2 at "
+                  f"{', '.join(f'{v:g}' for v in row['at'])}", [row["body"]]), here("thin", row["body"]))
             for row in ask.thin(model) if made(row["body"])]
-
-
-def _severity(source, what):
-    """(severity, kind) of a finding. Blocked, the design must change or say it: a part nothing
-    holds, an overlap not declared, a knot, a wire shorter than bought, a blocked way."""
-    if source == "held":
-        return BLOCKED, "parts nothing holds"
-    if source == "overlaps" and "not known" not in what and "is it meant" not in what:
-        return BLOCKED, "overlaps not declared"
-    if source == "ways":
-        if NO_WAY in what:
-            return BLOCKED, "knots"
-        if "too short" in what:
-            return BLOCKED, "wires short"
-        if what.startswith("blocked "):
-            return BLOCKED, "ways blocked"
-    return AT_RISK, None
 
 
 def _ways(answer, here):
@@ -196,8 +180,9 @@ def _apart(here, text):
 
 def _held(answer, here):
     """The parts with a free way that nothing declared holds, a line each."""
-    return [(f"{' + '.join(row['bodies'])}: leaves by {', '.join(row['leaves'])} and nothing declared "
-             'holds it: draw the fastening or say it, Pair(part, to, "held", why)',
+    return [(said(f"{' + '.join(row['bodies'])}: leaves by {', '.join(row['leaves'])} and nothing declared "
+                  'holds it: draw the fastening or say it, Pair(part, to, "held", why)',
+                  [" + ".join(sorted(row["bodies"]))], "parts nothing holds"),
              _apart(here, row["request"])) for row in answer.get("not_held", ())]
 
 
@@ -206,8 +191,9 @@ def _snaps(answer, model, here):
     that big: is it meant?"""
     stands = {frozenset((row["a"], row["b"])): row["depth_mm"] or 0
               for row in ask.overlaps(model) if row["mm3"] is not None}
-    return [(f"{' / '.join(row['bodies'])}: parted by hand on the way out, {row['depth_mm']} mm deep, "
-             f"declared snaps ({row['why']}): is it meant? measure or confirm", _apart(here, row["request"]))
+    return [(said(f"{' / '.join(row['bodies'])}: parted by hand on the way out, {row['depth_mm']} mm deep, "
+                  f"declared snaps ({row['why']}): is it meant? measure or confirm",
+                  [" / ".join(sorted(row["bodies"]))]), _apart(here, row["request"]))
             for row in answer["snapped"] if (row["depth_mm"] or 0) > stands.get(frozenset(row["bodies"]), -1)
             and not _meant(row["why"], row["depth_mm"])]
 
@@ -239,11 +225,11 @@ def _printing(args, here):
     answer = printing.printing(own)
     down = {one["bodies"][0]: (one["orientations"][0]["down"], one["chosen_by"])
             for one in answer["bodies"] if len(one["bodies"]) == 1 and one["orientations"]}
-    return [(f"{row['body']}: {row['kind']} {row.get('value_mm', row.get('value_mm2'))}"
-             + (" mm" if "value_mm" in row else " mm2")
-             + (f" x{row['count']}" if row["count"] > 1 else "")
-             + (f" at {', '.join(f'{v:g}' for v in row['at'])}" if row.get("at") else "")
-             + _down(*down.get(row["body"], (None, None))),
+    return [(said(f"{row['body']}: {row['kind']} {row.get('value_mm', row.get('value_mm2'))}"
+                  + (" mm" if "value_mm" in row else " mm2")
+                  + (f" x{row['count']}" if row["count"] > 1 else "")
+                  + (f" at {', '.join(f'{v:g}' for v in row['at'])}" if row.get("at") else "")
+                  + _down(*down.get(row["body"], (None, None))), [f"{row['body']} {row['kind']}"]),
              here("printing", state=args.state, options=(("--body", row["body"]),)))
             for row in answer["problems"] if row["kind"] not in ("small_overhangs", "thin_wall")]
 
@@ -310,43 +296,45 @@ def ready(args):
     several = args.model is None and hasattr(module, "MODELS")
     if several:
         one_model(module, args, "variant", "report", "params")
-    found, skipped, rows, checks, fixed, since = [], [], {key: [] for key in LISTS}, {}, [], None
+    found, skipped, rows, checks, fixed, ran = [], [], {key: [] for key in LISTS}, {}, {}, []
     for name in sorted(module.MODELS) if several else [args.model]:
         own = Namespace(**{**vars(args), "model": name})
         try:
-            got, left, said = _one(own, module)
+            got, left, ran, lists = _one(own, module)
         except Exception as error:  # a model that does not build is a finding; the rest are run
             if not several:
                 raise
             trace(error)
             why = "not asked" if isinstance(error, Refusal) else "not built"
-            got, left, said = [dict(source="model", states=[], severity=BLOCKED, kind="models not built", what=f"{why}: " + (
-                error.record["reason"] if isinstance(error, Refusal) else
-                f"{type(error).__name__}: {error}"))], [], {key: [] for key in LISTS}
+            what = f"{why}: " + (error.record["reason"] if isinstance(error, Refusal) else
+                                 f"{type(error).__name__}: {error}")
+            got, left, ran, lists = [dict(source="model", states=[], severity=BLOCKED, kind="models not built",
+                                          what=what, keys=[f"model|{why}|"])], [], [], {key: [] for key in LISTS}
         if several:  # the journal notes a run of one model; of several it is told of each
-            journal.note(own, kept := {"findings": got, "not_checked": left})
+            journal.note(own, kept := {"findings": got, "not_checked": left, "ran": ran})
             checks[name] = kept.get("checks")
-            fixed += kept.get("fixed", ())
-            since = since or kept.get("fixed_since")
+            if kept.get("fixed"):  # the time of the first model: the run before this one was the same
+                fixed = fixed or {"since": kept["fixed"]["since"], "findings": []}
+                fixed["findings"] += map(named_by(name), kept["fixed"]["findings"])
         named = (lambda one: f"{name}: {one}" if isinstance(one, str) else dict(one, model=name)
                  ) if several else (lambda one: one)
         found += [dict(row, what=named(row["what"])) for row in got]
         skipped += map(named, left)
         for key in LISTS:
-            rows[key] += map(named, said[key])
+            rows[key] += map(named, lists[key])
     found = _merged(found)
 
     args.brief = _text
     summary = _summary(found, rows)
     return {"summary": summary, "findings": found, "not_checked": list(dict.fromkeys(skipped)), **rows,
             **({"checks": checks} if any(checks.values()) else {}),
-            **({"fixed": fixed, "fixed_since": since} if fixed else {})}, FOUND if found else 0
+            **({"fixed": fixed} if fixed else {}), **({} if several else {"ran": ran})}, FOUND if found else 0
 
 
 def _one(args, module):
-    """(findings, what was not checked, the rows of the requests) of one model."""
+    """(findings, what was not checked, the sources that ran, the rows of the requests) of one model."""
     runs = _models(args)
-    found, skipped = [], []
+    found, skipped, ran = [], [], []
     try:
         answer = asked.run(args, module, *build(module, args))
     except Refusal as refusal:
@@ -363,8 +351,11 @@ def _one(args, module):
             states = [] if source in ONCE else state
             try:
                 found += [dict(source=source, states=states, what=line, check=check,
-                               **dict(zip(("severity", "kind"), _severity(source, line))))
+                               severity=BLOCKED if getattr(line, "kind", None) else AT_RISK,
+                               kind=getattr(line, "kind", None),
+                               keys=[f"{source}|{key}|{''.join(states)}" for key in getattr(line, "keys", (line,))])
                           for line, check in work()]
+                ran.append(f"{source}|{''.join(states)}")
             except Refusal as refusal:
                 skipped.append(f"{source}{_label(states)} ({refusal.record['reason']})")
     if answer:
@@ -374,21 +365,24 @@ def _one(args, module):
                                    encoding="utf-8")
     elif args.report:
         skipped.append("report (not written: no requests were run)")
-    held = {(one.part, one.to, one.kind, one.why) for _, model in runs for one in model.scene.pairs
-            if one.kind in ("accepted", "held")}  # said in writing, with the owner's words
-    return found, list(dict.fromkeys(skipped)), {key: (answer or {}).get(key, ()) for key in LISTS} | {
-        "accepted": [dict(bodies=[a, b], kind=kind, why=why) for a, b, kind, why in sorted(held)]}
+    return found, list(dict.fromkeys(skipped)), ran, {key: (answer or {}).get(key, ()) for key in LISTS} | {
+        "accepted": accepted_pairs(answer["report"]["results"]).get("accepted", []) if answer else []}
 
 
 def _merged(found):
     """One row per source and finding, with every state it was found in and the check of each."""
     rows = {}
     for row in found:
-        one = rows.setdefault((row["source"], row["what"]), dict(row, states=[], check=[]))
+        one = rows.setdefault((row["source"], row["what"]), dict(row, states=[], check=[], keys=[]))
         one["states"] += row["states"]
+        one["keys"] += row.get("keys", ())
         one["check"] += filter(None, [row.get("check")])
     return [dict(row, check="; ".join(dict.fromkeys(row["check"]))) if row["check"] else
             {key: value for key, value in row.items() if key != "check"} for row in rows.values()]
+
+
+def named_by(name):
+    return lambda line: f"{name}: {line}"
 
 
 def _label(names):
@@ -401,7 +395,7 @@ def _summary(found, rows):
     """The counts that the first line says: blocked (by kind), at risk, waiting for a measurement, accepted."""
     blocked = [row for row in found if row["severity"] == BLOCKED]
     return dict(blocked=len(blocked), blocked_by=dict(Counter(row["kind"] for row in blocked)),
-                at_risk=len(found) - len(blocked), waiting=len(rows["waiting"]),
+                at_risk=len(found) - len(blocked), waiting=len(rows["measure_first"]),
                 accepted=len(rows["accepted"]))
 
 
@@ -419,12 +413,12 @@ def _text(record):
     for title, severity in (("fix in the design", BLOCKED), ("at risk", AT_RISK)):
         rows = [row for row in record["findings"] if row["severity"] == severity]
         lines += [f"{title}:"] * bool(rows) + [_line(row) for row in rows]
-    if record["waiting"]:
-        names = [row["body"] for row in record["measure_first"]]
-        lines.append(f"wait for measurements: {count['waiting']} gaps beside the guessed sizes of "
-                     f"{len(names)} bodies ({', '.join(names)}): measure them")
+    if names := [row["body"] for row in record["measure_first"]]:
+        more = f" +{len(names) - render.LIMIT}" * (len(names) > render.LIMIT)
+        lines.append(f"wait for measurements: {len(names)} bodies to measure, gaps beside their guessed "
+                     f"sizes wait ({', '.join(names[:render.LIMIT])}{more})")
     if record.get("fixed"):
-        lines += [f"fixed since the last run ({record['fixed_since']}):", *record["fixed"]]
+        lines += [f"fixed since the last run ({record['fixed']['since']}):", *record["fixed"]["findings"]]
     run = (record.get("checks") or {}).get("run")
     left = [*record["not_checked"], *([f"not run: {run}"] if run else [])]
     return "\n".join(lines + ([f"not checked: {', '.join(left)}"] if left else []))

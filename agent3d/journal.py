@@ -8,7 +8,6 @@ ends with what passed, what to look at and what to run.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
 import os
-import re
 import sys
 import time
 from dataclasses import fields, is_dataclass, replace
@@ -71,10 +70,6 @@ def _note(args, out, module, scene, states, requests):
     _follow(kept, args, part, out)
 
 
-_NUMBER = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?![\w])")
-"""a value, not a name: `s1` and `kroha5` stay"""
-
-
 def _problems(value):
     """The rows of the lists of an answer, at any depth, whose result or status did not pass."""
     if isinstance(value, dict):
@@ -89,35 +84,52 @@ def _problems(value):
             yield from _problems(one)
 
 
+def _strings(row):
+    """What a row says in words, never a number: how a later run knows it again."""
+    return " ".join(str(one) for one in row.values() if isinstance(one, str) or isinstance(one, list)
+                    and one and all(isinstance(item, str) for item in one))
+
+
+def _said(fingerprint):
+    """`source|what|state` as a line: `source: what [state]`."""
+    if "|" not in fingerprint:
+        return fingerprint
+    source, rest = fingerprint.split("|", 1)
+    what, state = rest.rsplit("|", 1)
+    return f"{source}: {what}" + f" [{state}]" * bool(state)
+
+
 def _follow(kept, args, part, out):
-    """What the last run of this command and part found and this one does not is `fixed`, with the
-    time of that run. A finding of `ready` has `since` (the date of the first run that found it) and
-    `runs` (how many have), by what it says without its numbers: a finding stays open until it is
-    gone; being there before accepts nothing."""
+    """Each finding of `ready` has `keys`, one fingerprint per fault (`source|what|state`), and gets
+    `since` (the date of the first run that found the oldest of them) and `runs`; a fingerprint that
+    the last run of this command and part had and this one has not is `fixed`, with the time of that
+    run, but only when its source and state ran (`ran`: not refused, not left out). Being there before
+    is no acceptance: a finding stays until it is gone."""
     key = f"{args.command} {part}".strip()
+    ran = out.pop("ran", None)
     rows = out["findings"] if args.command == "ready" else list(_problems(out))
-    label = lambda row: f"{row['source']}: {row['what']}" if "source" in row else " ".join(
-        str(one) for one in row.values() if isinstance(one, str) or isinstance(one, list) and all(
-            isinstance(item, str) for item in one))
+    faults = {fp for row in rows for fp in (row.get("keys", ()) if args.command == "ready" else [_strings(row)])}
     file = Path(f"{kept}.open.json")
     try:
         old = json.loads(file.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        old = {}
-    before, new = old.get(key, {"at": 0, "rows": {}}), {}
-    for row in rows:
-        text = label(row)
-        since, runs, _ = before["rows"].get(_NUMBER.sub("#", text), (time.strftime("%Y-%m-%d"), 0, text))
-        new[_NUMBER.sub("#", text)] = [since, runs + 1, text]
-        if args.command == "ready":
-            row.update(since=since, runs=runs + 1)
-    if gone := [one[2] for fp, one in before["rows"].items() if fp not in new]:
-        day = "%H:%M" if time.strftime("%Y%m%d") == time.strftime("%Y%m%d", time.localtime(before["at"])) \
-            else "%d.%m %H:%M"
-        out["fixed"], out["fixed_since"] = gone, time.strftime(day, time.localtime(before["at"]))
+        before = {fp: (str(since), int(runs)) for fp, (since, runs) in old.get(key, {}).get("rows", {}).items()}
+        at = float(old.get(key, {}).get("at", 0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        old, before, at = {}, {}, 0
+    today = time.strftime("%Y-%m-%d")
+    new = {fp: [(before.get(fp) or (today, 0))[0], (before.get(fp) or (today, 0))[1] + 1] for fp in faults}
+    for row in rows if args.command == "ready" else ():
+        if mine := [new[fp] for fp in row.get("keys", ())]:
+            row.update(since=min(one[0] for one in mine), runs=max(one[1] for one in mine))
+    checked = lambda fp: ran is None or f"{fp.split('|')[0]}|{fp.rsplit('|', 1)[-1]}" in ran
+    if gone := [fp for fp in before if fp not in new and checked(fp)]:
+        day = "%H:%M" if time.strftime("%Y%m%d") == time.strftime("%Y%m%d", time.localtime(at)) else "%d.%m %H:%M"
+        out["fixed"] = dict(since=time.strftime(day, time.localtime(at)), findings=[_said(fp) for fp in gone])
+    unseen = {fp: one for fp, one in before.items() if fp not in new and not checked(fp)}  # not looked at: still open
     pending = Path(f"{file}.{os.getpid()}")
     try:
-        pending.write_text(json.dumps({**old, key: {"at": time.time(), "rows": new}}), encoding="utf-8")
+        pending.write_text(json.dumps({**old, key: {"at": time.time(), "rows": {
+            **{fp: list(one) for fp, one in unseen.items()}, **new}}}), encoding="utf-8")
         pending.replace(file)
     except OSError:  # `_keep` says so
         pass

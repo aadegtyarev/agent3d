@@ -68,7 +68,6 @@ def emit(record, *, readable, refused=False, full=False, brief=None):
         width = shutil.get_terminal_size((80, 24)).columns
         shown = json.loads(json.dumps(record))  # the very JSON that --json prints
         shown = brief(shown) if brief else shown  # a command may say it shorter
-        shown = shown if full else render.quiet(shown)  # what passes is counted, --full lists it
         print(render.text(shown, width, colour, None if full else render.LIMIT), file=stream)
         return
     print(json.dumps(record, ensure_ascii=False, indent=2), file=stream)

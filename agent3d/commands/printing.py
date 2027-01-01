@@ -175,7 +175,20 @@ def _rows(body, found, placed):
     return out
 
 
+def _brief(record):
+    """A body that prints clear is one line with its side down; the orientations tried are in --json."""
+    clear = [one for one in record["bodies"] if one["result"] == "clear"]
+    return {**record, "bodies": [one for one in record["bodies"] if one not in clear],
+            "clear": [f"{', '.join(one['bodies'])}: clear" + (f", down {_side(one['orientations'][0]['down'])}"
+                                                              if one["orientations"] else "") for one in clear]}
+
+
+def _side(down):
+    return down if isinstance(down, str) else f"({', '.join(f'{v:g}' for v in down)})"
+
+
 def printing(args):
+    args.brief = _brief
     module, scene, states, jobs, note = chosen(args, "printing")
     printer, declared = printer_of(module, args.printer)
     bodies, problems, look = [], [], None

@@ -86,6 +86,9 @@ def findings(command, answer):
         return {(r["source"], r.get("check", "- none").split()[1]) for r in answer["findings"]}
     if command == "ready_blocked":  # what the design must fix: a part nothing holds, an overlap not declared
         return {(r["source"], r["severity"]) for r in answer["findings"] if r["severity"] == "blocked"}
+    if command == "ready_ways_blocked":  # a knot, a wire shorter than bought, a blocked way
+        return {(r["source"], r["severity"]) for r in answer["findings"]
+                if r["source"] == "ways" and r["severity"] == "blocked"}
     if command in ("ready", "run"):
         return ASKED[command](answer["findings"])
     if command in ASKED:
@@ -160,7 +163,7 @@ def ask(case, side):
     if case.command == "route":
         return confirmed(case, side, call(case, side, "route"))
     if case.command != "requests":
-        return findings(case.command, call(case, side, case.command.removesuffix("_check").removesuffix("_blocked")))
+        return findings(case.command, call(case, side, "ready" if case.command.startswith("ready_") else case.command))
     answer = call(case, side, "ready")
     found = findings("requests", answer)
     if NO_APART in case.args:  # the sound ones touch what they slide along when taken apart

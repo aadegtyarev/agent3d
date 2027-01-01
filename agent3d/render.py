@@ -52,28 +52,6 @@ class Style(NamedTuple):
     """None: nothing is shortened"""
 
 
-def quiet(value):
-    """The answer without what passes: a list of records with a passing `result` or `status` is
-    counted in a line, `2 clear (--json lists them)`, the rest stays; `fixed` and `fixed_since`
-    (what the last run found and this one does not) are one key, `fixed since HH:MM`."""
-    if isinstance(value, list):
-        return [quiet(one) for one in value]
-    if not isinstance(value, dict):
-        return value
-    out = {}
-    for key, one in value.items():
-        passing = [row["result" if "result" in row else "status"] for row in one if isinstance(row, dict)
-                   and row.get("result", row.get("status")) in PASSED] if isinstance(one, list) else []
-        if passing:
-            one = [row for row in one if not (isinstance(row, dict) and row.get("result", row.get("status")) in PASSED)]
-            out[f"{key} passing"] = ", ".join(f"{passing.count(word)} {word}" for word in dict.fromkeys(passing)) \
-                + " (--json lists them)"
-        out[key] = quiet(one)
-    if "fixed_since" in out:
-        out[f"fixed since {out.pop('fixed_since')}"] = out.pop("fixed")
-    return out
-
-
 def text(record, width=80, colour=False, limit=LIMIT):
     """The record as lines of at most width, unless one word is longer. Empty
     values are left out. A string is already text; a list of records is a table."""

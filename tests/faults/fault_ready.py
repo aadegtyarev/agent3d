@@ -5,7 +5,8 @@ from agent3d import Pair
 
 from fault_base import Case, box, product
 from fault_ask import clipped_core, cup_held_by, cup_in_case, plate_of, screw_of, wall
-from fault_other import ledge
+from fault_other import ledge, leaning_part, shelf_over_board
+from fault_screws_wires import lamp
 
 
 def held_boxes(second_x):
@@ -24,5 +25,7 @@ CASES = [
     Case("check_of_snaps", "ready_check", clipped_core, "a clip, 0.6 mm", "a clip", ("snaps", "disassemble")),
     Case("blocked_part_nothing_holds", "ready_blocked", cup_held_by, 1, 0, ("held", "blocked")),
     Case("blocked_overlap_not_declared", "ready_blocked", held_boxes, 20, 9, ("overlaps", "blocked")),
+    Case("blocked_knot", "ready_ways_blocked", shelf_over_board, -1.05, 0.5, ("ways", "blocked")),
+    Case("blocked_wire_shorter_than_bought", "ready_ways_blocked", lamp, 30.05, 29.95, ("ways", "blocked")),
     Case("check_of_held", "ready_check", cup_held_by, 1, 0, ("held", "disassemble")),
 ]

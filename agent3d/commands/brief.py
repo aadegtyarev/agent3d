@@ -3,7 +3,35 @@ request that meets it, the most harmful first."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 from agent3d.checks.apart import NOT_SEARCHED
+from agent3d.checks.engine import BLOCKED
 from agent3d.render import scalar
+
+class Line(str):
+    """A line of the text that knows what it says: `keys`, one fingerprint per fault (what a
+    later run finds again), and `kind`, what the design must fix, none for a risk."""
+    keys = ()
+    kind = None
+
+
+def said(text, keys, kind=None):
+    line = Line(text)
+    line.keys, line.kind = tuple(dict.fromkeys(keys)), kind
+    return line
+
+
+def _key(fault):
+    """The fingerprint of a fault: its request and the bodies, never a number."""
+    row = fault[0] if isinstance(fault, list) else fault
+    return f"{row['request']} {' / '.join(sorted(_pair(row)))}"
+
+
+def _kind(rows):
+    """What of a blocked kind the rows say, none for a risk: a knot, a wire, a way or screw that is blocked."""
+    if any("knot" in row["what"] for row in rows):
+        return "knots"
+    blocked = [row for row in rows if row["result"] == BLOCKED]
+    return blocked and ("wires" if blocked[0]["request"].startswith("wire:") else "ways blocked") or None
+
 
 GAPS = 4  # thin gaps are many and do the least harm: the narrowest are named
 SAME_MM3 = 0.02  # of an overlap: one this near, of the same pair, is the same fault
@@ -50,6 +78,11 @@ def _rank(row):
     return 3 if "gap_mm" in what and "overlap_mm3" not in what else 1
 
 
+def _said(text, faults, kind=None):
+    """The line of faults, a list of rows each."""
+    return said(text, map(_key, faults), kind or _kind([one for fault in faults for one in fault]))
+
+
 def _pair(row):
     """The two bodies of a row, the tool of a screw as the screw."""
     return frozenset(body.removeprefix("tool:") for body in row["bodies"]) or row["request"]
@@ -94,7 +127,7 @@ def _line(key, faults):
         way = f", {row['at']}" if row.get("at") else ""
         said = f"{name}{way}: " + "; ".join(
             f"{' / '.join(one['bodies'])} {_cause(one)}" for one, *_ in faults)
-    return start + said + _source(rows, name)
+    return _said(start + said + _source(rows, name), faults)
 
 
 def _held(rows):
@@ -110,12 +143,13 @@ def _held(rows):
         blockers = ", ".join(dict.fromkeys(row["bodies"][1] for row in found))
         paths = "".join(f"; its declared path {path.split(f'; {NOT_SEARCHED}')[0]}"
                         for path in knot.split("; its declared path ")[1:])
-        lines.append(f"{worst['result']} {held}: no straight way out, in the way: "
-                     f"{blockers} {_cause(worst)}{paths}{_source(found, worst['request'])}")
+        lines.append(said(f"{worst['result']} {held}: no straight way out, in the way: "
+                          f"{blockers} {_cause(worst)}{paths}{_source(found, worst['request'])}",
+                          [f"{worst['request']} {held}"], "knots"))
     states = dict.fromkeys(row["request"].removeprefix("apart:") for row in rows
                            if NOT_SEARCHED in row["what"]["knot"])
-    lines += [f"unknown: of what does not leave straight, {NOT_SEARCHED} --state {state}"
-              for state in states]
+    lines += [said(f"unknown: of what does not leave straight, {NOT_SEARCHED} --state {state}",
+                   [f"not searched {state}"]) for state in states]
     return lines
 
 
@@ -132,9 +166,9 @@ def _pairs(faults, one):
 def _touches(faults):
     """One line of the pairs that touch on the way (gap 0 or less). Most touch by design, as a
     drawer on its floor: that is declared `slides`."""
-    count, said = _pairs(faults, lambda row: " / ".join(row["bodies"]))
-    return (f"at_risk {count} pairs touch on the way (meant, as a rail or a floor? declare "
-            f'Pair(a, b, "slides", why)): {said}')
+    count, text = _pairs(faults, lambda row: " / ".join(row["bodies"]))
+    return _said(f"at_risk {count} pairs touch on the way (meant, as a rail or a floor? declare "
+                 f'Pair(a, b, "slides", why)): {text}', faults)
 
 
 def _gaps(faults):
@@ -145,5 +179,5 @@ def _gaps(faults):
                 if "measured_need_mm" in what else "")
         return (f"{' / '.join(row['bodies'])} {scalar(what['gap_mm'])} of "
                 f"{scalar(what.get('required_mm'))}{once}")
-    count, said = _pairs(sorted(faults, key=lambda fault: fault[0]["what"]["gap_mm"]), one)
-    return f"at_risk {count} pairs short of their clearance (gap of required, mm): {said}"
+    count, text = _pairs(sorted(faults, key=lambda fault: fault[0]["what"]["gap_mm"]), one)
+    return _said(f"at_risk {count} pairs short of their clearance (gap of required, mm): {text}", faults)
