@@ -135,11 +135,13 @@ def _taken(scene, state, groups, requested, kept, search, closed=(), *, pairs=No
     if only:
         candidates = knots.reach(order, candidates, pairs.computed, unit, paths, only)
     taken = lambda: knots.solve(order, candidates, pairs.computed, giving(scene), unit, paths, only)
-    steps, stuck, found = taken()
-    pairs.judge_gaps(_free_ways(order, steps, stuck, pairs))
-    # Again: of the ways that are free, one without a short gap is taken first.
-    steps, stuck, found = taken()
-    kept.save()
+    try:
+        steps, stuck, found = taken()
+        pairs.judge_gaps(_free_ways(order, steps, stuck, pairs))
+        # Again: of the ways that are free, one without a short gap is taken first.
+        steps, stuck, found = taken()
+    finally:  # a run that ends in an error keeps what it has found
+        kept.save()
     return order, steps, stuck, found, pairs, paths
 
 

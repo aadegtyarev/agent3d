@@ -5,16 +5,21 @@ A command returns the record of its answer, or (record, exit code).
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import faulthandler
 import json
 import os
 import platform
 import shutil
+import signal
 import sys
 import traceback
+from concurrent.futures.process import BrokenProcessPool
+from contextlib import suppress
 from functools import partial
 from pathlib import Path
 
-from . import render
+from . import forking, render
+from .forking import Stuck
 
 _PACKAGE = str(Path(__file__).parent) + os.sep
 _NOT_OF_PROJECT = (_PACKAGE, sys.prefix, sys.base_prefix, "<frozen")
@@ -29,6 +34,18 @@ DOUBTED = 3
 """a second check did not confirm the answers (agent3d challenge)"""
 
 _STATUS = {NOT_FOUND: "not_found", BAD_REQUEST: "invalid_request"}
+STOPPING = (signal.SIGTERM, signal.SIGHUP)
+"""signals that end a run with an answer (Ctrl-C is SIGINT, a KeyboardInterrupt)"""
+
+
+class Stopped(BaseException):
+    """A signal to stop the run: it answers what it was doing."""
+
+
+def _stop(number, frame, *, main):
+    if os.getpid() != main:  # a forked worker: as by default
+        os._exit(128 + number)
+    raise Stopped(signal.Signals(number).name)
 
 
 class Refusal(Exception):
@@ -91,6 +108,17 @@ def trace(error):
     elif _refused(links[-1].stack):
         return
     print("".join(shown.format()), end="", file=sys.stderr)
+    if not any(own) and _slip(links[-1]):
+        print("no line of the project led here: likely a bug of agent3d, see guide/feedback.md", file=sys.stderr)
+
+
+_OF_THE_MACHINE = (SyntaxError, OSError, MemoryError, TimeoutError, SystemExit, BrokenProcessPool)
+
+
+def _slip(link):
+    """Whether an error arose in agent3d's own code, not from the machine (memory, files, a dead worker)."""
+    return not issubclass(link.exc_type, _OF_THE_MACHINE) and bool(link.stack) \
+        and link.stack[-1].filename.startswith(_PACKAGE)
 
 
 def _refused(stack):
@@ -99,14 +127,44 @@ def _refused(stack):
         and stack[-1].line.startswith("raise ")
 
 
+def _stopped(name, readable):
+    """The answer of a run stopped by a signal, and its exit code 128 + the signal."""
+    from . import forking
+    for number in (*STOPPING, signal.SIGINT):  # a second signal does not break the answer
+        signal.signal(number, signal.SIG_IGN)
+    emit(dict(status="stopped", reason=f"stopped by {name} during: {forking.STAGE or 'the start'}; "
+              "what was done is kept for the next run"), readable=readable, refused=True)
+    return 128 + signal.Signals[name].value
+
+
 def run_command(command, args, *, readable):
     """The exit code of a command. Whatever goes wrong, there is an answer:
-    a failure says so, and stderr says where."""
+    a failure says so, and stderr says where; a run stopped by a signal says what it was doing."""
+    handlers = {number: signal.getsignal(number) for number in (*STOPPING, signal.SIGINT)}
+    for number in STOPPING:
+        signal.signal(number, partial(_stop, main=os.getpid()))
+    with suppress(ValueError, OSError, AttributeError):  # kill -USR1 PID: where a long run is now
+        faulthandler.register(signal.SIGUSR1, file=sys.__stderr__)
+    forking.watch(True)
+    try:
+        return _answered(command, args, readable)
+    finally:
+        forking.watch(False)
+        for number, handler in handlers.items():
+            signal.signal(number, handler)
+
+
+def _answered(command, args, readable):
     try:
         out = command(args)
+    except (KeyboardInterrupt, Stopped) as stop:
+        return _stopped(str(stop) or "SIGINT", readable)
     except Refusal as refusal:
         emit(refusal.record, readable=readable, refused=True)
         return refusal.code
+    except Stuck as error:  # what it could not do, not where in agent3d it waited
+        emit(dict(status="stuck", reason=str(error)), readable=readable, refused=True)
+        return BAD_REQUEST
     except ImportError as error:
         trace(error)
         emit(unloadable(error).record, readable=readable, refused=True)

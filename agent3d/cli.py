@@ -20,6 +20,7 @@ GROUPS = {"Quick, seconds (ask after each edit)": ("quick", "overlaps", "thin", 
           "Look": ("picture", "view", "board"),
           "Other": ("init", "sight", "stack", "rest", "run", "route", "drawings", "parts", "slice", "export", "ps", "rules")}
 EXITS = "Exit codes: 0 answered, 1 no such name in the project, 2 invalid command or project"
+STOPPED = " 130, 143, 129: stopped by Ctrl-C, SIGTERM, SIGHUP; the answer says during what."
 
 # name: (function, what for, the options of its own, an example project, examples)
 COMMANDS = {
@@ -163,7 +164,7 @@ PAGES = {"board": "kicad", "list": "model3d", "view": "picture", "parts": "print
 def _epilog(name):
     _, _, _, example, lines = COMMANDS[name]
     exits = EXITS + {"challenge": ", 3 not confirmed.", "ready": ", 3 something found.",
-                     "run": ", 3 something found, 4 the plugin failed."}.get(name, ".")
+                     "run": ", 3 something found, 4 the plugin failed."}.get(name, ".") + STOPPED
     page = project.PAGES / (PAGES.get(name, name) + ".md")
     return "\n".join([f"examples (in examples/{example} of the repository):",
                       *(f"  agent3d {name} {line}".rstrip() for line in lines),

@@ -12,7 +12,7 @@ from itertools import product
 from math import ceil
 
 from agent3d.boxes import AXES, along, box_gap, nearest_axis, opposite, parse_axis, said, shifted, swept_box, unit
-from agent3d.forking import WORKERS, forked
+from agent3d.forking import WORKERS, Stuck, forked
 from agent3d.operation import Operation, Step
 from .disassemble import _mated, _snap_depth, _passed_from, giving, met
 from .engine import FREE, _judge, _mates, _needs, evaluate, unscrews
@@ -181,8 +181,11 @@ class Paths:
         missing = {key: (group, operation) for group, operation in asked
                    if (key := self._path(group, _moves(operation))) and key not in self.kept}
         if missing:
-            self.kept.asked.update(
-                self._in_children(lambda key: self._rows(*missing[key]), list(missing)))
+            try:
+                self.kept.asked.update(self._in_children(lambda key: self._rows(*missing[key]), list(missing)))
+            except Stuck as stuck:  # what ended is kept
+                self.kept.asked.update(stuck.done)
+                raise
 
     def _in_children(self, function, jobs):
         # In children: a kernel that has worked here may hang those forked later.

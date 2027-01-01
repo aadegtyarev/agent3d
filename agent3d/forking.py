@@ -6,17 +6,21 @@ thread while children are forked.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import faulthandler
 import fcntl
 import json
 import multiprocessing
 import os
 import resource
+import signal
 import sys
 import time
-from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, wait
 from concurrent.futures.process import BrokenProcessPool
 from contextlib import contextmanager
 from pathlib import Path
+
+from pebble import ProcessExpired, ProcessPool
 
 WORKERS = min(8, os.cpu_count() or 1)
 RESERVE = 0.1
@@ -30,6 +34,13 @@ MEMINFO = "/proc/meminfo"
 _FUNCTION = None
 _SAID = set()
 QUIET_S = 20
+# One item of a run (a pair, a path, a body): past it the geometry kernel is taken to spin on
+# something it cannot do, and its worker is killed; nothing of agent3d waits without an end.
+ITEM_S = 600
+# The process itself with no line for so long is stuck where no child could be killed for it:
+# it prints where it stood and ends (exit 1).
+WATCH_S = 3 * ITEM_S
+_WATCHING = False
 """a stage says where it is after this long without a line"""
 ESTIMATE_AFTER_S = 10
 """a line says how long is left only after this long"""
@@ -40,11 +51,16 @@ WAITED = 0.0
 """seconds this run has waited for the lock"""
 _NOTE = None
 """the holder note of this run while it holds the heavy lock"""
+STAGE = ""
+"""what the run does now: the last stage or progress said"""
 
 
 def say(stage, detail=""):
     """One line on stderr, once per stage of a run: what is being done."""
-    global _last
+    global _last, STAGE
+    STAGE = stage
+    _note(progress=stage)
+    _alive()
     if stage not in _SAID:
         _SAID.add(stage)
         _last = time.monotonic()
@@ -65,8 +81,10 @@ def progress(done, total, what, workers, started):
     """One line on stderr that a person watching a long run sees change; where
     nobody watches, that the stage has begun (with its workers) and then a line every QUIET_S.
     Past ESTIMATE_AFTER_S with something done a line says how long is left."""
-    global _last
+    global _last, STAGE
     left = _left(done, total, started)
+    STAGE = f"{what}: {done} of {total}"
+    _alive()
     _note(progress=f"{what}: {done} of {total}{left}")
     if not sys.stderr.isatty():
         if total > 1:
@@ -80,37 +98,64 @@ def progress(done, total, what, workers, started):
 
 
 def forked(function, names, *, workers=WORKERS, timeout=None, what="computing"):
-    """{name: function(name)}, computed in forked children. A run past the
-    timeout kills them; a child that dies is reported as BrokenProcessPool."""
+    """{name: function(name)}, computed in forked children. A run past the timeout kills them;
+    an item past ITEM_S kills its child and ends in Stuck, a child that dies in BrokenProcessPool;
+    both after the rest has ended, holding it in `done`."""
     global _FUNCTION
     _FUNCTION = function
     try:
         workers = max(1, min(workers, len(names)))
         with _single_threaded_cad(), _alone_if_heavy(workers):
             workers = _by_memory(workers)
-            pool = ProcessPoolExecutor(workers,
-                                       mp_context=multiprocessing.get_context("fork"),
-                                       initializer=_one_thread if workers > 1 else None)
+            pool = ProcessPool(workers, context=multiprocessing.get_context("fork"),
+                               initializer=_worker, initargs=(workers > 1,))
             try:
-                runs = {pool.submit(_call, name): name for name in names}
-                started, done = time.monotonic(), {}
-                show = lambda: progress(len(done), len(runs), what, workers, started)
+                item_s = min(ITEM_S, timeout or ITEM_S)
+                runs = {pool.schedule(_call, (name,), timeout=item_s): name for name in names}
+                started, done, stuck, died = time.monotonic(), {}, [], []
+                show = lambda: progress(len(done) + len(stuck) + len(died), len(runs), what, workers, started)
                 show()
                 for run in _as_they_end(runs, timeout, show):
-                    done[runs[run]] = run.result()
+                    try:
+                        done[runs[run]] = run.result()
+                    except TimeoutError as error:
+                        if error.args[:1] != ("Task timeout",):  # the function's own
+                            raise
+                        stuck.append(runs[run])
+                    except ProcessExpired:
+                        died.append(runs[run])
                     show()
+                if stuck:
+                    raise Stuck(what, stuck, item_s, done)
+                if died:
+                    error = BrokenProcessPool(f"a worker died on {_named(died)}: out of memory or killed")
+                    error.done = done
+                    raise error
                 return {name: done[name] for name in names}
-            except BrokenProcessPool as error:
-                error.done = done  # what ended before a child died
-                raise
-            except TimeoutError:
-                for child in multiprocessing.active_children():
-                    child.kill()
+            except TimeoutError as error:
+                if isinstance(error, Stuck) or error.args:
+                    raise
                 raise TimeoutError(f"the run did not finish in {timeout} s") from None
             finally:
-                pool.shutdown(cancel_futures=True)
+                pool.stop()  # kills what still runs: a stop, Ctrl-C or the run's timeout
+                pool.join()
     finally:
         _FUNCTION = None
+
+
+class Stuck(TimeoutError):
+    """Items that did not end in their time; `done` holds the answers of the rest."""
+
+    def __init__(self, what, items, seconds, done):
+        super().__init__(f"{what}: {_named(items)} did not finish in {seconds:g} s: the geometry kernel spins "
+                         "on something it cannot do, most often a face thinner than 0.05 mm left where a cut "
+                         "met an old edge; `agent3d quick` names such faces. The rest is answered and kept")
+        self.items, self.done = items, done
+
+
+def _named(items, most=5):
+    names = ["/".join(map(str, item)) if isinstance(item, tuple) else str(item) for item in items]
+    return ", ".join(names[:most]) + (f" and {len(names) - most} more" if len(names) > most else "")
 
 
 def _memory():
@@ -157,8 +202,11 @@ def _note(**fields):
 def _write(note, row):
     """The note as a whole or not at all: `agent3d ps` may read it at any time."""
     new = note.with_suffix(f".{os.getpid()}")
-    new.write_text(json.dumps(row))
-    new.replace(note)
+    try:
+        new.write_text(json.dumps(row))
+        new.replace(note)
+    finally:
+        new.unlink(missing_ok=True)
 
 
 def _started(pid):
@@ -192,15 +240,29 @@ def _alone_if_heavy(workers):
             waiting = time.monotonic()
             fcntl.lockf(lock, fcntl.LOCK_EX)
             WAITED += time.monotonic() - waiting
+        _say_dead(note)
         _write(note, dict(pid=os.getpid(), started=_started(os.getpid()),
                           command=" ".join([Path(sys.argv[0]).name, *sys.argv[1:]])[:300],
                           cwd=os.getcwd(), since=time.time(), progress=""))
         _NOTE = note
         try:
             yield
-        finally:
-            _NOTE = None
+        finally:  # the note first: a run that answered leaves none
             note.unlink(missing_ok=True)
+            _NOTE = None
+
+
+def _say_dead(note):
+    """A note left behind when the lock is free: its run was killed without a word (out of memory,
+    SIGKILL, the machine went down). Say so, once."""
+    try:
+        row = json.loads(note.read_text())
+        told = (f": `{row['command'][:120]}` (pid {row['pid']}, since "
+                f"{time.strftime('%d.%m %H:%M', time.localtime(row['since']))}) was killed during: "
+                f"{row.get('progress') or 'the start'}; out of memory, SIGKILL or the machine went down")
+    except (OSError, ValueError, TypeError, KeyError):  # none, or not a note of ours
+        return
+    say("the last heavy run did not end", told)
 
 
 def _read(note):
@@ -277,6 +339,32 @@ def _one_thread():
     ball = Manifold.sphere(1.0, 100)
     (ball - ball.translate((0.5, 0.0, 0.0))).volume()
     os.sched_setaffinity(0, cores)
+
+
+def watch(on):
+    """While a command runs, a process silent for WATCH_S ends with where it stood."""
+    global _WATCHING
+    _WATCHING = on and sys.__stderr__ is not None
+    if _WATCHING:
+        _alive()
+    else:
+        faulthandler.cancel_dump_traceback_later()
+
+
+def _alive():
+    if _WATCHING:
+        faulthandler.dump_traceback_later(WATCH_S, exit=True, file=sys.__stderr__)
+
+
+def _worker(shared):
+    """A child dies on SIGTERM even inside the kernel, where no handler of Python runs;
+    its time is watched by the parent (the watch thread did not come with the fork: no cancel)."""
+    global _WATCHING
+    _WATCHING = False
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, signal.SIG_DFL)
+    if shared:
+        _one_thread()
 
 
 def _call(name):

@@ -15,7 +15,9 @@ from itertools import combinations
 
 from agent3d.cachedir import shared
 from agent3d.boxes import AXES, along, box_gap, opposite, swept_box
-from agent3d.forking import forked
+from concurrent.futures.process import BrokenProcessPool
+
+from agent3d.forking import Stuck, forked
 from agent3d.operation import Step
 from agent3d.part_key import checks_hash
 from agent3d.scene import TOUCH
@@ -154,12 +156,18 @@ class Pairs:
                 jobs.setdefault((one, other), {})[kind, axis] = key, places
         if not jobs:
             return
-        done = forked(lambda pair: [self._meet(kind, *pair, axis) for kind, axis in jobs[pair]],
-                      list(jobs), what="pairs judged", **self.running)
-        for pair, found in done.items():
-            for (key, places), met in zip(jobs[pair].values(), found):
-                self._put(key, places, met)
-        self.kept.save()  # a run that is cut short keeps what it has
+        done = {}
+        try:
+            done = forked(lambda pair: [self._meet(kind, *pair, axis) for kind, axis in jobs[pair]],
+                          list(jobs), what="pairs judged", **self.running)
+        except (Stuck, BrokenProcessPool) as error:
+            done = getattr(error, "done", {})
+            raise
+        finally:  # a run that is cut short keeps what it has
+            for pair, found in done.items():
+                for (key, places), met in zip(jobs[pair].values(), found):
+                    self._put(key, places, met)
+            self.kept.save()
 
     def _put(self, key, places, met):
         """met is of the first place; the second is the same seen the other way round."""

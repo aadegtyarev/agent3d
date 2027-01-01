@@ -9,11 +9,13 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
+from functools import partial
+from io import StringIO
 from types import SimpleNamespace
 from unittest.mock import mock_open, patch
 
-from agent3d import forking
+from agent3d import answer, forking
 
 GB = 2**20  # kB
 
@@ -74,7 +76,7 @@ class Estimate(unittest.TestCase):
 
 RUN = """
 import sys, time
-from agent3d import forking
+from agent3d import answer, forking
 forking.MEMINFO = sys.argv[1]
 def work(name):
     time.sleep(float(sys.argv[2]))
@@ -149,6 +151,126 @@ class OneHeavyRun(unittest.TestCase):
         self.assertEqual(forking._holder(note), f": another agent3d run (pid {os.getpid()}, `agent3d ready`, since {since})")
         note.write_text(json.dumps(dict(pid=os.getpid(), started=1, command="agent3d ready", since=0)))  # the PID, reused
         self.assertEqual(forking._holder(note), ": another agent3d run")
+
+    def test_a_run_killed_without_a_word_is_named_by_the_next_heavy_run(self):
+        folder = Path(self.folder.name, "agent3d")
+        folder.mkdir()
+        (folder / "heavy.holder").write_text(json.dumps(dict(
+            pid=999999999, command="agent3d ready --model dock", since=0, progress="plugin snapfit")))
+        _, err = self.start(1000, 0).communicate(timeout=120)
+        self.assertIn("the last heavy run did not end: `agent3d ready --model dock`", err)
+        self.assertIn("killed during: plugin snapfit", err)
+
+
+class Stopped(unittest.TestCase):
+    def test_a_run_stopped_by_a_signal_says_what_it_was_doing(self):
+        run = subprocess.Popen([sys.executable, "-c", STOPPED], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True)
+        run.stderr.readline()  # the stage is said: the handler is in place
+        run.send_signal(signal.SIGTERM)
+        out, err = run.communicate(timeout=60)
+        self.assertEqual(run.returncode, 128 + signal.SIGTERM)
+        self.assertIn("stopped by SIGTERM during: judging pairs", err)
+
+
+class StoppedWithWorkers(unittest.TestCase):
+    def test_a_stop_does_not_wait_for_the_running_tasks_of_the_workers(self):
+        run = subprocess.Popen([sys.executable, "-c", WORKING], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        run.stderr.readline()  # the progress line: the workers run
+        started = time.monotonic()
+        run.send_signal(signal.SIGTERM)
+        out, err = run.communicate(timeout=60)
+        self.assertEqual(run.returncode, 128 + signal.SIGTERM)
+        self.assertLess(time.monotonic() - started, 20)  # the tasks take 60 s
+
+
+WORKING = """
+import time
+from agent3d import answer, forking
+forking.LOCK = False
+command = lambda args: forking.forked(lambda name: time.sleep(60), ["a", "b"], workers=2)
+raise SystemExit(answer.run_command(command, None, readable=True))
+"""
+
+
+class NeverHangs(unittest.TestCase):
+    def test_an_item_past_its_time_is_killed_and_named_and_the_rest_is_answered(self):
+        run = subprocess.run([sys.executable, "-c", SPINNING], capture_output=True, text=True, timeout=120)
+        said = run.stdout + run.stderr  # a refusal goes where the command's errors go
+        self.assertEqual(run.returncode, 2, said)
+        self.assertIn("status: stuck", said)
+        self.assertIn("spins: b did not finish in 2 s", said)
+        self.assertIn("done ['a', 'c']", said)
+
+    def test_a_process_silent_past_its_watch_prints_where_it_stood_and_ends(self):
+        run = subprocess.run([sys.executable, "-c", SILENT], capture_output=True, text=True, timeout=120)
+        self.assertEqual(run.returncode, 1)
+        self.assertIn("Timeout", run.stderr)
+        self.assertIn("silent", run.stderr)  # the function it stood in
+
+
+SPINNING = """
+import signal, sys
+from agent3d import answer, forking
+forking.LOCK, forking.ITEM_S = False, 2
+
+def spin(name):
+    signal.signal(signal.SIGTERM, lambda *_: None)  # as deaf as the kernel in a loop of its own
+    while name == "b":
+        pass
+    return name
+
+def command(args):
+    try:
+        return forking.forked(spin, ["a", "b", "c"], workers=3, what="spins")
+    except forking.Stuck as stuck:
+        print("done", sorted(stuck.done), file=sys.stderr)
+        raise
+raise SystemExit(answer.run_command(command, None, readable=True))
+"""
+
+SILENT = """
+import time
+from agent3d import answer, forking
+forking.WATCH_S = 2
+
+def silent(args):
+    time.sleep(60)
+raise SystemExit(answer.run_command(silent, None, readable=True))
+"""
+
+
+class Report(unittest.TestCase):
+    def test_a_running_command_says_where_it_is_on_sigusr1(self):
+        run = subprocess.run([sys.executable, "-c", WHERE], capture_output=True, text=True, timeout=60)
+        self.assertEqual(run.returncode, 0)
+        self.assertIn("most recent call first", run.stderr)
+
+    def test_a_failure_with_no_line_of_the_project_is_named_a_bug_of_the_tool(self):
+        def project(args):
+            raise ValueError("a mistake of the project")
+        slip = partial(forking.progress, None, None, None, None)  # fails inside agent3d itself
+        for command, said in ((slip, True), (json.loads, False), (project, False), (partial(Path("/nonexistent/x").read_text), False)):
+            with self.subTest(getattr(command, '__name__', repr(command))), redirect_stdout(StringIO()), redirect_stderr(StringIO()) as err:
+                self.assertEqual(answer.run_command(command, None, readable=True), 2)
+                self.assertEqual("likely a bug of agent3d" in err.getvalue(), said)
+
+
+WHERE = """
+import os, signal
+from agent3d import answer
+raise SystemExit(answer.run_command(lambda args: os.kill(os.getpid(), signal.SIGUSR1) or {}, None, readable=True))
+"""
+
+
+STOPPED = """
+import time
+from agent3d import answer, forking
+def command(args):
+    forking.say("judging pairs")
+    time.sleep(60)
+raise SystemExit(answer.run_command(command, None, readable=True))
+"""
 
 
 if __name__ == "__main__":

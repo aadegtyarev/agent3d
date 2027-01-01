@@ -13,7 +13,7 @@ agent3d is a command-line tool that measures the solids of a product described i
 5. Pictures come from `uv run agent3d picture`, never from browser screenshots.
 6. Report `blocked` findings first; only the owner's written acceptance closes a finding.
 7. Only the session that leads the work updates agent3d, before the first edit of a series.
-8. Something missing or wrong in agent3d: an issue at https://github.com/aadegtyarev/agent3d/issues, not a silent workaround.
+8. Something wrong, missing or too slow in agent3d: investigate and report it, an issue or a pull request (guide/feedback.md), never a silent workaround.
 
 ## Reference
 - Not installed: `uv add --dev "agent3d @ git+https://github.com/aadegtyarev/agent3d"`; `uv run agent3d init` writes `model3d.py` from STEP files (do not redraw a STEP shape in code). Update: `uv lock --upgrade-package agent3d && uv sync`, then read the sections of `guide/updates.md` above the old version; finish a series begun earlier first.
