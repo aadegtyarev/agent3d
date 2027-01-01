@@ -116,7 +116,7 @@ def _text(record):
     removed = f"; removed: {', '.join(record['removed'])}" if record["removed"] else ""
     count = len(record["findings"])
     nothing = "nothing changed: nothing was run" * (not record["removed"]) or "nothing was run"
-    lines = [f"quick: {count or 'nothing'} found{' in what ran' * (not count)}, {changed}{removed}",
+    lines = [f"quick: {count or 'nothing'} found{' in what ran' * bool(record['ran'] and not count)}, {changed}{removed}",
              *map(_line, record["findings"]),
              *([f"not checked: {', '.join(record['not_checked'])}"] if record["not_checked"] else []),
              f"ran: {', '.join(record['ran'])}" if record["ran"] else nothing,
