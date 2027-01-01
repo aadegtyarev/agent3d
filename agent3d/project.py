@@ -22,7 +22,7 @@ from .answer import BAD_REQUEST, NOT_FOUND, Refusal
 from .boxes import AXES, along, is_number, unit, validate_box
 from .forking import say
 from .operation import is_axis, is_point
-from .scene import Drop, KINDS, MADE, PAIRS, PROCESSES, Soft
+from .scene import ACCEPTED, Drop, KINDS, MADE, PAIRS, PROCESSES, Soft
 
 FILE = "model3d.py"
 _FORMER = "checks.py"
@@ -322,6 +322,20 @@ def declared(requests):
                  and all(step.mode == "sweep" and not step.angle_deg for step in path.steps))
 
 
+def _check_accepted(name, accepted):
+    """Refuse an acceptance of a finding that no body alone gives (the nearest kind is named), or
+    one without a number and a why."""
+    for kind, got in (accepted or {}).items():
+        if kind not in ACCEPTED:
+            near = get_close_matches(str(kind), ACCEPTED, 1)
+            raise ValueError(f"accepted of {name!r}: {kind!r} is no finding of one body"
+                             + (f", did you mean {near[0]!r}?" if near else "") + f" kinds: {list(ACCEPTED)}")
+        if not (isinstance(got, (tuple, list)) and len(got) == 2 and is_number(got[0])
+                and isinstance(got[1], str) and got[1].strip()):
+            raise ValueError(f"accepted of {name!r}: {kind!r} is (the worst measure accepted, why), "
+                             f"why not empty: {got!r}")
+
+
 def _check_scene(scene, states):
     """Refuse what would be silently taken for something else."""
     ids = set()
@@ -338,6 +352,7 @@ def _check_scene(scene, states):
                 value = getattr(part.body, key)
                 if value is not None and not re.fullmatch("#[0-9a-fA-F]{6}", value):
                     raise ValueError(f"the {key} of {part.id!r} is not \"#rrggbb\": {value!r}")
+            _check_accepted(part.id, part.body.accepted)
         if part.shape is not None:
             _contained(part)
     for joint in scene.joints:

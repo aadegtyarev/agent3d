@@ -151,7 +151,8 @@ def _follow(kept, args, part, out):
     `since` (the date of the first run that found the oldest of them) and `runs`; a fingerprint that
     the last run of this command and part had and this one has not is `fixed`, with the time of that
     run, but only when its source and state ran (`ran`: not refused, not left out). Being there before
-    is no acceptance: a finding stays until it is gone."""
+    is no acceptance: a finding stays until it is gone, or until the model accepts it in writing
+    (`accepted`: closed, not fixed)."""
     key = f"{args.command} {part}".strip()
     ran = out.pop("ran", None)
     rows = out["findings"] if args.command == "ready" else list(_problems(out))
@@ -169,7 +170,8 @@ def _follow(kept, args, part, out):
         if mine := [new[fp] for fp in row.get("keys", ())]:
             row.update(since=min(one[0] for one in mine), runs=max(one[1] for one in mine))
     checked = lambda fp: ran is None or f"{fp.split('|')[0]}|{fp.rsplit('|', 1)[-1]}" in ran
-    if gone := [fp for fp in before if fp not in new and checked(fp)]:
+    taken = {fp for row in out.get("accepted", ()) for fp in row.get("keys", ())}
+    if gone := [fp for fp in before if fp not in new and fp not in taken and checked(fp)]:
         day = "%H:%M" if time.strftime("%Y%m%d") == time.strftime("%Y%m%d", time.localtime(at)) else "%d.%m %H:%M"
         out["fixed"] = dict(since=time.strftime(day, time.localtime(at)), findings=[_said(fp) for fp in gone])
     unseen = {fp: one for fp, one in before.items() if fp not in new and not checked(fp)}  # not looked at: still open

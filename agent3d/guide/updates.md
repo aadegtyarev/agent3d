@@ -4,6 +4,10 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
+## Unreleased
+
+- A finding of one body (`thin`, and the `printing` kinds with a number) is accepted on its `Body`: `Body(..., accepted={"thin": (0.55, "a hook, computed")})` ([how](declare.md#how-two-bodies-part-anyway)): no worse than that stays counted under `accepted`, a worse one is shown again with `(accepted 0.55)`.
+
 ## 0.3.1 (01.01.2027)
 
 - `quick` keeps its answers of the ways and wires (`.cache/ready.MODEL.quick.json`) and asks what bodies meet through the kept store: the next `quick` computes only what the new edit touched, not everything changed since `ready` again. After an update of agent3d its summary says so.

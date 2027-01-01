@@ -40,7 +40,7 @@ A project with several states is run in each, one with [`MODELS`](model3d.md#sev
 | `not_held` | rows `bodies`, `leaves` |
 | `snapped` | rows `bodies`, `why`, `depth_mm`, `request`: the snaps taken by hand, the deepest of each pair |
 | `declared_bases` | the `base_mm` claims of the model, nothing proves them |
-| `accepted` | rows `bodies`, `accepted_mm`, `why`: the gaps an `accepted` Pair took in this run (only a count in the text) |
+| `accepted` | rows `bodies`, `accepted_mm`, `why`: the gaps an `accepted` Pair took in this run; rows `body`, `kind`, `measure`, `accepted`, `why`: the findings of one body that its [`Body(accepted=...)`](declare.md#how-two-bodies-part-anyway) took (only a count in the text) |
 | `waiting` | rows `request`, `bodies`, `gap_mm`, `required_mm`, `measured_need_mm`: gaps short only for a guessed size |
 | `measure_first` | [the bodies to measure](#what-to-measure-first), the most useful first |
 | `no_source`, `never_installed` | names of bodies |

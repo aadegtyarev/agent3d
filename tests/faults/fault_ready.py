@@ -1,9 +1,11 @@
 """The line of `ready` ends with the command that checks its fix: the sound twin has no line, the
 broken one the line and the name of the command (R-ASK-018), as the cases of fault_ask and
 fault_other have them."""
-from agent3d import Pair, Step
+from dataclasses import replace
 
-from fault_base import Case, box, move, product
+from agent3d import Pair, Step, cad
+
+from fault_base import PRINTED, Case, box, move, product, solid
 from fault_ask import clipped_core, cup_held_by, cup_in_case, plate_of, screw_of, wall
 from fault_other import ledge, leaning_part, shelf_over_board
 from fault_screws_wires import lamp
@@ -13,6 +15,12 @@ def held_boxes(second_x):
     """Two boxes, a latch between them, b from x = second_x: they overlap from 10 - second_x."""
     return product([box("a", 0, 10, 0, 10, 0, 10), box("b", second_x, second_x + 10, 0, 10, 0, 10)],
                    pairs=(Pair("b", "a", "held", "a latch"),))
+
+
+def hook(thickness):
+    """A wall of this thickness; its Body accepts a wall of 0.55 mm, as the owner decided."""
+    return product([solid("hook", cad.box(0, 30, 0, 30, 0, thickness),
+                          replace(PRINTED, accepted={"thin": (0.55, "a hook, computed")}))])
 
 
 def pressed(said):
@@ -30,6 +38,7 @@ def way_out(direction):
 CASES = [
     Case("check_of_overlap", "ready_check", held_boxes, 20, 9, ("overlaps", "overlaps")),
     Case("check_of_thin", "ready_check", wall, 1.0, 0.5, ("thin", "thin")),
+    Case("accepted_wall_of_one_body", "ready_check", hook, 0.55, 0.45, ("thin", "thin")),
     Case("check_of_screw", "ready_check", screw_of, 8, 11, ("screws", "screws")),
     Case("check_of_printing", "ready_check", ledge, 2.3, 2.7, ("printing", "printing")),
     Case("check_of_plugin", "ready_check", plate_of, 12, 8, ("plate_width", "run")),

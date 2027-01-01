@@ -57,6 +57,12 @@ class PrintSettings:
                              f"{self.pattern!r}")
 
 
+ACCEPTED = {"thin": -1, "lost_wall": -1, "narrow_gap": -1, "small_base": -1,
+            "bridge": 1, "overhang": 1, "in_air": 1, "too_big": 1}
+"""the findings of one body that its Body may accept -> the side of the worse measure: -1 below
+what was accepted (mm; mm2 for small_base), 1 above it"""
+
+
 @dataclass(frozen=True)
 class Body:
     """What is known about how a body is made.
@@ -104,6 +110,10 @@ class Body:
     """the project's own numbers for this body, in the shape of the reference"""
     mass_g: float = None
     """the mass of the body, when weighed or given by a datasheet"""
+    accepted: dict = None
+    """finding of this body alone (a key of ACCEPTED) -> (the worst measure accepted, why), written
+    by the owner: {"thin": (0.55, "a hook, computed")}; the finding stays accepted while it is no
+    worse than that, a worse one is shown again with the value named"""
     fill: float = None
     """without mass_g: the share of the solid that is material, 0 to 1"""
     print_settings: PrintSettings = field(default=None, repr=False, compare=False)
