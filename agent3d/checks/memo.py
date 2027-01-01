@@ -1,8 +1,7 @@
 """The answers of the pure functions of probe.py, kept between runs in a file.
 
 While a store is open (runner.py: a `ready`, never a `challenge`) a function
-under `@kept` asks the file first. Its key is the tool with the installed
-packages, the version of the shape and the bounds of every body, and every other
+under `@kept` asks the file first. Its key is the code the checks run (part_key.checks_hash), the version of the shape and the bounds of every body, and every other
 argument. An error is not kept. A store that cannot be read or written means:
 compute.
 """
@@ -17,7 +16,7 @@ import time
 from contextlib import contextmanager
 from hashlib import sha256
 
-from agent3d.part_key import installed_hash
+from agent3d.part_key import checks_hash
 from agent3d.scene import Instance
 
 UNUSED_DAYS = 30
@@ -36,7 +35,7 @@ def store(file):
     global _FILE, _TOOL
     before = _FILE, _TOOL
     _close()
-    _FILE, _TOOL = file, file and installed_hash()
+    _FILE, _TOOL = file, file and checks_hash()
     try:
         _prune()
         yield

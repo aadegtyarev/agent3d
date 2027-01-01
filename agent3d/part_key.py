@@ -12,6 +12,12 @@ its own namespace (functions by their code, plain values) and its bases; an
 object of it by pickle's usual reduce. What a dataclass or a NamedTuple makes
 for itself is code like any other.
 
+The installed packages are in the key. This tool counts as one of them (its functions
+are not followed: they read files and globals that change from run to run), but in
+place of its version the key holds the sources of agent3d.build and of the modules of
+the tool that the part reaches (a module, a function or a class of it), with what these
+import in the tool: an update of a command, the screen or the guide keeps the parts.
+
 A part has no key, and is built every time, when it uses what cannot be
 followed: getattr() or eval(), a file, the environment, time or chance, a
 class or an object whose content is one of these or cannot be pickled.
@@ -22,6 +28,7 @@ while another one is built.
 """
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import ast
 import builtins
 import dis
 import functools
@@ -59,7 +66,7 @@ def part_key(function):
 
     Unfollowable, with the reason, when that cannot be said.
     """
-    digest = hashlib.sha256(repr((sys.version_info[:2], installed())).encode())
+    digest = hashlib.sha256(repr((sys.version_info[:2], packages())).encode())
     reached, names, seen, walked = [], {"__getattr__"}, set(), 0
     try:
         digest.update(_content(function, reached))
@@ -77,6 +84,9 @@ def part_key(function):
                 if (name, place) not in seen:
                     seen.add((name, place))
                     digest.update(name.encode() + _content(space[name], reached))
+        digest.update(_code_hash(("agent3d.build", *sorted(one.__name__ for one in reached
+                                                           if isinstance(one, types.ModuleType)
+                                                           and _is_tool(getattr(one, "__file__", None))))).encode())
     except Unfollowable:
         raise
     except Exception as error:  # what cannot be read cannot be followed either
@@ -172,6 +182,7 @@ class _Content(pickle.Pickler):
         if isinstance(thing, types.FunctionType):
             if _library(thing.__code__.co_filename):
                 # A decorator of a library holds the function it decorates.
+                self._tool(thing)
                 return tuple, ([thing.__code__.co_qualname, _own(thing)],)
             return str, (f"function {self._number(thing)}",)
         if isinstance(thing, (staticmethod, classmethod)):  # in a namespace of a class
@@ -193,11 +204,17 @@ class _Content(pickle.Pickler):
             package = thing.__module__.partition(".")[0]
             if not _library_module(sys.modules.get(thing.__module__) or sys.modules[package]):
                 return str, (f"class {self._number(thing)}",)
+            self._tool(thing)
             return str, (f"{thing.__module__}.{thing.__qualname__}",)
         if type(thing).__name__ == "nb_func" and _library_module(sys.modules[thing.__module__]):
             # A function of the CAD kernel, which cannot be pickled.
             return str, (f"{thing.__module__}.{thing.__name__}",)
         return NotImplemented
+
+    def _tool(self, thing):
+        """What the tool's own code is asked for is a module reached: its sources are in the key."""
+        if _is_tool(getattr(sys.modules.get(thing.__module__), "__file__", None)):
+            self._number(sys.modules[thing.__module__])
 
     def _number(self, thing):
         """The place of a function or a module among those reached."""
@@ -209,16 +226,68 @@ class _Content(pickle.Pickler):
 
 
 @functools.cache
+def packages():
+    """The installed packages but this tool: a change of one may change any answer."""
+    return sorted((d.metadata["Name"] or "", d.version, d.read_text("direct_url.json") or "")
+                  for d in metadata.distributions() if d.metadata["Name"] != "agent3d")
+
+
 def installed():
     """The installed packages and this tool: a change of one may change any part."""
-    packages = sorted((d.metadata["Name"] or "", d.version,
-                       d.read_text("direct_url.json") or "")
-                      for d in metadata.distributions())
-    return packages, tool_hash()
+    return packages(), tool_hash()
 
 
 def installed_hash():
     return hashlib.sha256(repr(installed()).encode()).hexdigest()
+
+
+def checks_hash():
+    """What the answers of the checks depend on: the installed packages and the sources of
+    what agent3d.checks imports, however deep. A change of a command, the screen, the guide
+    or the skill is not in it."""
+    code = _code_hash(("agent3d.checks", *(f"agent3d.checks.{file.stem}"
+                                           for file in sorted((_TOOL / "checks").glob("*.py")))))
+    return hashlib.sha256(repr((packages(), code)).encode()).hexdigest()
+
+
+@functools.cache
+def _code_hash(roots):
+    """The hash of the sources of the modules of the tool, and of what they import in it, that
+    the roots name, and of the data they read."""
+    digest = hashlib.sha256((_TOOL / "materials.json").read_bytes())
+    todo, done = list(roots), {}
+    while todo:
+        name = todo.pop()
+        if name not in done:
+            done[name], found = _module(name)
+            todo += found
+    digest.update(repr(sorted(done.items())).encode())
+    return digest.hexdigest()
+
+
+@functools.cache
+def _module(name):
+    """(the hash of the source of a module of the tool, the modules of the tool it imports,
+    with its package); the imports anywhere in it, a lazy one too."""
+    file = _TOOL.parent.joinpath(*name.split("."))
+    file = file.with_suffix(".py") if file.with_suffix(".py").is_file() else file / "__init__.py"
+    if not file.is_file():
+        return None, ()
+    here = name if file.name == "__init__.py" else name.rpartition(".")[0]
+    found = {name.rpartition(".")[0]} - {""}
+    for node in ast.walk(ast.parse(file.read_bytes())):
+        if isinstance(node, ast.Import):
+            found |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            base = ".".join(here.split(".")[:len(here.split(".")) - node.level + 1]
+                            + ([node.module] if node.module else [])) if node.level else node.module
+            found |= {base, *(f"{base}.{alias.name}" for alias in node.names)}
+    return hashlib.sha256(file.read_bytes()).hexdigest(), tuple(sorted(
+        one for one in found if one.partition(".")[0] == "agent3d"))
+
+
+def _is_tool(filename):
+    return bool(filename) and Path(filename).resolve().is_relative_to(_TOOL)
 
 
 @functools.cache

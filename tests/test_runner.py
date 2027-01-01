@@ -2,6 +2,8 @@
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import os
+import shutil
+import tempfile
 import time
 import unittest
 from concurrent.futures.process import BrokenProcessPool
@@ -9,8 +11,8 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from agent3d import Instance, Operation, Scene, State, Step
-from agent3d.checks import engine
+from agent3d import Instance, Operation, Scene, Screw, State, Step
+from agent3d.checks import engine, runner
 
 from agent3d.project import open_project
 
@@ -169,6 +171,69 @@ class SecondProject(unittest.TestCase):
                           witness["offset_mm"], witness["overlap_mm3"], witness["step"],
                           witness["axis"], witness["path_mm"]),
                          ("tab", "stop", "box_peak", 4.0, 4.0, 1, "+X", 4.0))
+
+
+class Reuse(unittest.TestCase):
+    """`last`: the answers that no change touches are taken from the last report, and
+    the report is the one of a full run."""
+
+    def setUp(self):
+        self.scene, self.states, self.requests = cassette.load()
+        self.last = Path(tempfile.mkdtemp()) / "last.json"
+        self.addCleanup(shutil.rmtree, self.last.parent, ignore_errors=True)
+
+    def run_(self, scene, last=True):
+        with mock.patch.object(runner, "run_requests", wraps=runner.run_requests) as asked:
+            report = run("cassette", scene, self.states, self.requests, workers=1,
+                         last=self.last if last else self.last.with_name("other.json"))
+        return report, set(asked.call_args.args[2]) if asked.called else set()
+
+    def test_nothing_changed_runs_no_request(self):
+        first, _ = self.run_(self.scene)
+        again, asked = self.run_(self.scene)
+        self.assertEqual(asked, set())
+        self.assertEqual(again, first)
+
+    def test_a_changed_body_runs_what_it_touches_and_the_report_is_the_full_one(self):
+        first, _ = self.run_(self.scene)
+        body = next(part for part in self.scene.instances if part.id == "stop")
+        moved = replace(self.scene, instances=tuple(
+            replace(part, bounds=(*part.bounds[:5], part.bounds[5] + 1)) if part is body else part
+            for part in self.scene.instances))
+        reused, asked = self.run_(moved)
+        full, everything = self.run_(moved, last=False)
+        self.assertEqual(asked, {"drawer+X_stop", "drawer_any_side"})  # the states that install it
+        self.assertEqual(everything, set(self.requests))
+        self.assertEqual(reused, full)
+        self.assertNotEqual(reused["geometry"], first["geometry"])
+
+    def test_another_tool_runs_everything(self):
+        self.run_(self.scene)
+        with mock.patch.object(runner, "checks_hash", return_value="other"):
+            _, asked = self.run_(self.scene)
+        self.assertEqual(asked, set(self.requests))
+
+    def test_a_change_that_is_no_body_asks_every_request_again(self):
+        self.run_(self.scene)
+        screw = Screw("s1", 3, 10, (6, 3), (0, 0, 8), "-Z", {}, "body", (6, 40), "empty")
+        self.run_(replace(self.scene, screws=(screw,)))
+        _, asked = self.run_(replace(self.scene, screws=(replace(screw, through={"tab": 3}),)))
+        self.assertEqual(asked, set(self.requests))
+
+    def test_a_changed_request_or_state_runs_only_its_own(self):
+        self.run_(self.scene)
+        self.requests = dict(self.requests, **{"drawer+X": dict(self.requests["drawer+X"], limit_mm3=1.0)})
+        _, asked = self.run_(self.scene)
+        self.assertEqual(asked, {"drawer+X"})
+        self.states = dict(self.states, empty=replace(self.states["empty"], installed=("tab", "body")))
+        _, asked = self.run_(self.scene)
+        self.assertEqual(asked, {"drawer+X", "drawer-X"})
+
+    def test_a_kept_file_that_is_no_report_is_ignored(self):
+        for text in ("[1]", "{}", "not json"):
+            self.last.write_text(text)
+            _, asked = self.run_(self.scene)
+            self.assertEqual(asked, set(self.requests), text)
 
 
 if __name__ == "__main__":

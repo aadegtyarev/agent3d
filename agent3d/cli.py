@@ -166,7 +166,7 @@ def _epilog(name):
 
 
 def version():
-    """`agent3d 0.2.0`, and the commit when it was installed from git."""
+    """`agent3d 0.3.0`, and the commit when it was installed from git."""
     from importlib import metadata
     try:
         dist = metadata.distribution("agent3d")
