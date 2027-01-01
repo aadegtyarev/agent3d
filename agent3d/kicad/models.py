@@ -4,7 +4,6 @@
 import ctypes
 import http.client
 import os
-import pickle
 import re
 import sys
 import urllib.error
@@ -17,7 +16,7 @@ import build123d as bd
 from nanocct.BRepBuilderAPI import BRepBuilderAPI_Sewing
 
 from agent3d import cad
-from agent3d.build import _store
+from agent3d.build import _read, _store
 from agent3d.checks import triangles
 from agent3d.part_key import installed_hash
 
@@ -34,7 +33,7 @@ _VARIABLE = re.compile(r"\$[{(](KICAD\d*_3DMODEL_DIR|KISYS3DMOD)[})]/(.+)")
 def cached(file, make):
     """make(), kept in the file."""
     try:
-        return pickle.loads(file.read_bytes())
+        return _read(file.read_bytes())
     except Exception:  # absent or unreadable: made again
         pass
     return _store(file, make())
