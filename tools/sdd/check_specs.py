@@ -14,6 +14,7 @@ Needs PyYAML. Exit code 1 on any error.
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -36,6 +37,19 @@ def front_matter(path):
     if meta["status"] not in STATUSES:
         raise ValueError(f"unknown status {meta['status']!r}")
     return meta
+
+
+def _twice(specs):
+    """An id of a requirement or a decision defined more than once: two parallel branches took the same."""
+    seen, errors = {}, []
+    for path in sorted(specs.rglob("*.md")):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            found = re.match(r"- \[([RD]-[A-Z0-9-]+)\]", line)
+            if found and found[1] in seen:
+                errors.append(f"{path.name}:{number}: {found[1]} is defined again (first {seen[found[1]]})")
+            elif found:
+                seen[found[1]] = f"{path.name}:{number}"
+    return errors
 
 
 def main():
@@ -74,6 +88,7 @@ def main():
         if meta and (art.get("section"), art.get("title")) != (item.get("section"), item.get("title")):
             errors.append(f"{args.map}: section or title of {src} differs from its front matter")
     errors += [f"{src}: not in {args.map}" for src in sorted(set(metas) - mapped)]
+    errors += _twice(root / args.specs)
 
     print("\n".join(errors) or "ok")
     return 1 if errors else 0
