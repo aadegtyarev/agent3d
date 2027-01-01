@@ -4,7 +4,7 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
-## 0.3.0 (01.01.2027): what the design must fix comes first in `ready`, findings stay open, what passes is not printed, a package by node, caches kept across updates, `ready` reruns only what changed, `quick` after each edit, `ps`
+## 0.3.0 (01.01.2027): what the design must fix comes first in `ready`, findings stay open, what passes is not printed, a package by node, caches kept across updates, `ready` reruns only what changed, `quick` after each edit, `ps`, how to lay out and edit a model
 
 - New page [editing](editing.md): layout, text in code, the edit cycle, fixture models, a brief for a sub-agent. `list` says where each body is built (`built_in`: `concepts/kroha5/wheel.py:cap5:120`).
 - `heat`: a slit may name the openings it stands before, `slot_mm=((120, 3, 15, ("gill_l", "gill_r")),)`, with `low_cm2` or `high_cm2` given as `{name: cm²}`; a slit without names is in front of all the air, as before ([heat](heat.md)). `State(…, max_c={"battery": 45})` stands over `Body.max_c` in that state, and the row says `max_c_from` ([heat](heat.md#loads-of-a-state)).
