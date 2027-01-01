@@ -7,51 +7,74 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from agent3d import cad, part_key
+from agent3d import cad
+from agent3d import part_key
 
 
-class ChecksHash(unittest.TestCase):
+class CodeHash(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.folder)
         self.copy = self.folder / "agent3d"
         shutil.copytree(part_key._TOOL, self.copy, ignore=shutil.ignore_patterns("__pycache__"))
-        self.addCleanup(part_key.checks_hash.cache_clear)
+        self.addCleanup(self.forget)
 
-    def hash(self):
-        part_key.checks_hash.cache_clear()
+    def forget(self):
+        part_key._module.cache_clear()
+        part_key._code_hash.cache_clear()
+
+    def hash(self, *roots):
+        self.forget()
         with mock.patch.object(part_key, "_TOOL", self.copy):
-            return part_key.checks_hash()
+            return part_key._code_hash(roots or ("agent3d.checks",)), part_key.checks_hash()
 
     def touch(self, name):
         with (self.copy / name).open("a") as file:
             file.write("\n# changed\n")
 
-    def test_what_the_checks_do_not_import_is_not_in_it(self):
-        before = self.hash()
+    def test_what_the_code_does_not_import_is_not_in_it(self):
+        before = self.hash("agent3d.build", "agent3d.cad")
         for name in ("commands/ready.py", "cli.py", "visual/findings.py", "guide/ready.md"):
             self.touch(name)
-        self.assertEqual(self.hash(), before)
+        self.assertEqual(self.hash("agent3d.build", "agent3d.cad"), before)
 
-    def test_what_the_checks_import_is_in_it(self):
+    def test_what_the_checks_import_is_in_their_hash(self):
         before = self.hash()
         for name in ("checks/engine.py", "scene.py", "cad.py", "checks/memo.py"):
             self.touch(name)
             self.assertNotEqual(self.hash(), before, name)
             before = self.hash()
 
+    def test_a_part_reaches_the_cad_module_and_build(self):
+        before = self.hash("agent3d.build", "agent3d.cad")
+        for name in ("cad.py", "build.py"):
+            self.touch(name)
+            self.assertNotEqual(self.hash("agent3d.build", "agent3d.cad"), before, name)
+            before = self.hash("agent3d.build", "agent3d.cad")
+
 
 class PartKey(unittest.TestCase):
-    def test_a_part_that_calls_the_tool_has_a_key_that_ignores_the_rest_of_it(self):
-        def part():
-            return cad.solid("a", cad.box(0, 1, 0, 1, 0, 1))
-        self.assertEqual(part_key.part_key(part), part_key.part_key(part))
-        with mock.patch.object(part_key, "tool_hash", return_value="another tool"):
-            self.assertEqual(part_key.part_key(part), part_key.part_key(part))
+    def roots_of(self, part):
+        with mock.patch.object(part_key, "_code_hash", wraps=part_key._code_hash) as hashed:
+            part_key.part_key(part)
+        return hashed.call_args.args[0]
 
-    def test_a_changed_function_of_the_tool_changes_the_key(self):
+    def test_a_plain_part_has_the_cad_module_in_its_key(self):
+        def part():
+            return cad.box(0, 1, 0, 1, 0, 1)
+        self.assertEqual(self.roots_of(part), ("agent3d.build", "agent3d.cad"))
+
+    def test_a_part_that_calls_the_tool_keeps_its_key_after_shapes_are_measured(self):
         def part():
             return cad.solid("a", cad.box(0, 1, 0, 1, 0, 1))
         before = part_key.part_key(part)
-        with mock.patch.object(cad, "solid", lambda id, shape, body=None: (id, shape, 1)):
-            self.assertNotEqual(part_key.part_key(part), before)
+        cad.version_of(cad.box(0, 2, 0, 2, 0, 2))
+        cad.bounds_of(part().shape)
+        self.assertEqual(part_key.part_key(part), before)
+
+    def test_a_function_that_reads_a_file_is_refused(self):
+        from agent3d import kicad
+        import functools
+        part = functools.partial(kicad.read_board, "main", "board.kicad_pcb")
+        with self.assertRaises(part_key.Unfollowable):
+            part_key.part_key(part)

@@ -6,7 +6,6 @@ forking.py).
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
-import os
 from dataclasses import replace
 from hashlib import sha256
 
@@ -19,7 +18,7 @@ from agent3d.scene import in_state
 from . import apart, memo
 from .engine import AT_RISK, BLOCKED, CLEAR, EVIDENCE, UNKNOWN, assembled, evaluate
 from .incremental import changed, select, versions
-from .pairs import Kept
+from .pairs import Kept, whole
 
 TIMEOUT = 900.0
 _BEST_FIRST = (CLEAR, AT_RISK, UNKNOWN, BLOCKED)
@@ -118,27 +117,18 @@ def run(project, scene, states, requests, *, store=None, last=None, **options):
                   summary=summary(results, "result"), results=results,
                   geometry=versions(scene),
                   tool=tool, fingerprints=prints)
-    _write(last, report)
+    if last:
+        whole(last, report)
     return report
 
 
 def _read(file):
+    """The last report, or None when there is none a run could reuse."""
     try:
-        return json.loads(file.read_text(encoding="utf-8")) if file else None
+        found = json.loads(file.read_text(encoding="utf-8")) if file else None
     except (OSError, ValueError):
         return None
-
-
-def _write(file, report):
-    """Whole or not at all; a folder that cannot be written keeps nothing."""
-    if file:
-        part = file.with_name(f"{file.name}.{os.getpid()}")
-        try:
-            file.parent.mkdir(parents=True, exist_ok=True)
-            part.write_text(json.dumps(report), encoding="utf-8")
-            part.replace(file)
-        except OSError:
-            pass
+    return found if isinstance(found, dict) and {"results", "geometry"} <= found.keys() else None
 
 
 def outdated(report, scene, states, requests):
@@ -155,27 +145,29 @@ def outdated(report, scene, states, requests):
 
 
 def _fingerprint(scene, states, request):
-    """What a request asks, beside the bodies of the model; None when a scene
-    of its own holds a solid without a version."""
+    """What a request asks, beside the bodies of the model, and everything in the scene
+    that is not a body (screws, Pairs, hinges, ...); None when a scene of its own holds a
+    solid without a version."""
+    asked = _asked(scene, states, request)
+    rest = replace(scene, instances=(), screws=tuple(replace(screw, shape=None) for screw in scene.screws))
+    return asked and sha256(repr((asked, rest)).encode()).hexdigest()[:16]
+
+
+def _asked(scene, states, request):
     if "wire" in request:
         bodies = versions(scene)
         ends = next(p.wire.ends for p in scene.instances if p.id == request["wire"])
         asked = (_said(states[request["state"]]), request["moves"], request["held"],
                  [bodies.get(key) for key in (request["wire"], *ends)])
-        asked += tuple(_said(states[name]) for name in request["also"])
-        return sha256(repr(asked).encode()).hexdigest()[:16]
-    pairs = (scene.pairs,) if scene.pairs else ()
+        return asked + tuple(_said(states[name]) for name in request["also"])
     if "paths" not in request:
         state = states[request["state"]]  # a body it forgets makes it unknown
         asked = _said(state), state_problem(scene, state)
         if "apart" in request:
-            # What the question reads beside its bodies and the Pairs.
             asked += (request["apart"], request["paths_of"], request["stands_for"],
                       request.get("whole"), request.get("closed"), request.get("elsewhere"),
-                      tuple(replace(screw, shape=None) for screw in scene.screws),
                       tuple((part.id, part.wire) for part in scene.instances if part.wire))
-        asked += pairs
-        return sha256(repr(asked).encode()).hexdigest()[:16]
+        return asked
     own = request.get("scene")
     bodies = {} if own is None else versions(own)
     if None in bodies.values():
@@ -185,8 +177,7 @@ def _fingerprint(scene, states, request):
     if "screw" in request:
         screw, part = request["screw"]
         asked += (replace(screw, shape=None), part.geometry)
-    asked += pairs
-    return sha256(repr(asked).encode()).hexdigest()[:16]
+    return asked
 
 
 def _said(state):

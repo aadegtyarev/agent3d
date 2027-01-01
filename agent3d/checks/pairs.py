@@ -234,12 +234,16 @@ def _read(file):
 
 
 def _write(file, answers):
-    """Whole or not at all: another run may read it meanwhile. A folder that
+    whole(file, dict(tool=checks_hash(), pairs=answers))
+
+
+def whole(file, data):
+    """Write JSON whole or not at all: another run may read it meanwhile. A folder that
     cannot be written keeps nothing: the answers are then judged again."""
     part = file.with_name(f"{file.name}.{os.getpid()}")
     try:
         file.parent.mkdir(parents=True, exist_ok=True)
-        part.write_text(json.dumps(dict(tool=checks_hash(), pairs=answers)), encoding="utf-8")
+        part.write_text(json.dumps(data), encoding="utf-8")
         part.replace(file)
     except OSError:
         pass
