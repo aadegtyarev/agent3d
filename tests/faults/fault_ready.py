@@ -22,5 +22,7 @@ CASES = [
     Case("check_of_plugin", "ready_check", plate_of, 12, 8, ("plate_width", "run")),
     Case("check_of_way", "ready_check", cup_in_case, 0, 2, ("ways", "disassemble")),
     Case("check_of_snaps", "ready_check", clipped_core, "a clip, 0.6 mm", "a clip", ("snaps", "disassemble")),
+    Case("blocked_part_nothing_holds", "ready_blocked", cup_held_by, 1, 0, ("held", "blocked")),
+    Case("blocked_overlap_not_declared", "ready_blocked", held_boxes, 20, 9, ("overlaps", "blocked")),
     Case("check_of_held", "ready_check", cup_held_by, 1, 0, ("held", "disassemble")),
 ]

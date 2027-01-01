@@ -32,8 +32,7 @@ class CommandLine(unittest.TestCase):
                          [("blocked", ["tab", "stop"], {"overlap_mm3": 4.0, "at": [4.5, 5.5, 2.0]})])
         self.assertEqual([(row["bodies"], row["gap_mm"]) for row in out["waiting"]],
                          [(["body", "stop"], 1.0)])
-        self.assertIn("gaps short beside the guessed sizes of 1 body, measure them (stop)",
-                      out["not_checked"][-1])
+        self.assertEqual((out["summary"]["waiting"], [row["body"] for row in out["measure_first"]]), (1, ["stop"]))
 
     def test_without_a_terminal_each_stage_is_said_once(self):
         lines = run().stderr.splitlines()

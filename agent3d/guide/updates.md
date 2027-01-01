@@ -4,6 +4,12 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
+## 0.3.0 (01.01.2027): what the design must fix comes first in `ready`, findings stay open, what passes is not printed
+
+- `ready`: each finding has `severity`: `blocked` for a part that nothing holds, a knot with no way out, a wire shorter than bought, an overlap not declared and a blocked way; the rest is `at_risk`. Both still give exit 3. The text starts with `ready: 5 blocked (5 parts nothing holds), 22 at risk, 41 wait for measurements, 3 accepted`, then `fix in the design`, `at risk`, one `wait for measurements` line, `fixed since the last run` and `not checked`; the accepted are counted only. `--json` has `summary`, `severity`, `kind`, `accepted` and `since`/`runs`. The item `gaps short beside the guessed sizes … measure them` is no longer in `not checked`: it is the `wait for measurements` line ([ready](ready.md#the-answer)).
+- A finding stays open until it is gone: its line ends with `open since 29.12, 4 runs`. Only a written acceptance (`Pair(…, "held"|"accepted", why)`, a `mated` depth) closes it; being there before is none. Update the line of the [block](../project-guide.md#the-block-for-a-projects-agentsmd) only if your `AGENTS.md` copies the rule; the skill says it.
+- Every command's text answer counts the rows that pass in one line (`2 clear (--json lists them)`), and the checking commands with a journal (`ready`, `printing`, `strength`, …) list what was a problem in their last run and is gone: `fixed since HH:MM`. `--json` is unchanged ([cli](cli.md)). A script that read the text for passing rows reads `--json`.
+
 ## 0.2.0 (01.01.2027): the loop of `ready`, a check command per finding, one heavy run per machine, a group judged in another model, a faster start, versions
 
 - `ready` runs once when all the changes are done and once more after its lines are fixed; then the owner gets what it still finds. A fix is checked with its line's question (seconds), not with `ready`, and a sub-agent's brief carries this rule, never "ready until clean" ([ready](ready.md)). Before, "run it again after the fixes" read as after each fix: agents ran the minutes-long gate a dozen times in one task. Update the line of the [block](../project-guide.md#the-block-for-a-projects-agentsmd) in the project's `AGENTS.md`.

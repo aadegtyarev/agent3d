@@ -84,6 +84,8 @@ def findings(command, answer):
         return {(r["body"], r["kind"]) for r in problems if r["kind"] != "small_overhangs"}
     if command == "ready_check":  # the line and the command that checks its fix
         return {(r["source"], r.get("check", "- none").split()[1]) for r in answer["findings"]}
+    if command == "ready_blocked":  # what the design must fix: a part nothing holds, an overlap not declared
+        return {(r["source"], r["severity"]) for r in answer["findings"] if r["severity"] == "blocked"}
     if command in ("ready", "run"):
         return ASKED[command](answer["findings"])
     if command in ASKED:
@@ -158,7 +160,7 @@ def ask(case, side):
     if case.command == "route":
         return confirmed(case, side, call(case, side, "route"))
     if case.command != "requests":
-        return findings(case.command, call(case, side, case.command.removesuffix("_check")))
+        return findings(case.command, call(case, side, case.command.removesuffix("_check").removesuffix("_blocked")))
     answer = call(case, side, "ready")
     found = findings("requests", answer)
     if NO_APART in case.args:  # the sound ones touch what they slide along when taken apart

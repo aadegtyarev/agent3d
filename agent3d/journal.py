@@ -8,7 +8,9 @@ ends with what passed, what to look at and what to run.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
 import json
 import os
+import re
 import sys
+import time
 from dataclasses import fields, is_dataclass, replace
 from argparse import Namespace
 from hashlib import sha256
@@ -66,6 +68,59 @@ def _note(args, out, module, scene, states, requests):
                                   getattr(module, "NOT_NEEDED", {}),
                                   _printer(module),
                                   list(getattr(module, "PRINTERS", None) or ())[1:])
+    _follow(kept, args, part, out)
+
+
+_NUMBER = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?![\w])")
+"""a value, not a name: `s1` and `kroha5` stay"""
+
+
+def _problems(value):
+    """The rows of the lists of an answer, at any depth, whose result or status did not pass."""
+    if isinstance(value, dict):
+        value = value.values()
+    elif not isinstance(value, list):
+        return
+    for one in value:
+        verdict = isinstance(one, dict) and one.get("result", one.get("status"))
+        if verdict and verdict not in (*PASSED, *_GOOD, "no_disagreement"):
+            yield one
+        elif not verdict:
+            yield from _problems(one)
+
+
+def _follow(kept, args, part, out):
+    """What the last run of this command and part found and this one does not is `fixed`, with the
+    time of that run. A finding of `ready` has `since` (the date of the first run that found it) and
+    `runs` (how many have), by what it says without its numbers: a finding stays open until it is
+    gone; being there before accepts nothing."""
+    key = f"{args.command} {part}".strip()
+    rows = out["findings"] if args.command == "ready" else list(_problems(out))
+    label = lambda row: f"{row['source']}: {row['what']}" if "source" in row else " ".join(
+        str(one) for one in row.values() if isinstance(one, str) or isinstance(one, list) and all(
+            isinstance(item, str) for item in one))
+    file = Path(f"{kept}.open.json")
+    try:
+        old = json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        old = {}
+    before, new = old.get(key, {"at": 0, "rows": {}}), {}
+    for row in rows:
+        text = label(row)
+        since, runs, _ = before["rows"].get(_NUMBER.sub("#", text), (time.strftime("%Y-%m-%d"), 0, text))
+        new[_NUMBER.sub("#", text)] = [since, runs + 1, text]
+        if args.command == "ready":
+            row.update(since=since, runs=runs + 1)
+    if gone := [one[2] for fp, one in before["rows"].items() if fp not in new]:
+        day = "%H:%M" if time.strftime("%Y%m%d") == time.strftime("%Y%m%d", time.localtime(before["at"])) \
+            else "%d.%m %H:%M"
+        out["fixed"], out["fixed_since"] = gone, time.strftime(day, time.localtime(before["at"]))
+    pending = Path(f"{file}.{os.getpid()}")
+    try:
+        pending.write_text(json.dumps({**old, key: {"at": time.time(), "rows": new}}), encoding="utf-8")
+        pending.replace(file)
+    except OSError:  # `_keep` says so
+        pass
 
 
 def _printer(module):

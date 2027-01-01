@@ -7,11 +7,13 @@ import io
 import re
 import json
 import inspect
+from collections import Counter
 from argparse import Namespace
 from pathlib import Path
 
 from agent3d import ask, fastening, journal, project, report
 from agent3d.answer import NOT_FOUND, Refusal, trace
+from agent3d.checks.apart import NO_WAY
 from agent3d.checks.engine import SHOWN_MM
 from agent3d.common import build, command_line, one_model
 from agent3d.commands import brief as lines_of, printing, requests as asked
@@ -24,8 +26,10 @@ FOLDER = "plugins"
 SHIPPED = Path(__file__).parent.parent / "plugins"
 """the plugins of agent3d, the same contract, each with a test"""
 LISTS = ("requests", "not_held", "snapped", "no_source", "never_installed", "wires",
-         "measure_first", "waiting", "declared_bases")
-"""the rows of the requests that --json keeps"""
+         "measure_first", "waiting", "declared_bases", "accepted")
+"""the rows of the requests that --json keeps, and `accepted`: the pairs the model holds or accepts in writing"""
+BLOCKED, AT_RISK = "blocked", "at_risk"
+"""the severity of a finding: a defect of the design, fixed or declared before anything is printed, and a risk"""
 ONCE = ("ways", "held", "snaps", "printing")
 """the sources that do not depend on the state"""
 TOOL, PROJECT = "agent3d, tested", "project, not tested"
@@ -153,6 +157,23 @@ def _thin(model, here):
             for row in ask.thin(model) if made(row["body"])]
 
 
+def _severity(source, what):
+    """(severity, kind) of a finding. Blocked, the design must change or say it: a part nothing
+    holds, an overlap not declared, a knot, a wire shorter than bought, a blocked way."""
+    if source == "held":
+        return BLOCKED, "parts nothing holds"
+    if source == "overlaps" and "not known" not in what and "is it meant" not in what:
+        return BLOCKED, "overlaps not declared"
+    if source == "ways":
+        if NO_WAY in what:
+            return BLOCKED, "knots"
+        if "too short" in what:
+            return BLOCKED, "wires short"
+        if what.startswith("blocked "):
+            return BLOCKED, "ways blocked"
+    return AT_RISK, None
+
+
 def _ways(answer, here):
     """What the requests find on the ways the project declares, on each state taken apart and on
     the access of the screwdriver to each screw (not the rest of it); a graze under the volume
@@ -193,9 +214,8 @@ def _snaps(answer, model, here):
 
 def _unsaid(answer):
     """The items of `not checked` that the requests leave: no ways, sizes that are not known,
-    gaps that wait for a measurement, bodies left out of the question of taking apart."""
+    bodies left out of the question of taking apart."""
     named = lambda names: f"({', '.join(names[:3])}{f' +{len(names) - 3}' if len(names) > 3 else ''})"
-    first = [row["body"] for row in answer["measure_first"]]
     many = lambda names, one, more: f"{len(names)} {one if len(names) == 1 else more}"
     elsewhere = [f"{name}: in {model}" for record in answer["report"]["results"].values()
                  for name, model in record.get("apart_in", {}).items()]
@@ -207,7 +227,6 @@ def _unsaid(answer):
             *(f"{what} {named(names)}" for names, what in (
                 (answer["never_installed"], many(answer["never_installed"], "body in no state, never asked about", "bodies in no state, never asked about")),
                 (answer["no_source"], f"sizes of {many(answer['no_source'], 'bought body', 'bought bodies')} with no source"),
-                (first, f"gaps short beside the guessed sizes of {many(first, 'body', 'bodies')}, measure them"),
                 (answer["unjudged"], f"{many(answer['unjudged'], 'body', 'bodies')} left out of the question of taking apart"))
               if names)]
 
@@ -276,9 +295,10 @@ def ready(args):
     each state taken apart (every part must come out by a straight move, else `disassemble`)
     and the parts that nothing declared holds (`held`). A project with several states is run in
     each, one with several MODELS (no --model) in each model; a finding of several states is
-    given once, with them. It prints only findings, a line each, `source [states]: finding → check` (the command that checks its fix);
-    the last line says what was not checked (nothing declared to check, sizes that are not
-    known). --json has the rows of the requests too; --report FILE writes the run of the
+    given once, with them. It prints the summary line, then what the design must fix (`blocked`), what is at risk, what waits
+    for a measurement, what was fixed since the last run, and what was not checked; a finding is
+    `source [states]: finding → check` (the command that checks its fix), with `open since`
+    when it stays open. The accepted are counted only. --json has the rows of the requests too; --report FILE writes the run of the
     requests for `view --show` (`picture --problem` runs its request again); with several
     MODELS it needs --model.
     Exit 3 when something is found, 0 when not. It takes minutes on a large model: run it
@@ -290,7 +310,7 @@ def ready(args):
     several = args.model is None and hasattr(module, "MODELS")
     if several:
         one_model(module, args, "variant", "report", "params")
-    found, skipped, rows, checks = [], [], {key: [] for key in LISTS}, {}
+    found, skipped, rows, checks, fixed, since = [], [], {key: [] for key in LISTS}, {}, [], None
     for name in sorted(module.MODELS) if several else [args.model]:
         own = Namespace(**{**vars(args), "model": name})
         try:
@@ -300,12 +320,14 @@ def ready(args):
                 raise
             trace(error)
             why = "not asked" if isinstance(error, Refusal) else "not built"
-            got, left, said = [dict(source="model", states=[], what=f"{why}: " + (
+            got, left, said = [dict(source="model", states=[], severity=BLOCKED, kind="models not built", what=f"{why}: " + (
                 error.record["reason"] if isinstance(error, Refusal) else
                 f"{type(error).__name__}: {error}"))], [], {key: [] for key in LISTS}
         if several:  # the journal notes a run of one model; of several it is told of each
             journal.note(own, kept := {"findings": got, "not_checked": left})
             checks[name] = kept.get("checks")
+            fixed += kept.get("fixed", ())
+            since = since or kept.get("fixed_since")
         named = (lambda one: f"{name}: {one}" if isinstance(one, str) else dict(one, model=name)
                  ) if several else (lambda one: one)
         found += [dict(row, what=named(row["what"])) for row in got]
@@ -314,18 +336,11 @@ def ready(args):
             rows[key] += map(named, said[key])
     found = _merged(found)
 
-    def brief(record):
-        run = (record.get("checks") or {}).get("run")
-        left = [*record["not_checked"], *([f"not run: {run}"] if run else [])]
-        return "\n".join(
-            [*(f"{row['source']}{_label(row['states'])}: {row['what']}"
-               + (f" \u2192 {row['check']}" if row.get("check") else "") for row in record["findings"]),
-             *([] if record["findings"] else ["nothing found"]),
-             *([f"not checked: {', '.join(left)}"] if left else [])])
-
-    args.brief = brief
-    return {"findings": found, "not_checked": list(dict.fromkeys(skipped)), **rows,
-            **({"checks": checks} if any(checks.values()) else {})}, FOUND if found else 0
+    args.brief = _text
+    summary = _summary(found, rows)
+    return {"summary": summary, "findings": found, "not_checked": list(dict.fromkeys(skipped)), **rows,
+            **({"checks": checks} if any(checks.values()) else {}),
+            **({"fixed": fixed, "fixed_since": since} if fixed else {})}, FOUND if found else 0
 
 
 def _one(args, module):
@@ -347,7 +362,8 @@ def _one(args, module):
         for source, work in sources.items():
             states = [] if source in ONCE else state
             try:
-                found += [dict(source=source, states=states, what=line, check=check)
+                found += [dict(source=source, states=states, what=line, check=check,
+                               **dict(zip(("severity", "kind"), _severity(source, line))))
                           for line, check in work()]
             except Refusal as refusal:
                 skipped.append(f"{source}{_label(states)} ({refusal.record['reason']})")
@@ -358,7 +374,10 @@ def _one(args, module):
                                    encoding="utf-8")
     elif args.report:
         skipped.append("report (not written: no requests were run)")
-    return found, list(dict.fromkeys(skipped)), {key: (answer or {}).get(key, ()) for key in LISTS}
+    held = {(one.part, one.to, one.kind, one.why) for _, model in runs for one in model.scene.pairs
+            if one.kind in ("accepted", "held")}  # said in writing, with the owner's words
+    return found, list(dict.fromkeys(skipped)), {key: (answer or {}).get(key, ()) for key in LISTS} | {
+        "accepted": [dict(bodies=[a, b], kind=kind, why=why) for a, b, kind, why in sorted(held)]}
 
 
 def _merged(found):
@@ -376,3 +395,45 @@ def _label(names):
     """ [a, b, c +2]: the states of a finding, the first three by name."""
     more = f" +{len(names) - 3}" if len(names) > 3 else ""
     return f" [{', '.join(names[:3])}{more}]" if names else ""
+
+
+def _summary(found, rows):
+    """The counts that the first line says: blocked (by kind), at risk, waiting for a measurement, accepted."""
+    blocked = [row for row in found if row["severity"] == BLOCKED]
+    return dict(blocked=len(blocked), blocked_by=dict(Counter(row["kind"] for row in blocked)),
+                at_risk=len(found) - len(blocked), waiting=len(rows["waiting"]),
+                accepted=len(rows["accepted"]))
+
+
+def _text(record):
+    """The answer in the order of what to do: the summary, what the design must fix, what is at risk,
+    what waits for a measurement, what was fixed since the last run, what was not checked. The
+    accepted are counted in the summary only."""
+    count = record["summary"]
+    kinds = ", ".join(f"{n} {kind}" for kind, n in count["blocked_by"].items())
+    said = [f"{count['blocked']} blocked ({kinds})" if count["blocked"] else "",
+            f"{count['at_risk']} at risk" if count["at_risk"] else "",
+            f"{count['waiting']} wait for measurements" if count["waiting"] else ""]
+    lines = ["ready: " + (", ".join(filter(None, said)) or "nothing found")
+             + (f", {count['accepted']} accepted" if count["accepted"] else "")]
+    for title, severity in (("fix in the design", BLOCKED), ("at risk", AT_RISK)):
+        rows = [row for row in record["findings"] if row["severity"] == severity]
+        lines += [f"{title}:"] * bool(rows) + [_line(row) for row in rows]
+    if record["waiting"]:
+        names = [row["body"] for row in record["measure_first"]]
+        lines.append(f"wait for measurements: {count['waiting']} gaps beside the guessed sizes of "
+                     f"{len(names)} bodies ({', '.join(names)}): measure them")
+    if record.get("fixed"):
+        lines += [f"fixed since the last run ({record['fixed_since']}):", *record["fixed"]]
+    run = (record.get("checks") or {}).get("run")
+    left = [*record["not_checked"], *([f"not run: {run}"] if run else [])]
+    return "\n".join(lines + ([f"not checked: {', '.join(left)}"] if left else []))
+
+
+def _line(row):
+    """`source [states]: finding → check`, and how long it has been open."""
+    runs = row.get("runs", 0)
+    return (f"{row['source']}{_label(row['states'])}: {row['what']}"
+            + (f" \u2192 {row['check']}" if row.get("check") else "")
+            + (f" | open since {row['since'][8:]}.{row['since'][5:7]}, {runs} run{'s' * (runs != 1)}"
+               if runs > 1 else ""))

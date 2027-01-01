@@ -70,7 +70,7 @@ class Check(unittest.TestCase):
         folder, found = ready(self)
         lines = say("ready", "--project", str(folder))[1].splitlines()
         row = next(row for row in found if row["source"] == "thin")
-        self.assertIn(f"thin: {row['what']} \u2192 {row['check']}", lines)
+        self.assertTrue(any(line.startswith(f"thin: {row['what']} \u2192 {row['check']}") for line in lines), lines)
 
     def test_a_held_part_that_is_declared_is_no_finding_of_the_check_either(self):
         folder, found = ready(self, held=1)

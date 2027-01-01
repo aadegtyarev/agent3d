@@ -159,7 +159,7 @@ class Examples(unittest.TestCase):
                 text = run(folder, [*shlex.split(line), "--text"])
                 self.assertEqual(text.returncode, plain.returncode, text.stderr)
                 shown = text.stdout or text.stderr[text.stderr.index("status:"):]
-                record = json.loads(plain.stdout)
+                record = render.quiet(json.loads(plain.stdout))  # what passes is counted
                 self.assertEqual(missing_in(record, shown), [])
                 self.assertNotIn("\x1b", shown)
 

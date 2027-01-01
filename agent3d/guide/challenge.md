@@ -41,7 +41,7 @@ Then `summary` (`requests` is how many were taken, `challenged` how many of them
 
 ## Before an expensive print
 
-- Give the model for review to a second agent that knows what the product is for and does not see the tool's answers. This finds forgotten operations, bodies and states.
+- Give the model for review to a second agent that knows what the product is for and does not see the tool's answers. This finds forgotten operations, bodies and states. Ask it explicitly: is every part fastened (drawn or declared), without glue unless the project allows it?
 - Instead of the whole part, print a small sample with the same hole and slot: it shows the fit on your printer.
 - Who answers for what: the developer for the sizes of their parts, the shared catalogue [model-parts](https://github.com/aadegtyarev/model-parts) for its own, the tool for what follows from these sizes.
 - [Measure](ready.md#what-to-measure-first) the parts in `measure_first`; compare the print with [drawings](drawings.md).

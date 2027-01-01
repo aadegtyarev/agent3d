@@ -522,7 +522,7 @@ def load():
         code, text = say("ready", "--project", str(folder))
         lines = text.strip().splitlines()
         self.assertEqual(code, 3)
-        self.assertTrue(lines[0].startswith("overlaps: a / b: "), lines)
+        self.assertTrue(lines[2].startswith("overlaps: a / b: "), lines)  # after the summary and its title
         self.assertEqual([line for line in lines if line.startswith("width: ")],
                          ["width: a is 10 wide at 1, 2, 3 \u2192 " + f"agent3d run --project {folder} width",
                           "width: b is 10 wide at 1, 2, 3 \u2192 " + f"agent3d run --project {folder} width"])
@@ -542,7 +542,7 @@ def load():
     def test_nothing_found_is_exit_0(self):
         code, text = say("ready", "--project", str(with_checks(self, ONE, "clean.py")))
         self.assertEqual(code, 0)
-        self.assertTrue(text.startswith("nothing found"), text)
+        self.assertEqual(text.splitlines()[0], "ready: nothing found")
 
     def test_a_check_of_the_project_is_run_and_its_error_is_a_finding(self):
         folder = with_checks(self, APART, "width.py", "broken.py")
