@@ -14,7 +14,6 @@ from nanocct.GProp import GProp_GProps
 from nanocct.gp import gp_Trsf
 
 from . import wires
-from .build import MADE_BY
 from .boxes import along, grown_box, is_number
 from .operation import is_axis
 from .scene import Body, Instance, Wire
@@ -167,7 +166,8 @@ def solid(id, shape, body=None):
 def _built_in(shape):
     """"file:function:line" of the part function that gave the shape (see build), else of the
     function that called solid."""
-    if made := MADE_BY.get(id(shape)):
+    # not imported here: a project that never imported build is told to (project._advise_build)
+    if made := getattr(sys.modules.get("agent3d.build"), "MADE_BY", {}).get(id(shape)):
         return made[1]
     frame = sys._getframe(2)
     while frame.f_globals.get("__name__", "").startswith("agent3d."):  # a helper of the tool
