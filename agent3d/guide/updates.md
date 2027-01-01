@@ -4,6 +4,10 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
+## 0.4.0 (01.01.2027): `snapfit`, a plugin that judges cantilever snaps
+
+- `agent3d run snapfit` (plugin, tested): the engagement of a snap against the print accuracy, whether the hook steps back whole and holds nothing, and the strain and forces from the beam formulas ([strength](strength.md#a-snap-fit)). `ready` runs it over `SNAPS` of `model3d.py` (a dict of snaps; a project without it gets nothing), so a snap that stopped holding after an edit shows up by itself. Not needed by a project that has no snaps.
+
 ## 0.3.1 (01.01.2027)
 
 - `quick` keeps its answers of the ways and wires (`.cache/ready.MODEL.quick.json`) and asks what bodies meet through the kept store: the next `quick` computes only what the new edit touched, not everything changed since `ready` again. After an update of agent3d its summary says so.
