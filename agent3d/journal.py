@@ -32,9 +32,9 @@ _GOOD = ("passed", "read")
 
 _READ = {}
 """model name or None -> what project.read() has just given"""
-HEAVY = ("ready", "challenge", "disassemble", "strength", "drop", "heat", "export", "picture")
+HEAVY = ("ready", "challenge", "disassemble", "strength", "drop", "heat", "export")
 """the commands that take minutes on a large model: how long the last run took is kept and said;
-of `export` only mujoco, of `picture` only --assembly"""
+of `export` only mujoco"""
 
 
 def seen(module, model, scene, states, requests):
@@ -45,8 +45,7 @@ def seen(module, model, scene, states, requests):
 def paced_file(args):
     """(the file that keeps the time of the runs of this model, the name to say) of a heavy
     command; None for any other."""
-    if args.command not in HEAVY or args.command == "export" and args.format != "mujoco" \
-            or args.command == "picture" and not args.assembly:
+    if args.command not in HEAVY or args.command == "export" and args.format != "mujoco":
         return None
     file = Path(args.project).resolve()
     file = file / "model3d.py" if file.is_dir() else file

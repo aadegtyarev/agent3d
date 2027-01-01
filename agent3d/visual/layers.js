@@ -249,10 +249,13 @@ function findingsPanel() {
 function takePanel() {
   const orders = DATA.paths.filter((path) => path.held);
   const others = DATA.paths.filter((path) => !path.held);
-  if (!DATA.paths.length) return;
+  const unchecked = DATA.unchecked || [];  // an order that nobody has checked is not drawn
+  if (!DATA.paths.length && !unchecked.length) return;
   let apart;
   const { box } = dock("Take apart", "take", () => apart?.draw());
   if (orders.length) apart = takeApart(orders, box);
+  unchecked.forEach((one) => box.append(element("div", {},
+    `The order of ${one.state} is not checked: `, element("code", {}, one.command), `, ${one.about}.`)));
   if (others.length) box.append(otherMoves(others));
   return apart;
 }

@@ -68,8 +68,8 @@ class Estimate(unittest.TestCase):
     def test_a_quick_command_has_none(self):
         with self.assertRaises(SystemExit), redirect_stdout(io.StringIO()):
             main(["overlaps", "--estimate", "--project", str(self.folder)])
-        said = self.ask("picture", "--estimate", code=(2,))
-        self.assertIn("--assembly", said["reason"])
+        with self.assertRaises(SystemExit), redirect_stdout(io.StringIO()):
+            main(["picture", "--estimate", "--project", str(self.folder)])
 
     def test_the_time_of_a_run_that_computed_nothing_is_not_kept(self):
         forking.STAGES.clear()

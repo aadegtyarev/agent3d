@@ -73,7 +73,7 @@ OPTIONS = {
                         "repeated"),
     "--assembly": dict(action="store_true",
                        help="draw the order of assembly to print (.pdf); only of a "
-                            "product that ready finds nothing in"),
+                            "product that ready finds nothing in, and of an order that is kept"),
     "--draft": dict(action="store_true",
                     help="--assembly of a product not good to print: every page says DRAFT"),
     "--sheet": dict(REPEATED, metavar="PATTERN",

@@ -14,8 +14,7 @@ NOT_COUNTED = ("drop", "heat", "strength")
 
 def key(args):
     """What a record stands for: the command and its state."""
-    return " ".join(filter(None, (args.command, "--assembly" if getattr(args, "assembly", False) else "",
-                                  args.state)))
+    return " ".join(filter(None, (args.command, args.state)))
 
 
 def recorded(old, args, seconds):

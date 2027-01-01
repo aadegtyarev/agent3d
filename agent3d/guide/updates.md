@@ -6,7 +6,9 @@
 
 ## Unreleased
 
-- `--estimate` on `ready`, `challenge`, `disassemble`, `strength`, `drop`, `heat` and `picture --assembly` says at once how long the run would take now (`seconds`, `about`, `jobs`, `basis`; `seconds` is `null` with no earlier run): [cli](cli.md#cost-of-a-command).
+- `--estimate` on `ready`, `challenge`, `disassemble`, `strength`, `drop` and `heat` says at once how long the run would take now (`seconds`, `about`, `jobs`, `basis`; `seconds` is `null` with no earlier run): [cli](cli.md#cost-of-a-command).
+
+- `view` and `picture --assembly` no longer search the order of taking apart. A kept order (from `ready` or `disassemble` of this version of the model) is drawn as before; else `view` writes the page at once and its Take apart panel and the answer (`order_not_checked`) name the command that checks it and its time, and `picture --assembly` refuses with it: [picture](picture.md#view-in-3d).
 
 ## 0.4.0 (01.01.2027): rules for agents in `AGENTS.md` and a hook of the plugin, a finding of one body accepted, `disassemble --body`, worktrees share the cache, `printing` and `thin` kept
 

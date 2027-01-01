@@ -113,6 +113,7 @@ class Layers(unittest.TestCase):
         cls.solved = cls.run_command("strength", "--mesh-mm", "5", "--fields", str(cls.npz),
                                      "--report", str(cls.report))[1]
         cls.run_command("ready", "--report", str(cls.checks))
+        cls.run_command("disassemble")  # the page only draws an order that is kept
 
     @classmethod
     def write_model(cls, text):
@@ -180,6 +181,7 @@ class Layers(unittest.TestCase):
         self.addCleanup(self.write_model, MODEL)
         report = str(self.folder / "shut.json")
         self.run_command("ready", "--report", report)
+        self.run_command("disassemble")
         _, data = self.view("--show", report)
         accepted, = [one for one in data["findings"] if one["result"] == "accepted"]
         self.assertIn("a sliding fit", accepted["text"])
@@ -190,6 +192,7 @@ class Layers(unittest.TestCase):
     def test_bodies_that_leave_together_and_a_group_are_one_move(self):
         self.write_model(TOGETHER)
         self.addCleanup(self.write_model, MODEL)
+        self.run_command("disassemble")
         _, data = self.view("--hide", "cover")
         order, = [path for path in data["paths"] if "held" in path]
         moves = [sorted(move["bodies"]) for move in order["moves"]]
@@ -200,6 +203,7 @@ class Layers(unittest.TestCase):
     def test_a_group_that_is_out_is_taken_apart_within(self):
         self.write_model(WITHIN)
         self.addCleanup(self.write_model, MODEL)
+        self.run_command("disassemble")
         _, data = self.view()
         order, = [path for path in data["paths"] if "held" in path]
         inner, = [move for move in order["moves"] if move["within"]]

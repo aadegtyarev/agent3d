@@ -15,12 +15,14 @@ from agent3d.strength import cli as strength
 ABOUT = "agent3d answers questions about a product from its 3D model (model3d.py)."
 GROUPS = {"Quick, seconds (ask after each edit)": ("quick", "overlaps", "thin", "fit", "screws", "sweep",
                                                    "near", "section", "holes", "list", "printing"),
-          "Heavy, minutes to an hour on a large model (once all the edits are done; also `export mujoco`)": (
+          "Heavy, minutes to an hour on a large model (once all the edits are done; also `export mujoco`; "
+          "`--estimate` says the time at once, without running)": (
               "ready", "challenge", "disassemble", "strength", "drop", "heat"),
-          "Look": ("picture", "view", "board"),
+          "Look, seconds (the order of taking apart only from kept answers: not kept, `disassemble` "
+          "checks it first)": ("picture", "view", "board"),
           "Other": ("init", "sight", "stack", "rest", "run", "route", "drawings", "parts", "slice", "export", "ps", "rules")}
-ESTIMATED = (*GROUPS[next(group for group in GROUPS if group.startswith("Heavy"))], "picture")
-"""the commands that take --estimate: the heavy ones, and picture --assembly"""
+ESTIMATED = GROUPS[next(group for group in GROUPS if group.startswith("Heavy"))]
+"""the commands that take --estimate: the heavy ones"""
 EXITS = "Exit codes: 0 answered, 1 no such name in the project, 2 invalid command or project"
 
 # name: (function, what for, the options of its own, an example project, examples)
@@ -74,7 +76,7 @@ COMMANDS = {
                  "--fields", "--case", "--sight", "--assembly", "--draft"),
                 "cassette", ("", "--cut Y=3 --out cut.png", "--from front --from top",
                              "--problem drawer+X_stop", "--assembly --state with_stop --draft")),
-    "view": (look.view, "write one HTML file that turns, zooms and cuts the model",
+    "view": (look.view, "write one HTML file that turns, zooms and cuts the model (the order of taking apart only if kept)",
              ("--state", "--body", "--hide", "--out", "--fields", "--case", "--show"), "rounded",
              ("", "--state service --hide lid --out box.html")),
     "board": (look.board, "what is on a KiCad board: components, fields, nets, heights",
@@ -221,8 +223,7 @@ def _command(args):
     args.params = _params(args.params)
     if getattr(args, "estimate", False):
         if not (paced := journal.paced_file(args)):
-            raise Refusal(BAD_REQUEST, f"--estimate of {args.command} is of --assembly" if args.command == "picture"
-                          else f"--estimate: {args.command} is quick, it needs none")
+            raise Refusal(BAD_REQUEST, f"--estimate of {args.command}: only `export mujoco` is heavy")
         return pace.estimate(args, paced)
     started = journal.before(args)
     out = args.run(args)
