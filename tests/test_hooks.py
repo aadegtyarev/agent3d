@@ -46,6 +46,24 @@ class Hooks(unittest.TestCase):
             (Path(folder) / ".venv" / "x" / "model3d.py").write_text("")
             self.assertEqual(hook("SessionStart", folder), "")
 
+    def test_a_session_is_told_when_the_project_runs_an_older_agent3d(self):
+        """R-CLI-026: older → the line says it and how to update; the same or no lock → nothing; a sub-agent never."""
+        plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())["version"]
+        lock = '[[package]]\nname = "agent3d"\nversion = "{}"\nsource = {{ git = "x" }}\n'
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "model").mkdir()
+            (Path(folder) / "model" / "model3d.py").write_text("")
+            said = lambda event: json.loads(hook(event, folder))["hookSpecificOutput"]["additionalContext"]
+            self.assertNotIn("runs agent3d", said("SessionStart"))  # no uv.lock
+            (Path(folder) / "uv.lock").write_text(lock.format("0.3.1"))
+            self.assertIn(f"The project runs agent3d 0.3.1 and {plugin} is out", said("SessionStart"))
+            self.assertIn("uv lock --upgrade-package agent3d && uv sync", said("SessionStart"))
+            self.assertNotIn("runs agent3d", said("SubagentStart"))
+            (Path(folder) / "uv.lock").write_text(lock.format(plugin))
+            self.assertNotIn("runs agent3d", said("SessionStart"))
+            (Path(folder) / "uv.lock").write_text(lock.format("99.0.0"))  # a newer tool than the plugin
+            self.assertNotIn("runs agent3d", said("SessionStart"))
+
     def test_the_plugin_declares_its_events(self):
         events = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
         self.assertEqual(set(events), {"SessionStart", "SubagentStart", "UserPromptSubmit"})
