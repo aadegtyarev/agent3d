@@ -98,17 +98,19 @@ def leaning_part(over):
     return product([solid("pocket", pocket.moved(place)), solid("part", part.moved(place))])
 
 
-def arch_pad(hook):
-    """A soft pad, an arch with a rounded top and a 1.5 mm crown, pressed 2.5 mm into the
-    box over it (a declared mated pair); `hook` mm thick, a cup of the box lies under the
-    pad: with none the pad comes out downwards, dragging its crown out of the box."""
+def arch_pad(made):
+    """A soft pad, an arch with a rounded top, pressed 2.5 mm into the box over it (a declared
+    mated pair). made = (mm of the height of its hollow, mm of a rigid cup floor of the box
+    under the pad): a hollow that reaches the box drags the roof of the pad through the
+    material of the box on the way out, down (at risk); a floor is a catch (stuck)."""
     import build123d as bd
+    hollow, floor = made
     pad = bd.Box(30, 7, 9, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
     pad = bd.fillet(pad.edges().filter_by(lambda edge: edge.center().Z > 8.9), 2.5)
-    pad -= bd.Box(24, 8, 7.5, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+    pad -= bd.Box(24, 8, hollow, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
     printer = cad.box(-40, 40, -20, 20, 6.5, 30)
-    if hook:
-        printer += (cad.box(-18, 18, -6, 6, -3 - hook, -3) + cad.box(-18, 18, 3.6, 6, -3, 6.5)
+    if floor:
+        printer += (cad.box(-18, 18, -6, 6, -3 - floor, -3) + cad.box(-18, 18, 3.6, 6, -3, 6.5)
                     + cad.box(-18, 18, -6, -3.6, -3, 6.5) + cad.box(16, 18, -6, 6, -3, 6.5)
                     + cad.box(-18, -16, -6, 6, -3, 6.5))
     parts = [solid("pad", pad), solid("printer", printer)]
@@ -611,7 +613,8 @@ CASES = [
          ("at_risk", "board")),
     Case("covered_board_under_shelf", "disassemble", covered_board, -1.05, 0.5, ("stuck", "board"),
          args=("--body", "board")),
-    Case("arch_pad_leaves_the_box", "disassemble", arch_pad, 0, 12, ("stuck", "pad")),
+    Case("arch_pad_drags_out", "disassemble", arch_pad, (6.5, 0), (7.5, 0), ("at_risk", "pad")),
+    Case("arch_pad_over_a_floor", "disassemble", arch_pad, (6.5, 0), (7.5, 1), ("stuck", "pad")),
     Case("battery_not_held", "disassemble", open_side, 0, 1, ("loose", "battery")),
     Case("lip_over_a_leaning_part", "disassemble", leaning_part, 0, 3, ("stuck", "part")),
     Case("chip_overheats", "heat", warm, 0.5, 12, ("chip", "exceeded")),

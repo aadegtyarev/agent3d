@@ -250,7 +250,9 @@ class Paths:
                 held = next(filter(None, (
                     _mated(moving, fixed, *leg, unscrews(self.scene, one, other, leg[0]))
                     for leg in legs)), None)
-                if held:
+                if held and held.get("risk"):
+                    risked[one, other] = held["why"]
+                elif held:
                     blocked[one, other] = held["why"]
                     seen[one, other] = {key: held[key] for key in ("at",) if key in held}
             elif (one, other) in blocked:

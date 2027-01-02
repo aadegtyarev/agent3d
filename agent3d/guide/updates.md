@@ -6,7 +6,7 @@
 
 ## Unreleased
 
-- A pair in `State.mated` (a soft pad pressed into a body) no longer closes the way out in `disassemble`, `ready` and `view` when the bodies come out of each other at once and the overlap never grows, even if one of them is hollow (an arch over the material of the other) and drags its crown through it. A step that holds the bodies in the material, sideways or deeper, is closed as before.
+- A pair in `State.mated` (a soft pad pressed into a body) whose bodies come out of each other at once, with the overlap never growing, no longer closes that way in `disassemble`, `ready` and `view`, even if one body is hollow (an arch) and drags its roof through the material of the other: the line is `at_risk` ("fine for a soft lip"), as for a request of the group. A catch on the way out (a rigid floor, a head under a roof) still closes it.
 
 ## 0.6.0 (02.01.2027): a tight pass on the way of assembly blocks `ready`
 

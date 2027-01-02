@@ -132,7 +132,10 @@ class Pairs:
                     continue
                 kind = "mated" if frozenset((one, other)) in open_mates else "overlap"
                 if met := self.matrix[kind, one, other, axis]:
-                    blocked[one, other] = met
+                    if met.get("risk"):
+                        risked[one, other] = met["why"]
+                    else:
+                        blocked[one, other] = met
                 if short := self.gap(one, other, axis):
                     reason = short.get("reason")
                     risked[one, other] = (reason if reason not in (None, "no_overlap")

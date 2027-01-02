@@ -242,13 +242,13 @@ def end_past_the_nut(hole):
                    screws=(screw,))
 
 
-def roof_of_the_nut(hole):
+def roof_of_the_nut(hole, length=10):
     """An M4 x 10 in the floor of a closed frame that is its own nut: the head
     of 7 mm must pass the hole in the roof. What it hits of a roof with a hole
     of 6.4 mm is less than what the thread shares with the frame."""
     frame = (cad.box(-8, 8, -8, 8, -14, 31) - cad.box(-5, 5, -5, 5, 0, 30)
              - cad.cylinder(3.3, -12, 0) - cad.cylinder(hole, 29, 32))
-    screw = Screw("screw", thread_mm=4, length_mm=10, head_mm=(7, 3), at=(0, 0, 0),
+    screw = Screw("screw", thread_mm=4, length_mm=length, head_mm=(7, 3), at=(0, 0, 0),
                   axis="-Z", through={}, into="nut", tool_mm=(8, 5), state="closed")
     return product([solid("nut", frame, Body(material="bought_generic", made="bought",
                                              thread=True, hole=True))], screws=(screw,))
@@ -307,6 +307,8 @@ CASES = [
     Case("end_past_nut", "requests", end_past_the_nut, 10, 6,
          hit("apart:closed", "unknown", "screw", "lid")),
     Case("roof_of_nut", "requests", roof_of_the_nut, 10, 6.4,
+         hit("apart:closed", "unknown", "screw", "nut")),
+    Case("roof_of_nut_short_screw", "requests", lambda hole: roof_of_the_nut(hole, 4), 10, 6.4,
          hit("apart:closed", "unknown", "screw", "nut")),
     Case("flap_sags_over_screw", "requests", flap_over_screw, 0, 8,
          sat("blocked", "tool:screw", "flap")),

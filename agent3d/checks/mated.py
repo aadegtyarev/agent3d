@@ -10,7 +10,6 @@ from functools import partial
 from math import ceil, prod
 
 from agent3d.boxes import along, opposite, shifted, swept_box
-from agent3d.operation import Step
 from . import frame
 from .sweep import contact_window, extent_along
 
@@ -52,17 +51,28 @@ def excess(one, other, axis, stroke, offset=STILL, limit=0.0):
     return False, rest, None
 
 
-def leaves(one, other, axis, stroke, offset, rest):
-    """Does a pair that the step passes through more of than they share at rest
-    come out of each other at once, and the overlap never grow? rest: the
-    volume at rest. A hollow body (an arch) over the material of the other one
-    drags through it on the way out, and a pair meant to overlap is not held
-    by that: it is a drag as in `judge`, and the way out is free."""
+def comes_out(one, other, axis, stroke, offset=STILL):
+    """Does a step take a pair apart at once: from where it begins, the two share
+    less at the first pose and no more at any pose than at the one before (a
+    drag through the material of the other is not a growth)? False when the
+    contact is too long to look at; a body that drags along inside the material
+    does not come out.
+    A hollow body (an arch) over the material of the other one drags its roof
+    through it on the way out; a catch on the way, even one that leaves less
+    than they share at rest, stops the step. A CAD error is not caught."""
     one, other, axis, offset = frame.straight(one, other, axis, offset)
-    way = tuple(o + s for o, s in zip(offset, along(axis, min(POSE_MM, stroke))))
-    volume, inexact, _ = next(iter(_shared_at(one, other, [way])))
-    return (volume + inexact < (1 - TOLERANCE) * rest
-            and judge(one, other, Step(axis, stroke), offset, 0.0)[0] != "witnesses")
+    extent = extent_along(shifted(one.bounds, offset), axis)
+    window = contact_window(extent, extent_along(other.bounds, axis), axis, stroke)
+    if window is None:
+        return True
+    count = ceil(window[1] / POSE_MM)
+    if count > POSES_MAX:
+        return False
+    ways = [tuple(o + s for o, s in zip(offset, along(axis, k * POSE_MM))) for k in range(count + 1)]
+    seen = list(_shared_at(one, other, ways))
+    grows = any(now[0] > (1 + TOLERANCE) * was[0] + now[1] + NOISE_MM3
+                for was, now in zip(seen, seen[1:]))
+    return not grows and len(seen) > 1 and seen[1][0] + seen[1][1] < (1 - TOLERANCE) * seen[0][0]
 
 
 def turns_out(moving, fixed, axis, stroke, offset, screw, limit=0.0):

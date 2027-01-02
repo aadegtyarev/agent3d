@@ -53,12 +53,14 @@ def _mated(one, other, axis, stroke, start=(0.0, 0.0, 0.0), screw=None):
     apart, the two must not share more than they do where they stand (a screw
     leaves its thread and does not go sideways). start is where the move of
     `one` begins, off its place; screw: the ID of the one of the two that the
-    move turns out of its thread."""
+    move turns out of its thread. A step that only takes them apart, dragging one
+    through the material of the other, is `risk`, not held."""
     try:
         if screw and mated.turns_out(one, other, axis, stroke, start, screw) is not None:
             return None
-        more, rest, at = mated.excess(one, other, axis, stroke, start)
-        more = more and not mated.leaves(one, other, axis, stroke, start, rest)
+        more, _, at = mated.excess(one, other, axis, stroke, start)
+        if more and mated.comes_out(one, other, axis, stroke, start):
+            return dict(why=mated.DRAGS, risk=True)  # as the group query says: at risk
     except Exception as error:
         return dict(why=f"CAD error: {error}")
     return dict(why="more overlap than at rest", at=at) if more else None
