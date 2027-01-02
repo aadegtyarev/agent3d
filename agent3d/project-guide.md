@@ -25,6 +25,7 @@ flowchart TD
 
 Write down in two or three lines what the thing is, how big it is and what must be inside. Turn what you do not know into a question. Then there are two entries, and the owner chooses:
 
+- **Sketch first.** A new product or a change of layout starts as boxes at their places in the model, each `Body(..., sketch=True)`, checked like any model and replaced one at a time by real parts: [Start with a sketch](guide/sketch.md).
 - **From the look.** Draw the shell: shape, proportions, colour. Then place the bought parts inside.
 - **From the inside.** Place the bought parts as boxes of their sizes (a [KiCad board](guide/kicad.md) comes whole), then draw the shape around them.
 

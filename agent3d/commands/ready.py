@@ -10,7 +10,7 @@ from pathlib import Path
 
 from agent3d import ask, fastening, forking, journal, project, render, report
 from agent3d.answer import NOT_FOUND, Refusal, trace
-from agent3d.scene import ACCEPTED
+from agent3d.scene import ACCEPTED, sketches
 from agent3d.checks import runner
 from agent3d.checks.engine import AT_RISK, BLOCKED, SHOWN_MM, accepted_pairs
 from agent3d.checks.pairs import whole
@@ -26,7 +26,7 @@ LISTS = ("requests", "not_held", "snapped", "no_source", "never_installed", "wir
          "measure_first", "waiting", "declared_bases", "accepted")
 """the rows of the requests that --json keeps, and `accepted`: the pairs and the findings of one body
 that the model holds or accepts in writing"""
-ONCE = ("ways", "held", "snaps", "printing")
+ONCE = ("ways", "held", "snaps", "printing", "sketch")
 """the sources that do not depend on the state"""
 
 
@@ -148,7 +148,7 @@ def _at(line, here, row):
 
 def _thin(model, here, only=None):
     """Thin walls of the bodies that are made here, a bought one has its own."""
-    made = lambda name: getattr(model.bodies[name].body, "made", None) != "bought"
+    made = lambda name: getattr(model.bodies[name].body, "made", None) != "bought" and name not in sketches(model.scene)
     return [(_at(_taken(model, row["body"], "thin", row["mm"], f"wall {row['mm']} mm{{}} over {row['area_mm2']} mm2 at "
                     f"{', '.join(f'{v:g}' for v in row['at'])}", [row["body"]]), here, row),
              here("thin", row["body"]))
@@ -201,10 +201,22 @@ def _snaps(answer, model, here):
             and not _meant(row["why"], row["depth_mm"])]
 
 
+def _few(names):
+    """(a, b, c +2): the first three names."""
+    return f"({', '.join(names[:3])}{f' +{len(names) - 3}' if len(names) > 3 else ''})"
+
+
+def _sketch(model):
+    """One blocked line while a body is a sketch: a box cannot be printed."""
+    names = sketches(model.scene)
+    return [(said(f"{len(names)} bodies are still sketches: design them before printing {_few(names)}",
+                  names, "sketch"), None)] if names else []
+
+
 def _unsaid(answer):
     """The items of `not checked` that the requests leave: no ways, sizes that are not known,
     bodies left out of the question of taking apart."""
-    named = lambda names: f"({', '.join(names[:3])}{f' +{len(names) - 3}' if len(names) > 3 else ''})"
+    named = _few
     many = lambda names, one, more: f"{len(names)} {one if len(names) == 1 else more}"
     elsewhere = [f"{name}: in {model}" for record in answer["report"]["results"].values()
                  for name, model in record.get("apart_in", {}).items()]
@@ -255,7 +267,8 @@ def _printing(args, here, model, only=None, elsewhere=()):
     """What `printing` finds; a short overhang is not one, and `thin` has the thin walls. A line
     says the side that was taken down (chosen by the tool unless `print_down` says) and the
     place, so the face can be found."""
-    made = {part.id: getattr(part.body, "made", None) for part in model.scene.instances}
+    made = {part.id: getattr(part.body, "made", None) for part in model.scene.instances
+            if part.id not in sketches(model.scene)}
     asked = sorted(made) if only is None else sorted(only)
     mine = [name for name in asked if made.get(name) == "printed" and name not in elsewhere]
     narrowed = only is not None or bool(elsewhere)
@@ -293,6 +306,8 @@ def _sources(args, own, model, answer, only=None, printed=None, elsewhere=()):
     here = lambda command, *rest, state=own.state, options=(): command_line(
         own, command, ("--state", state), *options, rest=rest)
     sources = {"overlaps": lambda: _overlaps(model, here, only)}
+    if only is None:
+        sources["sketch"] = lambda: _sketch(model)
     if answer:
         sources |= {"ways": lambda: _ways(answer, here), "held": lambda: _held(answer, here),
                     "snaps": lambda: _snaps(answer, model, here)}
@@ -424,6 +439,8 @@ def _one(args, module):
     if elsewhere:
         skipped.append(f"printing of {', '.join(sorted(elsewhere))} (printed in "
                        f"{', '.join(sorted(set(elsewhere.values())))})")
+    if names := sketches(built[0]):
+        skipped.append(f"printing of {', '.join(names)} (sketch)")
     try:
         answer = asked.run(args, module, *built)
     except Refusal as refusal:

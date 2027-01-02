@@ -31,6 +31,7 @@
 | `base_mm` | `{ID: (mm, why)}`: [a shorter length for shrinkage in one pair](declare.md#a-base-for-one-pair) |
 | `mass_g`, `fill` | weighed or datasheet mass; without it `fill`, the share of the volume filled with material (0…1), or `print_settings`. Needed for masses only, as in [`rest`](rest.md) |
 | `print_settings` | walls, solid layers and infill of a printed body, instead of `fill`: [printing](printing.md#print-settings-of-a-body) |
+| `sketch` | `True`: a body still to be designed, its solid the planned envelope: [start with a sketch](sketch.md). Printing, thin walls, drawings, 3MF and slicing skip it; `ready` is blocked until it is designed |
 | `measured` | `False`: the size or position is not measured, so 1 mm (or your `unmeasured_mm`) is added to the required clearance |
 | `source` | where the sizes of a bought body come from: a link to the drawing of this very model, or `"calliper"`; leave it out for sizes from memory: [`ready` lists them](ready.md#sizes-without-a-source). Changing it recalculates nothing |
 | `drawn_margin_mm` | the part of that allowance already drawn into the model, so it is not counted twice |

@@ -16,6 +16,7 @@ from agent3d.answer import BAD_REQUEST, Refusal
 from agent3d.boxes import is_number
 from agent3d.common import build, select
 from agent3d.commands import look
+from agent3d.scene import sketches
 from agent3d.pictures import Label, Panel, Segment, Sheet, sheets_of
 from agent3d.visual import compose, model, picture
 
@@ -167,7 +168,8 @@ def _assembly(module, args, panel, pose, builds):
     parts = look.filtered(own, scene, parts)
     colours = model.colours(scene.instances)
     return dict(model=scene.model, params=own.params, state=state,
-                bodies={part.id: (model.solid(part), colours[part.id]) for part in parts})
+                bodies={part.id: (model.solid(part), colours[part.id]) for part in parts},
+                sketch=set(sketches(scene)))
 
 
 def _same(a, b):
@@ -192,7 +194,7 @@ def _merged(assemblies):
         for solid, colour in found:
             if not any(_same(solid, other) for other, _ in places):
                 places.append((solid, colour))
-        opaque = len(found) == len(assemblies) and len(places) == 1
+        opaque = len(found) == len(assemblies) and len(places) == 1 and not any(key in one["sketch"] for one in assemblies)
         for solid, colour in places:
             yield key, solid, colour, 1.0 if opaque else _SEE_THROUGH
 

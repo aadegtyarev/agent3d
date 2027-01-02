@@ -15,7 +15,7 @@ from agent3d.commands.moves import state_of
 from agent3d.commands.requests import kept
 from agent3d.forking import WORKERS, forked, took_kept
 from agent3d.printing.analysis import analysed, known
-from agent3d.scene import Printer
+from agent3d.scene import Printer, sketches
 
 PARTS_AT_ONCE = 6
 """parts judged at the same time, each in a process with its own meshes"""
@@ -67,8 +67,8 @@ def chosen(args, command, built=lambda module, scene: None):
     built(module, scene)
     ids = [part.id for part in scene.instances]
     named = set(select(ids, args.body, "body", commas=True)) if args.body else {
-        part.id for part in scene.instances
-        if part.body is not None and part.body.made == "printed"}
+        part.id for part in scene.instances if part.body is not None and part.body.made == "printed"}
+    named -= set(sketches(scene))  # a sketch is not printed, said under "not checked" by `ready`
     if args.state:
         named &= set(state_of(args, command, scene, states).installed)
     if not named:

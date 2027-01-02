@@ -92,6 +92,10 @@ class Body:
     """the margin the drawing already holds on every side of this body"""
     warpage_mm: float = 0.0
     """what the print of this body may bow"""
+    sketch: bool = False
+    """a body still to be designed: its solid is the planned envelope. The checks of the envelope
+    (overlaps, ways, wires, bed, mass) run; those of the detail (printing, thin walls, drawings,
+    3MF, slicing) skip it, and `ready` blocks until it is designed"""
     hole: bool = None
     """the contact feature: True a hole, False a surface, None unknown"""
     bridged: bool = False
@@ -174,6 +178,12 @@ class Body:
             raise ValueError("Body: give fill or print_settings, not both")
         if self.made not in (None, "printed"):
             raise ValueError(f"Body: print_settings on a body made {self.made!r}")
+
+
+def sketches(scene):
+    """The IDs of the bodies that are still sketches, in order: what the checks of the detail
+    (printing, thin walls, drawings, 3MF, slicing) leave out."""
+    return [part.id for part in scene.instances if part.body and part.body.sketch]
 
 
 @dataclass(frozen=True)
