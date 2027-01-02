@@ -135,7 +135,7 @@ class Phone(unittest.TestCase):
         self.assertIn('theme: "browser"', text)
         self.assertIn("@media (prefers-color-scheme: dark)", text)
         self.assertIn("explodeTool: false", text)
-        hidden = text[text.index(".tcv_cad_toolbar,"):text.index(".tcv_tabnav {")]
+        hidden = text[text.index(".tcv_cad_toolbar,"):text.index("{ display: none !important; }", text.index(".tcv_cad_toolbar,"))]
         for name in ("tcv_toggle_tools_wrapper", "tcv_toggle_info_wrapper"):
             self.assertIn(name, hidden)
 
