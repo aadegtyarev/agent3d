@@ -172,11 +172,17 @@ def _twice(build):
 
 
 def built(module, model=None, params=None):
-    """(scene, states) as the project draws them, without the checks of read(); the wires have
-    their places in the states, as read() gives them."""
+    """(scene, states) as the project draws them, without the checks of read(); the screws and
+    wires have their places in the states, as read() gives them."""
     with redirect_stdout(sys.stderr):
-        scene, states, _ = _twice(_builder(module, params, model))
-    return scene, wires.expand(scene, states, {})[0]
+        scene, states, _ = _expanded(*_twice(_builder(module, params, model)))
+    return scene, states
+
+
+def _expanded(scene, states, requests):
+    """(scene, states, requests) with every screw spelled out and every wire placed in the states."""
+    scene, states, requests = fastening.expand(scene, states, requests)
+    return (scene, *wires.expand(scene, states, requests))
 
 
 def refuse_params(params):
@@ -193,8 +199,7 @@ def read(module, params=None, model=None):
     with redirect_stdout(sys.stderr):
         scene, states, requests = _twice(build)
         _advise_build(monotonic() - started)
-        scene, states, requests = fastening.expand(scene, states, requests)
-        states, requests = wires.expand(scene, states, requests)
+        scene, states, requests = _expanded(scene, states, requests)
     own = [r["scene"] for r in requests.values() if "scene" in r]
     for one in (scene, *own):
         _check_scene(one, states)
