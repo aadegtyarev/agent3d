@@ -47,6 +47,19 @@ button.on { background: #dbe9ff; }
   max-height: 40%; overflow: auto; background: #fffffff0; border: 1px solid #bbb; border-radius: 8px;
   padding: 6px 8px; z-index: 1000; box-sizing: border-box; font-size: 14px; }
 .panel[hidden] { display: none; }
+/* The library's distance panel, as one of ours: at the bottom, the distance and dx, dy, dz only
+   (no header, points, angle or references), a × of our own (tools.js). */
+.tcv_distance_measurement_panel { position: fixed !important; left: 50% !important; top: auto !important;
+  bottom: 8px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); z-index: 1000;
+  box-sizing: border-box; padding: 6px 34px 6px 10px; font-size: 14px; background: #fffffff0; color: #222;
+  border: 1px solid #bbb; border-radius: 8px; }
+body:has(#bar > *) .tcv_distance_measurement_panel { bottom: 48px; }
+.tcv_distance_measurement_panel .tcv_measure_header,
+.tcv_distance_measurement_panel tr:nth-child(n+3) { display: none; }
+.tcv_distance_measurement_panel .tcv_measure_val { color: inherit; }
+.tcv_distance_measurement_panel .tcv_x_measure_val { color: #b00020; }
+.tcv_distance_measurement_panel .tcv_y_measure_val { color: #1b7a1b; }
+.tcv_distance_measurement_panel .tcv_z_measure_val { color: #0b4fc2; }
 .panel select, .panel input { display: block; width: 100%; margin: 4px 0; min-height: 32px; }
 .panel li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
   overflow: hidden; } .panel li.whole span { display: block; }
@@ -93,6 +106,10 @@ body:has(#bar > *) .panel { bottom: 48px; }
   :root { --accent: #6ea8ff; }
   .panel { background: #1e1e1ef0; border-color: #555; color: #e6e6e6; }
   .panel small { color: #aaa; }
+  .tcv_distance_measurement_panel { background: #1e1e1ef0; border-color: #555; color: #e6e6e6; }
+  .tcv_distance_measurement_panel .tcv_x_measure_val { color: #ff8a8a; }
+  .tcv_distance_measurement_panel .tcv_y_measure_val { color: #7fdc7f; }
+  .tcv_distance_measurement_panel .tcv_z_measure_val { color: #8ab4ff; }
   .panel code { color: #9cf; }
   #name { background: #eee; color: #111; }
 }
@@ -118,7 +135,7 @@ const size = () => ({
   glass: narrow(),
 });
 const options = {
-  ...size(), up: "Z", theme: "browser", pinning: false, measureTools: false,
+  ...size(), up: "Z", theme: "browser", pinning: false, measureTools: true,
   selectTool: false, explodeTool: false, zebraTool: false, studioTool: false,
 };
 const display = new CadViewer.Display(document.getElementById("view"), options);
@@ -152,7 +169,7 @@ canvas.addEventListener("pointermove", (e) => {
 canvas.addEventListener("wheel", () => { ownView = true; }, true);
 canvas.addEventListener("dblclick", (e) => { if (e.isTrusted) e.stopImmediatePropagation(); }, true);
 canvas.addEventListener("click", (e) => {
-  if (!pressed || far(e)) return;
+  if (!pressed || far(e) || measuring) return;  // measuring: the taps are the library's
   pickThrough(() => {
     picked = undefined;
     canvas.dispatchEvent(new MouseEvent("dblclick", e));
@@ -166,6 +183,7 @@ canvas.addEventListener("click", (e) => {
 @APART@
 @LAYERS@
 @VIEWS@
+column.append(measureButton);
 </script>
 </body>
 </html>

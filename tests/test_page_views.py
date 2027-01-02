@@ -144,6 +144,10 @@ class Phone(unittest.TestCase):
         for title in ('"Cut"', '"Parts"', '"Axes and grid"', "View: Isometric"):
             self.assertIn(title, text)
         self.assertIn("aria-label", text)
+        self.assertIn('tool("measure", "Measure"', text)  # the sixth: the library's distance tool
+        self.assertIn('display.setTool("distance"', text)
+        self.assertIn("measureTools: true", (VIEWS.parent / "page.html").read_text(encoding="utf-8"))
+        self.assertIn(".tcv_distance_measurement_panel", (VIEWS.parent / "page.html").read_text(encoding="utf-8"))
         layers = (VIEWS.parent / "layers.js").read_text(encoding="utf-8")
         self.assertIn('dock("Take apart", "take", () => apart?.draw(), "apart")', layers)  # the fifth button
         page_text = (VIEWS.parent / "page.html").read_text(encoding="utf-8")

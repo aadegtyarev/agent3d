@@ -7,6 +7,7 @@
 ## Unreleased: groups with envelopes; the start interview
 
 - New `GROUPS = {name: Group((members...), box=...)}` in `model3d.py`: the parts that replace a sketch body form a group of its name, and the box of the sketch is its envelope. `quick` and `ready` block (kind `envelope`) when a part sticks out of the box by more than 0.1 mm, in the first state of `STATES`; `list` shows the tree. A member that matches nothing, a cycle or a body in two unrelated groups is refused at load ([sketch](sketch.md)). Nothing changes for a project without `GROUPS`.
+- The page of `view` has a sixth round button, Measure: tap two points, edges or faces and it shows the distance and dx, dy, dz in mm ([picture](picture.md#view-in-3d)).
 - The guide asks the agent to interview the owner before the first sketch and to show a short brief ([project guide](../project-guide.md#where-to-begin)).
 
 ## 0.7.0 (02.01.2027): sketch bodies: a new product or layout starts as boxes in the model

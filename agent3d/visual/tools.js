@@ -6,6 +6,7 @@ const ICONS = {
   parts: '<path d="m12 2 10 5-10 5L2 7Z"/><path d="m2 12 10 5 10-5M2 17l10 5 10-5"/>',
   apart: '<path d="M12 2v20M2 12h20m-14-7 4-3 4 3m0 14-4 3-4-3M5 8l-3 4 3 4m14-8 3 4-3 4"/>',
   axes: '<path d="M5 19V4M5 19h15M5 19l6-6"/>',
+  measure: '<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.4 2.4 0 0 1 0-3.4l2.6-2.6a2.4 2.4 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2"/>',
 };
 const VIEWS = [["iso", "Isometric"], ["top", "Top"], ["bottom", "Bottom"], ["front", "Front"],
   ["rear", "Back"], ["left", "Left"], ["right", "Right"]];
@@ -53,5 +54,25 @@ const axesButton = tool("axes", "Axes and grid", () => {
   viewer.setGrid("grid", axes);
   sync();
 });
+// Distance: the library's own tool, two taps (points, edges or faces) and its panel of dx, dy, dz;
+// it measures in the browser. The button is the sixth of the column (page.html appends it last).
+let measuring = false;
+const measure = (on) => {
+  measuring = on;
+  display.setTool("distance", on);
+  measureButton.classList.toggle("on", on);
+};
+const measureButton = tool("measure", "Measure", () => measure(!measuring));
+// A finger gives the library no hover (it skips it while a finger is down), and a tap commits what
+// is under the pointer: when the finger lifts, say where it was and let the library look, before its
+// mouseup does (pickingController is not public: check it after an upgrade, vendor/UPGRADE.txt).
+canvas.addEventListener("pointerup", (e) => {
+  if (!measuring || e.pointerType !== "touch") return;
+  canvas.dispatchEvent(new PointerEvent("pointermove", { clientX: e.clientX, clientY: e.clientY, bubbles: true }));
+  viewer.pickingController.handleIdHover();
+}, true);
+const distance = document.querySelector(".tcv_distance_measurement_panel");
+distance.append(Object.assign(document.createElement("button"), {
+  className: "close", textContent: "×", title: "Close", onclick: () => measure(false) }));
 column.prepend(turn, cut, parts, axesButton);
 sync();
