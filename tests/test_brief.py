@@ -38,6 +38,8 @@ class Brief(unittest.TestCase):
         self.assertIn("touch on the way", said[-2])
         self.assertIn("a / b1 0.1 of 1", said[-1])
         self.assertIn("4 more", said[-1])
+        self.assertEqual([line.kind for line in said[-2:]], ["touches on the way", "gaps short"])
+        self.assertTrue(said[-1].startswith("blocked"), said[-1])
 
     def test_a_touch_names_its_neighbours_and_a_short_gap_what_measuring_asks(self):
         touch = row("out", ["lid", "battery"], "at_risk", gap_mm=0, required_mm=1)

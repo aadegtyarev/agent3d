@@ -170,15 +170,17 @@ def _pairs(faults, one):
 
 
 def _touches(faults):
-    """One line of the pairs that touch on the way (gap 0 or less). Most touch by design, as a
-    drawer on its floor: that is declared `slides`."""
+    """One line of the pairs that touch on the way (gap 0 or less), a blocker: many touch by design,
+    as a drawer on its floor, and that is declared `slides`."""
     count, text = _pairs(faults, lambda row: " / ".join(row["bodies"]))
-    return _said(f"at_risk {count} pairs touch on the way (meant, as a rail or a floor? declare "
-                 f'Pair(a, b, "slides", why)): {text}', faults)
+    return _said(f"blocked {count} pairs touch on the way (meant, as a rail or a floor? declare "
+                 f'Pair(a, b, "slides", why)): {text}', faults, "touches on the way")
 
 
 def _gaps(faults):
-    """One line: the narrowest named, with what a measured body would ask."""
+    """One line, a blocker: a part that passes another closer than the clearance may not go in as
+    printed (a trim by hand is not the design); the narrowest named, with what a measured body
+    would ask."""
     def one(row):
         what = row["what"]
         once = (f" ({scalar(what['measured_need_mm'])} once measured)"
@@ -186,4 +188,6 @@ def _gaps(faults):
         return (f"{' / '.join(row['bodies'])} {scalar(what['gap_mm'])} of "
                 f"{scalar(what.get('required_mm'))}{once}")
     count, text = _pairs(sorted(faults, key=lambda fault: fault[0]["what"]["gap_mm"]), one)
-    return _said(f"at_risk {count} pairs short of their clearance (gap of required, mm): {text}", faults)
+    return _said(f"blocked {count} pairs short of their clearance on the way (gap of required, mm; "
+                 f'change the design or the owner accepts it, Pair(a, b, "accepted", why, gap_mm=...)): {text}',
+                 faults, "gaps short")

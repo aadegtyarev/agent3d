@@ -35,6 +35,12 @@ def tongue(thickness):
                    pairs=(Pair("tongue", "socket", "glued", "a clip", params={"least_mm": 2}),))
 
 
+def slider_by_rib(gap):
+    """A slider passes a rib `gap` beside it on its way out: two printed parts need their clearance."""
+    return product([box("rib", 20, 22, 10 + gap, 14, 0, 6), box("slider", 0, 10, 0, 10, 0, 6)],
+                   move("out", ("slider",), Step("+X", 40)))
+
+
 def way_out(direction):
     """Box a leaves along a way beside box b, 2 mm off: the request is all that the other case changes."""
     return product([box("a", 0, 10, 0, 10, 0, 10), box("b", 12, 22, 0, 10, 0, 10)],
@@ -56,6 +62,8 @@ CASES = [
     Case("quick_way_changed", "quick", way_out, "+Z", "+X", ("ways",)),
     Case("blocked_part_nothing_holds", "ready_blocked", cup_held_by, 1, 0, ("held", "blocked")),
     Case("blocked_overlap_not_declared", "ready_blocked", held_boxes, 20, 9, ("overlaps", "blocked")),
+    Case("blocked_gap_short_on_the_way", "ready_ways_blocked", slider_by_rib, 2, 0.1, ("ways", "blocked")),
+    Case("blocked_touch_on_the_way", "ready_ways_blocked", slider_by_rib, 2, 0, ("ways", "blocked")),
     Case("blocked_knot", "ready_ways_blocked", shelf_over_board, -1.05, 0.5, ("ways", "blocked")),
     Case("blocked_wire_shorter_than_bought", "ready_ways_blocked", lamp, 30.05, 29.95, ("ways", "blocked")),
     Case("check_of_held", "ready_check", cup_held_by, 1, 0, ("held", "disassemble")),
