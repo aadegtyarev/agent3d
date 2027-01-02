@@ -10,6 +10,7 @@ function} in place of load(). The projects in examples/ show how.
 import importlib.util
 import math
 import re
+from dataclasses import replace
 from difflib import get_close_matches
 import sys
 from contextlib import redirect_stdout
@@ -17,7 +18,7 @@ from hashlib import sha256
 from pathlib import Path
 from time import monotonic
 
-from . import fastening, journal, wires
+from . import fastening, groups, journal, wires
 from .answer import BAD_REQUEST, NOT_FOUND, Refusal
 from .cachedir import cache_of
 from .boxes import AXES, along, is_number, unit, validate_box
@@ -200,6 +201,7 @@ def read(module, params=None, model=None):
     _check_shapes(scene, own, states)
     _check_power(scene, own, states)
     _check_drawn_twice(scene, requests, states)
+    scene = replace(scene, groups=groups.declared(module, model, scene))
     for name, request in requests.items():
         problem = _problem(scene, states, request) or _apart_in_problem(module, model, request)
         if problem:

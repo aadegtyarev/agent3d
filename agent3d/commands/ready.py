@@ -8,7 +8,7 @@ from collections import Counter
 from argparse import Namespace
 from pathlib import Path
 
-from agent3d import ask, fastening, forking, journal, project, render, report
+from agent3d import ask, fastening, forking, groups, journal, project, render, report
 from agent3d.answer import NOT_FOUND, Refusal, trace
 from agent3d.scene import ACCEPTED, sketches
 from agent3d.checks import runner
@@ -26,7 +26,7 @@ LISTS = ("requests", "not_held", "snapped", "no_source", "never_installed", "wir
          "measure_first", "waiting", "declared_bases", "accepted")
 """the rows of the requests that --json keeps, and `accepted`: the pairs and the findings of one body
 that the model holds or accepts in writing"""
-ONCE = ("ways", "held", "snaps", "printing", "sketch")
+ONCE = ("ways", "held", "snaps", "printing", "sketch", "envelopes")
 """the sources that do not depend on the state"""
 
 
@@ -220,6 +220,12 @@ def _sketch(model):
                   "and drop `sketch=True` (guide/sketch.md)", names, "sketch"), None)] if names else []
 
 
+def _envelopes(model, here):
+    """The blocked lines of the envelopes of GROUPS: a body sticks out, two boxes overlap."""
+    return [(said(text, [f"{kind} {' / '.join(names)}"], kind), here("quick"))
+            for text, kind, names in groups.problems(model.scene)]
+
+
 def _unsaid(answer):
     """The items of `not checked` that the requests leave: no ways, sizes that are not known,
     bodies left out of the question of taking apart."""
@@ -315,6 +321,8 @@ def _sources(args, own, model, answer, only=None, printed=None, elsewhere=()):
     sources = {"overlaps": lambda: _overlaps(model, here, only)}
     if only is None:
         sources["sketch"] = lambda: _sketch(model)
+    if any(group.box for group in model.scene.groups.values()):
+        sources["envelopes"] = lambda: _envelopes(model, here)
     if answer:
         sources |= {"ways": lambda: _ways(answer, here), "held": lambda: _held(answer, here),
                     "snaps": lambda: _snaps(answer, model, here)}

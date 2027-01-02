@@ -25,12 +25,24 @@ flowchart TD
 
 Write down in two or three lines what the thing is, how big it is and what must be inside. Turn what you do not know into a question. 
 
+**Before the first sketch, interview the owner:** one question at a time, with your recommendation where you have one, and skip what is already clear.
+
+1. What is it and what is it for?
+2. Where does it stand or move?
+3. The size limits?
+4. What goes inside: bought parts, a KiCad board, batteries?
+5. What matters most: strength, looks, a quick print, quiet?
+6. The plastics at hand?
+7. Photos or a hand sketch?
+
+Then write the brief in a few lines: what, where, limits, inside, what matters, the checks it implies (such as "a drop from 0.5 m", "the board below 80 °C") and the open questions. Show it to the owner before the sketch; what to offer after is in [Take the initiative](guide/initiative.md).
+
 **A new product or a change of layout starts as a sketch in the model:** boxes at their places, each `Body(..., sketch=True)`, checked like any model, never a separate drawing script ([Start with a sketch](guide/sketch.md)). When the owner agrees to the layout, the boxes are replaced one at a time, and each part has two entries; the owner chooses:
 
 - **From the look.** Draw the shell: shape, proportions, colour. Then place the bought parts inside.
 - **From the inside.** Place the bought parts as boxes of their sizes (a [KiCad board](guide/kicad.md) comes whole), then draw the shape around them.
 
-Both lead here (a sketch body is checked by the same steps, on its envelope):
+Both lead here (a sketch body is checked by the same steps, on its envelope; the parts that replace it keep its envelope as a `GROUPS` entry with a box, [sketch](guide/sketch.md)):
 
 1. **Show.** [`agent3d picture` or `agent3d view`](guide/picture.md): the owner looks at the shape while changing it still costs nothing. Ask [`agent3d overlaps`](guide/ready.md#what-it-runs) for what overlaps, and [`agent3d rest`](guide/rest.md) for mass and balance.
 2. **Lay out.** Shell and contents together: `agent3d overlaps`, `agent3d fit` (does a plug or a card pass), `agent3d sweep` (what a body pushed along a way meets first). Lay the [wires](guide/wires.md) too ([`agent3d route`](guide/route.md) proposes a way), or nobody has left room for them.

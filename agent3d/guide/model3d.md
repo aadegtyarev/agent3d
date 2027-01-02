@@ -134,6 +134,10 @@ Declare each screw once, as a [`Screw` record](declare.md#screws) in `Scene.scre
 
 `Scene(heat=Enclosure(...))`, `State.power_w` and the heat fields of bodies: [heat](heat.md).
 
+## Groups
+
+`GROUPS = {name: Group((members...), box=...)}`: named sets of bodies that nest, and the envelope that each keeps; `list` shows them. [Start with a sketch](sketch.md).
+
 ## Names
 
 **Names of module-level functions and constants are unique across the whole project:** `LID_WALL` and `TRAY_WALL`, not `WALL` in every file. The [cache](parts.md#the-cache-of-parts) finds a part's dependencies by name, so an edit of another `WALL` would rebuild this part for nothing. A part never goes stale because of such a match.

@@ -585,6 +585,15 @@ class Pair:
 
 
 @dataclass(frozen=True)
+class Group:
+    """A named set of bodies, for `GROUPS` of model3d.py (guide/sketch.md)."""
+    members: tuple
+    """body IDs, patterns as `--body` takes them, or names of other groups"""
+    box: tuple = None
+    """the envelope the owner approved, (x0, x1, y0, y1, z0, z1) in mm: the bodies stay inside"""
+
+
+@dataclass(frozen=True)
 class Scene:
     model: str
     instances: tuple = ()
@@ -609,6 +618,8 @@ class Scene:
     """the fall that `drop` answers about"""
     pairs: tuple = ()
     """the Pairs: what bodies are to each other"""
+    groups: dict = field(default_factory=dict)
+    """name -> Group; set by project.read from GROUPS of model3d.py, not by the model"""
 
 
 def limited(entry):

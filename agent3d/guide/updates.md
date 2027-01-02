@@ -4,6 +4,11 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
+## Unreleased: groups with envelopes; the start interview
+
+- New `GROUPS = {name: Group((members...), box=...)}` in `model3d.py`: the parts that replace a sketch body form a group of its name, and the box of the sketch is its envelope. `quick` and `ready` block (kinds `envelope`, `envelopes overlap`) when a part sticks out of the box by more than 0.1 mm or two boxes that do not contain each other overlap; `list` shows the tree. A member that matches nothing, a cycle or a body in two unrelated groups is refused at load ([sketch](sketch.md)). Nothing changes for a project without `GROUPS`.
+- The guide asks the agent to interview the owner before the first sketch and to show a short brief ([project guide](../project-guide.md#where-to-begin)).
+
 ## 0.7.0 (02.01.2027): sketch bodies: a new product or layout starts as boxes in the model
 
 - New `Body(sketch=True)`: a body that stands for a part or assembly still to be designed, its solid the planned envelope. Overlaps, ways, wires and mass use the envelope (no bed check: the sketch is a whole assembly); printing, thin walls, `drawings`, `export 3mf` and `slice` skip it and say `printing of NAME (sketch)` under `not checked`; `picture` draws it see-through; `quick` notes how many are left; `ready` is `blocked` (kind `sketch`) until none is ([sketch](sketch.md)). Strength is not skipped yet.

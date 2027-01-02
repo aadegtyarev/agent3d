@@ -11,6 +11,7 @@ A sketch body stands for a whole assembly (a `block`, a `tower`, a `spool_bay`) 
 3. Check on the envelopes: `uv run agent3d quick` for overlaps and wires, `ready` for the ways and whether it comes apart, `rest` for mass and balance. There is no bed check: a sketch body is a whole assembly, and the bed starts with its real parts. Printing, thin walls, `drawings`, `export 3mf` and `slice` skip a printed sketch body and name it under `not checked` (`printing of block (sketch)`); strength is not skipped; `picture` draws a sketch see-through.
 4. Show the owner `uv run agent3d picture --from top --from front`, or a `SHEETS` entry with `Segment` dimensions ([picture](picture.md)).
 5. After the owner agrees, replace the sketch bodies one at a time by the real parts, keeping the names and the numbers of `layout.py`, and drop `sketch=True` of each.
+6. **When you replace a sketch body by real parts, declare its group with the same name and box (`GROUPS`), so that its envelope stays watched.** The body `block` goes, the group `block` comes, and the box of `layout.py` is its envelope, approved by the owner.
 
 ```python
 # layout.py, the only place of the numbers (model3d.py does `import layout` and reads layout.BLOCK)
@@ -22,5 +23,18 @@ sketch = Body(material="petg", made="printed", sketch=True)
 parts = (cad.solid("block", cad.box(*BLOCK), sketch),
          cad.solid("tower", cad.box(*TOWER), sketch))
 ```
+
+```python
+# model3d.py, at module level; the parts replace the sketch body "block"
+BLOCK = (0, 120, 0, 80, 0, 60)  # in the project: layout.BLOCK
+GROUPS = {"block": Group(("housing", "lid", "gear*", "mechanism"), box=BLOCK),
+          "mechanism": Group(("lever_*", "cam", "pin_*"))}
+```
+
+- A member is a body ID, a pattern (as `--body` takes them) or the name of another group, which nests them. The name of a group is not a body ID. `box` is optional: `(x0, x1, y0, y1, z0, z1)` in mm, as `cad.box` takes it. With several models, `GROUPS = {model: {...}}`.
+- Refused at load: a member that matches nothing, a cycle of groups, a body in two groups that do not contain each other.
+- **Where a group has a box,** `quick` and `ready` give `blocked` lines of kind `envelope` (a body of the group, at any depth, sticks out of the box by more than 0.1 mm: shrink the part, or grow the box in the layout module if the owner agrees) and `envelopes overlap` (the boxes of two groups that do not contain each other overlap). They look at the bounds of the bodies as the first state holds them, no solids, so they cost nothing; a rotated body counts by its bounds.
+- `list` shows the tree: each group with its members, the number of bodies and the size of its box.
+- **Not done yet:** taking a group apart first as a whole in `ready` and `disassemble`; a [request](declare.md) with `group` already does it. The page of `view` still lists the bodies flat.
 
 `ready` is the gate before printing, and a box cannot be printed: while a body is a sketch it is `blocked` (kind `sketch`), one line for all (`2 bodies are still sketches: design them before printing (block, tower)`); `quick` only notes how many are left.

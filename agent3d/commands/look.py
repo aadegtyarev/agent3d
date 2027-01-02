@@ -7,7 +7,7 @@ from argparse import Namespace
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
-from agent3d import cad, fastening, forking, journal, pace, project
+from agent3d import cad, fastening, forking, groups, journal, pace, project
 from agent3d.answer import BAD_REQUEST, NOT_FOUND, Refusal
 from agent3d.checks import runner
 from agent3d.checks.engine import what_is_wrong
@@ -38,8 +38,17 @@ def listing(args):
     return {**project.head(args, scene), **({"models": models} if models else {}),
             "states": {name: sorted(state.installed) for name, state in states.items()},
             "bodies": [part.id for part in scene.instances],
+            **({"groups": _groups(scene)} if scene.groups else {}),
             "built_in": _built_in(scene, args),
             "requests": sorted(requests), **declared, "cases": _cases(scene)}
+
+
+def _groups(scene):
+    """{group: {members, box_mm: [x, y, z] sizes of its envelope}}: the tree of the product; a
+    member is a body, a pattern or a group that is listed too."""
+    return {name: {"members": list(group.members), "bodies": len(groups.bodies_of(scene, name)),
+                   **({"box_mm": [round(group.box[i + 1] - group.box[i], 3) for i in (0, 2, 4)]} if group.box else {})}
+            for name, group in scene.groups.items()}
 
 
 def _built_in(scene, args):

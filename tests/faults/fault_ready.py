@@ -3,7 +3,7 @@ broken one the line and the name of the command (R-ASK-018), as the cases of fau
 fault_other have them."""
 from dataclasses import replace
 
-from agent3d import Pair, Step, cad
+from agent3d import Group, Pair, Step, cad
 
 from fault_base import PRINTED, Case, box, move, product, solid
 from fault_check import accepted_gap
@@ -60,6 +60,25 @@ def sketched(said):
     return product([box("a", 0, 20, 0, 20, 0, 20, body=replace(PRINTED, sketch=said))])
 
 
+def enclosed(out_mm):
+    """The part of the group `block` (an envelope of 40 x 30 x 20) sticks out of it by out_mm."""
+    return product([box("housing", 0, 40 + out_mm, 0, 30, 0, 20)])
+
+
+def neighbours(depth_mm):
+    """Two parts apart; the GROUPS below give each its envelope, overlapping by depth_mm (the same number)."""
+    return product([box("a", 0, 10, 0, 10, 0, 10), box("b", 30, 40, 0, 10, 0, 10)],
+                   pairs=(Pair("b", "a", "held", "a latch"),))
+
+
+GROUPS = {}
+for _side, _depth in (("good", 0), ("bad", 4)):
+    GROUPS[f"blocked_part_out_of_envelope.{_side}"] = {"block": Group(("housing",), box=(0, 40, 0, 30, 0, 20))}
+    GROUPS[f"blocked_envelopes_overlap.{_side}"] = {"left": Group(("a",), box=(0, 20, 0, 10, 0, 10)),
+                                                    "right": Group(("b",), box=(20 - _depth, 40, 0, 10, 0, 10))}
+"""model name -> GROUPS of that model (tests/faults/model3d.py)"""
+
+
 CASES = [
     Case("check_of_overlap", "ready_check", held_boxes, 20, 9, ("overlaps", "overlaps")),
     Case("check_of_thin", "ready_check", wall, 1.0, 0.5, ("thin", "thin")),
@@ -80,6 +99,8 @@ CASES = [
     Case("accepted_gap_not_blocked", "ready_ways_blocked", accepted_gap, 0.5, 0.3, ("ways", "blocked")),
     Case("slides_touch_not_blocked", "ready_ways_blocked", rail, True, False, ("ways", "blocked")),
     Case("blocked_sketch_body", "ready_blocked", sketched, False, True, ("sketch", "blocked")),
+    Case("blocked_part_out_of_envelope", "ready_blocked", enclosed, 0, 3, ("envelopes", "blocked")),
+    Case("blocked_envelopes_overlap", "ready_blocked", neighbours, 0, 4, ("envelopes", "blocked")),
     Case("blocked_knot", "ready_ways_blocked", shelf_over_board, -1.05, 0.5, ("ways", "blocked")),
     Case("blocked_wire_shorter_than_bought", "ready_ways_blocked", lamp, 30.05, 29.95, ("ways", "blocked")),
     Case("check_of_held", "ready_check", cup_held_by, 1, 0, ("held", "disassemble")),
