@@ -19,8 +19,14 @@
 /* A tooltip past the edge must not widen the page of a phone. */
 html { overflow: hidden; }
 body { margin: 0; overflow: hidden; font: 13px sans-serif; }
-/* A group of the top bar that is opened must not push buttons off the screen. */
-.tcv_cad_toolbar { flex-wrap: wrap; height: auto !important; }
+/* The library's own toolbar, its Tools and Info toggles and its tabs: the column of #tools and
+   the tool() buttons take their place (tools.js). */
+.tcv_cad_toolbar, .tcv_toggle_tools_wrapper, .tcv_toggle_info_wrapper, .tcv_cad_info_wrapper,
+.tcv_tabnav { display: none !important; }
+#tools { position: fixed; top: 8px; right: 8px; display: flex; flex-direction: column;
+  gap: 8px; z-index: 1000; }
+#tools button { width: 40px; min-width: 0; height: 40px; min-height: 0; padding: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; border-color: #8886; }
 #name { position: fixed; left: 50%; transform: translateX(-50%); bottom: 110px; padding: 4px 10px;
   background: #333; color: #fff; border-radius: 6px; font-size: 15px; z-index: 998; pointer-events: none; }
 #name:empty, body:has(#take:not([hidden])) #name { display: none; }
@@ -65,16 +71,7 @@ body:has(#views) #name { bottom: 160px; }
 }
 /* A finger, not a mouse: every target of the page is at least 44 px (the library's are 30). */
 @media (pointer: coarse), (max-width: 700px) {
-  .tcv_button_frame { width: 46px; height: 46px; display: inline-flex; align-items: center;
-    justify-content: center; margin: 0; }
-  .tcv_btn { width: 44px; height: 44px; }
-  .tcv_ellipsis { width: 44px; height: 46px; box-sizing: border-box; padding: 0; line-height: 46px; text-align: center; }
-  .tcv_cad_toolbar { align-items: center; }
-  .tcv_toggle_tools_wrapper, .tcv_toggle_info_wrapper { height: 44px !important; line-height: 44px;
-    min-width: 88px; margin: 0; }
   .tcv_cad_navigation { height: auto !important; }
-  .tcv_cad_info_wrapper { margin-top: 0; }
-  .tcv_tab { height: 44px !important; line-height: 44px; }
   .tcv_btn.tcv_small_btn { width: 44px !important; height: 44px !important; background-size: 20px; }
   .tv-node-content { min-height: 44px; align-items: center; }
   .tv-icon { box-sizing: content-box; padding: 10px; }
@@ -85,11 +82,6 @@ body:has(#views) #name { bottom: 160px; }
   .panel ol > li::before { counter-increment: row; content: counter(row) "."; margin-right: 6px; }
   .panel summary { min-height: 44px; line-height: 44px; }
 }
-/* The library's explode button is a picture: a word beside it, or it is taken for "Take apart". */
-.explode_label { font: 13px sans-serif; margin-right: 6px; cursor: pointer; display: inline-flex;
-  align-items: center; min-height: 44px;
-  color: var(--tcv-fg-color, inherit); }
-.tcv_tooltip:has(.tcv_button_explode) { display: inline-flex !important; align-items: center; }
 /* Dark: the library follows the browser (theme "browser"), so does this page. */
 @media (prefers-color-scheme: dark) {
   [data-theme="dark"] { --tcv-bg-overlay-color: #222c; --tcv-bg-overlay-rest-color: #222c; }
@@ -115,13 +107,13 @@ const narrow = () => window.innerWidth < 700 || window.innerHeight < 500;  // a 
 // On a narrow screen the list and the cut lie over the model ("glass").
 const size = () => ({
   cadWidth: window.innerWidth - (narrow() ? 12 : 262),
-  height: window.innerHeight - (DATA.views.length ? 160 : 110),  // the top bar and ours
+  height: window.innerHeight - (DATA.views.length ? 116 : 68),  // the bottom rows of ours
   treeWidth: narrow() ? 180 : 240,
   glass: narrow(),
 });
 const options = {
   ...size(), up: "Z", theme: "browser", pinning: false, measureTools: false,
-  selectTool: false, explodeTool: true, zebraTool: false, studioTool: false,
+  selectTool: false, explodeTool: false, zebraTool: false, studioTool: false,
 };
 const display = new CadViewer.Display(document.getElementById("view"), options);
 let picked;
@@ -133,7 +125,7 @@ viewer.render(@SHAPES@,
     edgeColor: 0x333333, defaultOpacity: 0.5 },
   { up: "Z", control: "orbit", clipObjectColors: true, ortho: true });
 viewer.collapseNodes(1);
-if (narrow()) viewer.showToolsPanel(false);  // the model first; "Tools" opens the list
+if (narrow()) viewer.showToolsPanel(false);  // the model first; "Parts" opens the list
 window.addEventListener("resize", () => {
   const s = size();
   viewer.resizeCadView(s.cadWidth, s.treeWidth, s.height, s.glass);
@@ -167,10 +159,7 @@ canvas.addEventListener("click", (e) => {
 @APART@
 @LAYERS@
 @VIEWS@
-// The library's button that pulls every body apart gets its word.
-const explode = document.querySelector(".tcv_button_explode");
-explode?.closest(".tcv_tooltip")?.append(
-  element("span", { className: "explode_label", textContent: "Explode", onclick: () => explode.click() }));
+@TOOLS@
 </script>
 </body>
 </html>

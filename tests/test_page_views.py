@@ -129,13 +129,22 @@ class Phone(unittest.TestCase):
     """What the page promises a finger and a dark screen (checked in a browser at 390 px and at
     desktop width: the size of every target, the theme, the word beside the explode button)."""
 
-    def test_the_page_has_big_targets_a_dark_theme_and_a_word_for_the_explode_button(self):
+    def test_the_page_has_big_targets_a_dark_theme_and_no_toolbar_of_the_library(self):
         text = (VIEWS.parent / "page.html").read_text(encoding="utf-8")
         self.assertIn("@media (pointer: coarse), (max-width: 700px)", text)
-        self.assertIn(".tcv_toggle_tools_wrapper, .tcv_toggle_info_wrapper { height: 44px", text)
         self.assertIn('theme: "browser"', text)
         self.assertIn("@media (prefers-color-scheme: dark)", text)
-        self.assertIn('textContent: "Explode"', text)
+        self.assertIn("explodeTool: false", text)
+        hidden = text[text.index(".tcv_cad_toolbar,"):text.index(".tcv_tabnav {")]
+        for name in ("tcv_toggle_tools_wrapper", "tcv_toggle_info_wrapper"):
+            self.assertIn(name, hidden)
+
+    def test_the_column_of_tools_has_a_titled_button_for_view_cut_parts_and_axes(self):
+        text = (VIEWS.parent / "tools.js").read_text(encoding="utf-8")
+        for title in ('"Cut"', '"Parts"', '"Axes and grid"', "View: Isometric"):
+            self.assertIn(title, text)
+        self.assertIn("aria-label", text)
+        self.assertIn("@TOOLS@", (VIEWS.parent / "page.html").read_text(encoding="utf-8"))
 
     def test_the_findings_are_one_line_per_body_and_the_bodies_are_tinted(self):
         text = (VIEWS.parent / "layers.js").read_text(encoding="utf-8")

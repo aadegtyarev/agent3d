@@ -124,7 +124,7 @@ def write(path, title, parts, colours, data):
             ("CSS", (vendor / "three-cad-viewer.css").read_text(encoding="utf-8")),
             ("JS", (vendor / "three-cad-viewer.min.js").read_text(encoding="utf-8")),
             *((name.upper(), (_HERE / f"{name}.js").read_text(encoding="utf-8"))
-              for name in ("steps", "apart", "layers", "views")),
+              for name in ("steps", "apart", "layers", "views", "tools")),
             # No "<": a name must not end or open anything inside the script.
             ("DATA", _inline(dict(data, views=views(parts)))),
             ("SHAPES", _inline(_tree(title, parts, colours)))):

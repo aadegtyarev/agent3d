@@ -268,15 +268,6 @@ function open(box) {
   }
 }
 
-// The library's button that pulls all bodies apart: its slider lies under a
-// panel and the marks would stay behind, so the panels close. Nothing of ours
-// places the bodies then.
-document.addEventListener("click", (event) => {
-  if (!event.target.closest(".tcv_button_explode")
-      || viewer.state.get("animationMode") !== "explode") return;
-  docked.forEach(({ box, button }) => { box.hidden = true; button.classList.remove("on"); });
-});
-
 function findingsPanel() {
   const layers = DATA.layers || [];
   if (!layers.length && !DATA.findings.length && !DATA.notes.length) return;
