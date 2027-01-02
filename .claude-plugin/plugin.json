@@ -1,6 +1,6 @@
 {
   "name": "agent3d",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Checks a product from its 3D model before it is made: fit, assembly, wires, strength, heat, sensors, printing.",
   "author": {
     "name": "Degtyarev Alexandr",
