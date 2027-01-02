@@ -10,7 +10,7 @@ from agent3d.part_key import checks_hash
 from agent3d.checks import incremental, runner
 from agent3d.common import build, command_line, options
 from agent3d.commands import plugins, requests as asked, rules
-from agent3d.commands.ready import FOUND, _few, _line, _merged, _over, _ways
+from agent3d.commands.ready import FOUND, _line, _merged, _over, _ways, still
 from agent3d.checks.engine import AT_RISK, BLOCKED
 from agent3d.scene import sketches
 
@@ -59,15 +59,16 @@ def _quick(args):
     runs = _models(args, module, scene, states, touched, moved)
     only = {model.state.name: set(model.bodies) if model.state.name in moved else touched & set(model.bodies)
             for _, model in runs}
+    sketch = sketches(scene)
     printed = {part.id for part in scene.instances if part.id in touched and getattr(part.body, "made", None) == "printed"
-               and part.id not in sketches(scene)}
+               and part.id not in sketch}
     found, skipped, ran, _ = _over(args, runs, None, only, printed)
     found += _requests(args, module, scene, states, requests, old, ran)
     found = [dict(row, **{key: row[key].split("; ")[0] for key in ("check", "origin") if row.get(key)})  # one of the states
              for row in _merged(found)]
     return {"since": since, "bodies": len(names), "changed": here, "removed": gone, "states_changed": sorted(moved) if old else [],
             "updated": bool(old) and old.get("tool") != checks_hash(),
-            "sketches": sketches(scene), "findings": found, "not_checked": [one for one in dict.fromkeys(skipped) if not one.endswith("(none declared)")],
+            "sketches": sketch, "findings": found, "not_checked": [one for one in dict.fromkeys(skipped) if not one.endswith("(none declared)")],
             "ran": list(dict.fromkeys(one.split("|")[0] for one in ran)),
             "left": _left(args, module, scene, requests), **({"rules": stale} if (stale := rules.stale(module.__file__)) else {})}, FOUND if found else 0
 
@@ -130,7 +131,8 @@ def _text(record):
     lines = [f"quick: {count or 'nothing'} found{' in what ran' * bool(record['ran'] and not count)}, {changed}{removed}",
              *map(_line, record["findings"]),
              *([f"not checked: {', '.join(record['not_checked'])}"] if record["not_checked"] else []),
-             *([f"sketch: {len(record['sketches'])} bodies are still sketches {_few(record['sketches'])}"] if record["sketches"] else []),
+             *([f"sketch: {still(record['sketches'])}: ready blocks until "
+                                  f"{'they are' if len(record['sketches']) > 1 else 'it is'} drawn"] if record["sketches"] else []),
              f"ran: {', '.join(record['ran'])}" if record["ran"] else nothing,
              *(f"left: {what} \u2192 {command}" for what, command in record["left"]),
              *filter(None, [record.get("rules")])]

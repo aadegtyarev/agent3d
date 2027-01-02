@@ -6,9 +6,9 @@
 
 A sketch body stands for a whole assembly (a `block`, a `tower`, a `spool_bay`) that the details will fill later; its solid is the planned envelope.
 
-1. Put the layout numbers in one module, e.g. `layout.py`: the position and size of each assembly, the printer's bed, the clearances you plan.
+1. Put the layout numbers in one module, e.g. `layout.py`: the position and size of each assembly and the clearances you plan.
 2. Make each assembly a `cad.box` or `cad.cylinder` at its place, with `Body(made=..., material=..., sketch=True)`. Declare states, requests, pairs and wires as for the finished product.
-3. Check with `uv run agent3d quick`: overlaps, the ways of assembly, wires and tubes, the bed and the mass are checked on the envelopes. Printing, thin walls, strength, `drawings`, `export 3mf` and `slice` skip a sketch body and name it under `not checked` (`printing of block (sketch)`); `picture` draws it see-through (several `--from`, or a sheet; a single view is not yet).
+3. Check on the envelopes: `uv run agent3d quick` for overlaps and wires, `ready` for the ways and whether it comes apart, `rest` for mass and balance. There is no bed check: a sketch body is a whole assembly, and the bed starts with its real parts. Printing, thin walls, `drawings`, `export 3mf` and `slice` skip a printed sketch body and name it under `not checked` (`printing of block (sketch)`); strength is not skipped; `picture` draws a sketch see-through.
 4. Show the owner `uv run agent3d picture --from top --from front`, or a `SHEETS` entry with `Segment` dimensions ([picture](picture.md)).
 5. After the owner agrees, replace the sketch bodies one at a time by the real parts, keeping the names and the numbers of `layout.py`, and drop `sketch=True` of each.
 

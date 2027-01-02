@@ -6,7 +6,7 @@
 
 ## Unreleased: sketch bodies
 
-- New `Body(sketch=True)`: a body that stands for a part or assembly still to be designed, its solid the planned envelope. Overlaps, ways, wires, bed and mass use the envelope; printing, thin walls, `drawings`, `export 3mf` and `slice` skip it and say `printing of NAME (sketch)` under `not checked`; `picture` draws it see-through (several `--from`, or a sheet); `quick` notes how many are left; `ready` is `blocked` (kind `sketch`) until none is ([sketch](sketch.md)). Strength is not skipped yet.
+- New `Body(sketch=True)`: a body that stands for a part or assembly still to be designed, its solid the planned envelope. Overlaps, ways, wires and mass use the envelope (no bed check: the sketch is a whole assembly); printing, thin walls, `drawings`, `export 3mf` and `slice` skip it and say `printing of NAME (sketch)` under `not checked`; `picture` draws it see-through; `quick` notes how many are left; `ready` is `blocked` (kind `sketch`) until none is ([sketch](sketch.md)). Strength is not skipped yet.
 
 ## 0.6.1 (02.01.2027): a soft pad pressed into a body comes out (issue 68)
 

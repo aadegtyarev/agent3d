@@ -310,7 +310,7 @@ def _needed(command, scene, states):
 def _undeclared(scene, states, requests, printer):
     """The checks that model3d.py gives nothing to."""
     from .checks.engine import comparable
-    printed = any(p.body and p.body.made == "printed" for p in scene.instances)
+    printed = any(p.body and p.body.made == "printed" and not p.body.sketch for p in scene.instances)
     given = dict(printing=printed, slice=printed and getattr(printer, "profile", None),
                  strength=scene.loads or scene.limits, heat=scene.heat, drop=scene.drop,
                  sight=scene.sights, stack=scene.chains,

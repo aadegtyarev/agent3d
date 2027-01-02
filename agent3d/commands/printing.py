@@ -15,7 +15,7 @@ from agent3d.commands.moves import state_of
 from agent3d.commands.requests import kept
 from agent3d.forking import WORKERS, forked, took_kept
 from agent3d.printing.analysis import analysed, known
-from agent3d.scene import Printer, sketches
+from agent3d.scene import SKETCH, Printer, sketches
 
 PARTS_AT_ONCE = 6
 """parts judged at the same time, each in a process with its own meshes"""
@@ -68,14 +68,17 @@ def chosen(args, command, built=lambda module, scene: None):
     ids = [part.id for part in scene.instances]
     named = set(select(ids, args.body, "body", commas=True)) if args.body else {
         part.id for part in scene.instances if part.body is not None and part.body.made == "printed"}
-    named -= set(sketches(scene))  # a sketch is not printed, said under "not checked" by `ready`
+    skipped = sorted(named & set(sketches(scene)))  # a sketch is not printed, `ready` says so under "not checked"
+    named -= set(skipped)
     if args.state:
         named &= set(state_of(args, command, scene, states).installed)
     if not named:
-        raise Refusal(BAD_REQUEST, 'no body is made="printed"; name one with --body')
+        raise Refusal(BAD_REQUEST, SKETCH.format(skipped[0]) if skipped
+                      else 'no body is made="printed"; name one with --body')
     bodies = [p for p in scene.instances if p.id in named]
     _through_nozzle(bodies, *printer_of(module, args.printer))
-    note = None if args.state else _poses(named, states)
+    note = "; ".join(filter(None, [*(f"{one}: a sketch, skipped" for one in skipped),
+                                   None if args.state else _poses(named, states)])) or None
     return module, scene, states, _jobs(args, bodies, states), note
 
 

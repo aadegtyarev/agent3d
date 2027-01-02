@@ -15,7 +15,7 @@ from agent3d.common import build, command_line, options, select
 from agent3d.pictures import sheets_of
 from agent3d.commands.moves import state_of
 from agent3d.forking import forked, say
-from agent3d.scene import in_state, limited, sketches
+from agent3d.scene import SKETCH, in_state, limited, sketches
 
 NOT_FOR_MAKING = ("Sheets to compare a print with: no tolerances, sections or title block, "
                  "and not every size; each sheet and not_dimensioned say what is left out.")
@@ -90,9 +90,11 @@ def drawings(args):
     named = set(select(ids, args.body, "body", commas=True)) if args.body else {
         part.id for part in scene.instances
         if part.body is not None and part.body.made == "printed"}
-    named -= set(sketches(scene))
+    skipped = sorted(named & set(sketches(scene)))
+    named -= set(skipped)
     if not named:
-        raise Refusal(BAD_REQUEST, 'no body is made="printed"; name one with --body')
+        raise Refusal(BAD_REQUEST, SKETCH.format(skipped[0]) if skipped
+                      else 'no body is made="printed"; name one with --body')
     from agent3d.drawings import sheet
     folder = args.out or f"{safe(scene.model)}-drawings"
     written = sheet.write([part for part in scene.instances if part.id in named], folder,
@@ -189,7 +191,7 @@ def picture(args):
     drawn, cut_away = apart(draw.write, out, parts, model.colours(scene.instances),
                             view=view, cut=args.cut, pair=pair, gap_mm=gap, layer=layer,
                            marks=told.get("problem", {}).get("marked", ()),
-                           sights=[one for one in scene.sights if one.name in lit])
+                           sights=[one for one in scene.sights if one.name in lit], half=set(sketches(scene)))
     return {**project.head(args, scene), "file": out, **told, "state": name,
             "view": view, "cut": args.cut,
             **({"cut_seen": draw.seen(draw.plane(args.cut), draw.camera(view)[0])} if args.cut else {}),

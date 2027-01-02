@@ -23,13 +23,14 @@ flowchart TD
 
 ## Where to begin
 
-Write down in two or three lines what the thing is, how big it is and what must be inside. Turn what you do not know into a question. Then there are two entries, and the owner chooses:
+Write down in two or three lines what the thing is, how big it is and what must be inside. Turn what you do not know into a question. 
 
-- **Sketch first.** A new product or a change of layout starts as boxes at their places in the model, each `Body(..., sketch=True)`, checked like any model and replaced one at a time by real parts: [Start with a sketch](guide/sketch.md).
+**A new product or a change of layout starts as a sketch in the model:** boxes at their places, each `Body(..., sketch=True)`, checked like any model, never a separate drawing script ([Start with a sketch](guide/sketch.md)). When the owner agrees to the layout, the boxes are replaced one at a time, and each part has two entries; the owner chooses:
+
 - **From the look.** Draw the shell: shape, proportions, colour. Then place the bought parts inside.
 - **From the inside.** Place the bought parts as boxes of their sizes (a [KiCad board](guide/kicad.md) comes whole), then draw the shape around them.
 
-Both lead here:
+Both lead here (a sketch body is checked by the same steps, on its envelope):
 
 1. **Show.** [`agent3d picture` or `agent3d view`](guide/picture.md): the owner looks at the shape while changing it still costs nothing. Ask [`agent3d overlaps`](guide/ready.md#what-it-runs) for what overlaps, and [`agent3d rest`](guide/rest.md) for mass and balance.
 2. **Lay out.** Shell and contents together: `agent3d overlaps`, `agent3d fit` (does a plug or a card pass), `agent3d sweep` (what a body pushed along a way meets first). Lay the [wires](guide/wires.md) too ([`agent3d route`](guide/route.md) proposes a way), or nobody has left room for them.

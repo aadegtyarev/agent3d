@@ -93,9 +93,8 @@ class Body:
     warpage_mm: float = 0.0
     """what the print of this body may bow"""
     sketch: bool = False
-    """a body still to be designed: its solid is the planned envelope. The checks of the envelope
-    (overlaps, ways, wires, bed, mass) run; those of the detail (printing, thin walls, drawings,
-    3MF, slicing) skip it, and `ready` blocks until it is designed"""
+    """a body still to be designed: its solid is the planned envelope; the checks of the detail
+    skip it and `ready` blocks until it is designed (guide/sketch.md)"""
     hole: bool = None
     """the contact feature: True a hole, False a surface, None unknown"""
     bridged: bool = False
@@ -178,6 +177,10 @@ class Body:
             raise ValueError("Body: give fill or print_settings, not both")
         if self.made not in (None, "printed"):
             raise ValueError(f"Body: print_settings on a body made {self.made!r}")
+
+
+SKETCH = "{}: a sketch, not printed yet (guide/sketch.md)"
+"""the refusal of a file of printing that names a sketch body"""
 
 
 def sketches(scene):

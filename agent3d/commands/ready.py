@@ -148,13 +148,14 @@ def _at(line, here, row):
 
 def _thin(model, here, only=None):
     """Thin walls of the bodies that are made here, a bought one has its own."""
-    made = lambda name: getattr(model.bodies[name].body, "made", None) != "bought" and name not in sketches(model.scene)
+    skip = set(sketches(model.scene))
+    made = lambda name: getattr(model.bodies[name].body, "made", None) != "bought" and name not in skip
+    rows = [row for name in sorted(model.bodies if only is None else only) if made(name)
+            for row in ask.thin(model, name)]
     return [(_at(_taken(model, row["body"], "thin", row["mm"], f"wall {row['mm']} mm{{}} over {row['area_mm2']} mm2 at "
                     f"{', '.join(f'{v:g}' for v in row['at'])}", [row["body"]]), here, row),
              here("thin", row["body"]))
-            for row in (ask.thin(model) if only is None else
-                        [row for name in sorted(only) if made(name) for row in ask.thin(model, name)])
-            if made(row["body"])]
+            for row in rows]
 
 
 def _ways(answer, here):
@@ -206,17 +207,22 @@ def _few(names):
     return f"({', '.join(names[:3])}{f' +{len(names) - 3}' if len(names) > 3 else ''})"
 
 
+def still(names):
+    """2 bodies are still sketches (a, b), or 1 body is still a sketch (a)."""
+    return (f"{len(names)} bodies are still sketches" if len(names) > 1 else "1 body is still a sketch") \
+        + f" {_few(names)}"
+
+
 def _sketch(model):
     """One blocked line while a body is a sketch: a box cannot be printed."""
     names = sketches(model.scene)
-    return [(said(f"{len(names)} bodies are still sketches: design them before printing {_few(names)}",
-                  names, "sketch"), None)] if names else []
+    return [(said(f"{still(names)}: draw each real part in its place, or put in the bought part's model, "
+                  "and drop `sketch=True` (guide/sketch.md)", names, "sketch"), None)] if names else []
 
 
 def _unsaid(answer):
     """The items of `not checked` that the requests leave: no ways, sizes that are not known,
     bodies left out of the question of taking apart."""
-    named = _few
     many = lambda names, one, more: f"{len(names)} {one if len(names) == 1 else more}"
     elsewhere = [f"{name}: in {model}" for record in answer["report"]["results"].values()
                  for name, model in record.get("apart_in", {}).items()]
@@ -225,7 +231,7 @@ def _unsaid(answer):
                   "ways (no ways declared" + (": only straight moves were checked)"
                                               if answer["report"]["results"] else ")")]),
             *([] if answer["wires_declared"] else ["wires (none declared)"]),
-            *(f"{what} {named(names)}" for names, what in (
+            *(f"{what} {_few(names)}" for names, what in (
                 (answer["never_installed"], many(answer["never_installed"], "body in no state, never asked about", "bodies in no state, never asked about")),
                 (answer["no_source"], f"sizes of {many(answer['no_source'], 'bought body', 'bought bodies')} with no source"),
                 (answer["unjudged"], f"{many(answer['unjudged'], 'body', 'bodies')} left out of the question of taking apart"))
@@ -267,12 +273,12 @@ def _printing(args, here, model, only=None, elsewhere=()):
     """What `printing` finds; a short overhang is not one, and `thin` has the thin walls. A line
     says the side that was taken down (chosen by the tool unless `print_down` says) and the
     place, so the face can be found."""
-    made = {part.id: getattr(part.body, "made", None) for part in model.scene.instances
-            if part.id not in sketches(model.scene)}
+    skip = {*elsewhere, *sketches(model.scene)}
+    made = {part.id: getattr(part.body, "made", None) for part in model.scene.instances}
     asked = sorted(made) if only is None else sorted(only)
-    mine = [name for name in asked if made.get(name) == "printed" and name not in elsewhere]
+    mine = [name for name in asked if made.get(name) == "printed" and name not in skip]
     narrowed = only is not None or bool(elsewhere)
-    if narrowed and not mine:
+    if not mine:  # a model of sketches has nothing to print yet
         return []
     own = Namespace(**{**vars(args), "state": args.state, "body": mine if narrowed else [], "printer": None})
     answer = printing.printing(own)
@@ -439,8 +445,9 @@ def _one(args, module):
     if elsewhere:
         skipped.append(f"printing of {', '.join(sorted(elsewhere))} (printed in "
                        f"{', '.join(sorted(set(elsewhere.values())))})")
-    if names := sketches(built[0]):
-        skipped.append(f"printing of {', '.join(names)} (sketch)")
+    if names := [part.id for part in built[0].instances if part.body and part.body.sketch
+                 and part.body.made == "printed"]:
+        skipped.append(f"printing of {_few(names)[1:-1]} (sketch)")
     try:
         answer = asked.run(args, module, *built)
     except Refusal as refusal:
