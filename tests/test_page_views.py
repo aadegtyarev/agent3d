@@ -144,6 +144,12 @@ class Phone(unittest.TestCase):
         for title in ('"Cut"', '"Parts"', '"Axes and grid"', "View: Isometric"):
             self.assertIn(title, text)
         self.assertIn("aria-label", text)
+        layers = (VIEWS.parent / "layers.js").read_text(encoding="utf-8")
+        self.assertIn('dock("Take apart", "take", () => apart?.draw(), "apart")', layers)  # the fifth button
+        page_text = (VIEWS.parent / "page.html").read_text(encoding="utf-8")
+        self.assertIn("#bar { position: fixed;", page_text)  # the views: one line of chips
+        self.assertIn("overflow-x: auto", page_text)
+        self.assertIn("height: 32px", page_text)
         self.assertIn("@TOOLS@", (VIEWS.parent / "page.html").read_text(encoding="utf-8"))
 
     def test_the_findings_are_one_line_per_body_and_the_bodies_are_tinted(self):

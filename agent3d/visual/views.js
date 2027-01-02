@@ -39,15 +39,14 @@ function pickThrough(pick) {
 }
 
 if (DATA.views.length) {
-  const row = element("div", { id: "views" });
-  row.append(...DATA.views.map((view, i) => {
+  const chips = DATA.views.map((view, i) => {
     const button = element("button", { textContent: view.title, className: i ? "" : "on" });
     button.onclick = () => {
       show(view);
       document.getElementById("name").textContent = view.note || "";
-      [...row.children].forEach((one) => one.classList.toggle("on", one === button));
+      chips.forEach((one) => one.classList.toggle("on", one === button));
     };
     return button;
-  }));
-  document.body.append(row);
+  });
+  document.getElementById("bar").prepend(...chips);
 }

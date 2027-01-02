@@ -247,16 +247,16 @@ function layerSwitch(layers, choose) {
   return select;
 }
 
-// A button of the bar at the bottom and its panel; one panel is open at a time.
+// A button of the column or of the line at the bottom and its panel; one panel is open at a time.
 const docked = [];
-function dock(label, id, changed) {
-  const box = element("div", { id, className: "panel", hidden: true });
-  const button = element("button", { textContent: label });
+function dock(label, id, changed, icon) {
+  const box = element("div", { id, className: "panel", hidden: true },
+    element("button", { className: "close", textContent: "×", title: "Close", onclick: () => open(null) }));
+  const button = icon ? tool(icon, label) : element("button", { textContent: label });
   button.onclick = () => open(box.hidden ? box : null);
   docked.push({ box, button, changed });
   document.body.append(box);
-  (document.getElementById("bar") || document.body.appendChild(element("div", { id: "bar" })))
-    .append(button);
+  document.getElementById(icon ? "tools" : "bar").append(button);
   return { box, button };
 }
 
@@ -302,7 +302,7 @@ function takePanel() {
   const unchecked = DATA.unchecked || [];  // an order that nobody has checked is not drawn
   if (!DATA.paths.length && !unchecked.length) return;
   let apart;
-  const { box } = dock("Take apart", "take", () => apart?.draw());
+  const { box } = dock("Take apart", "take", () => apart?.draw(), "apart");
   if (orders.length) apart = takeApart(orders, box);
   unchecked.forEach((one) => box.append(element("div", {},
     `The order of ${one.state} is not checked: `, element("code", {}, one.command), `, ${one.about}.`)));

@@ -92,13 +92,13 @@ uv run agent3d ready --report ready.json
 uv run agent3d view --fields stress.npz --show strength.json --show ready.json --out model.html
 ```
 
-One page with no network or server: turn, zoom (mouse or fingers), cut by three planes, hide bodies in the list. The library's own toolbar is hidden; a quiet column of round buttons at the top right takes its place: **View** (each tap goes to the next of isometric, top, bottom, front, back, left, right, and names it), **Cut** (the three planes of the library's Clip tab), **Parts** (the list of bodies with an eye each; on a narrow screen a second tap of Cut or Parts closes the panel, on a wide one the panel stands beside the model) and **Axes** (axes and grid). The library's button that pulls all bodies apart is not there: **Take apart** does it. On a narrow screen (or with a finger) the targets of the list and the bottom buttons are at least 44 px; the page is dark when the browser asks for a dark scheme. `--state` and `--params` work as for the picture. The page only shows finished answers; it judges nothing.
+One page with no network or server: turn, zoom (mouse or fingers), cut by three planes, hide bodies in the list. The library's own toolbar is hidden; a quiet column of round buttons at the top right takes its place: **View** (each tap goes to the next of isometric, top, bottom, front, back, left, right, and names it), **Cut** (the three planes of the library's Clip tab), **Parts** (the list of bodies with an eye each; on a narrow screen a second tap of Cut or Parts closes the panel, on a wide one the panel stands beside the model) and **Axes** (axes and grid) and **Take apart** (the fifth, arrows out from a centre; its panel stands at the bottom only while it is open, and a second tap or × closes it and puts the bodies back). The library's own button that pulls all bodies apart is not there. On a narrow screen (or with a finger) the targets of the list and the bottom buttons are at least 44 px; the page is dark when the browser asks for a dark scheme. `--state` and `--params` work as for the picture. The page only shows finished answers; it judges nothing.
 
-The page opens with the model alone and two buttons at the bottom; each opens its panel, one at a time.
+The page opens with the model alone. One quiet line of small chips at the bottom (one line, it scrolls sideways and never wraps) holds the views and, when there are findings, the Findings chip; each panel opens above it, one at a time.
 
 ### The buttons of views
 
-A row over the two panel buttons shows a group of bodies in one tap. A button that would change nothing is not there.
+A chip of that line shows a group of bodies in one tap; the chosen one has an accent outline. A button that would change nothing is not there, and a project with nothing but **All** has no such chips.
 
 | Button | What is shown |
 |---|---|

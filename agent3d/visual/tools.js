@@ -1,15 +1,16 @@
 // The column of round buttons over the model, in place of the library's toolbar (hidden by
-// CSS in page.html): the view, the cut, the list of bodies and the axes.
+// CSS in page.html): the view, the cut, the list of bodies, the axes; "Take apart" of layers.js joins it.
 const ICONS = {
   view: '<path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
   cut: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>',
   parts: '<path d="m12 2 10 5-10 5L2 7Z"/><path d="m2 12 10 5 10-5M2 17l10 5 10-5"/>',
+  apart: '<path d="M12 2v20M2 12h20m-14-7 4-3 4 3m0 14-4 3-4-3M5 8l-3 4 3 4m14-8 3 4-3 4"/>',
   axes: '<path d="M5 19V4M5 19h15M5 19l6-6"/>',
 };
 const VIEWS = [["iso", "Isometric"], ["top", "Top"], ["bottom", "Bottom"], ["front", "Front"],
   ["rear", "Back"], ["left", "Left"], ["right", "Right"]];
 const tool = (icon, title, onclick) => {
-  const button = element("button", { title, onclick });
+  const button = Object.assign(document.createElement("button"), { title, onclick });
   button.setAttribute("aria-label", title);
   button.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" ` +
     `stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[icon]}</svg>`;
@@ -17,7 +18,7 @@ const tool = (icon, title, onclick) => {
 };
 
 let fade, look = 0, shown = !narrow(), tab = "tree", axes = false;
-const column = element("div", { id: "tools" });
+const column = document.getElementById("tools");
 const sync = () => {
   cut.classList.toggle("on", shown && tab === "clip");
   parts.classList.toggle("on", shown && tab === "tree");
@@ -52,6 +53,5 @@ const axesButton = tool("axes", "Axes and grid", () => {
   viewer.setGrid("grid", axes);
   sync();
 });
-column.append(turn, cut, parts, axesButton);
-document.body.append(column);
+column.prepend(turn, cut, parts, axesButton);
 sync();
