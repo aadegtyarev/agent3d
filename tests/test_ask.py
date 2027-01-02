@@ -275,6 +275,12 @@ SCREWS = (Screw("s", thread_mm=3, length_mm={length}, head_mm=(5.5, 2), at=(10, 
 """
 
 
+SCREWS2 = """
+SCREWS = SCREWS + (Screw("s2", thread_mm=3, length_mm=8, head_mm=(5.5, 2), at=(60, 10, 3), axis="-Z",
+                         through={"plate2": 3}, into="block2", tool_mm=(6, 60), state="s"),)
+"""
+
+
 class Hide(unittest.TestCase):
     def test_a_hidden_body_is_not_there_and_a_body_met_at_once_is_named(self):
         folder = project(self, SNAP)
@@ -356,6 +362,23 @@ class Screws(unittest.TestCase):
         row, = self.screws(8, "cad.box(0, 20, 0, 20, -12, 0)",
                            "(cad.box(7.9, 12.1, 7.9, 12.1, -12, 0) - Pos(10, 10, 0) * cad.cylinder(3.5, -0.5, 1))")
         self.assertEqual((row["wall_mm"], row["faults"]), (0.85, []))
+
+    def rows_computed(self, folder, block2):
+        """The screws whose rows were computed, of two screws on two far pairs; block2 is the second holder."""
+        text = SCREW.replace('cad.solid("block", block))', 'cad.solid("block", block),\n'
+                             '             cad.solid("plate2", Pos(50, 0, 0) * plate), cad.solid("block2", ' + block2 + "))")
+        text = MODEL.format(parts=text, pairs="").replace('Scene("t", parts,', 'Scene("t", parts, screws=SCREWS,')
+        (folder / "model3d.py").write_text("from agent3d import Screw\n" + text + SCREWS.format(length=8) + SCREWS2)
+        with patch.object(ask, "_screw_row", wraps=ask._screw_row) as row:
+            ask.screws(agent3d.load(folder))
+        return sorted(call.args[1].id for call in row.call_args_list)
+
+    def test_a_repeat_computes_no_screw_again_and_an_edit_only_the_screws_that_name_the_body(self):
+        folder = project(self, SCREW)
+        block2 = "Pos(50, 0, 0) * block"
+        self.assertEqual(self.rows_computed(folder, block2), ["s", "s2"])
+        self.assertEqual(self.rows_computed(folder, block2), [])  # the same bodies, the same rows
+        self.assertEqual(self.rows_computed(folder, "Pos(50, 0, 0) * (block - cad.box(0, 1, 0, 1, -12, -10))"), ["s2"])
 
     def test_no_screw_says_how_to_declare_one(self):
         code, text = say("screws", "--project", str(project(self, SCREW)))

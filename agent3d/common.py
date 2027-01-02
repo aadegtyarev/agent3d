@@ -21,7 +21,11 @@ def options(args):
 
 
 def build(module, args):
-    """(scene, states, requests) of the asked build, --variant applied."""
+    """(scene, states, requests) of the asked build, --variant applied. The command reads the model
+    once: what `args` (and the copies of it) already built for the same asking is given again."""
+    asking = (args.params, args.model, args.variant)
+    if getattr(args, "built", (None,))[0] == asking:
+        return args.built[1]
     scene, states, requests = project.read(module, args.params, args.model)
     if args.variant is not None:
         edits = variants.edits(module, args.variant)
@@ -30,6 +34,7 @@ def build(module, args):
         requests = variants.apply_to_requests(requests, edits)
     if forking.ESTIMATING == "build":  # the model is built: what follows is counted
         forking.ESTIMATING = "count"
+    args.built = asking, (scene, states, requests)
     return scene, states, requests
 
 

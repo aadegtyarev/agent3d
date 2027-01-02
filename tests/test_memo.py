@@ -11,6 +11,7 @@ import unittest
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 from agent3d import Operation, Scene, State, Step, cad
 from agent3d.checks import memo, runner
@@ -128,6 +129,14 @@ class Memo(unittest.TestCase):
                 before = cad.version_of(body.shape)
                 getattr(body.shape, how)(cad.cad.Location((3, 0, 0)))
                 self.assertNotEqual(cad.version_of(body.shape), before)
+
+    def test_a_store_of_the_same_file_inside_one_is_that_store_and_prunes_nothing_again(self):
+        with patch.object(memo, "_prune", wraps=memo._prune) as prune:
+            with memo.store(self.file):
+                for _ in range(3):
+                    with memo.store(self.file):
+                        size(cube())
+        self.assertEqual((len(CALLS), prune.call_count), (1, 2))  # first and last, of the outer
 
     def test_what_was_not_asked_for_long_is_dropped(self):
         self.ask(cube())
