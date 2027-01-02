@@ -6,6 +6,7 @@ from dataclasses import replace
 from agent3d import Pair, Step, cad
 
 from fault_base import PRINTED, Case, box, move, product, solid
+from fault_check import accepted_gap
 from fault_ask import clipped_core, cup_held_by, cup_in_case, plate_of, screw_of, wall
 from fault_other import ledge, leaning_part, shelf_over_board
 from fault_screws_wires import lamp
@@ -41,6 +42,13 @@ def slider_by_rib(gap):
                    move("out", ("slider",), Step("+X", 40)))
 
 
+def rail(said):
+    """A slider runs along a rib it touches: a rail, if the pair says so."""
+    return product([box("rib", 0, 30, 10, 14, 0, 6), box("slider", 0, 10, 0, 10, 0, 6)],
+                   move("out", ("slider",), Step("+X", 40)),
+                   pairs=(Pair("slider", "rib", "slides", "a rail"),) if said else ())
+
+
 def way_out(direction):
     """Box a leaves along a way beside box b, 2 mm off: the request is all that the other case changes."""
     return product([box("a", 0, 10, 0, 10, 0, 10), box("b", 12, 22, 0, 10, 0, 10)],
@@ -64,6 +72,8 @@ CASES = [
     Case("blocked_overlap_not_declared", "ready_blocked", held_boxes, 20, 9, ("overlaps", "blocked")),
     Case("blocked_gap_short_on_the_way", "ready_ways_blocked", slider_by_rib, 2, 0.1, ("ways", "blocked")),
     Case("blocked_touch_on_the_way", "ready_ways_blocked", slider_by_rib, 2, 0, ("ways", "blocked")),
+    Case("accepted_gap_not_blocked", "ready_ways_blocked", accepted_gap, 0.5, 0.3, ("ways", "blocked")),
+    Case("slides_touch_not_blocked", "ready_ways_blocked", rail, True, False, ("ways", "blocked")),
     Case("blocked_knot", "ready_ways_blocked", shelf_over_board, -1.05, 0.5, ("ways", "blocked")),
     Case("blocked_wire_shorter_than_bought", "ready_ways_blocked", lamp, 30.05, 29.95, ("ways", "blocked")),
     Case("check_of_held", "ready_check", cup_held_by, 1, 0, ("held", "disassemble")),

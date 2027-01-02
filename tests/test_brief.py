@@ -50,6 +50,13 @@ class Brief(unittest.TestCase):
         self.assertIn("lid / battery, also case [out]", said[0])
         self.assertIn("a / b 0.99 of 2 (1 once measured) [in]", said[1])
 
+    def test_a_gap_that_cannot_be_told_is_a_risk_with_its_reason(self):
+        said = lines(row("apart:a", ["x", "y"], "unknown", gap_mm=2.0, reason="no material of y"),
+                     row("apart:a", ["x", "z"], "unknown", gap_mm=0, reason="CAD error: bad shape"))["problems"]
+        self.assertEqual([line.kind for line in said], [None], said)
+        self.assertIn("x / y no material of y", said[0])
+        self.assertIn("x / z CAD error", said[0])
+
     def test_screws_with_one_trouble_are_one_line(self):
         said = lines(*(row(f"screw:s{n}", [f"s{n}", "tray"], reason="no hole") for n in (1, 2)))
         self.assertEqual(said["problems"], ["blocked screw s1, s2 / tray: no hole [screw:s1 +1]"])

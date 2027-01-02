@@ -75,11 +75,11 @@ def lines(problems):
 
 
 def _rank(row):
-    """1: on a declared way; 2: of a screw; 3: a thin gap."""
+    """1: on a declared way, or a gap that cannot be told (with its reason); 2: of a screw; 3: a thin gap."""
     name, what = row["request"], row["what"]
     if name.startswith("screw:"):
         return 2
-    return 3 if "gap_mm" in what and "overlap_mm3" not in what else 1
+    return 3 if "gap_mm" in what and "overlap_mm3" not in what and row["result"] != "unknown" else 1
 
 
 def _said(text, faults, kind=None):
