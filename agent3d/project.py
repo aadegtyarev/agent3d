@@ -201,7 +201,8 @@ def read(module, params=None, model=None):
     _check_shapes(scene, own, states)
     _check_power(scene, own, states)
     _check_drawn_twice(scene, requests, states)
-    scene = replace(scene, groups=groups.declared(module, model, scene))
+    found, envelopes = groups.declared(module, model, scene, states)
+    scene = replace(scene, groups=found, envelopes=envelopes)
     for name, request in requests.items():
         problem = _problem(scene, states, request) or _apart_in_problem(module, model, request)
         if problem:

@@ -6,7 +6,7 @@
 
 ## Unreleased: groups with envelopes; the start interview
 
-- New `GROUPS = {name: Group((members...), box=...)}` in `model3d.py`: the parts that replace a sketch body form a group of its name, and the box of the sketch is its envelope. `quick` and `ready` block (kinds `envelope`, `envelopes overlap`) when a part sticks out of the box by more than 0.1 mm or two boxes that do not contain each other overlap; `list` shows the tree. A member that matches nothing, a cycle or a body in two unrelated groups is refused at load ([sketch](sketch.md)). Nothing changes for a project without `GROUPS`.
+- New `GROUPS = {name: Group((members...), box=...)}` in `model3d.py`: the parts that replace a sketch body form a group of its name, and the box of the sketch is its envelope. `quick` and `ready` block (kind `envelope`) when a part sticks out of the box by more than 0.1 mm, in the first state of `STATES`; `list` shows the tree. A member that matches nothing, a cycle or a body in two unrelated groups is refused at load ([sketch](sketch.md)). Nothing changes for a project without `GROUPS`.
 - The guide asks the agent to interview the owner before the first sketch and to show a short brief ([project guide](../project-guide.md#where-to-begin)).
 
 ## 0.7.0 (02.01.2027): sketch bodies: a new product or layout starts as boxes in the model

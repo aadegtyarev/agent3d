@@ -10,7 +10,7 @@ from agent3d.part_key import checks_hash
 from agent3d.checks import incremental, runner
 from agent3d.common import build, command_line, options
 from agent3d.commands import plugins, requests as asked, rules
-from agent3d.commands.ready import FOUND, _line, _merged, _over, _ways, still
+from agent3d.commands.ready import FOUND, _line, _merged, _over, _ways, envelopes, still
 from agent3d.checks.engine import AT_RISK, BLOCKED
 from agent3d.scene import sketches
 
@@ -30,7 +30,8 @@ def quick(args):
     does not move it), new and removed ones too; a state that says something else counts all its
     bodies as changed. On them only: `overlaps` with their neighbours, `thin`,
     `printing` of the printed ones, `screws` that touch them, the wires and the declared ways
-    that a change touches (their own straight moves, no search). No such `ready`: all bodies.
+    that a change touches (their own straight moves, no search). Always asked, for it costs nothing:
+    the envelopes of GROUPS. No such `ready`: all bodies.
     Nothing changed: nothing is run; a check that was refused is said under `not checked`. Left for `ready` are the order of taking apart (`apart:`),
     the screwdriver's access, the plugins of whole models, strength, heat and drop, each with its command.
     Exit 3 when something is found. `fit` asks about a box you name: it stays yours."""
@@ -64,6 +65,9 @@ def _quick(args):
                and part.id not in sketch}
     found, skipped, ran, _ = _over(args, runs, None, only, printed)
     found += _requests(args, module, scene, states, requests, old, ran)
+    found += [dict(source="envelopes", states=[], what=line, check=check, severity=BLOCKED, kind=line.kind)  # bounds only: always asked
+              for line, check in envelopes(scene, lambda command: command_line(args, command))]
+    ran += ["envelopes"] * any(group.box for group in scene.groups.values())
     found = [dict(row, **{key: row[key].split("; ")[0] for key in ("check", "origin") if row.get(key)})  # one of the states
              for row in _merged(found)]
     return {"since": since, "bodies": len(names), "changed": here, "removed": gone, "states_changed": sorted(moved) if old else [],

@@ -23,19 +23,17 @@ flowchart TD
 
 ## Where to begin
 
-Write down in two or three lines what the thing is, how big it is and what must be inside. Turn what you do not know into a question. 
-
-**Before the first sketch, interview the owner:** one question at a time, with your recommendation where you have one, and skip what is already clear.
+**Before the first sketch, interview the owner** as [Take the initiative](guide/initiative.md) says (one question at a time, with your recommendation), and skip what is already clear:
 
 1. What is it and what is it for?
 2. Where does it stand or move?
 3. The size limits?
 4. What goes inside: bought parts, a KiCad board, batteries?
-5. What matters most: strength, looks, a quick print, quiet?
+5. What matters most (strength, looks, a quick print, quiet), and the numbers behind it: the power of warm parts, the loads, the height of a drop?
 6. The plastics at hand?
 7. Photos or a hand sketch?
 
-Then write the brief in a few lines: what, where, limits, inside, what matters, the checks it implies (such as "a drop from 0.5 m", "the board below 80 °C") and the open questions. Show it to the owner before the sketch; what to offer after is in [Take the initiative](guide/initiative.md).
+A number the owner does not know goes into the open questions; never guess it. Then write the brief in two or three lines: what, where, limits, inside, what matters most, the checks it implies (such as "a drop from 0.5 m", "the board below 80 °C") and the open questions. Show it to the owner before the sketch. The checks of the brief become declarations in `model3d.py` ([loads, heat, drop](guide/model3d.md)), and the brief is kept in the project, as `BRIEF.md` next to `model3d.py`, so that the next session reads it.
 
 **A new product or a change of layout starts as a sketch in the model:** boxes at their places, each `Body(..., sketch=True)`, checked like any model, never a separate drawing script ([Start with a sketch](guide/sketch.md)). When the owner agrees to the layout, the boxes are replaced one at a time, and each part has two entries; the owner chooses:
 

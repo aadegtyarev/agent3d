@@ -2,46 +2,48 @@
 (guide/sketch.md)."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
-from fnmatch import fnmatch
-from itertools import combinations
+from dataclasses import replace
 
+from . import fastening
+from .answer import Refusal
 from .boxes import validate_box
-from .scene import Group
+from .scene import Group, in_state
 
 TOL_MM = 0.1
-"""how far a body may stick out of an envelope, and how deep two envelopes may overlap"""
+"""how far a body may stick out of an envelope"""
 
 
-def declared(module, model, scene):
-    """GROUPS of the project for this model ({name: Group}, or {model: {name: Group}}), refused
-    at load if a member matches nothing, the groups make a cycle or a body is in two groups
-    that do not contain each other."""
+def declared(module, model, scene, states):
+    """(the groups of GROUPS for this model, as {name: Group} with `bodies` filled, and the
+    findings of their envelopes): GROUPS is {name: Group} or {model: {name: Group}}. Refused at
+    load: a member that matches nothing, a cycle of groups, a body in two groups that do not
+    contain each other, a group named as a body."""
     found = getattr(module, "GROUPS", {})
     if found and all(isinstance(one, dict) for one in found.values()):
         found = found.get(model, {})
-    ids = {part.id for part in scene.instances}
+    ids = [part.id for part in scene.instances]
     for name, group in found.items():
         if not (isinstance(group, Group) and isinstance(group.members, (tuple, list)) and group.members
                 and all(isinstance(one, str) for one in group.members)):
             raise ValueError(f"GROUPS[{name!r}] is Group((member, ...), box=None): a member is a body ID, "
                              "a pattern or the name of another group")
         if name in ids:
-            raise ValueError(f"GROUPS[{name!r}] is also a body: the parts replace the sketch body, "
-                             "drop it when its group is declared")
+            raise ValueError(f"GROUPS[{name!r}] is also a body: drop the sketch body {name!r} when you "
+                             f"declare its group {name!r}")
         if group.box is not None:
             validate_box(tuple(group.box))
-    found = {name: Group(tuple(group.members), group.box and tuple(group.box)) for name, group in found.items()}
-    below = _resolve(found, ids)
-    for one, other in combinations(found, 2):
-        if other not in below[one][1] and one not in below[other][1] and (
-                twice := set(below[one][0]) & set(below[other][0])):
+    found = _resolved(found, ids)
+    for one, other in [(a, b) for a in found for b in found if a < b]:
+        if other not in found[one].nested and one not in found[other].nested and (
+                twice := set(found[one].bodies) & set(found[other].bodies)):
             raise ValueError(f"GROUPS: {sorted(twice)[0]!r} is in {one!r} and in {other!r}, which do not "
                              "contain each other: put it in one, or one group into the other")
-    return found
+    return found, _problems(found, scene, states)
 
 
-def _resolve(groups, ids):
-    """{group: (its body IDs at any depth, the groups nested in it at any depth)}."""
+def _resolved(groups, ids):
+    """The groups with `bodies` (IDs at any depth) and `nested` (groups inside, at any depth)."""
+    from .common import select
     done = {}
 
     def walk(name, path):
@@ -52,48 +54,40 @@ def _resolve(groups, ids):
             for item in groups[name].members:
                 if item in groups:
                     inner = walk(item, [*path, name])
-                    bodies, nested = bodies + inner[0], nested | {item} | inner[1]
-                elif found := [one for one in ids if one == item or fnmatch(one, item)]:
-                    bodies += found
-                else:
-                    raise ValueError(f"GROUPS[{name!r}]: {item!r} is neither a group nor matches a body")
-            done[name] = (list(dict.fromkeys(sorted(bodies))), nested)
+                    bodies, nested = bodies + list(inner.bodies), nested | {item} | inner.nested
+                    continue
+                try:
+                    bodies += select(ids, [item], "body")
+                except Refusal:
+                    raise ValueError(f"GROUPS[{name!r}]: {item!r} is neither a group nor matches a body") from None
+            group = groups[name]
+            done[name] = replace(group, members=tuple(group.members), box=group.box and tuple(group.box),
+                                 bodies=tuple(dict.fromkeys(bodies)), nested=frozenset(nested))
         return done[name]
 
-    for name in groups:
-        walk(name, [])
-    return done
+    return {name: walk(name, []) for name in groups}
 
 
-def bodies_of(scene, name):
-    """The IDs of the bodies of a group, at any depth."""
-    return _resolve(scene.groups, [part.id for part in scene.instances])[name][0]
-
-
-def problems(scene):
-    """[(text, kind, names)] of the envelopes: a body of a group that sticks out of its box,
-    two boxes of groups that do not contain each other that overlap. By the bounds of the
-    bodies as the scene holds them: no solids."""
-    bounds = {part.id: part.bounds for part in scene.instances}
-    below = _resolve(scene.groups, list(bounds))
-    boxed = {name: group.box for name, group in scene.groups.items() if group.box}
+def _problems(groups, scene, states):
+    """[(text, kind, names)]: a body of a group that sticks out of its box. By the bounds of the
+    bodies installed in the first declared state, as that state holds them: no solids."""
+    if not any(group.box for group in groups.values()):
+        return ()
+    state = next(iter(fastening.declared(states).values()))
+    bounds = {part.id: part.bounds for part in in_state(scene, state).instances if part.id in state.installed}
     rows = []
-    for name, box in boxed.items():
-        for body in below[name][0]:
-            out = [(mm, f"{'+' if high else '-'}{'XYZ'[axis]}") for axis in range(3) for high in (1, 0)
-                   if (mm := bounds[body][2 * axis + 1] - box[2 * axis + 1] if high
-                       else box[2 * axis] - bounds[body][2 * axis]) > TOL_MM]
+    for name, group in ((name, group) for name, group in groups.items() if group.box):
+        for body in filter(bounds.get, group.bodies):
+            out = [(mm, side) for side, mm in _sides(bounds[body], group.box) if mm > TOL_MM]
             if out:
                 rows.append((f"{body} sticks out of {name}'s envelope by "
                              + " and ".join(f"{mm:.1f} mm at {side}" for mm, side in out)
-                             + ": shrink it, or grow the box in the layout module if the owner agrees",
-                             "envelope", (body, name)))
-    for one, other in combinations(boxed, 2):
-        if other in below[one][1] or one in below[other][1]:
-            continue
-        depth, axis = min((min(boxed[one][2 * a + 1], boxed[other][2 * a + 1])
-                           - max(boxed[one][2 * a], boxed[other][2 * a]), "XYZ"[a]) for a in range(3))
-        if depth > TOL_MM:
-            rows.append((f"{one} and {other} envelopes overlap by {round(depth, 1):g} mm along {axis}",
-                         "envelopes overlap", (one, other)))
-    return rows
+                             + ": shrink or move it, or grow the box if the owner agrees", "envelope", (body, name)))
+    return tuple(rows)
+
+
+def _sides(bounds, box):
+    """[(side, how far the bounds stick out of the box there, mm)] of the six sides."""
+    for axis in range(3):
+        yield f"+{'XYZ'[axis]}", bounds[2 * axis + 1] - box[2 * axis + 1]
+        yield f"-{'XYZ'[axis]}", box[2 * axis] - bounds[2 * axis]

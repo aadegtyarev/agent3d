@@ -48,17 +48,41 @@ class Groups(unittest.TestCase):
         self.assertEqual(out["top"], {"members": ["c*"], "bodies": 1})
         self.assertIn("box_mm: 40, 30, 20", say("list", "--project", str(path))[1])
 
-    def test_quick_names_the_body_that_sticks_out_at_any_depth_and_the_overlap_of_boxes(self):
-        path = folder(self, '{"block": Group(("housing", "top"), box=(0, 40, 0, 30, 0, 20)), "top": Group(("lid",)), '
-                            '"tower": Group(("mast",), box=(38, 60, 0, 30, 0, 50))}')
+    def test_quick_names_the_body_that_sticks_out_at_any_depth(self):
+        path = folder(self, '{"block": Group(("housing", "top"), box=(0, 40, 0, 30, 0, 20)), "top": Group(("lid",))}')
         lines = say("quick", "--project", str(path))[1]
-        self.assertIn("housing sticks out of block's envelope by 3.0 mm at +X: shrink it", lines)
+        self.assertIn("housing sticks out of block's envelope by 3.0 mm at +X: shrink or move it, or grow the box", lines)
         self.assertNotIn("lid sticks out", lines)
-        self.assertIn("block and tower envelopes overlap by 2 mm along X", lines)
 
-    def test_a_group_inside_another_may_overlap_its_box_and_a_small_stick_out_is_let_pass(self):
+    def test_a_small_stick_out_is_let_pass_and_boxes_may_overlap(self):
         path = folder(self, '{"block": Group(("mast", "inner"), box=(0, 60, 0, 30, 0, 50)), '
-                            '"inner": Group(("lid",), box=(0, 39.95, 0, 30, 10, 20))}')
+                            '"inner": Group(("lid",), box=(0, 39.95, 0, 30, 10, 20)), "other": Group(("cam",), box=(0, 20, 0, 30, 0, 20))}')
         text = say("quick", "--project", str(path))[1]
         self.assertNotIn("sticks out", text)
-        self.assertNotIn("envelopes overlap", text)
+        self.assertNotIn("overlap by", text.replace("lid / cam", ""))
+
+    def test_a_change_of_only_groups_is_reported_by_quick(self):
+        source = '{"block": Group(("housing", "lid"), box=(0, %s, 0, 30, 0, 20))}'
+        path = folder(self, source % 43)
+        say("ready", "--project", str(path), "--workers", "1")
+        self.assertNotIn("sticks out", say("quick", "--project", str(path))[1])
+        (path / "model3d.py").write_text((path / "model3d.py").read_text().replace(source % 43, source % 40))
+        self.assertIn("housing sticks out of block's envelope by 3.0 mm at +X", say("quick", "--project", str(path))[1])
+
+    def test_the_envelope_is_checked_in_the_first_declared_state_whatever_the_names_and_runs(self):
+        source = """
+GROUPS = {"block": Group(("housing", "lid"), box=(0, 40, 0, 30, 0, 20))}
+def load():
+    p = Body(material="petg", made="printed")
+    parts = (cad.solid("housing", cad.box(0, 40, 0, 30, 0, 10), p), cad.solid("lid", cad.box(0, 40, 0, 30, 10, 20), p))
+    moved = cad.solid("lid", cad.box(0, 40, 0, 30, 60, 70), p)
+    return Scene("t", parts), {"z_closed": State("z_closed", ("housing", "lid")),
+                               "a_open": State("a_open", ("housing", "lid"), shapes={"lid": moved.shape})}, {}
+"""
+        path = model_file(self, source)
+        for more in ((), ("--state", "a_open")):
+            self.assertNotIn("sticks out", say("ready", "--project", str(path), "--workers", "1", *more)[1])
+        open_first = source.replace('{"z_closed": State("z_closed", ("housing", "lid")),\n                               "a_open": State("a_open", ("housing", "lid"), shapes={"lid": moved.shape})}',
+                                    '{"a_open": State("a_open", ("housing", "lid"), shapes={"lid": moved.shape})}')
+        path = model_file(self, open_first)
+        self.assertIn("lid sticks out of block's envelope by 50.0 mm at +Z", say("ready", "--project", str(path), "--workers", "1")[1])

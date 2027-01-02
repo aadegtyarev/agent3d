@@ -8,7 +8,7 @@ from collections import Counter
 from argparse import Namespace
 from pathlib import Path
 
-from agent3d import ask, fastening, forking, groups, journal, project, render, report
+from agent3d import ask, fastening, forking, journal, project, render, report
 from agent3d.answer import NOT_FOUND, Refusal, trace
 from agent3d.scene import ACCEPTED, sketches
 from agent3d.checks import runner
@@ -220,10 +220,10 @@ def _sketch(model):
                   "and drop `sketch=True` (guide/sketch.md)", names, "sketch"), None)] if names else []
 
 
-def _envelopes(model, here):
-    """The blocked lines of the envelopes of GROUPS: a body sticks out, two boxes overlap."""
+def envelopes(scene, here):
+    """The blocked lines of the envelopes of GROUPS: a body sticks out of its box."""
     return [(said(text, [f"{kind} {' / '.join(names)}"], kind), here("quick"))
-            for text, kind, names in groups.problems(model.scene)]
+            for text, kind, names in scene.envelopes]
 
 
 def _unsaid(answer):
@@ -321,8 +321,8 @@ def _sources(args, own, model, answer, only=None, printed=None, elsewhere=()):
     sources = {"overlaps": lambda: _overlaps(model, here, only)}
     if only is None:
         sources["sketch"] = lambda: _sketch(model)
-    if any(group.box for group in model.scene.groups.values()):
-        sources["envelopes"] = lambda: _envelopes(model, here)
+    if only is None and model.scene.envelopes:
+        sources["envelopes"] = lambda: envelopes(model.scene, here)
     if answer:
         sources |= {"ways": lambda: _ways(answer, here), "held": lambda: _held(answer, here),
                     "snaps": lambda: _snaps(answer, model, here)}
