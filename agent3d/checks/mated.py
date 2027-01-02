@@ -9,7 +9,7 @@ from dataclasses import replace
 from functools import partial
 from math import ceil, prod
 
-from agent3d.boxes import along, opposite, shifted, swept_box
+from agent3d.boxes import along, opposite, parse_axis, shifted, swept_box
 from . import frame
 from .sweep import contact_window, extent_along
 
@@ -21,6 +21,8 @@ POSE_MM = 0.25
 POSES_MAX = 2000
 """a longer contact is not claimed to be looked at"""
 STILL = (0.0, 0.0, 0.0)
+SLAB_MM = 0.1
+"""the overlap at the start spans the axis this much wider: what a body passes outside it is a catch"""
 
 DRAGS = ("mated: the overlap does not grow, but one body drags through the material "
          "of the other: fine for a soft lip, not for a rigid part")
@@ -53,13 +55,17 @@ def excess(one, other, axis, stroke, offset=STILL, limit=0.0):
 
 def comes_out(one, other, axis, stroke, offset=STILL):
     """Does a step take a pair apart at once: from where it begins, the two share
-    less at the first pose and no more at any pose than at the one before (a
-    drag through the material of the other is not a growth)? False when the
-    contact is too long to look at; a body that drags along inside the material
-    does not come out.
-    A hollow body (an arch) over the material of the other one drags its roof
-    through it on the way out; a catch on the way, even one that leaves less
-    than they share at rest, stops the step. A CAD error is not caught."""
+    less at the first pose and no more at any pose than at the one before, and
+    nothing outside the slab that the overlap at the start spans along the axis
+    (a body goes out through the places it was pressed through, so what it
+    meets beyond them is a catch, however small)? A hollow body (an arch) over
+    the material of the other one drags its roof through it on the way out: that
+    is inside the slab. False when the contact is too long to look at, or when
+    the two are boxes; a CAD error is not caught."""
+    from . import triangles
+    from .probe import _mesh
+    if _boxes(one, other):
+        return False
     one, other, axis, offset = frame.straight(one, other, axis, offset)
     extent = extent_along(shifted(one.bounds, offset), axis)
     window = contact_window(extent, extent_along(other.bounds, axis), axis, stroke)
@@ -68,11 +74,20 @@ def comes_out(one, other, axis, stroke, offset=STILL):
     count = ceil(window[1] / POSE_MM)
     if count > POSES_MAX:
         return False
-    ways = [tuple(o + s for o, s in zip(offset, along(axis, k * POSE_MM))) for k in range(count + 1)]
-    seen = list(_shared_at(one, other, ways))
-    grows = any(now[0] > (1 + TOLERANCE) * was[0] + now[1] + NOISE_MM3
-                for was, now in zip(seen, seen[1:]))
-    return not grows and len(seen) > 1 and seen[1][0] + seen[1][1] < (1 - TOLERANCE) * seen[0][0]
+    (body, slack), (obstacle, more) = _mesh(one), _mesh(other)
+    shared = [body.translate(tuple(o + s for o, s in zip(offset, along(axis, k * POSE_MM)))) ^ obstacle
+              for k in range(count + 1)]
+    if shared[0].is_empty():
+        return False
+    rest, wide = shared[0].bounding_box(), obstacle.bounding_box()
+    index = parse_axis(axis)[0] // 2
+    slab = [wide[i // 2 + 3 * (i % 2)] + (1 if i % 2 else -1) for i in range(6)]
+    slab[2 * index:2 * index + 2] = rest[index] - SLAB_MM, rest[index + 3] + SLAB_MM
+    cut = triangles.box(slab)
+    volumes = [(now.volume(), (slack + more) * now.surface_area() / 2 + NOISE_MM3) for now in shared]
+    return (volumes[1][0] + volumes[1][1] < (1 - TOLERANCE) * volumes[0][0]
+            and all(now[0] <= (1 + TOLERANCE) * was[0] + now[1] for was, now in zip(volumes, volumes[1:]))
+            and all((now - cut).volume() <= skin for now, (_, skin) in zip(shared, volumes)))
 
 
 def turns_out(moving, fixed, axis, stroke, offset, screw, limit=0.0):

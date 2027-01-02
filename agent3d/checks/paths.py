@@ -247,9 +247,13 @@ class Paths:
             if pair in opened:
                 for rows in found:
                     rows.pop((one, other), None)
-                held = next(filter(None, (
-                    _mated(moving, fixed, *leg, unscrews(self.scene, one, other, leg[0]))
-                    for leg in legs)), None)
+                held = None  # a block of any leg, else the risk of the first
+                for leg in legs:
+                    found_leg = _mated(moving, fixed, *leg, unscrews(self.scene, one, other, leg[0]))
+                    held = held or found_leg
+                    if found_leg and not found_leg.get("risk"):
+                        held = found_leg
+                        break
                 if held and held.get("risk"):
                     risked[one, other] = held["why"]
                 elif held:

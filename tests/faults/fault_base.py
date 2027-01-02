@@ -23,6 +23,7 @@ class Case(NamedTuple):
     fault: tuple            # None: `bad` is not seen, as the guide says
     args: tuple = ()
     wrong: str = ""         # why the tool answers this case wrongly today
+    soft: tuple = ()        # findings the sound twin may have: a risk that is meant
 
 
 NO_APART = "--without-apart"

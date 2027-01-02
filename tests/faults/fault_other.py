@@ -8,6 +8,7 @@ from agent3d import (FOR_GOOD, Body, Chain, Cooling, Drop, Enclosure, Instance, 
                      State, series)
 from agent3d.scene import Pair
 
+from agent3d import Step
 from fault_base import BOUGHT, Case, PRINTED, UP, box, cad, hit, move, product, solid
 
 
@@ -101,10 +102,11 @@ def leaning_part(over):
 def arch_pad(made):
     """A soft pad, an arch with a rounded top, pressed 2.5 mm into the box over it (a declared
     mated pair). made = (mm of the height of its hollow, mm of a rigid cup floor of the box
-    under the pad): a hollow that reaches the box drags the roof of the pad through the
-    material of the box on the way out, down (at risk); a floor is a catch (stuck)."""
+    under the pad, x where a rigid ledge of the box under each leg begins, or 0 for none): a
+    hollow that reaches the box drags the roof of the pad through the material of the box on
+    the way out, down (at risk); a floor or a ledge is a catch (stuck)."""
     import build123d as bd
-    hollow, floor = made
+    hollow, floor, *ledge = made
     pad = bd.Box(30, 7, 9, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
     pad = bd.fillet(pad.edges().filter_by(lambda edge: edge.center().Z > 8.9), 2.5)
     pad -= bd.Box(24, 8, hollow, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
@@ -113,8 +115,27 @@ def arch_pad(made):
         printer += (cad.box(-18, 18, -6, 6, -3 - floor, -3) + cad.box(-18, 18, 3.6, 6, -3, 6.5)
                     + cad.box(-18, 18, -6, -3.6, -3, 6.5) + cad.box(16, 18, -6, 6, -3, 6.5)
                     + cad.box(-18, -16, -6, 6, -3, 6.5))
+    if ledge:
+        printer += (cad.box(-18, 18, 3.6, 6, -3, 6.5) + cad.box(-18, 18, -6, -3.6, -3, 6.5)
+                    + cad.box(16, 18, -6, 6, -3, 6.5) + cad.box(-18, -16, -6, 6, -3, 6.5))
+        for side in (1, -1):
+            printer += cad.box(*sorted((side * ledge[0], side * 16.5)), -6, 6, -1.5, -0.5)
     parts = [solid("pad", pad), solid("printer", printer)]
     return product(parts, mated={("pad", "printer"): "the pad is compressed 2.5 mm"})
+
+
+def arch_pad_two_moves(wall):
+    """The hollow arch pad with a floor 3.5 mm under it, so down is closed, and its way out
+    is down 3 mm and then +X; `wall`: a rigid wall beside it on the second move. The first
+    move drags the roof of the pad through the box (at risk), the second is free or caught."""
+    scene, states, _ = arch_pad((7.5, 0))
+    pad, printer = scene.instances
+    printer = cad.box(-40, 40, -20, 20, 6.5, 30) + cad.box(-18, 18, -6, 6, -4.5, -3.5)
+    if wall:
+        printer += cad.box(16, 18, -6, 6, -4.5, 6.5)
+    requests = move("out", ("pad",), [Step("-Z", 3), Step("+X", 40)])
+    return product([pad, solid("printer", printer)], requests,
+                   mated={("pad", "printer"): "the pad is compressed 2.5 mm"})
 
 
 def open_side(gap):
@@ -614,6 +635,10 @@ CASES = [
     Case("covered_board_under_shelf", "disassemble", covered_board, -1.05, 0.5, ("stuck", "board"),
          args=("--body", "board")),
     Case("arch_pad_drags_out", "disassemble", arch_pad, (6.5, 0), (7.5, 0), ("at_risk", "pad")),
+    Case("arch_pad_over_a_ledge", "disassemble", arch_pad, (6.5, 0, 16), (7.5, 0, 12),
+         ("stuck", "pad")),
+    Case("arch_pad_wall_on_a_second_move", "disassemble", arch_pad_two_moves, False, True,
+         ("stuck", "pad"), soft=(("at_risk", "pad"), ("at_risk", "printer"))),
     Case("arch_pad_over_a_floor", "disassemble", arch_pad, (6.5, 0), (7.5, 1), ("stuck", "pad")),
     Case("battery_not_held", "disassemble", open_side, 0, 1, ("loose", "battery")),
     Case("lip_over_a_leaning_part", "disassemble", leaning_part, 0, 3, ("stuck", "part")),

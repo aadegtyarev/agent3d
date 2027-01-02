@@ -228,7 +228,7 @@ class Pairs(unittest.TestCase):
         loose = ("loose", "never_installed", "no_source", "not_held")
         good, bad = ({f for f in found if f[0] not in loose or f == case.fault}
                      for found in (good, bad))
-        self.assertEqual(good, set(), "a false alarm on the sound twin")
+        self.assertEqual(good - set(case.soft), set(), "a false alarm on the sound twin")
         if case.fault is None:
             self.assertEqual(bad, set(), "a documented limit has changed: see the guide")
         else:
