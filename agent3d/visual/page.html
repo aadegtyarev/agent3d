@@ -54,8 +54,9 @@ button.on { background: #dbe9ff; }
   box-sizing: border-box; padding: 6px 34px 6px 10px; font-size: 14px; background: #fffffff0; color: #222;
   border: 1px solid #bbb; border-radius: 8px; }
 body:has(#bar > *) .tcv_distance_measurement_panel { bottom: 48px; }
+/* the rows: distance, x | y | z, point 1, point 2, then for two faces or straight edges the angle and its two references: the angle stays */
 .tcv_distance_measurement_panel .tcv_measure_header,
-.tcv_distance_measurement_panel tr:nth-child(n+3) { display: none; }
+.tcv_distance_measurement_panel tr:nth-child(n+3):not(:nth-child(5)) { display: none; }
 .tcv_distance_measurement_panel .tcv_measure_val { color: inherit; }
 .tcv_distance_measurement_panel .tcv_x_measure_val { color: #b00020; }
 .tcv_distance_measurement_panel .tcv_y_measure_val { color: #1b7a1b; }
