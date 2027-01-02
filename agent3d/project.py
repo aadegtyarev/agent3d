@@ -172,10 +172,11 @@ def _twice(build):
 
 
 def built(module, model=None, params=None):
-    """(scene, states) as the project draws them, without the checks of read()."""
+    """(scene, states) as the project draws them, without the checks of read(); the wires have
+    their places in the states, as read() gives them."""
     with redirect_stdout(sys.stderr):
         scene, states, _ = _twice(_builder(module, params, model))
-    return scene, states
+    return scene, wires.expand(scene, states, {})[0]
 
 
 def refuse_params(params):

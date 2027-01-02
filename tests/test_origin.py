@@ -134,6 +134,29 @@ class Origin(unittest.TestCase):
         self.assertEqual(self.built("list"), 0)  # and not kept: the cache is as it was
 
 
+WIRED = '''
+from agent3d import Body, Scene, State, cad
+
+
+def load():
+    petg = Body(material="petg", made="printed")
+    base = cad.solid("base", cad.box(0, 20, 0, 20, 0, 10), petg)  # BASE
+    top = cad.solid("top", cad.box(30, 50, 0, 20, 0, 10), petg)
+    lead = cad.wire("lead", [(20, 10, 5), (30, 10, 5)], ("base", "top"), diameter_mm=2, bend_mm=2)
+    return Scene("wired", (base, top, lead)), {"assembled": State("assembled", ("base", "top"))}, {}
+'''
+
+
+class Wired(unittest.TestCase):
+    def test_a_state_that_leaves_the_wires_out_is_taken_as_the_other_commands_take_it(self):
+        with tempfile.TemporaryDirectory() as folder:  # issue 69: the wires had no place in the state
+            (Path(folder) / "model3d.py").write_text(WIRED)
+            done = run(folder, ["origin", "--state", "assembled", "base", "20", "10", "5"])
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        line = next(number for number, text in enumerate(WIRED.splitlines(), 1) if "# BASE" in text)
+        self.assertIn(line, [step["line"] for step in json.loads(done.stdout)["chain"]])
+
+
 class Hints(unittest.TestCase):
     def test_a_finding_with_a_point_ends_with_the_command_and_keeps_its_fingerprint(self):
         folder = tempfile.TemporaryDirectory()
