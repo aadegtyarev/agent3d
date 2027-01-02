@@ -380,6 +380,17 @@ class Screws(unittest.TestCase):
         self.assertEqual(self.rows_computed(folder, block2), [])  # the same bodies, the same rows
         self.assertEqual(self.rows_computed(folder, "Pos(50, 0, 0) * (block - cad.box(0, 1, 0, 1, -12, -10))"), ["s2"])
 
+    def test_a_holder_left_out_of_the_state_is_met_no_more_by_a_kept_row(self):
+        folder = project(self, SCREW)
+        text = "from agent3d import Screw\n" + (folder / "model3d.py").read_text().replace(
+            'Scene("t", parts,', 'Scene("t", parts, screws=SCREWS,') + SCREWS.format(length=8)
+        tip = lambda: ask.screws(agent3d.load(folder))[0]["tip_mm"]
+        (folder / "model3d.py").write_text(text)
+        self.assertEqual(tip(), 1.0)
+        (folder / "model3d.py").write_text(text.replace('tuple(p.id for p in parts))',
+                                                        'tuple(p.id for p in parts), excluded={"block": "soft"})'))
+        self.assertIsNone(tip())  # the same folder: the row of the first run is not given again
+
     def test_no_screw_says_how_to_declare_one(self):
         code, text = say("screws", "--project", str(project(self, SCREW)))
         self.assertIn("add Screw(...) to SCREWS", text)

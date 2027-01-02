@@ -525,12 +525,13 @@ def _screw_key(model, screw):
     names and of those along its rod, the Body of the holder), its own shape by version, and the tool.
     None: not kept."""
     _, _, reach = _rod(screw)
-    names = sorted({screw.into, *screw.through, *_met_by(model, reach)})
+    met = sorted(_met_by(model, reach))  # on its own: a named body excluded in the state is met no more
+    names = sorted({screw.into, *screw.through, *met})
     bodies = [memo.body_key(model.bodies[name]) for name in names]
     if None in bodies:
         return None
     shape = screw.shape and cad.version_of(screw.shape)
-    return memo.address("screw", tool_hash(), replace(screw, shape=None), shape, names, bodies,
+    return memo.address("screw", tool_hash(), replace(screw, shape=None), shape, names, met, bodies,
                         model.bodies[screw.into].body)
 
 

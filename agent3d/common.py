@@ -23,7 +23,7 @@ def options(args):
 def build(module, args):
     """(scene, states, requests) of the asked build, --variant applied. The command reads the model
     once: what `args` (and the copies of it) already built for the same asking is given again."""
-    asking = (args.params, args.model, args.variant)
+    asking = (getattr(module, "__file__", None), args.params, args.model, args.variant)
     if getattr(args, "built", (None,))[0] == asking:
         return args.built[1]
     scene, states, requests = project.read(module, args.params, args.model)
