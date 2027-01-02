@@ -1,6 +1,7 @@
 """`agent3d run` (the plugins of the tool and of a project) and `agent3d ready` (the run before printing)."""
 # Copyright (C) 2026 the agent3d authors.
 # SPDX-License-Identifier: AGPL-3.0-or-later (see the LICENSE file in the repository root).
+import contextlib
 import re
 import json
 import inspect
@@ -414,6 +415,12 @@ def ready(args):
 
 
 def _over(args, runs, answer, only=None, printed=None, elsewhere=()):
+    """One store of what bodies meet for all the states: see _states."""
+    with ask.kept(runs[0][1]) if runs else contextlib.nullcontext():
+        return _states(args, runs, answer, only, printed, elsewhere)
+
+
+def _states(args, runs, answer, only=None, printed=None, elsewhere=()):
     """(findings, what was not checked, the sources that ran, the findings of one body that its
     Body accepts) of the sources over the states of `runs`; `quick` gives `only` (state name -> its
     bodies to ask about) and `printed`."""

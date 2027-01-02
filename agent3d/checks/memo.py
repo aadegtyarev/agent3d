@@ -35,8 +35,12 @@ _MISS = object()
 
 @contextmanager
 def store(file):
-    """Keep answers in this file inside the block; None keeps nothing."""
+    """Keep answers in this file inside the block; None keeps nothing. Inside a block of the same
+    file it is the same store: opened and pruned once by the outer one."""
     global _FILE, _TOOL
+    if file and file == _FILE:
+        yield
+        return
     before = _FILE, _TOOL
     _close()
     if forking.ESTIMATING and file and not file.exists():  # `--estimate` makes no file

@@ -150,7 +150,7 @@ def _fields(one):
     return {field.name: getattr(one, field.name) for field in fields(Instance)}
 
 
-def _kept(model):
+def kept(model):
     """What the bodies meet is kept between runs, beside the model."""
     return memo.store(model.cache / "meets.sqlite")
 
@@ -170,7 +170,7 @@ def overlaps(model, *names):
     else None), declared (both as one string) and unknown (what could not be told); the
     undeclared first, the largest first."""
     wanted = set(select(model.bodies, names, "body"))
-    with _kept(model):
+    with kept(model):
         found = engine.assembled(model.scene, model.state, limit=LEAST_MM3)
         rows = [_overlap(model, evidence) for evidence in
                 (*found[engine.WITNESS], *found["mated"], *found[engine.UNRESOLVED])
@@ -332,7 +332,7 @@ def near(model, first=None, second=None, under=5.0):
     pairs = [(model.bodies[select(model.bodies, [first], "body")[0]],
               model.bodies[select(model.bodies, [second], "body")[0]])] if second else [
         pair for pair in _pairs(model, named, under) if _closer(*pair, under)]
-    with _kept(model):
+    with kept(model):
         found = [(*probe.nearest(one, other), one, other) for one, other in pairs]
     return sorted((dict(a=one.id, b=other.id, gap_mm=round(gap, 2), a_at=here, b_at=there)
                    for gap, here, there, one, other in found
@@ -493,25 +493,45 @@ def screws(model):
     more, or not measured) and faults (what is wrong, with what was measured: a hole that is too deep or
     too narrow, a hole off the axis, a head that does not rest); the screws with faults first."""
     rows, surfaces = [], {}
-    for screw in model.scene.screws:
-        if screw.id in model.state.absent or not {screw.into, *screw.through} <= model.bodies.keys():
-            continue
-        bad = fastening.faults(model.scene, screw, fastening.screw_part(cad, screw))
-        engaged, tip, met = _engaged(model, screw)
-        faults = [_measured(model, screw, body, why) for body, why in bad]
-        if tip is not None and tip < 0 and not faults:  # e.g. under a heat-set insert
-            faults = [f"the tip goes {-tip:g} mm into {met}, past the hole of {screw.into}"]
-        into = model.bodies[screw.into]
-        measured = not (into.body and (into.body.made in ("bought", "machined", "virtual") or into.body.thread))
-        if measured and screw.into not in surfaces:
-            surfaces[screw.into] = walls.surface(into)
-        wall, at = _wall(surfaces[screw.into], screw, engaged) if measured else (None, None)
-        if wall is not None and wall < THREAD_WALL_MM:
-            faults.append(f"wall {wall:.2f} mm beside the thread at "
-                          f"{', '.join(f'{v:.2f}' for v in at)}: the screw splits it")
-        rows.append(dict(screw=screw.id, into=screw.into, engaged_mm=engaged, tip_mm=tip,
-                         wall_mm=wall and round(wall, 2), faults=faults))
+    with kept(model):
+        for screw in model.scene.screws:
+            if screw.id in model.state.absent or not {screw.into, *screw.through} <= model.bodies.keys():
+                continue
+            rows.append(memo.keep(_screw_key(model, screw), lambda screw=screw: _screw_row(model, screw, surfaces)))
     return sorted(rows, key=lambda row: not row["faults"])
+
+
+def _screw_row(model, screw, surfaces):
+    """The row of one screw; surfaces: the surface of a holder, made once for all its screws."""
+    bad = fastening.faults(model.scene, screw, fastening.screw_part(cad, screw))
+    engaged, tip, met = _engaged(model, screw)
+    faults = [_measured(model, screw, body, why) for body, why in bad]
+    if tip is not None and tip < 0 and not faults:  # e.g. under a heat-set insert
+        faults = [f"the tip goes {-tip:g} mm into {met}, past the hole of {screw.into}"]
+    into = model.bodies[screw.into]
+    measured = not (into.body and (into.body.made in ("bought", "machined", "virtual") or into.body.thread))
+    if measured and screw.into not in surfaces:
+        surfaces[screw.into] = walls.surface(into)
+    wall, at = _wall(surfaces[screw.into], screw, engaged) if measured else (None, None)
+    if wall is not None and wall < THREAD_WALL_MM:
+        faults.append(f"wall {wall:.2f} mm beside the thread at "
+                      f"{', '.join(f'{v:.2f}' for v in at)}: the screw splits it")
+    return dict(screw=screw.id, into=screw.into, engaged_mm=engaged, tip_mm=tip,
+                wall_mm=wall and round(wall, 2), faults=faults)
+
+
+def _screw_key(model, screw):
+    """Where the row of a screw is kept: what it is (the declaration, the shape and bounds of the bodies it
+    names and of those along its rod, the Body of the holder), its own shape by version, and the tool.
+    None: not kept."""
+    _, _, reach = _rod(screw)
+    names = sorted({screw.into, *screw.through, *_met_by(model, reach)})
+    bodies = [memo.body_key(model.bodies[name]) for name in names]
+    if None in bodies:
+        return None
+    shape = screw.shape and cad.version_of(screw.shape)
+    return memo.address("screw", tool_hash(), replace(screw, shape=None), shape, names, bodies,
+                        model.bodies[screw.into].body)
 
 
 def _first(locator, start, end):
@@ -577,19 +597,28 @@ def _measured(model, screw, body, why):
     return f"{who}{why}"
 
 
+def _rod(screw):
+    """(where the thread starts, the thin rod along the axis of a screw, its box)."""
+    start = sum(screw.through.values())
+    rod = cad.placed(cad.cylinder(0.1, -(screw.length_mm + 6), -start), screw.at, screw.axis)
+    box = rod.bounding_box()
+    return start, rod, (box.min.X, box.max.X, box.min.Y, box.max.Y, box.min.Z, box.max.Z)
+
+
+def _met_by(model, reach):
+    """The bodies whose boxes the box of a rod meets; the screws and what the state excludes are no obstacle."""
+    skip = {one.id for one in model.scene.screws} | model.state.excluded.keys()
+    return [name for name, part in model.bodies.items() if name not in skip and box_gap(reach, part.bounds) == 0]
+
+
 def _engaged(model, screw):
     """(the length of thread before material meets the axis, the free depth under the tip, the
     body met): the axis of the screw from where its through bodies end, against every body of
     the model but the screws."""
-    start = sum(screw.through.values())
-    rod = cad.placed(cad.cylinder(0.1, -(screw.length_mm + 6), -start), screw.at, screw.axis)
-    box = rod.bounding_box()
-    reach = (box.min.X, box.max.X, box.min.Y, box.max.Y, box.min.Z, box.max.Z)
+    start, rod, reach = _rod(screw)
     way, at = along(screw.axis, 1.0), np.array(screw.at)
-    skip = {one.id for one in model.scene.screws} | model.state.excluded.keys()
-    met = [(max(low, start), name) for name, part in model.bodies.items()
-           if name not in skip and box_gap(reach, part.bounds) == 0
-           for low, high in _spans(rod & probe.solid(part), way, at) if high > start + 0.05]
+    met = [(max(low, start), name) for name in _met_by(model, reach)
+           for low, high in _spans(rod & probe.solid(model.bodies[name]), way, at) if high > start + 0.05]
     if not met:
         return round(screw.length_mm - start, 2), None, None
     bottom, name = min(met)
@@ -611,7 +640,7 @@ def thin(model, body=None, under=0.8):
     points spread over the surface; where the opposite face is near, parallel to this one
     (not a knife edge) and the spot is at least walls.MIN_PATCH_MM2 big, there is a wall."""
     rows = []
-    with _kept(model):
+    with kept(model):
         for name in select(model.bodies, [body] if body else [], "body"):
             rows += walls.walls(model.bodies[name], under)
     return sorted(rows, key=lambda row: row["mm"])
