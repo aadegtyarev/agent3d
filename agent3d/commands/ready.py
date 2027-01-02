@@ -273,12 +273,13 @@ def _printing(args, here, model, only=None, elsewhere=()):
     """What `printing` finds; a short overhang is not one, and `thin` has the thin walls. A line
     says the side that was taken down (chosen by the tool unless `print_down` says) and the
     place, so the face can be found."""
-    skip = {*elsewhere, *sketches(model.scene)}
+    sketch = sketches(model.scene)
+    skip = {*elsewhere, *sketch}
     made = {part.id: getattr(part.body, "made", None) for part in model.scene.instances}
     asked = sorted(made) if only is None else sorted(only)
     mine = [name for name in asked if made.get(name) == "printed" and name not in skip]
     narrowed = only is not None or bool(elsewhere)
-    if not mine:  # a model of sketches has nothing to print yet
+    if not mine and (narrowed or sketch):  # a model of sketches has nothing to print yet
         return []
     own = Namespace(**{**vars(args), "state": args.state, "body": mine if narrowed else [], "printer": None})
     answer = printing.printing(own)
