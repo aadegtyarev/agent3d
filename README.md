@@ -23,6 +23,8 @@ It tells an agent which command of agent3d answers its question; the rules stay 
 ```sh
 # Claude Code
 claude plugin marketplace add aadegtyarev/agent3d && claude plugin install agent3d@agent3d
+# update (the plugin comes with its marketplace, so /plugin calls it local); a running session: /reload-plugins
+claude plugin marketplace update agent3d
 # Codex
 codex plugin marketplace add aadegtyarev/agent3d && codex plugin add agent3d@agent3d
 # Pi

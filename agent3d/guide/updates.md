@@ -4,7 +4,7 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
-## Unreleased
+## 0.6.1 (02.01.2027): a soft pad pressed into a body comes out (issue 68)
 
 - A pair in `State.mated` (a soft pad pressed into a body) whose bodies come out of each other at once, with the overlap never growing, no longer closes that way in `disassemble`, `ready` and `view`, even if one body is hollow (an arch) and drags its roof through the material of the other: the line is `at_risk` ("fine for a soft lip"), as for a request of the group. A catch on the way out (a rigid floor, a head under a roof) still closes it.
 
