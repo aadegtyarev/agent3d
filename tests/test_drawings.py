@@ -80,7 +80,8 @@ def parts():
     for x in (18, 77):
         for y in (23, 47):
             shell += box(x - 2, x + 2, y - 2, y + 2, 2, 8)
-    return dict(shell=shell, drilled=drilled(), bosses=bosses(), two_sided=two_sided(), notch=notch,
+    slot = box(0, 60, 0, 10, 0, 4) - box(4.5, 10, -1, 11, 2, 5)     # texts of both sides meet at a corner
+    return dict(shell=shell, slot=slot, drilled=drilled(), bosses=bosses(), two_sided=two_sided(), notch=notch,
                 bushing=bushing, wedge=wedge, octagon=octagon(), comb=comb(),
                 long=box(0, 400, 0, 90, 0, 5), tiny=box(0, 6, 0, 4, 0, 1))
 
@@ -206,6 +207,8 @@ class Sheets(unittest.TestCase):
                      if float(item.get("stroke-width")) == .13 or item.get("marker-end")]
             for (x0, y0, x1, y1), text in texts(svg):
                 for (ax, ay), (bx, by) in lines:
+                    if ax != bx and ay != by:       # a leader of a hole note
+                        continue
                     crossed = (x0 < ax < x1 and min(ay, by) < y1 and max(ay, by) > y0 if ax == bx
                                else y0 < ay < y1 and min(ax, bx) < x1 and max(ax, bx) > x0)
                     self.assertFalse(crossed, (name, text, (ax, ay), (bx, by)))

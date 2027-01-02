@@ -27,9 +27,9 @@ def width(text, size=FONT):
     return max(map(len, text.split("\n"))) * size * LETTER
 
 
-def _places(a, b, w, xs):
+def _places(a, b, w, xs, floor):
     """(middle, ends) for a text on a dimension a..b, best first: between the arrows
-    (also slid off the lines xs), else outside on the right, else on the left."""
+    (also slid off the lines xs), else outside on the right, else on the left, not beyond floor."""
     if b - a >= w + 6:
         yield (a + b) / 2, (a, b)
         for x in xs:
@@ -37,10 +37,11 @@ def _places(a, b, w, xs):
                 if a + 3 + w / 2 <= middle <= b - 3 - w / 2:
                     yield middle, (a, b)
     yield b + 5 + w / 2, (a - 4, b + 5 + w)
-    yield a - 5 - w / 2, (a - 5 - w, b + 4)
+    if a - 5 - w >= floor:
+        yield a - 5 - w / 2, (a - 5 - w, b + 4)
 
 
-def pack(spans, k):
+def pack(spans, k, floor=-1e9):
     """Put dimensions of one side into rows so that nothing in a row touches, short first.
     Then move each text off the extension lines of the outer rows, where it can go.
     spans: (low, high, dim) in mm of the model along the side."""
@@ -48,31 +49,31 @@ def pack(spans, k):
     for low, high, dim in sorted(spans, key=lambda s: s[1] - s[0]):
         a, b, text = low * k, high * k, dim.prefix + number(high - low)
         w = width(text)
-        middle, ends = next(_places(a, b, w, []))
+        middle, ends = next(_places(a, b, w, [], floor))
         for row in rows:
             if all(ends[1] + 1 < other[3][0] or ends[0] - 1 > other[3][1] for other in row):
                 break
         else:
             rows.append(row := [])
-        row.append((a, b, middle, ends, text, b - a >= w + 6 and ends == (a, b), dim))
+        row.append((a, b, middle, ends, text, dim))
     moved = set()
-    while _settle(rows, moved):
+    while _settle(rows, moved, floor):
         pass
     return rows
 
 
-def _settle(rows, moved):
+def _settle(rows, moved, floor):
     """Move each text off the extension lines of the outer rows; a dimension whose text
     has no place goes into a new outer row, once. True when one went, and all starts again."""
     for n, row in enumerate(rows):
         lines = [x for outer in rows[n + 1:] for s in outer for x in s[:2]]
-        for m, (a, b, _, _, text, _, dim) in enumerate(row):
+        for m, (a, b, _, _, text, dim) in enumerate(row):
             w = width(text)
             mates = row[:m] + row[m + 1:]
-            for middle, ends in _places(a, b, w, lines):
+            for middle, ends in _places(a, b, w, lines, floor):
                 if (not any(middle - w / 2 - 1 < x < middle + w / 2 + 1 for x in lines)
                         and all(ends[1] + 1 < o[3][0] or ends[0] - 1 > o[3][1] for o in mates)):
-                    row[m] = (a, b, middle, ends, text, ends == (a, b), dim)
+                    row[m] = (a, b, middle, ends, text, dim)
                     break
             else:
                 if id(dim) not in moved:
@@ -93,8 +94,12 @@ class View:
         self.centre = [sum(pair) / 2 for pair in plan.box]
         self.half = [plan.size[axis] * k / 2 for axis, _ in (self.h, self.v)]
         dims = [d for d in plan.dims if d.view == name]
-        self.top, self.side = (pack([(*sorted((self.at(way, d.a), self.at(way, d.b))), d)
-                                     for d in dims if d.axis == way[0]], k) for way in (self.h, self.v))
+        spans = lambda way: [(*sorted((self.at(way, d.a), self.at(way, d.b))), d)
+                             for d in dims if d.axis == way[0]]
+        self.side = pack(spans(self.v), k)
+        # A top text left of its dimension may not reach the corner where side texts go up.
+        high = any(s[3][1] > self.half[1] for row in self.side for s in row)
+        self.top = pack(spans(self.h), k, -self.half[0] if high else -1e9)
         self.notes = self._notes()
         self.extent = self._extent()
 
@@ -204,12 +209,12 @@ def dimensions(page, view, ox, oy):
         for n, row in enumerate(rows):
             line = (-view.half[0] - FIRST - STEP * n) if turned else (view.half[1] + FIRST + STEP * n)
             put = lambda along, out: (ox + out, oy - along) if turned else (ox + along, oy - out)
-            for a, b, middle, _, text, inside, dim in row:
+            for a, b, middle, reach, text, dim in row:
                 ends = sorted(zip((view.at(way, dim.a), view.at(way, dim.b)), dim.ends))
                 for along, (_, start) in zip((a, b), ends):
                     out = view.at(other, start) * view.k
                     page.line((put(along, out), put(along, line + (-1 if turned else 1))), .13)
-                if inside:
+                if reach == (a, b):
                     page.line((put(a, line), put(b, line)), extra='marker-start="url(#a)" marker-end="url(#a)"')
                 else:
                     page.arrow(put(a - 4, line), put(a, line))
