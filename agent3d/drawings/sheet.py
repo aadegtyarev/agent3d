@@ -27,22 +27,60 @@ def width(text, size=FONT):
     return max(map(len, text.split("\n"))) * size * LETTER
 
 
+def _places(a, b, w, xs):
+    """(middle, ends) for a text on a dimension a..b, best first: between the arrows
+    (also slid off the lines xs), else outside on the right, else on the left."""
+    if b - a >= w + 6:
+        yield (a + b) / 2, (a, b)
+        for x in xs:
+            for middle in (x - w / 2 - 1.5, x + w / 2 + 1.5):
+                if a + 3 + w / 2 <= middle <= b - 3 - w / 2:
+                    yield middle, (a, b)
+    yield b + 5 + w / 2, (a - 4, b + 5 + w)
+    yield a - 5 - w / 2, (a - 5 - w, b + 4)
+
+
 def pack(spans, k):
-    """Put dimensions of one side into rows so that nothing in a row touches.
+    """Put dimensions of one side into rows so that nothing in a row touches, short first.
+    Then move each text off the extension lines of the outer rows, where it can go.
     spans: (low, high, dim) in mm of the model along the side."""
     rows = []
     for low, high, dim in sorted(spans, key=lambda s: s[1] - s[0]):
         a, b, text = low * k, high * k, dim.prefix + number(high - low)
-        inside = b - a >= width(text) + 6
-        middle = (a + b) / 2 if inside else b + 5 + width(text) / 2
-        ends = (a, b) if inside else (a - 4, b + 5 + width(text))
+        w = width(text)
+        middle, ends = next(_places(a, b, w, []))
         for row in rows:
             if all(ends[1] + 1 < other[3][0] or ends[0] - 1 > other[3][1] for other in row):
                 break
         else:
             rows.append(row := [])
-        row.append((a, b, middle, ends, text, inside, dim))
+        row.append((a, b, middle, ends, text, b - a >= w + 6 and ends == (a, b), dim))
+    moved = set()
+    while _settle(rows, moved):
+        pass
     return rows
+
+
+def _settle(rows, moved):
+    """Move each text off the extension lines of the outer rows; a dimension whose text
+    has no place goes into a new outer row, once. True when one went, and all starts again."""
+    for n, row in enumerate(rows):
+        lines = [x for outer in rows[n + 1:] for s in outer for x in s[:2]]
+        for m, (a, b, _, _, text, _, dim) in enumerate(row):
+            w = width(text)
+            mates = row[:m] + row[m + 1:]
+            for middle, ends in _places(a, b, w, lines):
+                if (not any(middle - w / 2 - 1 < x < middle + w / 2 + 1 for x in lines)
+                        and all(ends[1] + 1 < o[3][0] or ends[0] - 1 > o[3][1] for o in mates)):
+                    row[m] = (a, b, middle, ends, text, ends == (a, b), dim)
+                    break
+            else:
+                if id(dim) not in moved:
+                    moved.add(id(dim))
+                    rows.append([row.pop(m)])
+                    rows[:] = [r for r in rows if r]
+                    return True
+    return False
 
 
 class View:

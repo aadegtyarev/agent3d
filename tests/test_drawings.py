@@ -76,7 +76,11 @@ def parts():
     notch = box(0, 50, 0, 30, 0, 4) - box(20, 32, 22, 31, -1, 5)
     bushing = bore(20, 0, 0, 0, 12) - bore(8, 0, 0, -1, 13)
     wedge = cad.extrude(cad.make_face(cad.Polyline((0, 0), (30, 0), (30, 8), (0, 20), close=True)), 10)
-    return dict(drilled=drilled(), bosses=bosses(), two_sided=two_sided(), notch=notch,
+    shell = box(0, 120, 0, 80, 0, 38) - box(2, 118, 2, 78, 2, 38)
+    for x in (18, 77):
+        for y in (23, 47):
+            shell += box(x - 2, x + 2, y - 2, y + 2, 2, 8)
+    return dict(shell=shell, drilled=drilled(), bosses=bosses(), two_sided=two_sided(), notch=notch,
                 bushing=bushing, wedge=wedge, octagon=octagon(), comb=comb(),
                 long=box(0, 400, 0, 90, 0, 5), tiny=box(0, 6, 0, 4, 0, 1))
 
@@ -193,6 +197,18 @@ class Sheets(unittest.TestCase):
                 for (a0, b0, a1, b1), other in found[n + 1:]:
                     self.assertFalse(min(x1, a1) - max(x0, a0) > .2 and min(y1, b1) - max(y0, b0) > .2,
                                      (name, text, other))
+
+    def test_no_text_is_crossed_by_a_dimension_line(self):
+        for name, part in parts().items():
+            svg, _ = sheet.draw(part, name, [name])
+            lines = [[tuple(map(float, p.split(","))) for p in item.get("points").split()]
+                     for item in ElementTree.fromstring(svg).iter(SVG + "polyline")
+                     if float(item.get("stroke-width")) == .13 or item.get("marker-end")]
+            for (x0, y0, x1, y1), text in texts(svg):
+                for (ax, ay), (bx, by) in lines:
+                    crossed = (x0 < ax < x1 and min(ay, by) < y1 and max(ay, by) > y0 if ax == bx
+                               else y0 < ay < y1 and min(ax, bx) < x1 and max(ax, bx) > x0)
+                    self.assertFalse(crossed, (name, text, (ax, ay), (bx, by)))
 
     def test_the_scale_is_one_to_one_while_the_part_fits(self):
         scales = {name: sheet.draw(part, name, [name])[1]["scale"] for name, part in parts().items()}
