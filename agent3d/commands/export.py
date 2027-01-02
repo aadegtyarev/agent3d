@@ -9,6 +9,7 @@ from agent3d.answer import BAD_REQUEST, Refusal
 from agent3d import project
 from agent3d.cachedir import cache_of
 from agent3d.commands.look import safe
+from agent3d.printing.analysis import SUPPORTED_KINDS
 from agent3d.commands.printing import analyses, chosen, printer_of, store_of
 from agent3d.commands.moves import state_of
 from agent3d.forking import say
@@ -17,11 +18,11 @@ from agent3d.common import build, command_line, select
 NOT_CARRIED = ["walls, infill, layer height, supports and temperatures: set them in the slicer",
                "the material is a name only: choose the filament in the slicer",
                "the declared fill is not an infill setting"]
-CARRIED = ("walls, solid layers, infill, layer height and line width of the bodies with "
+CARRIED = ("walls, solid layers, infill, layer height, line width and supports of the bodies with "
            "print_settings, for PrusaSlicer and Bambu Studio, each in its own file inside: "
            "another slicer ignores them, set them there")
 SETTINGS_NOT_CARRIED = [
-    "supports, temperatures, speeds and the height of the first layer: set them in the slicer",
+    "supports of a body that does not set them, temperatures, speeds and the height of the first layer: set them in the slicer",
     "the material is a name only: choose the filament in the slicer"]
 MESHES = "Meshes of the solids, within tolerance_mm of them; "
 ROW = MESHES + "copies lie in one row, arrange them on plates in the slicer."
@@ -73,7 +74,7 @@ def _carried(items, rows):
 def _one_file(out, items, printer):
     from agent3d.printing import threemf as writer
     Path(out).parent.mkdir(parents=True, exist_ok=True)
-    writer.write(Path(out), items, printer.bed_mm)
+    writer.write(Path(out), items, printer.bed_mm, overhang_deg=printer.overhang_deg)
     return {}
 
 
@@ -105,14 +106,14 @@ def _plates(out, old, items, printer, declared, area=None, named=False):
         path = Path(out) / f"{stem}-{numbers[stem]}.3mf"
         writer.write(path, [item for item, _ in placed], printer.bed_mm,
                      [(x + x0, y + y0) for _, places in placed for x, y in places], plate=True,
-                     named=named)
+                     named=named, overhang_deg=printer.overhang_deg)
         found.append(dict(file=str(path), material=material, color=colour,
                           parts={item["name"]: item["count"] for item, _ in placed}))
     return {"plates": len(found), "files": found,
             "bed_mm": list(printer.bed_mm), "bed_declared": declared}
 
 
-UNSUPPORTED = ("in_air", "bridge", "overhang", "small_overhangs")
+UNSUPPORTED = SUPPORTED_KINDS
 """the kinds of `printing` that have no layer under them: what a slicer warns of"""
 
 
@@ -137,8 +138,9 @@ def _items(scene, jobs, printer, store):
                          volume_mm3=round(done["volume"], 1), counted_in=job["counted_in"]))
         if done["result"] != "clear":
             risky[first.id] = sorted({found["kind"] for found in done["rows"]
-                                      if found["kind"] != "small_overhangs"})
-        places[first.id] = [found for found in done["rows"] if found["kind"] in UNSUPPORTED]
+                                      if found["kind"] != "small_overhangs" and not found.get("supported")})
+        places[first.id] = [found for found in done["rows"]
+                            if found["kind"] in UNSUPPORTED and not found.get("supported")]
     return items, rows, risky, tolerance, places
 
 

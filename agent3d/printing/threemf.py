@@ -9,6 +9,7 @@ import numpy as np
 from lib3mf import Lib3MF
 
 from agent3d.printing import bambustudio, prusaslicer
+from agent3d.scene import Printer
 
 SLICERS = (prusaslicer, bambustudio)
 """each writes its own file of settings; a slicer reads its own only"""
@@ -31,7 +32,8 @@ def row_of(sizes, bed):
     return places
 
 
-def write(path, items, bed, places=None, plate=False, named=False):
+def write(path, items, bed, places=None, plate=False, named=False,
+          overhang_deg=Printer.overhang_deg):
     """items: [{name, vertices, faces (of a body on z = 0 at x, y = 0),
     material, color, count, settings}]. Copies are one mesh placed several
     times, at places [(x, y)] in the order of the copies, or in one row. named:
@@ -61,7 +63,7 @@ def write(path, items, bed, places=None, plate=False, named=False):
             objects.append((mesh.GetModelResourceID(), item["name"], len(item["faces"]),
                             item["settings"]))
     if filled:
-        _settings(model, objects)
+        _settings(model, objects, overhang_deg)
     if plate:
         model.AddCustomContentType("txt", "text/plain")
         model.AddAttachment(PLATE_MARK, "http://schemas.agent3d/3mf/plate") \
@@ -71,10 +73,10 @@ def write(path, items, bed, places=None, plate=False, named=False):
     locale.setlocale(locale.LC_ALL, before)  # lib3mf leaves it "C"
 
 
-def _settings(model, objects):
+def _settings(model, objects, overhang_deg):
     model.AddCustomContentType("config", "text/xml")
     for slicer in SLICERS:
-        data = slicer.config(objects)
+        data = slicer.config(objects, overhang_deg)
         model.AddAttachment(slicer.PATH, slicer.RELATION).ReadFromBuffer(data)
 
 

@@ -134,6 +134,21 @@ class Support(unittest.TestCase):
                          [("small_overhangs", 1.5)])
         self.assertEqual(done["result"], "clear")
 
+    def test_supports_clear_what_they_hold_and_leave_the_walls(self):
+        shape = box(0, 10, 0, 30, 0, 20) + box(10, 20, 0, 30, 10, 12) + box(0, 10, 0, 30, 30, 30.5)
+        for supports, result in ((None, "at_risk"), ("tree", "clear")):
+            part = solids.solid("part", shape, Body(made="printed", print_down="-Z",
+                                                    print_settings=PrintSettings(supports=supports)))
+            done = analysed(dict(copies=[part], down="-Z"), Printer())
+            with self.subTest(supports):
+                self.assertEqual(done["result"], result)
+                self.assertEqual({row["kind"]: row.get("supported", False) for row in done["rows"]
+                                  if row["kind"] == "overhang"}, {"overhang": supports is not None})
+        thin = solids.solid("part", box(0, 20, 0, 20, 0, 1) + box(0, 0.5, 0, 20, 1, 8),
+                            Body(made="printed", print_down="-Z", print_settings=PrintSettings(supports="tree")))
+        done = analysed(dict(copies=[thin], down="-Z"), Printer())
+        self.assertEqual((done["result"], [row["kind"] for row in done["rows"]]), ("at_risk", ["thin_wall"]))
+
     def test_the_area_of_the_whole_body_is_read_once_however_many_faces_it_has(self):
         """A mesh of STL has a face per triangle: reading it per face took minutes."""
         part = solids.solid("part", BRIDGE, Body(made="printed"))
@@ -350,6 +365,22 @@ class Commands(unittest.TestCase):
                               self.folder.name], capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         return json.loads(run.stdout)
+
+    def test_a_supported_overhang_is_in_on_supports_not_in_problems(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "model3d.py").write_text('''
+from agent3d import Body, PrintSettings, Printer, Scene, State, cad
+def load():
+    body = Body("petg", "printed", print_down="-Z", print_settings=PrintSettings(supports="tree"))
+    part = cad.solid("part", cad.box(0, 4, 0, 20, 0, 30) + cad.box(4, 24, 0, 20, 20, 24), body)
+    return Scene("sup", (part,)), {"all": State("all", installed=("part",))}, {}
+''', encoding="utf-8")
+            run = subprocess.run([sys.executable, "-m", "agent3d.cli", "printing", "--project", folder],
+                                 capture_output=True, text=True, cwd=ROOT)
+        answer = json.loads(run.stdout)
+        self.assertEqual([row["kind"] for row in answer["problems"]], [])
+        self.assertEqual({row["kind"] for row in answer["on_supports"]}, {"overhang"})
+        self.assertEqual(answer["summary"], {"clear": 1})
 
     def test_printing_uses_the_printer_of_the_project(self):
         answer = self.run_command("printing")

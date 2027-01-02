@@ -152,6 +152,13 @@ def _from_vendor(printer, materials, program):
     return out
 
 
+SUPPORTS_MM = 8
+"""room round a plate with a body that has `supports`: PrusaSlicer's organic supports spread up to
+6.8 mm past the outline (a 20 mm overhang at 30, 40, 80 and 120 mm high; measured on the extrusions
+of the G-code) and the skirt goes round them. No profile key bounds it. Bambu Studio's tree
+supports stay within the brim room: none needed."""
+
+
 def prepare(printer, materials, home):
     """As `bambuslice.prepare`, and note: what of the profile was not taken."""
     program = find()

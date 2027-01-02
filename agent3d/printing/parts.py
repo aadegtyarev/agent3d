@@ -80,7 +80,8 @@ def _row(group, state, glue):
 def _told(s):
     """PrintSettings in one line, as a list to print from says them."""
     return (f"walls {s.walls}, top {s.top}, bottom {s.bottom}, infill {s.infill:.0%} "
-            f"{s.pattern}, layer {s.layer_mm:g}, line {s.line_mm:g}")
+            f"{s.pattern}, layer {s.layer_mm:g}, line {s.line_mm:g}"
+            + (f", {s.supports} supports" if s.supports else ""))
 
 
 def mass_note(scene, state=None, states=None):

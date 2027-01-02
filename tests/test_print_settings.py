@@ -50,12 +50,33 @@ class Estimate(unittest.TestCase):
 
     def test_nonsense_and_two_sources_are_refused(self):
         for wrong in (dict(walls=-1), dict(walls=2.5), dict(infill=15), dict(pattern="honeycomb"),
-                      dict(layer_mm=0.5), dict(line_mm=0)):
+                      dict(layer_mm=0.5), dict(line_mm=0), dict(supports="yes")):
             with self.subTest(wrong), self.assertRaisesRegex(ValueError, "PrintSettings"):
                 PrintSettings(**wrong)
         for said in (dict(fill=0.5), dict(made="bought"), dict(print_settings=0.2)):
             with self.subTest(said), self.assertRaisesRegex(ValueError, "Body"):
                 Body("pla", **{"print_settings": PrintSettings(), **said})
+
+
+class Supports(unittest.TestCase):
+    def test_the_keys_of_both_slicers(self):
+        from agent3d.printing import bambustudio, prusaslicer
+        for supports, bambu, prusa in (("tree", "tree(auto)", "organic"), ("normal", "normal(auto)", "grid")):
+            with self.subTest(supports):
+                settings = PrintSettings(supports=supports)
+                got = bambustudio.keys(settings, 40)
+                self.assertEqual({key: got[key] for key in ("enable_support", "support_type", "bridge_no_support",
+                                                            "support_threshold_angle")},
+                                 dict(enable_support=1, support_type=bambu, bridge_no_support=0,
+                                      support_threshold_angle=50))
+                got = prusaslicer.keys(settings)  # the default 45 deg from the vertical
+                self.assertEqual({key: got[key] for key in ("support_material", "support_material_auto",
+                                                            "support_material_style", "dont_support_bridges",
+                                                            "support_material_threshold")},
+                                 dict(support_material=1, support_material_auto=1, support_material_style=prusa,
+                                      dont_support_bridges=0, support_material_threshold=45))
+        for keys in (bambustudio.keys(PrintSettings()), prusaslicer.keys(PrintSettings())):
+            self.assertFalse([key for key in keys if "support" in key])
 
 
 MODEL = '''

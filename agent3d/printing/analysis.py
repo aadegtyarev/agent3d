@@ -8,6 +8,8 @@ from agent3d.checks import memo
 
 SHOWN = 3
 """how many orientations of a body are compared in the answer"""
+SUPPORTED_KINDS = ("overhang", "small_overhangs", "bridge", "in_air")
+"""what slicer supports hold up: with `supports` set these rows are `supported`, no problem"""
 SMALL_OVERHANG_MM = 2.5
 """a shorter overhang is usually printed as it is: listed, no body is at_risk"""
 
@@ -39,7 +41,7 @@ def _judged(first, named, down, printer):
     wall = max(printer.wall_mm or 2 * printer.nozzle_mm, line)
     found = [*_walls(layers.narrow(used.layers, wall, "thin_wall"), line),
              *layers.narrow(used.layers, printer.gap_mm, "narrow_gap"), *used.supports]
-    rows = _rows(first.id, found, used)
+    rows = _rows(first.id, found, used, first.body and first.body.print_settings)
     data = used.solid.to_mesh64()
     return dict(rows=rows, result=_result(used.row, rows), error=error, up=used.turn[2].tolist(),
                 orientations=[one.row for one in ways[:SHOWN]],
@@ -55,10 +57,11 @@ def _walls(found, line):
 def _result(row, rows):
     if not row["fits"]:
         return "blocked"
-    return "at_risk" if any(one["kind"] != "small_overhangs" for one in rows) else "clear"
+    return "at_risk" if any(one["kind"] != "small_overhangs" and not one.get("supported")
+                            for one in rows) else "clear"
 
 
-def _rows(body, found, placed):
+def _rows(body, found, placed, settings=None):
     """The findings of a part as rows: equal ones (the teeth of a gear) are one
     with a count and the place of the first; short overhangs are one row."""
     from agent3d.printing import orient
@@ -72,6 +75,10 @@ def _rows(body, found, placed):
         if one["value_mm"] > row["value_mm"]:
             row.update(value_mm=one["value_mm"], at=placed.scene_point(one["at"]))
     out = list(rows.values())
+    if settings and settings.supports:
+        for row in out:
+            if row["kind"] in SUPPORTED_KINDS:
+                row["supported"] = True
     if orient.small_base(placed.row):
         out.append(dict(body=body, kind="small_base", value_mm2=placed.row["bed_mm2"], count=1))
     if not placed.row["fits"]:

@@ -4,9 +4,10 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
-## 0.9.0 (02.01.2027): the disassembly takes GROUPS level by level
+## 0.9.0 (02.01.2027): the disassembly takes GROUPS level by level; per-body supports
 
 - `GROUPS` orders the disassembly of `ready` (`apart:`) and `disassemble`: a complete group that is free leaves whole before its parts, then its parts within it (steps say `within`), nested groups the same way. A group that cannot leave whole comes apart as without `GROUPS`; `GROUPS` never makes a body stuck. A group that nothing holds to the rest is a `held` line in `ready`. Nothing changes for a project without `GROUPS` ([sketch](sketch.md), [disassemble](disassemble.md)).
+- New `PrintSettings(supports="tree" | "normal")` turns slicer supports on for one printed body: `export 3mf` and `slice` carry it for PrusaSlicer and Bambu Studio. `printing` moves that body's `overhang`, `small_overhangs`, `bridge` and `in_air` rows from `problems` to `on_supports`, so `ready` no longer reports them; other findings stay. `slice` gives no `estimated_g` for a plate with such a body ([printing](printing.md#print-settings-of-a-body)). The slicer's own overhang threshold is set to `Printer.overhang_deg`, bridges are supported, and a PrusaSlicer run with such a body keeps 8 mm more room round every plate. Nothing changes for a body without `supports`.
 
 ## 0.8.0 (02.01.2027): groups with envelopes; the start interview; measuring on the view page
 

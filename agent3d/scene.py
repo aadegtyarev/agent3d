@@ -37,6 +37,8 @@ class PrintSettings:
     """the width of one extruded line"""
     layer_mm: float = 0.2
     """the height of one layer"""
+    supports: str | None = None
+    """slicer supports under this body: "tree" or "normal"; None: none"""
 
     def __post_init__(self):
         for name in ("walls", "top", "bottom"):
@@ -52,6 +54,8 @@ class PrintSettings:
                              f"line_mm {self.line_mm}")
         if not (self.walls or self.top or self.bottom or self.infill):
             raise ValueError("PrintSettings: nothing to print: no walls, solid layers or infill")
+        if self.supports not in (None, "tree", "normal"):
+            raise ValueError(f'PrintSettings.supports: expected "tree" or "normal": {self.supports!r}')
         if self.pattern not in PATTERNS:
             raise ValueError(f"PrintSettings.pattern: expected one of {', '.join(PATTERNS)}: "
                              f"{self.pattern!r}")

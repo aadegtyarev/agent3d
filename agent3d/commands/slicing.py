@@ -103,7 +103,13 @@ def _declared(printer, jobs, home):
     if missing:
         raise Refusal(BAD_REQUEST, f"PRINTER.filaments has no filament for material {missing}")
     slicer = _slicer(printer)
-    return slicer, slicer.prepare(printer, materials, home)
+    ready = slicer.prepare(printer, materials, home)
+    if any(first.body and first.body.print_settings and first.body.print_settings.supports
+           for first in (job["copies"][0] for job in jobs)):
+        x0, y0, x1, y1 = ready["area"]  # the skirt goes round the supports too
+        room = getattr(slicer, "SUPPORTS_MM", 0)
+        ready["area"] = (x0 + room, y0 + room, x1 - room, y1 - room)
+    return slicer, ready
 
 
 def _heights(judged, printer, area):
@@ -155,11 +161,13 @@ def _plate(ready, plate, jobs, heights, risky, out):
 
 
 def _estimate(jobs, parts):
-    """Our own mass of the plate, when every body on it says its print_settings."""
+    """Our own mass of the plate, when every body on it says its print_settings and none has
+    supports (ours leaves them out)."""
     from agent3d import rest
     firsts = {job["copies"][0].id: job["copies"][0] for job in jobs}
-    grams = [(rest.mass_of(firsts[name]), count) for name, count in parts.items()
-             if firsts[name].body and firsts[name].body.print_settings]
-    if len(grams) < len(parts) or any(isinstance(one, str) for one, _ in grams):
+    settings = {name: firsts[name].body and firsts[name].body.print_settings for name in parts}
+    grams = [rest.mass_of(firsts[name]) for name in parts]
+    if not all(settings.values()) or any(one.supports for one in settings.values()) \
+            or any(isinstance(one, str) for one in grams):
         return {}
-    return {"estimated_g": round(sum(one * count for one, count in grams), 1)}
+    return {"estimated_g": round(sum(one * parts[name] for one, name in zip(grams, parts)), 1)}

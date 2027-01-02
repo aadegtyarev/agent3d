@@ -3,7 +3,7 @@ broken one the line and the name of the command (R-ASK-018), as the cases of fau
 fault_other have them."""
 from dataclasses import replace
 
-from agent3d import Group, Pair, Step, cad
+from agent3d import Body, Group, Pair, PrintSettings, Step, cad
 
 from fault_base import BOUGHT, PRINTED, Case, box, move, product, solid
 from fault_check import accepted_gap
@@ -55,6 +55,13 @@ def way_out(direction):
                    move("out", ("a",), Step(direction, 30)))
 
 
+def ledge_on(supports):
+    """A ledge that reaches 8 mm out in the air, printed with these slicer supports (or none)."""
+    body = Body(material="petg", made="printed", print_down="-Z",
+                print_settings=PrintSettings(supports=supports))
+    return product([solid("part", cad.box(0, 4, 0, 20, 0, 20) + cad.box(4, 12, 0, 20, 14, 18), body)])
+
+
 def sketched(said):
     """A printed box, a sketch or designed: `ready` blocks while a body is only the planned envelope."""
     return product([box("a", 0, 20, 0, 20, 0, 20, body=replace(PRINTED, sketch=said))])
@@ -85,6 +92,7 @@ CASES = [
     Case("accepted_wall_of_one_body", "ready_check", hook, 0.55, 0.45, ("thin", "thin")),
     Case("check_of_screw", "ready_check", screw_of, 8, 11, ("screws", "screws")),
     Case("check_of_printing", "ready_check", ledge, 2.3, 2.7, ("printing", "printing")),
+    Case("supports_of_a_body_clear_the_overhang", "ready_check", ledge_on, "tree", None, ("printing", "printing")),
     Case("check_of_plugin", "ready_check", plate_of, 12, 8, ("plate_width", "run")),
     Case("check_of_pair_plugin", "ready_check", tongue, 2.5, 1.2, ("tongue", "run")),
     Case("check_of_way", "ready_check", cup_in_case, 0, 2, ("ways", "disassemble")),

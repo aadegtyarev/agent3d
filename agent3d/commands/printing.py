@@ -153,10 +153,11 @@ def printing(args):
     args.brief = _brief
     module, scene, states, jobs, note = chosen(args, "printing")
     printer, declared = printer_of(module, args.printer)
-    bodies, problems, look = [], [], None
+    bodies, problems, on_supports, look = [], [], [], None
     for job, done in zip(jobs, analyses(jobs, printer, store_of(module, scene))):
         first = job["copies"][0]
-        problems += done["rows"]
+        problems += [one for one in done["rows"] if not one.get("supported")]
+        on_supports += [one for one in done["rows"] if one.get("supported")]
         look = look or _first_place(first, done)
         bodies.append(dict(
             bodies=[part.id for part in job["copies"]], result=done["result"],
@@ -167,7 +168,8 @@ def printing(args):
             "printer": {**asdict(printer), "wall_mm": printer.wall_mm or 2 * printer.nozzle_mm,
                         "declared": declared},
             "summary": {key: results.count(key) for key in sorted(set(results))},
-            "problems": problems, "bodies": bodies, "note": note, "limitation": LIMITS,
+            "problems": problems, **({"on_supports": on_supports} if on_supports else {}),
+            "bodies": bodies, "note": note, "limitation": LIMITS,
             "next": [*_see(args, states, look),
                      command_line(args, "export 3mf", *_selection(args), ("--out", "plate.3mf"))]}
 
@@ -182,7 +184,7 @@ def _first_place(part, done):
     if done["result"] == "clear":
         return None
     return next(((part.id, done["up"], one["at"]) for one in done["rows"]
-                 if "at" in one and one["kind"] != "small_overhangs"), None)
+                 if "at" in one and one["kind"] != "small_overhangs" and not one.get("supported")), None)
 
 
 def _see(args, states, look):
