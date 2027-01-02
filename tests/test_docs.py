@@ -91,7 +91,11 @@ class Versions(unittest.TestCase):
         version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
         plugin = json.loads((ROOT / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
         top = re.search(r"^## (\S+) \(", (ROOT / "agent3d/guide/updates.md").read_text(encoding="utf-8"), re.M)
-        self.assertEqual((plugin["version"], top[1]), (version, version))
+        self.assertEqual(plugin["version"], version)
+        # A MINOR has its section; a PATCH (fixes only) has none, so the top is the same X.Y
+        minor = lambda v: v.rsplit(".", 1)[0]
+        self.assertEqual(minor(top[1]), minor(version), "a new MINOR heads its section in updates.md")
+        self.assertLessEqual(int(top[1].rsplit(".", 1)[1]), int(version.rsplit(".", 1)[1]))
         self.assertTrue(cli.version().startswith(f"agent3d {version}"), cli.version())
 
 
