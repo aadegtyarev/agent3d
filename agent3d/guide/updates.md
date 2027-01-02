@@ -4,6 +4,10 @@
 
 **A project that starts now does not read this page.** It is only for one that used an earlier version: read from that version up (`agent3d --version`; sections before 0.2.0 are headed by dates). A section heading is `## X.Y.Z (DD.MM.YYYY): what`; the top one is the version of the package.
 
+## 0.9.0 (02.01.2027): the disassembly takes GROUPS level by level
+
+- `GROUPS` orders the disassembly of `ready` (`apart:`) and `disassemble`: a complete group that is free leaves whole before its parts, then its parts within it (steps say `within`), nested groups the same way. A group that cannot leave whole comes apart as without `GROUPS`; `GROUPS` never makes a body stuck. A group that nothing holds to the rest is a `held` line in `ready`. Nothing changes for a project without `GROUPS` ([sketch](sketch.md), [disassemble](disassemble.md)).
+
 ## 0.8.0 (02.01.2027): groups with envelopes; the start interview; measuring on the view page
 
 - New `GROUPS = {name: Group((members...), box=...)}` in `model3d.py`: the parts that replace a sketch body form a group of its name, and the box of the sketch is its envelope. `quick` and `ready` block (kind `envelope`) when a part sticks out of the box by more than 0.1 mm, in the first state of `STATES`; `list` shows the tree. A member that matches nothing, a cycle or a body in two unrelated groups is refused at load ([sketch](sketch.md)). Nothing changes for a project without `GROUPS`.

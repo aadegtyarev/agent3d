@@ -28,7 +28,7 @@ Not found: a tilted part or subassembly that is less than a quarter of the bodie
 
 What to declare in the model:
 
-- The group comes from `group` of requests without their own `scene`: declare as a request what is taken off together. Once it is out, it is taken apart the same way (its steps say `within` which group); what is one piece is a [`Pair`](ready.md#does-it-come-apart) `glued`.
+- The group comes from `group` of requests without their own `scene`: declare as a request what is taken off together; or from [`GROUPS`](sketch.md), which only orders the steps (a complete group that is free leaves whole before its parts, then its parts within it, nested; one that cannot leave whole comes apart as without `GROUPS`). Once a group is out, it is taken apart the same way (its steps say `within` which group); what is one piece is a [`Pair`](ready.md#does-it-come-apart) `glued`.
 - **[Wires](wires.md) made by `cad.wire`** are left out by themselves (`wires_ignored`). Anything else flexible gets [its shape in the state](model3d.md#a-bodys-shape-in-a-state) or goes into `excluded` of it, otherwise it locks its neighbours.
 - **What is drawn overlapping** (a screw in its hole, a plug in its socket) is named in `mated`: otherwise the pair locks both bodies. A direction is free for such a pair only if on the whole way neither passes through the other outside what they share in place, as for a pair that [`ready`](declare.md#overlaps-as-assembled-and-mated) finds no fault with (tolerance: a layer as thick as the accuracy of the triangles). A thread opens only for its screw moving alone, as in `ready`: the screws come out first.
 

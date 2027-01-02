@@ -5,7 +5,7 @@ from dataclasses import replace
 
 from agent3d import Group, Pair, Step, cad
 
-from fault_base import PRINTED, Case, box, move, product, solid
+from fault_base import BOUGHT, PRINTED, Case, box, move, product, solid
 from fault_check import accepted_gap
 from fault_ask import clipped_core, cup_held_by, cup_in_case, plate_of, screw_of, wall
 from fault_other import ledge, leaning_part, shelf_over_board
@@ -65,8 +65,17 @@ def enclosed(out_mm):
     return product([box("housing", 0, 40 + out_mm, 0, 30, 0, 20)])
 
 
+def tied_pair(held):
+    """Two blocks on a base, held to each other by a latch (each is held alone), and GROUPS names
+    them a unit: the unit falls off the base unless something declared holds it (`held`)."""
+    pairs = (Pair("b", "a", "held", "a latch"), *([Pair("a", "base", "held", "a screw")] if held else ()))
+    return product([box("base", 0, 60, 0, 30, 0, 10), box("a", 5, 20, 5, 25, 10, 20),
+                    box("b", 30, 45, 5, 25, 10, 20)], pairs=pairs)
+
+
 GROUPS = {f"blocked_part_out_of_envelope.{side}": {"block": Group(("housing",), box=(0, 40, 0, 30, 0, 20))}
           for side in ("good", "bad")}
+GROUPS |= {f"group_nothing_holds.{side}": {"unit": Group(("a", "b"))} for side in ("good", "bad")}
 """model name -> GROUPS of that model (tests/faults/model3d.py)"""
 
 
@@ -91,6 +100,7 @@ CASES = [
     Case("slides_touch_not_blocked", "ready_ways_blocked", rail, True, False, ("ways", "blocked")),
     Case("blocked_sketch_body", "ready_blocked", sketched, False, True, ("sketch", "blocked")),
     Case("blocked_part_out_of_envelope", "ready_blocked", enclosed, 0, 3, ("envelopes", "blocked")),
+    Case("group_nothing_holds", "ready_blocked", tied_pair, 1, 0, ("held", "blocked")),
     Case("blocked_knot", "ready_ways_blocked", shelf_over_board, -1.05, 0.5, ("ways", "blocked")),
     Case("blocked_wire_shorter_than_bought", "ready_ways_blocked", lamp, 30.05, 29.95, ("ways", "blocked")),
     Case("check_of_held", "ready_check", cup_held_by, 1, 0, ("held", "disassemble")),

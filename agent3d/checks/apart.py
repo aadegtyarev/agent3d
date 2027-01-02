@@ -15,7 +15,7 @@ from agent3d.forking import WORKERS
 from agent3d.operation import Step
 from agent3d.scene import in_state
 from . import knots
-from .disassemble import UNTOLD, _candidates, giving
+from .disassemble import UNTOLD, _candidates, giving, of_groups
 from .clearance import guessed, waits_for_a_size
 from .engine import AT_RISK, BLOCKED, CLEAR, UNKNOWN, _needs, accept
 from .engine import _row as _terms, narrowest
@@ -127,6 +127,7 @@ def _taken(scene, state, groups, requested, kept, search, closed=(), *, pairs=No
     state = replace(state, excluded={**state.excluded, **dict.fromkeys(
         set(state.installed) - set(order) - set(state.excluded), "a wire")})
     unit = knots.units(order, scene.pairs, closed)
+    groups, marked = of_groups(scene, order, groups, unit)
     candidates = _candidates(order, groups, unit)
     kept = kept or Kept(None)
     pairs = pairs or Pairs(scene, state, order, kept=kept, closed=closed, eager=not only, **running)
@@ -134,7 +135,7 @@ def _taken(scene, state, groups, requested, kept, search, closed=(), *, pairs=No
                   search=search, **running)
     if only:
         candidates = knots.reach(order, candidates, pairs.computed, unit, paths, only)
-    taken = lambda: knots.solve(order, candidates, pairs.computed, giving(scene), unit, paths, only)
+    taken = lambda: knots.solve(order, candidates, pairs.computed, giving(scene), unit, paths, only, marked)
     try:
         steps, stuck, found = taken()
         pairs.judge_gaps(_free_ways(order, steps, stuck, pairs))
@@ -152,6 +153,7 @@ def _not_held(scene, state, order, groups, pairs, paths, closed=(), only=()):
     unit is what the others are held to: it is not asked, nor is a group around
     one that is already named or around the biggest."""
     unit = knots.units(order, scene.pairs, closed)
+    groups = of_groups(scene, order, groups, unit)[0]  # the groups of GROUPS are asked too
     biggest = lambda bodies: set(max((unit[key] for key in bodies), key=paths.size, default=()))
     base = biggest(order)
     ties = [{p.part, p.to} for p in scene.pairs if p.kind in HOLDS] + list(map(set, state.mated))

@@ -22,7 +22,10 @@ CLEAR, AT_RISK = "clear", "at_risk"
 class _World:
     """The ways of the candidates, those of pairs computed when first asked."""
 
-    def __init__(self, order, candidates, computed, by_hand, unit, paths=None, wanted=()):
+    def __init__(self, order, candidates, computed, by_hand, unit, paths=None, wanted=(), marked=()):
+        self.marked = [set(group) for group in marked]
+        """the candidates that are groups of GROUPS: asked only while complete, and a move that
+        splits one is taken after one that does not (`_peel`)"""
         self.order, self.candidates, self.computed = order, candidates, computed
         self.by_hand = {frozenset(pair): why for pair, why in by_hand.items()}
         self.paths, self.ways, self.more = paths, {}, {}
@@ -54,6 +57,16 @@ class _World:
         if self.wanted and not self.wanted & left:
             return True
         return len({self.unit[key] if self.unit[key] in self.asked else None for key in left}) < 2
+
+    def live(self, group, left):
+        """Is this candidate asked: a group of GROUPS only while all its bodies are left."""
+        return not (set(group) in self.marked and not set(group) <= left)
+
+    def splits(self, moving, left, size):
+        """Does this move take some but not all of a group of GROUPS that is complete in `left`
+        and smaller than what is taken apart?"""
+        return any(group <= left and len(group) < size and group & set(moving) and not group <= set(moving)
+                   for group in self.marked)
 
     def directions(self, group):
         """The paths first: of equal moves the declared one is taken; then the
@@ -181,12 +194,12 @@ def reach(order, candidates, computed, unit, paths, wanted):
     return [group for group in candidates if set(group) <= bodies]
 
 
-def solve(order, candidates, computed, by_hand, unit, paths=None, wanted=()):
+def solve(order, candidates, computed, by_hand, unit, paths=None, wanted=(), marked=()):
     """(steps, stuck, knots). computed gives {(group, axis): way} of the groups.
 
     What leaves as one step though it is more than one unit is asked the same
     once it is out, of its own bodies: those steps say `within` which."""
-    world = _World(order, list(candidates), computed, by_hand, unit, paths, wanted)
+    world = _World(order, list(candidates), computed, by_hand, unit, paths, wanted, marked)
     steps, stuck, knots, wholes = [], {}, [], [set(order)]
     for whole in wholes:  # grows while read
         within = [key for key in order if key in whole]
@@ -208,7 +221,7 @@ def solve(order, candidates, computed, by_hand, unit, paths=None, wanted=()):
 
 def _peel(world, left, solved=frozenset()):
     """(the moves that are free one after another, what remains)."""
-    left, steps = set(left), []
+    left, steps, size = set(left), [], len(left)
     while not world.done(left):
         big, moves = world.biggest(left), []
         # The biggest stays while another is free: it is what the rest is built into.
@@ -221,7 +234,8 @@ def _peel(world, left, solved=frozenset()):
             if world.shift(left, solved):
                 continue
             break
-        best = min(moves, key=lambda m: (bool(big & set(m["bodies"])), m["result"] != CLEAR,
+        best = min(moves, key=lambda m: (bool(big & set(m["bodies"])), world.splits(m["bodies"], left, size),
+                                         m["result"] != CLEAR,
                                          len(m["after"]), len(m["bodies"])))
         steps.append(best)
         left -= set(best["bodies"])
@@ -257,7 +271,7 @@ def _sweep(world, candidates, left, solved, by_hand=False):
     """Take away from left every candidate that has a free direction."""
     for group in candidates:
         moving = [key for key in group if key in left]
-        if moving and len(moving) < len(left) and any(
+        if world.live(group, left) and moving and len(moving) < len(left) and any(
                 not world.holds(group, axis, left, solved, by_hand)
                 for axis in world.directions(group)):
             left.difference_update(moving)
@@ -267,7 +281,7 @@ def _free(world, candidates, left, solved, by_hand=False):
     """Every move that is free now. What is left of a group still moves
     together, asked as a group of its own: the ways of the whole one do not say
     what its members that have left would be in the way of."""
-    asked = [(group, moving) for group in candidates
+    asked = [(group, moving) for group in candidates if world.live(group, left)
              if 0 < len(moving := tuple(key for key in group if key in left)) < len(left)]
     world.add([moving for _, moving in asked])  # at once: their ways are judged side by side
     for group, moving in asked:
@@ -317,7 +331,7 @@ def _weakest(world, left, solved):
     most go on."""
     ways = [(group, axis, world.against(group, axis, left, solved, True))
             for group in world.candidates + world.pairs(left, solved) for axis in world.straight(group)
-            if 0 < len([key for key in group if key in left]) < len(left)]
+            if world.live(group, left) and 0 < len([key for key in group if key in left]) < len(left)]
     fewest = min(len(pairs) for _, _, pairs in ways if pairs)
     knots = [_knot(world, group, axis, pairs, left)
              for group, axis, pairs in ways if len(pairs) == fewest]

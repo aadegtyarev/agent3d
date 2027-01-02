@@ -17,16 +17,29 @@ def giving(scene):
     return {(p.part, p.to): p.why for p in scene.pairs if p.kind == "snaps"}
 
 
+def _present(order, group, unit):
+    """The bodies of a group that are installed, with what is glued to them, in order."""
+    held = {key for one in group if one in unit for key in unit[one]}
+    return tuple(key for key in order if key in held)
+
+
 def _candidates(order, groups, unit):
     """Every unit alone, then every group of the bodies that are installed, with
     what is glued to them."""
     found = list(dict.fromkeys(unit[key] for key in order))
     for group in sorted(groups):
-        held = {key for one in group if one in unit for key in unit[one]}
-        present = tuple(key for key in order if key in held)
+        present = _present(order, group, unit)
         if present and set(present) not in map(set, found):
             found.append(present)
     return found
+
+
+def of_groups(scene, order, groups, unit):
+    """(the groups to try, those of them that are groups of GROUPS, each at any depth, and not
+    a request's): these are asked only while complete (knots.py)."""
+    named = sorted({tuple(group.bodies) for group in scene.groups.values()})
+    marked = {_present(order, group, unit) for group in named} - {_present(order, group, unit) for group in groups}
+    return [*groups, *named], [group for group in marked if len(group) > 1]
 
 
 def met(answer):

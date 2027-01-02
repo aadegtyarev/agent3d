@@ -85,7 +85,7 @@ Short gaps are one row per move (the worst pair, others in `also`); a gap a requ
 
 ### Is every part held
 
-A part, or declared `group`, that leaves the finished product by a straight way or a declared path with nothing taken off, and that nothing declared holds, is a line of `held` (a row of `not_held`: `bodies`, `leaves`), and `good_to_print` is false.
+A part, declared `group` or group of `GROUPS`, that leaves the finished product by a straight way or a declared path with nothing taken off, and that nothing declared holds, is a line of `held` (a row of `not_held`: `bodies`, `leaves`), and `good_to_print` is false.
 
 - **Holds:** geometry that locks it, a [`mated`](declare.md#overlaps-as-assembled-and-mated) pair, `glued`, `snaps`, `held`. **Does not:** `slides`, `accepted`, a flat contact.
 - **Answer each row:** draw the fastening, or say it once: `Pair("lid", "box", "held", "two magnets")` (friction, weight, a cable tie, a screw not drawn); the [instruction](picture.md#the-order-of-assembly) says it at the step.

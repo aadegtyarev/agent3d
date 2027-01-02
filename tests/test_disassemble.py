@@ -16,7 +16,7 @@ from agent3d.project import _apart, declared
 from agent3d.checks.pairs import Kept, Pairs
 from agent3d.boxes import AXES
 from agent3d.operation import Operation, Step
-from agent3d.scene import Pair, Screw
+from agent3d.scene import Group, Pair, Screw
 from agent3d.fastening import expand
 
 from agent3d import cad
@@ -99,6 +99,59 @@ class Solids(unittest.TestCase):
         self.assertEqual(sorted(stuck), ["heart", "other"])
         self.assertEqual({axis: list(why) for axis, why in stuck["heart"].items()},
                          {axis: ["other"] for axis in AXES})
+
+    def test_the_groups_of_a_scene_come_out_whole_and_then_within_level_by_level(self):
+        scene, state = scene_of({
+            "rail": cad.box(-60, 80, -60, 80, -9, -5),
+            "channel": cad.box(-5, 27, -5, 18, -5, 14) - cad.box(-2.5, 24.5, -2.5, 15.5, 0, 15),
+            "a": cad.box(0, 6, 0, 13, 0, 10) + cad.box(0, 22, 0, 3, 10, 12),
+            "b": cad.box(8, 14, 0, 13, 0, 10) + cad.box(0, 14, 5, 8, 10, 12),
+            "c": cad.box(16, 22, 0, 13, 0, 10) + cad.box(8, 22, 10, 13, 10, 12)})
+        scene = replace(scene, groups={
+            "block": Group(("channel", "inner"), bodies=("channel", "a", "b", "c"),
+                           nested=frozenset({"inner"})),
+            "inner": Group(("a", "b", "c"), bodies=("a", "b", "c"))})
+        steps, stuck, _ = disassemble(scene, state, [], workers=1)
+        self.assertEqual(stuck, {})
+        self.assertEqual([(step["bodies"], len(step.get("within", ()))) for step in steps],
+                         [(["channel", "a", "b", "c"], 0), (["a", "b", "c"], 4), (["c"], 3), (["b"], 3)])
+
+    def same_as_flat(self, parts, groups, requested=(), **more):
+        """GROUPS only orders the steps: what is stuck, the knots and what nothing holds stay."""
+        scene, state = scene_of(parts)
+        grouped = replace(scene, groups={"unit": Group(groups, bodies=groups)})
+        flat, with_groups = (answer(one, state, [], workers=1, requested=requested, **more)
+                             for one in (scene, grouped))
+        for key in ("stuck", "knots"):
+            self.assertEqual((sorted(flat[key]), len(flat[key])), (sorted(with_groups[key]), len(with_groups[key])))
+        # the group itself may be a line of its own: a subassembly that nothing holds
+        self.assertEqual(flat.get("not_held"), [row for row in with_groups.get("not_held", [])
+                                                if row["bodies"] != list(groups)] or None)
+        return scene, grouped, state
+
+    def test_a_group_that_covers_the_product_or_cannot_leave_whole_gives_the_flat_answer(self):
+        self.same_as_flat({
+            "post": cad.box(0, 20, 0, 20, 0, 4) + cad.box(8, 12, 8, 12, 4, 20) + cad.box(2, 18, 2, 18, 14, 16),
+            "ring": cad.box(4, 16, 4, 16, 6, 10) - cad.box(7.5, 12.5, 7.5, 12.5, 5, 11),
+            "cap": cad.box(5, 15, 5, 15, 20, 24), "shelf": cad.box(40, 60, 0, 20, 0, 4)},
+            ("post", "ring", "cap"))
+
+    def test_a_named_body_of_a_group_is_asked_without_a_crash(self):
+        scene, grouped, state = self.same_as_flat({
+            "bell": cad.box(0, 30, 0, 20, 2, 14) - cad.box(2, 28, 2, 18, 0, 12),
+            "insert": cad.box(5, 25, 5, 15, 2, 8), "table": cad.box(-100, 130, -100, 120, 0, 2)},
+            ("bell", "insert"))
+        flat = disassemble(scene, state, [], workers=1, only=["insert"])
+        steps, stuck, _ = disassemble(grouped, state, [], workers=1, only=["insert"])
+        self.assertEqual((sorted(stuck), steps[-1]["bodies"]), (sorted(flat[1]), flat[0][-1]["bodies"]))
+
+    def test_a_declared_path_is_judged_for_its_body_and_not_for_its_group(self):
+        way = Operation("aside and down", (Step("+X", 1), Step("-Z", 3)))
+        self.same_as_flat({
+            "case": cad.box(0, 30, 0, 20, 0, 12) - cad.box(2, 28, 2, 18, -1, 10) + cad.box(2, 4, 2, 18, 0, 1),
+            "cup": cad.box(4, 26, 4, 16, 1, 6) + cad.box(3, 27, 4, 16, 1, 2),
+            "table": cad.box(100, 300, 0, 200, 0, 2)},
+            ("case", "cup"), requested=[("service:cup", ("cup",), way)])
 
     def test_what_is_left_of_a_group_still_moves_together(self):
         def shell(x):
