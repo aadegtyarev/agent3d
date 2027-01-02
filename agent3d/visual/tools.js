@@ -16,7 +16,7 @@ const tool = (icon, title, onclick) => {
   return button;
 };
 
-let look = 0, shown = !narrow(), tab = "tree", axes = false;
+let fade, look = 0, shown = !narrow(), tab = "tree", axes = false;
 const column = element("div", { id: "tools" });
 const sync = () => {
   cut.classList.toggle("on", shown && tab === "clip");
@@ -38,7 +38,11 @@ const turn = tool("view", "View: Isometric (tap for the next)", () => {
   ownView = true;
   turn.title = `View: ${VIEWS[look][1]} (tap for ${VIEWS[(look + 1) % VIEWS.length][1]})`;
   turn.setAttribute("aria-label", turn.title);
-  document.getElementById("name").textContent = VIEWS[look][1];
+  const name = document.getElementById("name");
+  name.textContent = VIEWS[look][1];
+  name.classList.remove("faded");
+  clearTimeout(fade);
+  fade = setTimeout(() => name.classList.add("faded"), 2000);
 });
 const cut = tool("cut", "Cut", panel("clip"));
 const parts = tool("parts", "Parts", panel("tree"));

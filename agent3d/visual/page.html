@@ -22,13 +22,14 @@ body { margin: 0; overflow: hidden; font: 13px sans-serif; }
 /* The library's own toolbar, its Tools and Info toggles and its tabs: the column of #tools and
    the tool() buttons take their place (tools.js). */
 .tcv_cad_toolbar, .tcv_toggle_tools_wrapper, .tcv_toggle_info_wrapper, .tcv_cad_info_wrapper,
-.tcv_tabnav { display: none !important; }
+.tcv_tabnav, .tcv_cad_tree_toggles { display: none !important; }
 #tools { position: fixed; top: 8px; right: 8px; display: flex; flex-direction: column;
   gap: 8px; z-index: 1000; }
 #tools button { width: 40px; min-width: 0; height: 40px; min-height: 0; padding: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center; border-color: #8886; }
 #name { position: fixed; left: 50%; transform: translateX(-50%); bottom: 110px; padding: 4px 10px;
   background: #333; color: #fff; border-radius: 6px; font-size: 15px; z-index: 998; pointer-events: none; }
+#name { transition: opacity .4s; } #name.faded { opacity: 0; }
 #name:empty, body:has(#take:not([hidden])) #name { display: none; }
 #bar { position: fixed; left: 8px; right: 8px; bottom: 6px; display: flex; gap: 8px; justify-content: center;
   z-index: 1000; }
